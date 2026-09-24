@@ -76,9 +76,11 @@ export interface RequestOptions {
    * from the server before timing out a single request. This includes the response's body, except
    * that of a stream, a binary response or `asResponse()`.
    *
+   * Pass `undefined` to fall back to the client-level timeout.
+   *
    * @unit milliseconds
    */
-  timeout?: number;
+  timeout?: number | undefined;
 
   /**
    * The maximum amount of time (in milliseconds) that a stream can go without receiving any
