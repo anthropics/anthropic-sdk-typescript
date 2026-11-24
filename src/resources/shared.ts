@@ -471,6 +471,8 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaStorageProfileStillRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageChangedConcurrentlyErrorDetails
   | OrganizationWorkspacesAPI.BetaWorkspaceChangedConcurrentlyErrorDetails
+  | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
+  | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails
   | BetaAPI.BetaUnsupportedCharsetErrorDetails
   | PluginsAPI.BetaPluginNameTakenErrorDetails

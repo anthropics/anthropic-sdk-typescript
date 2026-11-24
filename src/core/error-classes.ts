@@ -114,6 +114,8 @@ import {
   BetaAuthorizationCheckUnavailableError,
   BetaHumanReviewNotAvailableError,
   BetaOrganizationNotEligibleError,
+  BetaReportPageTooLargeError,
+  BetaTooManyReportGroupsError,
 } from '../resources/beta/organization/organization';
 import {
   BetaCannotSignOutManagedMemberError,
@@ -226,6 +228,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 rbac_group_order_limit_exceeded', BetaRBACGroupOrderLimitExceededError],
   ['400 rbac_group_owner_access_unconfirmed', RBACGroupOwnerAccessUnconfirmedError],
   ['400 region_not_supported', BetaRegionNotSupportedError],
+  ['400 report_page_too_large', BetaReportPageTooLargeError],
   ['400 request_body_encoding_invalid', RequestBodyEncodingInvalidError],
   ['400 request_body_encoding_unsupported', RequestBodyEncodingUnsupportedError],
   ['400 request_body_timeout', BetaRequestBodyTimeoutError],
@@ -244,6 +247,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 thread_continue_in_flight', ThreadContinueInFlightError],
   ['400 thread_fingerprint_mismatch', ThreadFingerprintMismatchError],
   ['400 thread_unsupported_request', ThreadUnsupportedRequestError],
+  ['400 too_many_report_groups', BetaTooManyReportGroupsError],
   ['400 tool_name_conflict', ToolNameConflictError],
   ['400 tool_reference_unresolved', ToolReferenceUnresolvedError],
   ['400 transcripts_storage_required', BetaTranscriptsStorageRequiredError],

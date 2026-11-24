@@ -2792,9 +2792,13 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganization</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationRole</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaAuthorizationCheckUnavailableError</a></code>
 
 Methods:

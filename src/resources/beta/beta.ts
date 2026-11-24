@@ -909,6 +909,10 @@ import {
   BetaOrganizationNotEligibleError,
   BetaOrganizationNotEligibleErrorDetails,
   BetaOrganizationRole,
+  BetaReportPageTooLargeError,
+  BetaReportPageTooLargeErrorDetails,
+  BetaTooManyReportGroupsError,
+  BetaTooManyReportGroupsErrorDetails,
   Organization,
 } from './organization/organization';
 import * as SessionsAPI from './sessions/sessions';
@@ -1574,6 +1578,8 @@ Beta.Organization = Organization;
 Beta.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Beta.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
 Beta.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
+Beta.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
+Beta.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
 Beta.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableError;
 
 export declare namespace Beta {
@@ -2635,6 +2641,8 @@ export declare namespace Beta {
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
+    BetaReportPageTooLargeError as BetaReportPageTooLargeError,
+    BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
     BetaAuthorizationCheckUnavailableError as BetaAuthorizationCheckUnavailableError,
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
@@ -2642,5 +2650,7 @@ export declare namespace Beta {
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,
+    type BetaReportPageTooLargeErrorDetails as BetaReportPageTooLargeErrorDetails,
+    type BetaTooManyReportGroupsErrorDetails as BetaTooManyReportGroupsErrorDetails,
   };
 }
