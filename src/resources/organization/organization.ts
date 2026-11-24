@@ -230,7 +230,13 @@ import {
   WorkspacesPage,
 } from './workspaces/workspaces';
 import { APIPromise } from '../../core/api-promise';
-import { BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError } from '../../core/error';
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  PermissionDeniedError,
+  ServiceUnavailableError,
+} from '../../core/error';
 import { RequestOptions } from '../../internal/request-options';
 import { startApiCallSpan } from '../../internal/tracing';
 
@@ -244,6 +250,23 @@ export class OrgMemberLimitExceededError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'OrgMemberLimitExceededError';
+}
+
+/**
+ * The API could not confirm that this request came from your organization, so it
+ * refused a change to an API key. If you were updating an API key, the key did not
+ * change. If you were archiving a service account, it is archived, but some of its
+ * API keys are not. If you were removing a user, they are still a member, but they
+ * may be signed out and some of their API keys may be turned off. It is safe to
+ * send the same request again. If the error continues, contact Anthropic support
+ * and give them the `request_id` from this response.
+ */
+export class APIKeyRequesterUnconfirmedError extends PermissionDeniedError {
+  declare readonly errorCode: 'api_key_requester_unconfirmed';
+  declare readonly details: APIKeyRequesterUnconfirmedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'APIKeyRequesterUnconfirmedError';
 }
 
 /**
@@ -319,6 +342,19 @@ export class Organization extends APIResource {
 }
 
 /**
+ * The API could not confirm that this request came from your organization, so it
+ * refused a change to an API key. If you were updating an API key, the key did not
+ * change. If you were archiving a service account, it is archived, but some of its
+ * API keys are not. If you were removing a user, they are still a member, but they
+ * may be signed out and some of their API keys may be turned off. It is safe to
+ * send the same request again. If the error continues, contact Anthropic support
+ * and give them the `request_id` from this response.
+ */
+export interface APIKeyRequesterUnconfirmedErrorDetails {
+  error_code: 'api_key_requester_unconfirmed';
+}
+
+/**
  * Some of the request's changes may have been saved and others not. Send the same
  * request again to finish it; changes already saved aren't repeated.
  */
@@ -380,6 +416,7 @@ export interface RBACRoleNotFoundErrorDetails {
 }
 
 Organization.OrgMemberLimitExceededError = OrgMemberLimitExceededError;
+Organization.APIKeyRequesterUnconfirmedError = APIKeyRequesterUnconfirmedError;
 Organization.RBACRoleNotFoundError = RBACRoleNotFoundError;
 Organization.ConcurrentMembershipChangeError = ConcurrentMembershipChangeError;
 Organization.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
@@ -419,9 +456,11 @@ Organization.RBACRoles = RBACRoles;
 export declare namespace Organization {
   export {
     OrgMemberLimitExceededError as OrgMemberLimitExceededError,
+    APIKeyRequesterUnconfirmedError as APIKeyRequesterUnconfirmedError,
     RBACRoleNotFoundError as RBACRoleNotFoundError,
     ConcurrentMembershipChangeError as ConcurrentMembershipChangeError,
     ChangeOutcomeUnknownError as ChangeOutcomeUnknownError,
+    type APIKeyRequesterUnconfirmedErrorDetails as APIKeyRequesterUnconfirmedErrorDetails,
     type ChangeOutcomeUnknownErrorDetails as ChangeOutcomeUnknownErrorDetails,
     type ConcurrentMembershipChangeErrorDetails as ConcurrentMembershipChangeErrorDetails,
     type OrgMemberLimitExceededErrorDetails as OrgMemberLimitExceededErrorDetails,

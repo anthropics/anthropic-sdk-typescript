@@ -690,6 +690,7 @@ Methods:
 
 Types:
 
+- <code><a href="./src/resources/organization/organization.ts">APIKeyRequesterUnconfirmedErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ChangeOutcomeUnknownErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ConcurrentMembershipChangeErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">OrgMemberLimitExceededErrorDetails</a></code>
@@ -697,6 +698,7 @@ Types:
 - <code><a href="./src/resources/organization/organization.ts">OrganizationRole</a></code>
 - <code><a href="./src/resources/organization/organization.ts">RBACRoleNotFoundErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">OrgMemberLimitExceededError</a></code>
+- <code><a href="./src/resources/organization/organization.ts">APIKeyRequesterUnconfirmedError</a></code>
 - <code><a href="./src/resources/organization/organization.ts">RBACRoleNotFoundError</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ConcurrentMembershipChangeError</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ChangeOutcomeUnknownError</a></code>

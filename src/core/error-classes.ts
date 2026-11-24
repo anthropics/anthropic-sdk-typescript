@@ -71,6 +71,7 @@ import {
   InviteAlreadyExistsError,
 } from '../resources/organization/invites';
 import {
+  APIKeyRequesterUnconfirmedError,
   ChangeOutcomeUnknownError,
   ConcurrentMembershipChangeError,
   OrgMemberLimitExceededError,
@@ -256,6 +257,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 workspace_policy_violation', WorkspacePolicyViolationError],
   ['402 linked_organization_billing_unavailable', LinkedOrganizationBillingUnavailableError],
   ['402 linked_organization_spend_limit_reached', LinkedOrganizationSpendLimitReachedError],
+  ['403 api_key_requester_unconfirmed', APIKeyRequesterUnconfirmedError],
   ['403 api_key_scope_missing', BetaAPIKeyScopeMissingError],
   ['403 cannot_sign_out_managed_member', BetaCannotSignOutManagedMemberError],
   ['403 cannot_sign_out_membership_admin', BetaCannotSignOutMembershipAdminError],

@@ -404,6 +404,7 @@ export type ErrorDetails =
   | CMEKContextUnavailableErrorDetails
   | APIKeysAPI.OrgAPIKeyLimitExceededErrorDetails
   | APIKeysAPI.WorkspaceAPIKeyLimitExceededErrorDetails
+  | OrganizationAPI.APIKeyRequesterUnconfirmedErrorDetails
   | SandboxEgressRestrictedErrorDetails
   | UserProfilesAPI.UserProfileNotFoundErrorDetails
   | ExternalKeysAPI.ExternalKeyInWorkspacePolicyErrorDetails

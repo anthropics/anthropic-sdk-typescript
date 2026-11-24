@@ -92,6 +92,7 @@ export class Users extends APIResource {
    * Remove a member from the organization.
    *
    * @throws {CannotRemoveLastMemberError}
+   * @throws {APIKeyRequesterUnconfirmedError}
    * @throws {SandboxEgressRestrictedError}
    * @throws {ConcurrentMembershipChangeError}
    *
