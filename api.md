@@ -885,6 +885,7 @@ Types:
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">NoBillingWorkspaceRole</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageAttachedDuringArchiveErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageProfileMismatchErrorDetails</a></code>
+- <code><a href="./src/resources/organization/workspaces/workspaces.ts">UserProfileClearedErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">Workspace</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceCreatedIncompleteErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceMember</a></code>
@@ -894,6 +895,7 @@ Types:
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceRole</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">KeyProfileMismatchError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageProfileMismatchError</a></code>
+- <code><a href="./src/resources/organization/workspaces/workspaces.ts">UserProfileClearedError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceMemberLimitExceededError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspacePolicyViolationError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageAttachedDuringArchiveError</a></code>

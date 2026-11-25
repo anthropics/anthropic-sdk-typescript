@@ -424,6 +424,7 @@ export type ErrorDetails =
   | ExternalKeysAPI.ExternalKeyChangedErrorDetails
   | WorkspacesAPI.WorkspaceCreatedIncompleteErrorDetails
   | WorkspacesAPI.StorageProfileMismatchErrorDetails
+  | WorkspacesAPI.UserProfileClearedErrorDetails
   | OrganizationAPI.ChangeOutcomeUnknownErrorDetails
   | WorkspacesAPI.StorageAttachedDuringArchiveErrorDetails
   | WorkspacesAPI.WorkspaceMemberLimitExceededErrorDetails

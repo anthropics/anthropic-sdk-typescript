@@ -122,6 +122,7 @@ export { Federation } from './federation/index';
 export {
   KeyProfileMismatchError,
   StorageProfileMismatchError,
+  UserProfileClearedError,
   WorkspaceMemberLimitExceededError,
   WorkspacePolicyViolationError,
   StorageAttachedDuringArchiveError,
@@ -135,6 +136,7 @@ export {
   type NoBillingWorkspaceRole,
   type StorageAttachedDuringArchiveErrorDetails,
   type StorageProfileMismatchErrorDetails,
+  type UserProfileClearedErrorDetails,
   type Workspace,
   type WorkspaceCreatedIncompleteErrorDetails,
   type WorkspaceMember,

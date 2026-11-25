@@ -65,6 +65,19 @@ export class StorageProfileMismatchError extends BadRequestError {
 }
 
 /**
+ * Deleting a user profile removed it from the Workspace, and a user profile can't
+ * be attached to that Workspace again. Create a new Workspace for the user
+ * profile.
+ */
+export class UserProfileClearedError extends BadRequestError {
+  declare readonly errorCode: 'user_profile_cleared';
+  declare readonly details: UserProfileClearedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'UserProfileClearedError';
+}
+
+/**
  * The workspace has reached the member limit that Anthropic set for it.
  */
 export class WorkspaceMemberLimitExceededError extends BadRequestError {
@@ -178,6 +191,7 @@ export class Workspaces extends APIResource {
    * @throws {ExternalKeyValidationTimedOutError}
    * @throws {KeyProfileMismatchError}
    * @throws {StorageProfileMismatchError}
+   * @throws {UserProfileClearedError}
    * @throws {UserProfileNotFoundError}
    * @throws {WorkspacePolicyViolationError}
    * @throws {SandboxEgressRestrictedError}
@@ -348,6 +362,15 @@ export interface StorageProfileMismatchErrorDetails {
    * The storage setting that doesn't match the Workspace's user profile.
    */
   field: string;
+}
+
+/**
+ * Deleting a user profile removed it from the Workspace, and a user profile can't
+ * be attached to that Workspace again. Create a new Workspace for the user
+ * profile.
+ */
+export interface UserProfileClearedErrorDetails {
+  error_code: 'user_profile_cleared';
 }
 
 export interface Workspace {
@@ -621,6 +644,7 @@ export interface WorkspaceListParams extends PageParams {
 
 Workspaces.KeyProfileMismatchError = KeyProfileMismatchError;
 Workspaces.StorageProfileMismatchError = StorageProfileMismatchError;
+Workspaces.UserProfileClearedError = UserProfileClearedError;
 Workspaces.WorkspaceMemberLimitExceededError = WorkspaceMemberLimitExceededError;
 Workspaces.WorkspacePolicyViolationError = WorkspacePolicyViolationError;
 Workspaces.StorageAttachedDuringArchiveError = StorageAttachedDuringArchiveError;
@@ -633,6 +657,7 @@ export declare namespace Workspaces {
   export {
     KeyProfileMismatchError as KeyProfileMismatchError,
     StorageProfileMismatchError as StorageProfileMismatchError,
+    UserProfileClearedError as UserProfileClearedError,
     WorkspaceMemberLimitExceededError as WorkspaceMemberLimitExceededError,
     WorkspacePolicyViolationError as WorkspacePolicyViolationError,
     StorageAttachedDuringArchiveError as StorageAttachedDuringArchiveError,
@@ -645,6 +670,7 @@ export declare namespace Workspaces {
     type NoBillingWorkspaceRole as NoBillingWorkspaceRole,
     type StorageAttachedDuringArchiveErrorDetails as StorageAttachedDuringArchiveErrorDetails,
     type StorageProfileMismatchErrorDetails as StorageProfileMismatchErrorDetails,
+    type UserProfileClearedErrorDetails as UserProfileClearedErrorDetails,
     type Workspace as Workspace,
     type WorkspaceCreatedIncompleteErrorDetails as WorkspaceCreatedIncompleteErrorDetails,
     type WorkspaceMember as WorkspaceMember,

@@ -213,6 +213,8 @@ import {
   StorageAttachedDuringArchiveErrorDetails,
   StorageProfileMismatchError,
   StorageProfileMismatchErrorDetails,
+  UserProfileClearedError,
+  UserProfileClearedErrorDetails,
   Workspace,
   WorkspaceCreateParams,
   WorkspaceCreatedIncompleteError,
@@ -440,6 +442,7 @@ Organization.CannotRemoveLastMemberError = CannotRemoveLastMemberError;
 Organization.Workspaces = Workspaces;
 Organization.KeyProfileMismatchError = KeyProfileMismatchError;
 Organization.StorageProfileMismatchError = StorageProfileMismatchError;
+Organization.UserProfileClearedError = UserProfileClearedError;
 Organization.WorkspaceMemberLimitExceededError = WorkspaceMemberLimitExceededError;
 Organization.WorkspacePolicyViolationError = WorkspacePolicyViolationError;
 Organization.StorageAttachedDuringArchiveError = StorageAttachedDuringArchiveError;
@@ -555,6 +558,7 @@ export declare namespace Organization {
     Workspaces as Workspaces,
     KeyProfileMismatchError as KeyProfileMismatchError,
     StorageProfileMismatchError as StorageProfileMismatchError,
+    UserProfileClearedError as UserProfileClearedError,
     WorkspaceMemberLimitExceededError as WorkspaceMemberLimitExceededError,
     WorkspacePolicyViolationError as WorkspacePolicyViolationError,
     StorageAttachedDuringArchiveError as StorageAttachedDuringArchiveError,
@@ -567,6 +571,7 @@ export declare namespace Organization {
     type NoBillingWorkspaceRole as NoBillingWorkspaceRole,
     type StorageAttachedDuringArchiveErrorDetails as StorageAttachedDuringArchiveErrorDetails,
     type StorageProfileMismatchErrorDetails as StorageProfileMismatchErrorDetails,
+    type UserProfileClearedErrorDetails as UserProfileClearedErrorDetails,
     type Workspace as Workspace,
     type WorkspaceCreatedIncompleteErrorDetails as WorkspaceCreatedIncompleteErrorDetails,
     type WorkspaceMember as WorkspaceMember,
