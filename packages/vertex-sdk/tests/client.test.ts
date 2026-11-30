@@ -466,6 +466,14 @@ describe('AnthropicVertex', () => {
     });
   });
 
+  test('beta.organization throws an explanatory error', () => {
+    const client = new AnthropicVertex({ region: 'us-east5', projectId: 'test-project' });
+
+    expect(() => (client.beta as any).organization).toThrow(
+      'The Admin API is not available on `AnthropicVertex`',
+    );
+  });
+
   describe('ambient first-party credentials never reach Vertex', () => {
     const mockFetch = vi.fn().mockImplementation(() =>
       Promise.resolve({

@@ -370,9 +370,9 @@ function makeMessagesResource(client: AnthropicBedrock): MessagesResource {
 }
 
 /**
- * The Bedrock API does not currently support prompt caching, token counting, the Batch API or user profiles.
+ * The Bedrock API does not currently support prompt caching, token counting, the Batch API, user profiles or the Admin API.
  */
-type BetaResource = Omit<Resources.Beta, 'promptCaching' | 'messages' | 'userProfiles'> & {
+type BetaResource = Omit<Resources.Beta, 'promptCaching' | 'messages' | 'userProfiles' | 'organization'> & {
   messages: Omit<Resources.Beta['messages'], 'batches' | 'countTokens'>;
 };
 
@@ -389,6 +389,14 @@ function makeBetaResource(client: AnthropicBedrock): BetaResource {
   delete resource.messages.countTokens;
 
   Object.defineProperty(resource, 'userProfiles', { enumerable: false, get: throwUserProfilesUnavailable });
+  Object.defineProperty(resource, 'organization', {
+    enumerable: false,
+    get() {
+      throw new Errors.AnthropicError(
+        'The Admin API is not available on `AnthropicBedrock`. Use `Anthropic` from `@anthropic-ai/sdk` to manage your organization.',
+      );
+    },
+  });
 
   return resource;
 }
