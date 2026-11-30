@@ -7779,8 +7779,8 @@ export interface MessageCreateParamsBase {
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
-   * Some models require the `fast-mode-2026-02-01` beta header for any `speed`
-   * value. See
+   * Some models require the `fast-mode-2026-02-01` beta header when `speed` is
+   * `"fast"`. See
    * [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
    * which models.
    */
@@ -8071,8 +8071,8 @@ export interface MessageCountTokensParams {
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
-   * Some models require the `fast-mode-2026-02-01` beta header for any `speed`
-   * value. See
+   * Some models require the `fast-mode-2026-02-01` beta header when `speed` is
+   * `"fast"`. See
    * [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
    * which models.
    */
