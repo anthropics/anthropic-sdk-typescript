@@ -109,6 +109,8 @@ export {
   BetaApprovalRequiredError,
   BetaHumanReviewNotAvailableError,
   BetaOrganizationNotEligibleError,
+  BetaReportPageTooLargeError,
+  BetaTooManyReportGroupsError,
   BetaAuthorizationCheckUnavailableError,
   Organization,
   type BetaApprovalRequiredErrorDetails,
@@ -117,6 +119,8 @@ export {
   type BetaOrganization,
   type BetaOrganizationNotEligibleErrorDetails,
   type BetaOrganizationRole,
+  type BetaReportPageTooLargeErrorDetails,
+  type BetaTooManyReportGroupsErrorDetails,
 } from './organization';
 export {
   BetaBundleAttachmentNotSupportedError,

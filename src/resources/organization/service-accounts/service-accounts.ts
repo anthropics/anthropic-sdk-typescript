@@ -165,6 +165,7 @@ export class ServiceAccounts extends APIResource {
    * still targets this service account, same as issuer archival; archive those rules
    * first or change their target to another service account.
    *
+   * @throws {APIKeyRequesterUnconfirmedError}
    * @throws {SandboxEgressRestrictedError}
    *
    * @example

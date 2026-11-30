@@ -328,9 +328,9 @@ function makeMessagesResource(client: AnthropicVertex): MessagesResource {
 }
 
 /**
- * The Vertex API does not currently support the Batch API or the user profile endpoints.
+ * The Vertex API does not currently support the Batch API, the user profile endpoints or the Admin API.
  */
-type BetaResource = Omit<Resources.Beta, 'messages' | 'userProfiles'> & {
+type BetaResource = Omit<Resources.Beta, 'messages' | 'userProfiles' | 'organization'> & {
   messages: Omit<Resources.Beta['messages'], 'batches'>;
 };
 
@@ -341,6 +341,14 @@ function makeBetaResource(client: AnthropicVertex): BetaResource {
   delete resource.messages.batches;
 
   Object.defineProperty(resource, 'userProfiles', { enumerable: false, get: throwUserProfilesUnavailable });
+  Object.defineProperty(resource, 'organization', {
+    enumerable: false,
+    get() {
+      throw new AnthropicError(
+        'The Admin API is not available on `AnthropicVertex`. Use `Anthropic` from `@anthropic-ai/sdk` to manage your organization.',
+      );
+    },
+  });
 
   return resource;
 }

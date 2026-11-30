@@ -641,6 +641,8 @@ import {
   WebSearchToolResultErrorObject,
 } from './resources/messages/messages';
 import {
+  APIKeyRequesterUnconfirmedError,
+  APIKeyRequesterUnconfirmedErrorDetails,
   ChangeOutcomeUnknownError,
   ChangeOutcomeUnknownErrorDetails,
   ConcurrentMembershipChangeError,
@@ -2309,6 +2311,7 @@ Anthropic.UserProfileBillingNotAuthorizedError = UserProfileBillingNotAuthorized
 Anthropic.UserProfileNotBillableError = UserProfileNotBillableError;
 Anthropic.Organization = Organization;
 Anthropic.OrgMemberLimitExceededError = OrgMemberLimitExceededError;
+Anthropic.APIKeyRequesterUnconfirmedError = APIKeyRequesterUnconfirmedError;
 Anthropic.RBACRoleNotFoundError = RBACRoleNotFoundError;
 Anthropic.ConcurrentMembershipChangeError = ConcurrentMembershipChangeError;
 Anthropic.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
@@ -2937,9 +2940,11 @@ export declare namespace Anthropic {
   export {
     Organization as Organization,
     OrgMemberLimitExceededError as OrgMemberLimitExceededError,
+    APIKeyRequesterUnconfirmedError as APIKeyRequesterUnconfirmedError,
     RBACRoleNotFoundError as RBACRoleNotFoundError,
     ConcurrentMembershipChangeError as ConcurrentMembershipChangeError,
     ChangeOutcomeUnknownError as ChangeOutcomeUnknownError,
+    type APIKeyRequesterUnconfirmedErrorDetails as APIKeyRequesterUnconfirmedErrorDetails,
     type ChangeOutcomeUnknownErrorDetails as ChangeOutcomeUnknownErrorDetails,
     type ConcurrentMembershipChangeErrorDetails as ConcurrentMembershipChangeErrorDetails,
     type OrgMemberLimitExceededErrorDetails as OrgMemberLimitExceededErrorDetails,

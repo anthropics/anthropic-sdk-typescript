@@ -749,6 +749,18 @@ describe('AnthropicBedrock user profiles', () => {
   });
 });
 
+test('beta.organization throws an explanatory error', () => {
+  const client = new AnthropicBedrock({
+    awsAccessKey: 'access-key',
+    awsSecretKey: 'secret-key',
+    awsRegion: 'us-east-1',
+  });
+
+  expect(() => (client.beta as any).organization).toThrow(
+    'The Admin API is not available on `AnthropicBedrock`',
+  );
+});
+
 describe('AnthropicBedrock user agent', () => {
   test('is a hardcoded string', async () => {
     const originalName = AnthropicBedrock.name;

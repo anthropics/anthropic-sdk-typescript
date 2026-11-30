@@ -548,10 +548,12 @@ export {
 } from './models';
 export {
   OrgMemberLimitExceededError,
+  APIKeyRequesterUnconfirmedError,
   RBACRoleNotFoundError,
   ConcurrentMembershipChangeError,
   ChangeOutcomeUnknownError,
   Organization,
+  type APIKeyRequesterUnconfirmedErrorDetails,
   type ChangeOutcomeUnknownErrorDetails,
   type ConcurrentMembershipChangeErrorDetails,
   type OrgMemberLimitExceededErrorDetails,

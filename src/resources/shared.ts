@@ -404,6 +404,7 @@ export type ErrorDetails =
   | CMEKContextUnavailableErrorDetails
   | APIKeysAPI.OrgAPIKeyLimitExceededErrorDetails
   | APIKeysAPI.WorkspaceAPIKeyLimitExceededErrorDetails
+  | OrganizationAPI.APIKeyRequesterUnconfirmedErrorDetails
   | SandboxEgressRestrictedErrorDetails
   | UserProfilesAPI.UserProfileNotFoundErrorDetails
   | ExternalKeysAPI.ExternalKeyInWorkspacePolicyErrorDetails
@@ -423,6 +424,7 @@ export type ErrorDetails =
   | ExternalKeysAPI.ExternalKeyChangedErrorDetails
   | WorkspacesAPI.WorkspaceCreatedIncompleteErrorDetails
   | WorkspacesAPI.StorageProfileMismatchErrorDetails
+  | WorkspacesAPI.UserProfileClearedErrorDetails
   | OrganizationAPI.ChangeOutcomeUnknownErrorDetails
   | WorkspacesAPI.StorageAttachedDuringArchiveErrorDetails
   | WorkspacesAPI.WorkspaceMemberLimitExceededErrorDetails
@@ -470,6 +472,8 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaStorageProfileStillRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageChangedConcurrentlyErrorDetails
   | OrganizationWorkspacesAPI.BetaWorkspaceChangedConcurrentlyErrorDetails
+  | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
+  | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails
   | BetaAPI.BetaUnsupportedCharsetErrorDetails
   | PluginsAPI.BetaPluginNameTakenErrorDetails
