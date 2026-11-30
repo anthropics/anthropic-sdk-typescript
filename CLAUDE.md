@@ -60,7 +60,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 - **Fixing one stream and not the other.** `MessageStream` and `BetaMessageStream` are parallel. Report a stream error only through `#handleError`.
 - **Throwing on an unknown union member.** Handle the known cases in a `switch`. Where a missed member would cause a bug, end it with `default: checkNever(value)` from `src/internal/utils/values.ts`. `checkNever` takes a `never`, so it stops compiling when a known member is unhandled, and it does nothing at runtime.
 - **Validating what the API validates.** Don't re-validate the tool input the model sent against its schema. A path outside the working directory is something the API never sees, so a client-side check covers it. `AgentToolContext.maxFileBytes` is a configurable cap.
-- **Retry loops that differ from the client.** Add jitter with `applyJitter`, and cap delays with `Math.min`.
+- **Retry loops that differ from the client.** Randomize delays with `jitter`, and cap them with `backoff` or `Math.min`.
 - **Leaking through abort listeners.** `makeCleanup` in `src/internal/request-signal.ts` builds its listener in a separate function, as `_makeAbort` does. Link controllers with `linkAbort`, and call the cleanup function it returns.
 
 ### Style notes

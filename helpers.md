@@ -752,13 +752,13 @@ The computer toolset has its own guide, [computer-toolset.md](computer-toolset.m
 
 The SDK exposes a few building blocks for serving managed-agents sessions from a self-hosted environment:
 
-- `client.beta.environments.work.worker({ ... })` (returns an `EnvironmentWorker`, also exported from `@anthropic-ai/sdk/helpers/beta/environments`) — the full worker: polls for work, and for each claimed session sets up the workdir + downloads the agent's skills, runs the local tools against the session's `agent.tool_use` events while heartbeating the work-item lease, force-stops the work on exit, cleans up the downloaded skills, and loops. If the session has already terminated, which includes an archived one, it force-stops the work without downloading skills or running any tools. `worker.handleItem(...)` runs that same per-item flow for a single work item you've already claimed; with no arguments it reads the work id / environment id / session id from `ANTHROPIC_WORK_ID` / `ANTHROPIC_ENVIRONMENT_ID` / `ANTHROPIC_SESSION_ID` (the env vars `ant worker poll --on-work` sets) and the environment key from `ANTHROPIC_ENVIRONMENT_KEY`. `environmentId` / `environmentKey` are only needed by `run()`'s poll loop — `handleItem()` works without them. Composed from the two pieces below.
-- `client.beta.environments.work.poller(...)` — polling only (a `WorkPoller`): claims work items from an environment, ack's each one before yielding it, and posts `stop` automatically when the consumer's loop body returns or the iteration ends.
-- `client.beta.sessions.events.toolRunner(...)` — the sessions-side counterpart to `client.beta.messages.toolRunner` (a `SessionToolRunner`): for each `agent.tool_use` event the agent emits during a session, runs the matching tool from your registry, posts the result back, and yields a `DispatchedToolCall` so you can observe what happened. Internally drives event-stream reconnect and result posting; it does not touch the work-item lease.
+- `client.beta.environments.work.worker({ ... })` — the full worker (an `EnvironmentWorker`, also exported from `@anthropic-ai/sdk/helpers/beta/environments`): polls the environment for work and, for each session, sets up the workdir and skills, runs your tools, and keeps the work item alive until the session is done. `worker.handleItem(...)` does the same for one item you've already claimed.
+- `client.beta.environments.work.poller(...)` — polling only (a `WorkPoller`): claims work items and yields each one, and stops the item when your loop body returns.
+- `client.beta.sessions.events.toolRunner(...)` — the sessions-side counterpart to `client.beta.messages.toolRunner` (a `SessionToolRunner`): runs the matching tool for each call the session is waiting on, posts the result, and yields a `DispatchedToolCall`. Use it directly to observe each call. It sends no heartbeats for the work item; the worker does.
 
 The tool implementations themselves live in a separate Node-only module — `@anthropic-ai/sdk/tools/agent-toolset/node` — alongside `@anthropic-ai/sdk/tools/memory/node`. `betaAgentToolset20260401(ctx)` returns the standard `agent_toolset_20260401` set (`bash`, `read`, `write`, `edit`, `glob`, `grep`) as `BetaRunnableTool` objects, the same shape `client.beta.messages.toolRunner` accepts. The individual factories — `betaBashTool`, `betaReadTool`, `betaWriteTool`, `betaEditTool`, `betaGlobTool`, `betaGrepTool` — are exported too.
 
-> **Node 22+ required.** The agent toolset uses the native `fs.glob` (added in Node 22) for its `glob` tool, so `@anthropic-ai/sdk/tools/agent-toolset/node` requires Node 22 or newer. The rest of the SDK still supports Node 18+.
+> **Node 22+ required.** The agent toolset uses the native `fs.glob` (added in Node 22) for its `glob` tool, so `@anthropic-ai/sdk/tools/agent-toolset/node` requires Node 22 or newer.
 
 ```ts
 import Anthropic from '@anthropic-ai/sdk';
@@ -766,10 +766,7 @@ import { betaAgentToolset20260401 } from '@anthropic-ai/sdk/tools/agent-toolset/
 
 const client = new Anthropic();
 
-// One-stop worker: poll → run the toolset for each session → force-stop → loop.
-// `tools` is a factory so `betaAgentToolset20260401` is bound to each session's workdir/id.
-// `environmentKey` is the runner's single credential — it authenticates both the
-// work-poll calls and every per-session call (event stream, heartbeat, force-stop).
+// `tools` is a factory, called with the context of each session.
 await client.beta.environments.work
   .worker({
     environmentId: process.env.ANTHROPIC_ENVIRONMENT_ID!,
@@ -780,13 +777,13 @@ await client.beta.environments.work
   .run(AbortSignal.timeout(60 * 60_000));
 ```
 
-If you already hold a claimed work item — e.g. an `ant worker poll --on-work` script handed one to a fresh process — call `handleItem` to run just the per-item flow (build the workdir + skills, run the session's tools while heartbeating the lease, force-stop on exit). Inside that command the work id / environment id / session id / environment key are already in the environment, so the sandbox case is just:
+If you already hold a claimed work item — e.g. an `ant beta:worker poll --on-work` script handed one to a fresh process — call `handleItem`. With no arguments it reads `ANTHROPIC_WORK_ID`, `ANTHROPIC_ENVIRONMENT_ID`, `ANTHROPIC_SESSION_ID` and `ANTHROPIC_ENVIRONMENT_KEY`, so inside that command it is just:
 
 ```ts
 await client.beta.environments.work.worker({ workdir: '/workspace', tools }).handleItem();
 ```
 
-Pass the values explicitly when you have the objects in hand (e.g. you iterate the poller yourself):
+Pass the values explicitly when you have the objects in hand (e.g. you iterate the poller yourself, with `autoStop: false` because `handleItem` stops the item):
 
 ```ts
 await client.beta.environments.work.worker({ workdir: '/workspace', tools }).handleItem({
@@ -794,6 +791,7 @@ await client.beta.environments.work.worker({ workdir: '/workspace', tools }).han
   environmentId: work.environment_id,
   sessionId: work.data.id,
   environmentKey: process.env.ANTHROPIC_ENVIRONMENT_KEY!,
+  workSecret: work.secret ?? undefined,
 });
 ```
 
@@ -804,7 +802,9 @@ const tools = betaAgentToolset20260401(ctx).filter((t) => t.name !== 'grep'); //
 const tools = [...betaAgentToolset20260401(ctx), myCustomTool]; // extend with any BetaRunnableTool
 ```
 
-> **Keep custom tools non-blocking.** The worker renews the work-item lease on the same event loop that runs your tools, so a `run` that blocks synchronously (a CPU-bound loop, `fs.readFileSync`, `execSync`) stops the heartbeat and can cost the worker its lease. Await async APIs instead, or move CPU-heavy work to a `worker_threads` worker or child process. The built-in `agent_toolset_20260401` tools are already async.
+> **Calls run one at a time by default.** Pass a higher `maxConcurrentCalls` (`null` for no limit) to run the calls of different session threads concurrently. Your tools must then be safe to call concurrently.
+
+> **Keep custom tools non-blocking.** A `run` that blocks the event loop (a CPU-bound loop, `fs.readFileSync`, `execSync`) can cost the worker its work item, so await async APIs or move CPU-heavy work to a worker thread or child process. An interrupt or the 325 s limit can cancel a call, so honor `context?.signal`, from the second argument of `run`.
 
 If you want the pieces separately — e.g. to observe each tool call, or to manage the work lifecycle yourself — drive the poller and the session tool runner directly:
 
@@ -816,8 +816,7 @@ import {
 } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 
 const environmentKey = process.env.ANTHROPIC_ENVIRONMENT_KEY!;
-// The environment key authenticates the per-session calls too — scope a client to it.
-// It replaces the client's own credential on the copy.
+// The per-session calls authenticate with the environment key too.
 const sessionClient = client.withOptions({ authToken: environmentKey });
 
 for await (const work of client.beta.environments.work.poller({
@@ -825,11 +824,8 @@ for await (const work of client.beta.environments.work.poller({
   environmentKey,
 })) {
   if (work.data.type !== 'session') continue;
-  // Setting `client` + `sessionId` makes `setupSkills` fetch the session's
-  // resolved agent and download each of its skills into `{workdir}/skills/<name>/`
-  // (via `client.beta.skills.versions.download`). Call it before the tool runner;
-  // it returns a cleanup function to call once the work item is done.
   const ctx: AgentToolContext = { workdir: '/workspace', client, sessionId: work.data.id };
+  // Downloads the session's skills into `{workdir}/skills/<name>/`.
   const cleanupSkills = await setupSkills(ctx);
   try {
     for await (const call of sessionClient.beta.sessions.events.toolRunner(work.data.id, {
@@ -843,6 +839,6 @@ for await (const work of client.beta.environments.work.poller({
 }
 ```
 
-The toolset executes shell and file operations directly on the host. Run it inside a container or other isolation boundary you control. Files and directories that `write`/`edit` create are owner-only (`0o600`/`0o700`) whatever the process umask, so other local users can't read what an agent wrote; a file that already exists keeps its mode when it is rewritten.
+The toolset executes shell and file operations directly on the host. Run it inside a container or other isolation boundary you control.
 
 See [`examples/managed-agents-self-hosted-sandbox-worker.ts`](examples/managed-agents-self-hosted-sandbox-worker.ts) for a complete example.

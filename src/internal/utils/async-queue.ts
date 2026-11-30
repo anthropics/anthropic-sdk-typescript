@@ -4,8 +4,7 @@ export type AsyncQueueResult<T> = { done: false; value: T } | { done: true; valu
  * Async queue that bridges background producers to `AsyncIterator`-style
  * readers, first come first served. Producers `push()` items; a reader awaits
  * `next()`. `close()` is idempotent and wakes any pending `next()` with
- * `done: true`. `tryShift()` synchronously drains remaining items after
- * iteration has been signalled to stop.
+ * `done: true`.
  */
 export class AsyncQueue<T> {
   #items: T[] = [];
@@ -57,10 +56,5 @@ export class AsyncQueue<T> {
       this.#waiters.push(waiter);
       signal?.addEventListener('abort', onAbort, { once: true });
     });
-  }
-
-  /** Synchronously remove and return the next buffered item, or `undefined` if empty. */
-  tryShift(): T | undefined {
-    return this.#items.shift();
   }
 }

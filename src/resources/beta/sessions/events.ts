@@ -154,11 +154,11 @@ export class Events extends APIResource {
   }
 
   /**
-   * Attach to a session and dispatch every incoming `agent.tool_use` and
-   * `agent.custom_tool_use` event to a local tool registry, sending the matching
-   * result back (`user.tool_result` / `user.custom_tool_result`). The
+   * Attach to a session and dispatch each `agent.tool_use` and
+   * `agent.custom_tool_use` call it is waiting on to a local tool registry, sending
+   * the matching result back (`user.tool_result` / `user.custom_tool_result`). The
    * sessions-side counterpart to `client.beta.messages.toolRunner`: yields one
-   * entry per completed tool call so callers can observe each dispatch (and
+   * entry per tool call so callers can observe each dispatch (and
    * `break` to abort cleanly).
    *
    * @example

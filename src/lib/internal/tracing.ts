@@ -9,6 +9,7 @@ export { endAnthropicApiCallSpanWhenStreamEnds, recordStreamedMessageContent } f
 export {
   endEnvironmentWorkSpan,
   failEnvironmentWorkSpan,
+  inEnvironmentWorkSpan,
   startEnvironmentWorkSpan,
   withEnvironmentWorkSpan,
 } from './tracing/environments';
