@@ -5298,8 +5298,6 @@ export type Model =
   | 'claude-haiku-4-5-20251001'
   | 'claude-opus-4-5'
   | 'claude-opus-4-5-20251101'
-  | 'claude-sonnet-4-5'
-  | 'claude-sonnet-4-5-20250929'
   | (string & {});
 
 export interface OutputConfig {
