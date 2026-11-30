@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.3...bedrock-sdk-v1.1.4) (2026-11-30)
+
+### Bug Fixes
+
+* **bedrock:** refuse the Admin API with a clear error
+
+  `organization` is no longer on the type of `AnthropicBedrock['beta']`, and reading it throws an `AnthropicError`.
+
 ## [1.1.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.2...bedrock-sdk-v1.1.3) (2026-11-20)
 
 ### Bug Fixes
