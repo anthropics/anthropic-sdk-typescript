@@ -310,6 +310,7 @@ export class Messages extends APIResource {
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
+   * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
    *
    * @example

@@ -121,6 +121,7 @@ import {
   RequestBodyEncodingUnsupportedError,
   RequestBodyTooLargeAfterDecodingError,
   SandboxEgressRestrictedError,
+  StorageNotReadyError,
   WorkspaceHumanReviewDisabledError,
 } from './resources/shared';
 import {
@@ -2347,6 +2348,7 @@ Anthropic.EnforcedSpendLimitReachedError = EnforcedSpendLimitReachedError;
 Anthropic.RampLimitExceededError = RampLimitExceededError;
 Anthropic.CMEKContextUnavailableError = CMEKContextUnavailableError;
 Anthropic.CMEKKeyUnreachableError = CMEKKeyUnreachableError;
+Anthropic.StorageNotReadyError = StorageNotReadyError;
 
 export declare namespace Anthropic {
   export type RequestOptions = Opts.RequestOptions;
@@ -3023,6 +3025,7 @@ export declare namespace Anthropic {
     RampLimitExceededError as RampLimitExceededError,
     CMEKContextUnavailableError as CMEKContextUnavailableError,
     CMEKKeyUnreachableError as CMEKKeyUnreachableError,
+    StorageNotReadyError as StorageNotReadyError,
   };
 
   export type APIErrorObject = API.APIErrorObject;
@@ -3058,6 +3061,7 @@ export declare namespace Anthropic {
   export type RequestBodyEncodingUnsupportedErrorDetails = API.RequestBodyEncodingUnsupportedErrorDetails;
   export type RequestBodyTooLargeAfterDecodingErrorDetails = API.RequestBodyTooLargeAfterDecodingErrorDetails;
   export type SandboxEgressRestrictedErrorDetails = API.SandboxEgressRestrictedErrorDetails;
+  export type StorageNotReadyErrorDetails = API.StorageNotReadyErrorDetails;
   export type WorkspaceHumanReviewDisabledErrorDetails = API.WorkspaceHumanReviewDisabledErrorDetails;
   export type AuthenticationError = API.AuthenticationError;
   export type InvalidRequestError = API.InvalidRequestError;
