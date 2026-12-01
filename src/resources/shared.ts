@@ -258,6 +258,18 @@ export class CMEKKeyUnreachableError extends ServiceUnavailableError {
   static override readonly _errorName: string = 'CMEKKeyUnreachableError';
 }
 
+/**
+ * This workspace isn't ready yet: it's still being connected to its storage. Try
+ * again in a few minutes.
+ */
+export class StorageNotReadyError extends ServiceUnavailableError {
+  declare readonly errorCode: 'storage_not_ready';
+  declare readonly details: StorageNotReadyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'StorageNotReadyError';
+}
+
 export interface APIErrorObject {
   /**
    * A human-readable explanation of the error. Its wording can change, so don't
@@ -396,6 +408,7 @@ export type ErrorDetails =
   | EnforcedSpendLimitReachedErrorDetails
   | RampLimitExceededErrorDetails
   | CMEKKeyUnreachableErrorDetails
+  | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails
   | WorkspaceHumanReviewDisabledErrorDetails
   | FilesAPI.StorageQuotaExceededErrorDetails
@@ -691,6 +704,14 @@ export interface RequestBodyTooLargeAfterDecodingErrorDetails {
  */
 export interface SandboxEgressRestrictedErrorDetails {
   error_code: 'sandbox_egress_restricted';
+}
+
+/**
+ * This workspace isn't ready yet: it's still being connected to its storage. Try
+ * again in a few minutes.
+ */
+export interface StorageNotReadyErrorDetails {
+  error_code: 'storage_not_ready';
 }
 
 /**

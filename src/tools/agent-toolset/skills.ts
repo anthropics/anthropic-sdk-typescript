@@ -17,19 +17,22 @@ import {
   searchPathOutside,
 } from './fs-util';
 import type { AgentToolContext } from './node';
+import type { BetaManagedAgentsSessionAgent } from '../../resources/beta/sessions/sessions';
 
 const fs = fssync.promises;
 
 /**
- * Download the session agent's skills into `{ctx.workdir}/skills/<name>/`.
+ * Download the skills of the session's agent and of its subagents into `{ctx.workdir}/skills/<name>/`.
  *
  * No-op (returns a no-op cleanup) unless `ctx.client` is set together with
  * `ctx.session` (or the deprecated `ctx.sessionId`). Reads the resolved agent
  * off the session and, for each skill, fetches its files via
  * `client.beta.skills.versions.download` and extracts the archive (a zip or
  * tar.* archive) into a directory named after the skill. A failure on one skill
- * is logged and does not block the others. Call this before starting the
- * session tool runner (e.g. right after the bash session / workdir is ready).
+ * is logged, leaves a directory already at its destination as it was, and does
+ * not block the others. A skill is skipped if an earlier one was extracted to its
+ * directory, and the agent's come before its subagents'. Call this before starting
+ * the session tool runner (e.g. right after the bash session / workdir is ready).
  *
  * The `tar` and `unzip` that extract an archive, and a helper they start such as
  * `gzip`, come only from the `PATH` entries outside `ctx.workdir` and
@@ -52,7 +55,10 @@ const fs = fssync.promises;
  * created — call it once the work item is done so downloaded skills do not
  * accumulate in the workdir across sessions.
  */
-export async function setupSkills(ctx: AgentToolContext): Promise<() => Promise<void>> {
+export function setupSkills(ctx: AgentToolContext): Promise<() => Promise<void>>;
+/** @internal */
+export function setupSkills(ctx: AgentToolContext, signal: AbortSignal): Promise<() => Promise<void>>;
+export async function setupSkills(ctx: AgentToolContext, signal?: AbortSignal): Promise<() => Promise<void>> {
   const { client, sessionId } = ctx;
   if (!client) return async () => {};
   const log = loggerFor(client);
@@ -70,9 +76,10 @@ export async function setupSkills(ctx: AgentToolContext): Promise<() => Promise<
   }
   const skillsRoot = path.resolve(ctx.workdir, 'skills');
   const created: string[] = [];
-  for (const skill of session.agent.skills) {
+  for (const skill of skillsWithSubagents(session.agent)) {
     try {
-      const version = await client.beta.skills.versions.retrieve(skill.version, { skill_id: skill.skill_id });
+      const params = { skill_id: skill.skill_id };
+      const version = await client.beta.skills.versions.retrieve(skill.version, params, { signal });
       // The directory is the skill's name, reduced to a single safe path
       // component so a hostile name can't escape `skillsRoot`.
       let dirname = path.basename(version.name.trim());
@@ -85,13 +92,18 @@ export async function setupSkills(ctx: AgentToolContext): Promise<() => Promise<
         });
         continue;
       }
+      if (await isAmong(dest, created)) {
+        log.warn(`an earlier skill has the name ${JSON.stringify(version.name)}; skipping`, {
+          component: 'agent-tool-context',
+          skill_id: skill.skill_id,
+        });
+        continue;
+      }
       // `skill.version` may be the alias `"latest"`, which only the retrieve
       // endpoint resolves; download by the concrete id it returned.
-      const resp = await client.beta.skills.versions.download(version.id, { skill_id: skill.skill_id });
-      await fs.rm(dest, { recursive: true, force: true });
-      await fs.mkdir(dest, { recursive: true, mode: DIR_CREATE_MODE });
+      const resp = await client.beta.skills.versions.download(version.id, params, { signal });
+      await extractAndReplace(resp, dest, [ctx.workdir, ...(ctx.allowedRoots ?? [])]);
       created.push(dest);
-      await extractArchive(resp, dest, [ctx.workdir, ...(ctx.allowedRoots ?? [])]);
       log.info('downloaded skill', {
         component: 'agent-tool-context',
         skill_id: skill.skill_id,
@@ -99,6 +111,7 @@ export async function setupSkills(ctx: AgentToolContext): Promise<() => Promise<
         dest,
       });
     } catch (e) {
+      if (signal?.aborted) break;
       log.warn('failed to download skill', {
         component: 'agent-tool-context',
         skill_id: skill.skill_id,
@@ -113,6 +126,54 @@ export async function setupSkills(ctx: AgentToolContext): Promise<() => Promise<
       });
     }
   };
+}
+
+function skillsWithSubagents({ skills, multiagent }: BetaManagedAgentsSessionAgent) {
+  const subagents =
+    multiagent?.type === 'coordinator' ? multiagent.agents
+    : multiagent?.type === 'multiagent_20261001' ?
+      [multiagent.subagents, multiagent.workflows].flatMap((member) =>
+        member.type === 'enabled' ? member.predefined_agents : [],
+      )
+    : [];
+  const all = [...skills, ...subagents.flatMap((agent) => (agent.type === 'agent' ? agent.skills : []))];
+  return all.filter((skill, i) => all.findIndex(({ skill_id }) => skill_id === skill.skill_id) === i);
+}
+
+/** Asks the file system, because different names can refer to the same entry. */
+async function isAmong(file: string, others: string[]): Promise<boolean> {
+  for (const other of others) {
+    try {
+      const [a, b] = [await fs.lstat(file, { bigint: true }), await fs.lstat(other, { bigint: true })];
+      if (a.dev === b.dev && a.ino === b.ino) return true;
+    } catch (e) {
+      if (errnoCode(e) !== 'ENOENT') throw e;
+    }
+  }
+  return false;
+}
+
+/** Replaces `dest` only once the whole archive is extracted. */
+async function extractAndReplace(
+  resp: Response,
+  dest: string,
+  toolsNotInside: readonly string[],
+): Promise<void> {
+  await fs.mkdir(path.dirname(dest), { recursive: true, mode: DIR_CREATE_MODE });
+  const work = await fs.mkdtemp(path.join(path.dirname(dest), '.skill-'));
+  try {
+    const stage = path.join(work, 'stage');
+    await fs.mkdir(stage, { mode: DIR_CREATE_MODE });
+    await extractArchive(resp, stage, toolsNotInside);
+    await fs.rename(dest, path.join(work, 'replaced')).catch(async (e) => {
+      // overlayfs cannot rename a directory of a lower layer, such as one from a container image.
+      if (errnoCode(e) === 'EXDEV') await fs.rm(dest, { recursive: true, force: true });
+      else if (errnoCode(e) !== 'ENOENT') throw e;
+    });
+    await fs.rename(stage, dest);
+  } finally {
+    await fs.rm(work, { recursive: true, force: true });
+  }
 }
 
 /** Reject archive members that are absolute or contain a `..` component. */
@@ -269,6 +330,9 @@ async function runArchiveTool(
       cwd: path.dirname(file),
       env,
     });
+    proc.on('error', reject);
+    // It could not start, and may have no pipes.
+    if (proc.pid === undefined) return;
     const output = { stdout: '', stderr: '' };
     let overLimit = false;
     for (const pipe of ['stdout', 'stderr'] as const) {
@@ -279,7 +343,6 @@ async function runArchiveTool(
         proc.kill();
       });
     }
-    proc.on('error', reject);
     proc.on('close', (code, signal) => {
       if (overLimit) {
         reject(

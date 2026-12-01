@@ -1,5 +1,5 @@
 import { context, trace, ROOT_CONTEXT, type Context, type ContextManager } from '@opentelemetry/api';
-import { SessionToolRunner } from '@anthropic-ai/sdk/lib/tools/SessionToolRunner';
+import type { SessionToolRunner } from '@anthropic-ai/sdk/lib/tools/SessionToolRunner';
 import {
   exporter,
   openSpans,
@@ -15,6 +15,7 @@ import {
   onlySpan,
   parentId,
 } from './utils';
+import { call, requiringAction, run } from '../lib/tools/fake-sessions-api';
 
 /**
  * A context manager that does not follow promises, as the one of a browser: a context is active
@@ -183,39 +184,21 @@ describe('OpenTelemetry spans with a context manager that does not follow promis
   });
 
   test('a Sessions tool span is under the span that is current where the loop starts', async () => {
-    const { client } = makeClient([json({})]);
-    const fake = {
-      openTelemetry: client.openTelemetry,
-      _tracer: provider.getTracer('test'),
-      beta: {
-        sessions: {
-          events: {
-            list: async function* () {},
-            send: client.beta.sessions.events.send.bind(client.beta.sessions.events),
-            stream: async () =>
-              (async function* () {
-                yield { type: 'agent.custom_tool_use', id: 'sevt_1', name: 'get_weather', input: {} };
-                yield { type: 'session.status_terminated', id: 'sevt_2' };
-              })(),
-          },
-        },
-      },
-    };
     let currentInTool: string | undefined;
     const tool = weatherTool(async () => {
       currentInTool = trace.getActiveSpan()?.spanContext().spanId;
       return 'sunny';
     });
-    const calls = new SessionToolRunner('sesn_1', {
-      client: fake as never,
-      maxIdleMs: 0,
-      tools: [{ ...tool, description: 'weather' }],
-    })[Symbol.asyncIterator]();
+    const consumer = async (runner: SessionToolRunner) => {
+      const calls = runner[Symbol.asyncIterator]();
+      await withCurrentSpan('app', () => calls.next());
+      await calls.return?.();
+    };
 
-    let next = await withCurrentSpan('app', () => calls.next());
-    while (!next.done) {
-      next = await calls.next();
-    }
+    await run(requiringAction([call('a', { name: 'get_weather', custom: true })]), {
+      tools: [tool],
+      consumer,
+    });
 
     const toolSpan = onlySpan('anthropic.custom_tool_use get_weather');
     expect(parentId(toolSpan)).toBe(onlySpan('app').spanContext().spanId);

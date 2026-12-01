@@ -81,6 +81,11 @@ export class SessionMemoryStores {
     return nodeOnly('SessionMemoryStores');
   }
 
+  /** @internal */
+  restoreMissing(): Promise<void> {
+    return nodeOnly('SessionMemoryStores');
+  }
+
   syncIfDue(): Promise<void> {
     return nodeOnly('SessionMemoryStores');
   }

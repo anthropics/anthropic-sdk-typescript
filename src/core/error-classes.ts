@@ -19,6 +19,7 @@ import {
   RequestBodyEncodingUnsupportedError,
   RequestBodyTooLargeAfterDecodingError,
   SandboxEgressRestrictedError,
+  StorageNotReadyError,
   WorkspaceHumanReviewDisabledError,
 } from '../resources/shared';
 import {
@@ -308,6 +309,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['503 cmek_context_unavailable', CMEKContextUnavailableError],
   ['503 cmek_key_unreachable', CMEKKeyUnreachableError],
   ['503 registration_pending', BetaRegistrationPendingError],
+  ['503 storage_not_ready', StorageNotReadyError],
   ['503 workspace_created_incomplete', WorkspaceCreatedIncompleteError],
   ['529 compaction_unavailable', CompactionUnavailableError],
 ]);

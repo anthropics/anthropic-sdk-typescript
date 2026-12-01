@@ -35,6 +35,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">StorageNotReadyErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">AuthenticationError</a></code>
 - <code><a href="./src/resources/shared.ts">InvalidRequestError</a></code>
@@ -63,6 +64,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">RampLimitExceededError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKContextUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyUnreachableError</a></code>
+- <code><a href="./src/resources/shared.ts">StorageNotReadyError</a></code>
 
 # Messages
 

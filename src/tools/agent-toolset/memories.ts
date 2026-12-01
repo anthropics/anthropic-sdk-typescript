@@ -14,9 +14,11 @@ import { crypto, path } from '../../internal/node';
 import type { Anthropic } from '../../client';
 import { AnthropicError } from '../../core/error';
 import { loggerFor, type Logger } from '../../internal/utils/log';
+import { withDeadline } from '../../internal/utils/abort';
 import { decodeUTF8 } from '../../internal/utils/bytes';
 import { isStatus } from '../../internal/utils/backoff';
 import { isPathLegal, FileStoreError, LocalFileStore, type FileStore } from '../../internal/file-store';
+import { checkJSON } from '../../lib/internal/check-json';
 import type { BetaManagedAgentsSession } from '../../resources/beta/sessions/sessions';
 import type { BetaManagedAgentsMemoryStoreResource } from '../../resources/beta/sessions/resources';
 import type {
@@ -37,7 +39,7 @@ export type MemoryDeleteMode = 'enabled' | 'log_only' | 'disabled';
 /**
  * Time bound the worker puts on each teardown pass — the final
  * {@link SessionMemoryStores.finish}, then {@link SessionMemoryStores.flushWrites} —
- * so a slow server cannot stall teardown.
+ * so a slow server cannot stall teardown. It also bounds each upload.
  */
 export const MEMORY_FLUSH_TIMEOUT_MS = 30_000;
 
@@ -127,8 +129,10 @@ type AttachedStore = {
   baseline: Map<string, string>;
   /** `{rel → sha}` the server refused; retried only after the file changes. */
   refusedShas: Map<string, string>;
-  /** `{rel → Date.now()}` when first seen missing locally. */
+  /** `{rel → performance.now()}` when first seen missing locally. */
   pendingDeletes: Map<string, number>;
+  /** `{rel → performance.now()}` when missing after a call was stopped. Pulled again, never deleted. */
+  toRestore: Map<string, number>;
   /**
    * `{rel → sha}` of content sent whose outcome is unknown — recorded before
    * the request, dropped after a successful response, else settled by the
@@ -232,7 +236,7 @@ export interface SessionMemoryStoresOptions {
  * use. The worker builds one on its token-scoped sub-client (the memory
  * endpoints reject the environment key): `syncIfDue` after each tool call,
  * `finish` once at a clean end, a bounded {@link SessionMemoryStores.flushWrites}
- * in every teardown, `dispose` last.
+ * when the session goes idle and in every teardown, `dispose` last.
  */
 export class SessionMemoryStores {
   readonly #client: Anthropic;
@@ -251,7 +255,7 @@ export class SessionMemoryStores {
     checkMemorySyncInterval(this.#syncIntervalMs, 'syncIntervalMs');
     this.#syncDeletions = opts.syncDeletions ?? 'enabled';
     this.#log = loggerFor(client);
-    this.#lastSyncAt = Date.now();
+    this.#lastSyncAt = performance.now();
   }
 
   /**
@@ -303,7 +307,10 @@ export class SessionMemoryStores {
    * `session` arrives already fetched — one snapshot shared with the skills
    * download, so the two cannot disagree about the resources.
    */
-  async download(session: BetaManagedAgentsSession): Promise<void> {
+  download(session: BetaManagedAgentsSession): Promise<void>;
+  /** @internal */
+  download(session: BetaManagedAgentsSession, signal: AbortSignal): Promise<void>;
+  async download(session: BetaManagedAgentsSession, signal?: AbortSignal): Promise<void> {
     for (const resource of session.resources) {
       if (resource.type !== 'memory_store') continue;
       const root = this.#storeRoot(resource);
@@ -317,6 +324,7 @@ export class SessionMemoryStores {
           baseline: new Map(),
           refusedShas: new Map(),
           pendingDeletes: new Map(),
+          toRestore: new Map(),
           sentShas: new Map(),
         };
         // A root `open` did not create is a dead run's leftovers; the first
@@ -342,7 +350,7 @@ export class SessionMemoryStores {
             e,
           );
         }
-        await this.#stampAndPull(store);
+        await this.#stampAndPull(store, signal);
         this.#log.info('downloaded memories', {
           count: store.baseline.size,
           memory_store_id: store.memoryStoreId,
@@ -362,29 +370,47 @@ export class SessionMemoryStores {
         );
       }
     }
-    this.#lastSyncAt = Date.now();
+    this.#lastSyncAt = performance.now();
   }
 
   /**
    * The session's last sync — skips the delete wait, so calling it twice
    * would undo the protection; it throws instead.
    */
-  async finish(): Promise<void> {
+  finish(): Promise<void>;
+  /** @internal */
+  finish(signal: AbortSignal): Promise<void>;
+  async finish(signal?: AbortSignal): Promise<void> {
     if (this.#finished) {
       throw new AnthropicError("finish() was already called: it is the session's last sync and runs once");
     }
     this.#finished = true;
-    await this.syncAll(true);
+    await this.syncAll(true, signal);
   }
 
   /** @internal — reconcile every store once; the tests' deterministic driver */
-  async syncAll(final: boolean): Promise<void> {
-    await Promise.all(this.#stores.map((store) => this.#syncStore(store, final)));
-    this.#lastSyncAt = Date.now();
+  async syncAll(final: boolean, signal?: AbortSignal): Promise<void> {
+    await Promise.all(this.#stores.map((store) => this.#syncStore(store, final, signal)));
+    this.#lastSyncAt = performance.now();
+  }
+
+  /** @internal — the files that are missing now get pulled again instead of deleted; never throws */
+  async restoreMissing(): Promise<void> {
+    for (const store of this.#stores) {
+      const local = await store.files.ls().catch(() => new Set<string>());
+      for (const rel of [...store.baseline.keys(), ...store.sentShas.keys()]) {
+        if (!local.has(rel)) store.toRestore.set(rel, performance.now());
+      }
+    }
   }
 
   async #scanMarker(store: AttachedStore): Promise<MarkerScan> {
+    const startedAt = performance.now();
     const local = await store.files.hashtree();
+    for (const [rel, missingAt] of store.toRestore) {
+      // A scan that started earlier can have seen the file before the call moved it away.
+      if (missingAt < startedAt && rel in local) store.toRestore.delete(rel);
+    }
     const marker = local[MARKER_PATH];
     delete local[MARKER_PATH];
     if (marker === markerSha(store.memoryStoreId)) {
@@ -398,7 +424,7 @@ export class SessionMemoryStores {
     };
   }
 
-  async #syncStore(store: AttachedStore, final: boolean): Promise<void> {
+  async #syncStore(store: AttachedStore, final: boolean, signal: AbortSignal | undefined): Promise<void> {
     try {
       const scan = await this.#scanMarker(store);
       const local = scan.files;
@@ -410,11 +436,11 @@ export class SessionMemoryStores {
           });
           return;
         }
-        await this.#recover(store, 'the folder or its marker is gone');
+        await this.#recover(store, 'the folder or its marker is gone', signal);
         return;
       }
       const remote = new Map<string, BetaManagedAgentsMemory>();
-      for await (const [rel, item] of this.#listMemories(store.memoryStoreId)) {
+      for await (const [rel, item] of this.#listMemories(store.memoryStoreId, 'basic', signal)) {
         remote.set(rel, item);
       }
       this.#settleSent(store, remote);
@@ -422,7 +448,7 @@ export class SessionMemoryStores {
       // once with nothing left is a wiped folder — counted after settling,
       // so an upload that landed unheard counts.
       if (Object.keys(local).length === 0 && store.baseline.size > 1) {
-        await this.#recover(store, 'every memory file is gone at once');
+        await this.#recover(store, 'every memory file is gone at once', signal);
         return;
       }
 
@@ -432,29 +458,16 @@ export class SessionMemoryStores {
         final,
       );
       const pulls: Array<[rel: string, item: BetaManagedAgentsMemory]> = [];
-      const baseline = new Map<string, string>();
       const paths = [...new Set([...remote.keys(), ...Object.keys(local), ...store.baseline.keys()])].sort();
       for (const rel of paths) {
-        const remoteItem = remote.get(rel);
-        const localSha = local[rel];
-        const baseSha = store.baseline.get(rel);
-        let sha: string | undefined;
-        if (
-          localSha === undefined &&
-          baseSha !== undefined &&
-          remoteItem !== undefined &&
-          remoteItem.content_sha256 === baseSha &&
-          !store.readOnly
-        ) {
-          sha = await this.#corroboratedDelete(store, rel, remoteItem, baseSha, deletes);
-        } else {
-          sha = await this.#syncPath(store, rel, remoteItem, localSha, pulls);
-        }
-        if (sha !== undefined) baseline.set(rel, sha);
+        signal?.throwIfAborted();
+        const sha = await this.#syncPath(store, rel, remote.get(rel), local[rel], pulls, deletes, signal);
+        // Recorded at once, so that an upload of an interrupted sync does not read as a remote edit.
+        if (sha !== undefined) store.baseline.set(rel, sha);
+        else store.baseline.delete(rel);
       }
-      store.baseline = baseline;
       // The content pass: everything above moved only shas.
-      await this.#pullAll(store, pulls);
+      await this.#pullAll(store, pulls, signal);
       if (deletes.suppressed > 0) {
         this.#log.debug('remote deletes are disabled; locally deleted memories stay on the server', {
           count: deletes.suppressed,
@@ -469,33 +482,44 @@ export class SessionMemoryStores {
         );
       }
     } catch (e) {
+      if (signal?.aborted) return;
       this.#log.warn('memory sync failed', { memory_store_id: store.memoryStoreId, error: String(e) });
     }
   }
 
   /** Sync when `syncIntervalMs` has elapsed since the last one. Never throws. */
-  async syncIfDue(): Promise<void> {
-    if (Date.now() - this.#lastSyncAt < this.#syncIntervalMs) return;
-    await this.syncAll(false);
+  syncIfDue(): Promise<void>;
+  /** @internal */
+  syncIfDue(signal: AbortSignal): Promise<void>;
+  async syncIfDue(signal?: AbortSignal): Promise<void> {
+    if (performance.now() - this.#lastSyncAt < this.#syncIntervalMs) return;
+    await this.syncAll(false, signal);
   }
 
   /**
    * Upload new and changed files; send no deletes and pull nothing.
    *
-   * The push-only rescue pass for a session ending on an error or
-   * cancel — best-effort, bounded by the caller: once `signal` aborts no
-   * further upload starts, each store cut off part-way logs how many
-   * changed files it had not finished uploading, and this resolves without
-   * waiting for requests already in flight. Each store uploads up to
+   * The push-only pass for a session that goes idle, or ends on an error or
+   * cancel — best-effort, bounded by the caller: once `signal` aborts, the
+   * requests in flight are aborted, no further upload starts, and each store
+   * cut off part-way logs how many changed files it had not finished
+   * uploading. Each store uploads up to
    * {@link UPLOAD_CONCURRENCY} files at a time. Skips read-only stores,
    * refused files, files the server already holds, and folders that fail
    * the marker check. Never throws.
    */
-  async flushWrites(signal?: AbortSignal): Promise<void> {
-    await Promise.all(this.#stores.map((store) => this.#flushStore(store, signal)));
+  flushWrites(signal?: AbortSignal): Promise<void>;
+  /** @internal — the uploads in flight go on until `deadline` aborts */
+  flushWrites(signal: AbortSignal, deadline: AbortSignal): Promise<void>;
+  async flushWrites(signal?: AbortSignal, deadline = signal): Promise<void> {
+    await Promise.all(this.#stores.map((store) => this.#flushStore(store, signal, deadline)));
   }
 
-  async #flushStore(store: AttachedStore, signal: AbortSignal | undefined): Promise<void> {
+  async #flushStore(
+    store: AttachedStore,
+    signal: AbortSignal | undefined,
+    deadline: AbortSignal | undefined,
+  ): Promise<void> {
     const dirty = new Map<string, string>();
     const unsent = new Set<string>();
     const push = async (): Promise<void> => {
@@ -519,7 +543,7 @@ export class SessionMemoryStores {
       }
       if (dirty.size === 0 || signal?.aborted) return;
       const remote = new Map<string, BetaManagedAgentsMemory>();
-      for await (const [rel, item] of this.#listMemories(store.memoryStoreId)) {
+      for await (const [rel, item] of this.#listMemories(store.memoryStoreId, 'basic', signal)) {
         if (signal?.aborted) return;
         remote.set(rel, item);
       }
@@ -552,10 +576,10 @@ export class SessionMemoryStores {
         }
         uploads.push([rel, localSha, existing]);
       }
-      await this.#uploadAll(store, uploads, unsent, signal);
+      await this.#uploadAll(store, uploads, unsent, signal, deadline);
     };
     try {
-      await settledOrAborted(push(), signal);
+      await settledOrAborted(push(), deadline);
       if (signal?.aborted && unsent.size > 0) {
         this.#log.warn(
           `memory flush cut off part-way; ${unsent.size} of ${dirty.size} changed files had not finished uploading`,
@@ -605,13 +629,13 @@ export class SessionMemoryStores {
   }
 
   /** Rebuild a destroyed folder from the server; sends no deletes, no uploads. */
-  async #recover(store: AttachedStore, reason: string): Promise<void> {
+  async #recover(store: AttachedStore, reason: string, signal: AbortSignal | undefined): Promise<void> {
     this.#log.warn(`${reason}; re-downloading the memory store folder instead of syncing`, {
       root: store.files.root().path,
       memory_store_id: store.memoryStoreId,
     });
     await store.files.createRoot();
-    await this.#stampAndPull(store);
+    await this.#stampAndPull(store, signal);
   }
 
   /**
@@ -635,12 +659,13 @@ export class SessionMemoryStores {
    * Every memory is needed here, so the listing carries the content — pages
    * cost far fewer round-trips than a request per memory.
    */
-  async #stampAndPull(store: AttachedStore): Promise<void> {
+  async #stampAndPull(store: AttachedStore, signal: AbortSignal | undefined): Promise<void> {
     store.baseline = new Map();
     store.sentShas.clear();
     store.pendingDeletes.clear();
+    store.toRestore.clear();
     await store.files.put(MARKER_PATH, `version ${MARKER_VERSION}\n${store.memoryStoreId}`);
-    for await (const [rel, item] of this.#listMemories(store.memoryStoreId, 'full')) {
+    for await (const [rel, item] of this.#listMemories(store.memoryStoreId, 'full', signal)) {
       if (await this.#write(store, rel, item.content ?? '')) {
         store.baseline.set(rel, item.content_sha256);
       }
@@ -662,11 +687,13 @@ export class SessionMemoryStores {
     remote: BetaManagedAgentsMemory | undefined,
     localSha: string | undefined,
     pulls: Array<[rel: string, item: BetaManagedAgentsMemory]>,
+    deletes: DeletePass,
+    signal: AbortSignal | undefined,
   ): Promise<string | undefined> {
+    // The signal of the final sync is its deadline.
+    const deadline = deletes.waiveWindow ? signal : undefined;
     const baseSha = store.baseline.get(rel);
-    if (localSha !== undefined) {
-      store.pendingDeletes.delete(rel);
-    }
+    if (localSha !== undefined) store.pendingDeletes.delete(rel);
 
     if (!remote) {
       if (localSha === undefined) {
@@ -697,7 +724,7 @@ export class SessionMemoryStores {
       }
       if (store.readOnly) return undefined;
       if (store.refusedShas.get(rel) === localSha) return undefined;
-      return await this.#upload(store, rel, localSha, undefined);
+      return await this.#upload(store, rel, localSha, undefined, deadline);
     }
 
     const remoteSha = remote.content_sha256;
@@ -708,15 +735,18 @@ export class SessionMemoryStores {
 
     if (localSha === undefined && baseSha !== undefined) {
       // Only successful writes enter the baseline, so this file was verifiably
-      // on disk and is now gone: a real local deletion. The unchanged-remote
-      // case went to #corroboratedDelete.
+      // on disk and is now gone: a real local deletion.
       if (remoteChanged) {
         this.#log.warn('memory deleted locally but changed remotely; restoring the remote version', {
           path: rel,
           memory_store_id: store.memoryStoreId,
         });
+      }
+      if (remoteChanged || store.toRestore.has(rel)) {
         store.pendingDeletes.delete(rel);
         pulls.push([rel, remote]);
+      } else if (!store.readOnly) {
+        return await this.#corroboratedDelete(store, rel, remote, baseSha, deletes, signal);
       }
       return baseSha;
     }
@@ -736,7 +766,7 @@ export class SessionMemoryStores {
     }
     if (localChanged) {
       if (store.refusedShas.get(rel) === localSha) return remoteSha;
-      return (await this.#upload(store, rel, localSha, remote)) ?? remoteSha;
+      return (await this.#upload(store, rel, localSha, remote, deadline)) ?? remoteSha;
     }
     return remoteSha;
   }
@@ -802,15 +832,22 @@ export class SessionMemoryStores {
    * next sync retries. A 404 means the memory was deleted after the listing —
    * the next sync reconciles it.
    */
-  async #pullAll(store: AttachedStore, pulls: Array<[rel: string, item: BetaManagedAgentsMemory]>) {
+  async #pullAll(
+    store: AttachedStore,
+    pulls: Array<[rel: string, item: BetaManagedAgentsMemory]>,
+    signal: AbortSignal | undefined,
+  ) {
     if (pulls.length === 0) return;
     const pullOne = async (rel: string, listed: BetaManagedAgentsMemory): Promise<void> => {
       let item: BetaManagedAgentsMemory;
       try {
-        item = await this.#client.beta.memoryStores.memories.retrieve(listed.id, {
-          memory_store_id: store.memoryStoreId,
-          view: 'full',
-        });
+        item = checkJSON(
+          await this.#client.beta.memoryStores.memories.retrieve(
+            listed.id,
+            { memory_store_id: store.memoryStoreId, view: 'full' },
+            { signal },
+          ),
+        );
       } catch (e) {
         if (isStatus(e, 404)) return;
         this.#log.warn('failed to fetch memory content', {
@@ -822,6 +859,7 @@ export class SessionMemoryStores {
       }
       if (await this.#write(store, rel, item.content ?? '')) {
         store.baseline.set(rel, item.content_sha256);
+        store.toRestore.delete(rel);
       }
     };
     // A fixed pool of workers drains the queue; the write stays inside the
@@ -835,8 +873,7 @@ export class SessionMemoryStores {
 
   /**
    * Upload the given files, {@link UPLOAD_CONCURRENCY} at a time, taking each
-   * path off `unsent` as its upload returns. No upload starts once `signal`
-   * aborts; the ones already in flight run to completion.
+   * path off `unsent` as its upload returns, until `signal` aborts.
    */
   async #uploadAll(
     store: AttachedStore,
@@ -845,14 +882,15 @@ export class SessionMemoryStores {
     >,
     unsent: Set<string>,
     signal: AbortSignal | undefined,
+    deadline: AbortSignal | undefined,
   ): Promise<void> {
     const queue = uploads[Symbol.iterator]();
     const worker = async (): Promise<void> => {
       for (const [rel, localSha, existing] of queue) {
         if (signal?.aborted) return;
-        const sha = await this.#upload(store, rel, localSha, existing);
-        unsent.delete(rel);
+        const sha = await this.#upload(store, rel, localSha, existing, deadline);
         if (sha !== undefined) store.baseline.set(rel, sha);
+        if (!deadline?.aborted) unsent.delete(rel);
       }
     };
     await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, uploads.length) }, worker));
@@ -866,20 +904,26 @@ export class SessionMemoryStores {
    */
   async *#listMemories(
     memoryStoreId: string,
-    view: BetaManagedAgentsMemoryView = 'basic',
+    view: BetaManagedAgentsMemoryView,
+    signal: AbortSignal | undefined,
   ): AsyncGenerator<[rel: string, item: BetaManagedAgentsMemory]> {
     const limit = view === 'basic' ? LIST_PAGE_SIZE : FULL_LIST_PAGE_SIZE;
-    for await (const item of this.#client.beta.memoryStores.memories.list(memoryStoreId, { view, limit })) {
-      if (item.type !== 'memory') continue;
-      const rel = item.path.replace(/^\/+/, '');
-      if (rel === MARKER_PATH) {
-        this.#log.warn('the server listed the reserved marker path; skipping', {
-          path: item.path,
-          memory_store_id: memoryStoreId,
-        });
-        continue;
+    const { memories } = this.#client.beta.memoryStores;
+    const firstPage = await memories.list(memoryStoreId, { view, limit }, { signal });
+    for await (const page of firstPage.iterPages()) {
+      checkJSON(page['body']);
+      for (const item of page.data) {
+        if (item.type !== 'memory') continue;
+        const rel = item.path.replace(/^\/+/, '');
+        if (rel === MARKER_PATH) {
+          this.#log.warn('the server listed the reserved marker path; skipping', {
+            path: item.path,
+            memory_store_id: memoryStoreId,
+          });
+          continue;
+        }
+        yield [rel, item];
       }
-      yield [rel, item];
     }
   }
 
@@ -888,12 +932,16 @@ export class SessionMemoryStores {
    *
    * A refusal the server would repeat (400/413, the utf-8 gate) enters
    * `refusedShas`: warned once, retried only after the file changes.
+   *
+   * Only time aborts the request, because the server can still save an aborted
+   * one after the next pass has listed the store.
    */
   async #upload(
     store: AttachedStore,
     rel: string,
     localSha: string | undefined,
     existing: BetaManagedAgentsMemory | undefined,
+    deadline: AbortSignal | undefined,
   ): Promise<string | undefined> {
     try {
       const data = await store.files.get(rel);
@@ -901,24 +949,27 @@ export class SessionMemoryStores {
       const content = decodeUTF8(data);
       // Hashed as sent: decoding may have dropped a byte-order mark.
       store.sentShas.set(rel, crypto.createHash('sha256').update(content, 'utf-8').digest('hex'));
-      const item =
+      const { memories } = this.#client.beta.memoryStores;
+      const send = (signal: AbortSignal) =>
         existing ?
-          await this.#client.beta.memoryStores.memories.update(existing.id, {
-            memory_store_id: store.memoryStoreId,
-            content,
-            precondition: { type: 'content_sha256', content_sha256: existing.content_sha256 },
-          })
-        : await this.#client.beta.memoryStores.memories.create(store.memoryStoreId, {
-            path: '/' + rel,
-            content,
-          });
+          memories.update(
+            existing.id,
+            {
+              memory_store_id: store.memoryStoreId,
+              content,
+              precondition: { type: 'content_sha256', content_sha256: existing.content_sha256 },
+            },
+            { signal },
+          )
+        : memories.create(store.memoryStoreId, { path: '/' + rel, content }, { signal });
+      const item = checkJSON(await withDeadline(MEMORY_FLUSH_TIMEOUT_MS, send, deadline));
       store.refusedShas.delete(rel);
       store.sentShas.delete(rel);
       return item.content_sha256;
     } catch (e) {
       if (existing && isStatus(e, 404)) {
         // Deleted remotely since the listing, so this file is now the only copy.
-        return await this.#upload(store, rel, localSha, undefined);
+        return await this.#upload(store, rel, localSha, undefined, deadline);
       }
       const permanent = e instanceof FileStoreError || isStatus(e, 400) || isStatus(e, 413);
       if (existing && isStatus(e, 409)) {
@@ -958,6 +1009,7 @@ export class SessionMemoryStores {
     remote: BetaManagedAgentsMemory,
     baseSha: string,
     deletes: DeletePass,
+    signal: AbortSignal | undefined,
   ): Promise<string | undefined> {
     if (deletes.mode === 'disabled') {
       deletes.suppressed++;
@@ -965,10 +1017,10 @@ export class SessionMemoryStores {
     }
     let firstAbsent = store.pendingDeletes.get(rel);
     if (firstAbsent === undefined) {
-      firstAbsent = Date.now();
+      firstAbsent = performance.now();
       store.pendingDeletes.set(rel, firstAbsent);
     }
-    if (!deletes.waiveWindow && Date.now() - firstAbsent < DELETE_CORROBORATION_MS) {
+    if (!deletes.waiveWindow && performance.now() - firstAbsent < DELETE_CORROBORATION_MS) {
       return baseSha;
     }
     let markerOk: boolean;
@@ -995,7 +1047,7 @@ export class SessionMemoryStores {
       });
       return baseSha;
     }
-    const sha = await this.#deleteRemote(store, rel, remote, baseSha);
+    const sha = await this.#deleteRemote(store, rel, remote, baseSha, signal);
     if (sha === undefined) {
       store.pendingDeletes.delete(rel);
     }
@@ -1007,12 +1059,14 @@ export class SessionMemoryStores {
     rel: string,
     remote: BetaManagedAgentsMemory,
     baseSha: string,
+    signal: AbortSignal | undefined,
   ): Promise<string | undefined> {
     try {
-      await this.#client.beta.memoryStores.memories.delete(remote.id, {
-        memory_store_id: store.memoryStoreId,
-        expected_content_sha256: baseSha,
-      });
+      await this.#client.beta.memoryStores.memories.delete(
+        remote.id,
+        { memory_store_id: store.memoryStoreId, expected_content_sha256: baseSha },
+        { signal },
+      );
     } catch (e) {
       if (isStatus(e, 404)) return undefined; // already gone remotely too
       if (isStatus(e, 409) || isStatus(e, 412)) {

@@ -56,6 +56,10 @@ export function failEnvironmentWorkSpan(span: Span | undefined, signal: AbortSig
   span.end();
 }
 
+export function inEnvironmentWorkSpan<T>(span: Span | undefined, run: () => T): T {
+  return span ? context.with(trace.setSpan(context.active(), span), run) : run();
+}
+
 /**
  * Runs `handle`, the environment worker's handling of a Work item, with the item's span current,
  * and ends the span with how that went.
@@ -66,11 +70,8 @@ export async function withEnvironmentWorkSpan(
   signal: AbortSignal,
   handle: () => Promise<void>,
 ): Promise<void> {
-  if (!span) {
-    return handle();
-  }
   try {
-    await context.with(trace.setSpan(context.active(), span), handle);
+    await inEnvironmentWorkSpan(span, handle);
   } catch (error) {
     guardTracing(client, () => failEnvironmentWorkSpan(span, signal, error));
     throw error;

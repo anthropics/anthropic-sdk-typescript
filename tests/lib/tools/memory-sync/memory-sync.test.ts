@@ -28,6 +28,7 @@ import {
   deleted,
   updated,
   fakeAnthropic,
+  paged,
   retrieveSession,
   statusError,
   type Received,
@@ -718,7 +719,7 @@ test('stores sync in parallel and one failure spares the rest', async () => {
         memories: {
           list(id: keyof typeof byId, params?: { view?: string }) {
             const inner = byId[id].list(id, params);
-            return {
+            return paged({
               async *[Symbol.asyncIterator]() {
                 if (syncing) {
                   if (id === 'memstore_fast') {
@@ -731,7 +732,7 @@ test('stores sync in parallel and one failure spares the rest', async () => {
                 }
                 yield* inner;
               },
-            };
+            });
           },
           retrieve: (memoryId: string, params: { memory_store_id: keyof typeof byId }) =>
             byId[params.memory_store_id].retrieve(memoryId, params),
