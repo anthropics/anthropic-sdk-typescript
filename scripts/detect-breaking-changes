@@ -149,6 +149,16 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/claude-tag/slack-workspaces.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/bundles.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/targets.test.ts
+	tests/api-resources/beta/bedrock/bedrock.test.ts
+	tests/api-resources/beta/bedrock/agents/agents.test.ts
+	tests/api-resources/beta/bedrock/agents/versions.test.ts
+	tests/api-resources/beta/bedrock/sessions/sessions.test.ts
+	tests/api-resources/beta/bedrock/sessions/events.test.ts
+	tests/api-resources/beta/bedrock/sessions/threads/threads.test.ts
+	tests/api-resources/beta/bedrock/sessions/threads/events.test.ts
+	tests/api-resources/beta/bedrock/memory-stores/memory-stores.test.ts
+	tests/api-resources/beta/bedrock/memory-stores/memories.test.ts
+	tests/api-resources/beta/bedrock/memory-stores/memory-versions.test.ts
 	tests/index.test.ts
 )
 
