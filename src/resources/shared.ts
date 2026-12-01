@@ -260,7 +260,7 @@ export class CMEKKeyUnreachableError extends ServiceUnavailableError {
 
 /**
  * This workspace isn't ready yet: it's still being connected to its storage. Try
- * again in a few minutes.
+ * again in a minute.
  */
 export class StorageNotReadyError extends ServiceUnavailableError {
   declare readonly errorCode: 'storage_not_ready';
@@ -708,7 +708,7 @@ export interface SandboxEgressRestrictedErrorDetails {
 
 /**
  * This workspace isn't ready yet: it's still being connected to its storage. Try
- * again in a few minutes.
+ * again in a minute.
  */
 export interface StorageNotReadyErrorDetails {
   error_code: 'storage_not_ready';
