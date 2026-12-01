@@ -8,6 +8,7 @@ import { sleep } from '@anthropic-ai/sdk/internal/utils/sleep';
 import { SessionToolRunner, type DispatchedToolCall } from '@anthropic-ai/sdk/lib/tools/SessionToolRunner';
 import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError';
 import type {
+  BetaManagedAgentsSessionEventType,
   BetaManagedAgentsSessionStatusIdleEvent,
   BetaManagedAgentsSessionThreadStatusIdleEvent,
   BetaManagedAgentsStreamSessionEvents,
@@ -1319,10 +1320,13 @@ describe('connections', () => {
     expect(trace.kinds).toEqual(['stream', 'get', 'list', 'list', 'send']);
   });
 
-  test('the history is asked for in pages of 1000 events', async () => {
+  test('the history is asked for in pages of 1000 events of the types the runner acts on', async () => {
     const trace = await run([], { until: 10_000 });
 
-    expect(trace.requests[2]!.url.searchParams.get('limit')).toBe('1000');
+    const { searchParams } = trace.requests[2]!.url;
+    expect(searchParams.get('limit')).toBe('1000');
+    const asked = Object.entries(IN_HISTORY_READ).flatMap(([type, read]) => (read ? [type] : []));
+    expect(searchParams.getAll('types[]').sort()).toEqual(asked.sort());
   });
 
   test.each([
@@ -1740,11 +1744,15 @@ describe('the idle stop', () => {
     expect(trace.times('stream')).toEqual([0]);
   });
 
-  eachNamed<[Step[]]>({
+  eachNamed<[Step[], number?]>({
     'no events': [[]],
     "another client's call": [requiringAction([UNOWNED_A])],
     'a new turn that the stream lost': [[...ENDED_TURN, [30_000, 'lose', 2], [30_000, 'startTurn']]],
-    'an unknown status event': [endedTurnThen('session.status_of_the_future')],
+    'an unknown status event': [endedTurnThen('session.status_of_the_future'), 500_000],
+    // The history leaves an unknown status out, so the status of the session shows it.
+    'an unknown status event and a reconnect': [
+      [...endedTurnThen('session.status_of_the_future'), [30_000, 'setRetrievedStatus', 'of_the_future']],
+    ],
     'an unknown retrieved status': [[...ENDED_TURN, [30_000, 'setRetrievedStatus', 'of_the_future']]],
     'an unconfirmed call': [requiringAction([ASK_A])],
     'an unconfirmed call that is listed again': [
@@ -1757,8 +1765,8 @@ describe('the idle stop', () => {
         [5_000, 'terminateThread'],
       ],
     ],
-  })('the runner stays attached to a session with %s', async (_, steps) => {
-    const trace = await run(steps, { until: 2_000_000 });
+  })('the runner stays attached to a session with %s', async (_, steps, until = 2_000_000) => {
+    const trace = await run(steps, { until });
 
     expect(trace.ended).toBeUndefined();
   });
@@ -1832,6 +1840,10 @@ describe('the idle stop', () => {
     'an unknown event': [endedTurnThen('a.future_event'), 60_500],
     'a pending message': [[...ENDED_TURN, [30_000, 'sendMessage']], 60_500],
     'a reconnect': [[...ENDED_TURN, [30_000, 'closeStream']], 61_000],
+    'an unknown status event that a reconnect leaves out': [
+      [...endedTurnThen('session.status_of_the_future'), [40_000, 'closeStream']],
+      61_000,
+    ],
     'repeated events': [[...ENDED_TURN, [30_000, 'duplicate', 9]], 60_500],
     'reordered events that the history has in order': [
       [
@@ -2236,8 +2248,9 @@ describe('building and iterating a runner', () => {
 });
 
 // tripwires: `tsc` (./scripts/lint) fails when the spec adds a member. Decide in `SessionView.apply`
-// what the new member means for tool calls and the idle countdown, then list it here.
-type EventType = BetaManagedAgentsStreamSessionEvents['type'];
+// what the new member means for tool calls and the idle countdown, and whether `HISTORY_EVENT_TYPES` in
+// `SessionToolRunner.ts` asks for it, then list it here.
+type EventType = BetaManagedAgentsStreamSessionEvents['type'] | BetaManagedAgentsSessionEventType;
 type StopReason = (
   | BetaManagedAgentsSessionStatusIdleEvent
   | BetaManagedAgentsSessionThreadStatusIdleEvent
@@ -2250,9 +2263,13 @@ const _stopReasons: Record<StopReason, true> = {
   budget_reached: true,
   refusal: true,
 };
-const _toolAndThreadStatusEvents: Record<
-  Extract<EventType, `${string}tool${string}` | `session.thread_status_${string}`>,
-  true
+/** Whether the history read asks for each tool and status event. */
+const IN_HISTORY_READ: Record<
+  Extract<
+    EventType,
+    `${string}tool${string}` | `session.status_${string}` | `session.thread_status_${string}`
+  >,
+  boolean
 > = {
   'agent.tool_use': true,
   'agent.custom_tool_use': true,
@@ -2260,11 +2277,15 @@ const _toolAndThreadStatusEvents: Record<
   'agent.tool_result': true,
   'user.tool_result': true,
   'user.custom_tool_result': true,
-  'agent.mcp_tool_use': true,
-  'agent.mcp_tool_result': true,
+  'agent.mcp_tool_use': false,
+  'agent.mcp_tool_result': false,
+  'session.status_idle': true,
+  'session.status_running': true,
+  'session.status_rescheduled': true,
+  'session.status_terminated': true,
   'session.thread_status_running': true,
   'session.thread_status_idle': true,
   'session.thread_status_rescheduled': true,
   'session.thread_status_terminated': true,
 };
-void [_stopReasons, _toolAndThreadStatusEvents];
+void _stopReasons;
