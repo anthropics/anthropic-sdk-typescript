@@ -282,6 +282,16 @@ describe('transformJsonSchema', () => {
 `);
   });
 
+  it.each([
+    ['a nested $ref', { $ref: '#/$defs/Item', description: 'The first item' }],
+    [
+      'a root $ref with $defs',
+      { $ref: '#/$defs/Item', description: 'The first item', $defs: { Item: { type: 'string' } } },
+    ],
+  ])('should keep a description beside %s', (_, input) => {
+    expect(transformJSONSchema(input)).toEqual(input);
+  });
+
   it('should keep $defs when the root schema is a $ref', () => {
     const input = {
       $ref: '#/$defs/Item',

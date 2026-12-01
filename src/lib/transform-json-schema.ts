@@ -46,6 +46,9 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
   const ref = pop(jsonSchema, '$ref');
   if (ref !== undefined) {
     strictSchema['$ref'] = ref;
+    if (jsonSchema['description'] !== undefined) {
+      strictSchema['description'] = jsonSchema['description'];
+    }
     return strictSchema;
   }
 
