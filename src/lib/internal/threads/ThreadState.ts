@@ -49,15 +49,16 @@ class Turn {
   deferredMessages: Array<BetaMessageParam | BetaMessage> = [];
   replacementHistory: BetaMessageParam[] | null = null;
   // As JSON: a copy, because the caller can still edit the values they gave.
-  readonly createOnly: CreateOnlyJSON;
+  readonly createOnly: CreateOnlyJSON | null;
 
   constructor(
     readonly fields: BetaMessageThreadFields,
     readonly ownMessages: readonly Entry[],
     // Less the ones set on the thread since the call, because the later value stands.
     public ownCreateOnly: CreateOnlyFields,
+    threading: boolean,
   ) {
-    this.createOnly = createOnlyJSON(fields);
+    this.createOnly = threading ? createOnlyJSON(fields) : null;
   }
 }
 
@@ -266,6 +267,7 @@ export class ThreadState {
       { ...this.#fields, ...definedEntries(fields) },
       ownMessages,
       ownCreateOnly,
+      this.threading,
     ));
   }
 
@@ -386,7 +388,7 @@ export class ThreadState {
     if (this.#anchor.type === 'create') {
       this.#fields = { ...this.#fields, ...turn.ownCreateOnly };
     }
-    if (this.threading) {
+    if (this.threading && turn.createOnly) {
       this.#anchor = {
         type: 'continue',
         previousMessageId: message.id,
@@ -454,6 +456,7 @@ export class ThreadState {
 
   /** Throws if the thread refuses a turn with the overrides `fields`, as that turn would before it is sent. */
   checkNextTurn(fields: BetaMessageThreadSendParams): void {
+    if (!this.threading) return;
     this.#checkCreateOnly(createOnlyJSON({ ...this.#fields, ...definedEntries(fields) }));
   }
 
@@ -461,8 +464,8 @@ export class ThreadState {
    * The server takes the create-only fields from the thread on a `continue` and never sees the turn's own, so a
    * `continue` that changes one throws.
    */
-  #checkCreateOnly(createOnly: CreateOnlyJSON): void {
-    if (this.#anchor.type !== 'continue') return;
+  #checkCreateOnly(createOnly: CreateOnlyJSON | null): void {
+    if (this.#anchor.type !== 'continue' || !createOnly) return;
     const { createdWith } = this.#anchor;
     const changed = CREATE_ONLY_FIELDS.filter((field) => createOnly[field] !== createdWith[field]);
     if (changed.length) {
