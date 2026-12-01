@@ -1031,3 +1031,80 @@ describe('retries', () => {
     }
   });
 });
+
+describe('connection errors', () => {
+  const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5000'), { code: 'ECONNREFUSED' });
+  const fetchFailed = new TypeError('fetch failed', { cause: refused });
+
+  const reset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+  const looping = new TypeError('fetch failed', { cause: reset });
+  let reads = 0;
+  // a walk that never ends would hang the test run, so the loop throws after enough reads
+  Object.defineProperty(reset, 'cause', {
+    get() {
+      if (++reads > 100) throw new Error('the walk of the causes did not end');
+      return looping;
+    },
+  });
+
+  test.each([
+    ['the code of the error', refused, 'ECONNREFUSED'],
+    ['the code of the innermost cause', new Error('failed', { cause: fetchFailed }), 'ECONNREFUSED'],
+    ['the code of the last error before its causes loop', looping, 'ECONNRESET'],
+    [
+      'the name of an error that has no code',
+      new TypeError('"secret" is an invalid header value'),
+      'TypeError',
+    ],
+    [
+      'the name of an error whose code is a number',
+      new DOMException('failed', 'NotReadableError'),
+      'NotReadableError',
+    ],
+    [
+      '"Error" for a cause that has no name',
+      new TypeError('Failed to fetch', { cause: Response.error() }),
+      'Error',
+    ],
+  ])('the message names only the host and %s', async (_, thrown, reason) => {
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://user:password@localhost:5000/v1',
+      maxRetries: 0,
+      fetch: () => Promise.reject(thrown),
+    });
+
+    const request = client.get('/foo');
+
+    await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
+    await expect(request).rejects.toHaveProperty('message', `Connection to localhost:5000 failed: ${reason}`);
+    await expect(request).rejects.toHaveProperty('cause', thrown);
+  });
+
+  const untilAborted = (_url: unknown, { signal }: RequestInit = {}): Promise<Response> =>
+    new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+  const connectTimeout = () =>
+    Promise.reject(new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') }));
+
+  test.each([
+    [
+      'of the client says how long the client waited',
+      untilAborted,
+      'Request to localhost:5000 timed out after 0.01s',
+    ],
+    ['that the runtime reports gives no duration', connectTimeout, 'Request to localhost:5000 timed out'],
+  ])('a timeout %s', async (_, testFetch, message) => {
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://user:password@localhost:5000/v1',
+      maxRetries: 0,
+      timeout: 10,
+      fetch: testFetch,
+    });
+
+    const request = client.get('/foo');
+
+    await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionTimeoutError);
+    await expect(request).rejects.toHaveProperty('message', message);
+  });
+});

@@ -31,3 +31,21 @@ export const castToError = (err: any): Error => {
   }
   return new Error(err);
 };
+
+/**
+ * Names why `fetch` failed. The message of the error is left out because it can quote the request, such as its URL or a header.
+ */
+export const describeFetchFailure = (err: Error): string => {
+  let innermost: { name?: unknown; code?: unknown; cause?: unknown } = err;
+  const seen = new Set<unknown>();
+  while (typeof innermost.cause === 'object' && innermost.cause !== null && !seen.has(innermost.cause)) {
+    seen.add(innermost);
+    innermost = innermost.cause;
+  }
+  const { code, name } = innermost;
+  return (
+    typeof code === 'string' ? code
+    : typeof name === 'string' ? name
+    : 'Error'
+  );
+};

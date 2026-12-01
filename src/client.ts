@@ -3,7 +3,7 @@ import type { HTTPMethod, PromiseOrValue, MergedRequestInit, FinalizedRequestIni
 import { validatePositiveInteger, isAbsoluteURL, safeJSON } from './internal/utils/values';
 import { sleep } from './internal/utils/sleep';
 export type { Logger, LogLevel } from './internal/utils/log';
-import { castToError, isAbortError } from './internal/errors';
+import { castToError, describeFetchFailure, isAbortError } from './internal/errors';
 import type { APIResponseProps } from './internal/parse';
 import { getPlatformHeaders } from './internal/detect-platform';
 import {
@@ -1758,15 +1758,21 @@ export class BaseAnthropic {
           message: response.message,
         },
       );
+      const host = new URL(url).host;
       if (isTimeout) {
-        throw new Errors.APIConnectionTimeoutError();
+        // a timeout that the runtime reports says nothing about how long this client waited
+        const waited = controller.signal.aborted ? ` after ${timeout / 1000}s` : '';
+        throw new Errors.APIConnectionTimeoutError({ message: `Request to ${host} timed out${waited}` });
       }
       // a retryable middleware-origin error is still the caller's error: once retries are
       // exhausted it propagates as-is rather than wrapped in APIConnectionError
       if (hasMiddleware && !isFetchOriginError(response)) {
         throw response;
       }
-      throw new Errors.APIConnectionError({ cause: response });
+      throw new Errors.APIConnectionError({
+        message: `Connection to ${host} failed: ${describeFetchFailure(response)}`,
+        cause: response,
+      });
     }
 
     const specialHeaders = [...response.headers.entries()]
