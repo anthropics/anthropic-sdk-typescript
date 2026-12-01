@@ -214,7 +214,9 @@ export interface AgentToolContext {
   env?: Record<string, string | undefined>;
   /**
    * Size cap for a whole-file `read` and for `edit`, which both load the whole
-   * file into memory. A `read` with `view_range` on a larger file streams it and
+   * file into memory. A `replace_all` edit of two or more matches is also refused
+   * when its result would exceed the cap.
+   * A `read` with `view_range` on a larger file streams it and
    * applies the cap to the selected lines instead. `undefined` (default) uses the
    * built-in caps, 110,000 bytes for `read` and 256 KiB for `edit`; a positive
    * number sets a custom cap for both; `null` disables the
@@ -972,6 +974,7 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       if (ro !== undefined) {
         throw new ToolError(`edit: ${file_path} is inside read-only directory ${ro}`);
       }
+      const { maxFileBytes: limit = DEFAULT_MAX_FILE_BYTES } = ctx;
       let data: string;
       try {
         // stat() before any open() — same guard as `read`: the size cap stops a
@@ -983,7 +986,6 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
         if (!st.isFile()) {
           throw new ToolError(`edit: ${file_path} is not a regular file`);
         }
-        const { maxFileBytes: limit = DEFAULT_MAX_FILE_BYTES } = ctx;
         if (limit !== null && st.size > limit) {
           throw new ToolError(
             `edit: ${file_path} is ${st.size} bytes, exceeds ${limit}-byte limit. ` +
@@ -997,6 +999,15 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       }
       const count = data.split(old_string).length - 1;
       if (count === 0) throw new ToolError(`edit: old_string not found in ${file_path}`);
+      if (replace_all && count > 1 && limit !== null) {
+        const size =
+          Buffer.byteLength(data) + count * (Buffer.byteLength(new_string) - Buffer.byteLength(old_string));
+        if (size > limit) {
+          throw new ToolError(
+            `edit: ${count} replacements would make ${file_path} ${size} bytes, exceeds ${limit}-byte limit.`,
+          );
+        }
+      }
       let updated: string;
       if (replace_all) {
         updated = data.split(old_string).join(new_string);

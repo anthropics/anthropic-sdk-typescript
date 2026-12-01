@@ -664,6 +664,55 @@ describe('fs tools (read/write/edit)', () => {
     expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8').startsWith('NEW')).toBe(true);
   });
 
+  test.each([
+    [
+      'one byte over a custom cap',
+      { maxFileBytes: 11 },
+      'é-é-',
+      'ééb',
+      'edit: 2 replacements would make f.txt 12 bytes, exceeds 11-byte limit.',
+    ],
+    ['over the default cap', {}, 'é'.repeat(512), 'b'.repeat(513), 'exceeds 262144-byte limit'],
+    [
+      'too long to build as a string',
+      {},
+      'é'.repeat(2 ** 17),
+      'b'.repeat(2 ** 13),
+      'exceeds 262144-byte limit',
+    ],
+  ])('edit with replace_all refuses a result %s', async (_, cap, seed, new_string, message) => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), seed);
+
+    await expect(
+      betaEditTool({ workdir: dir, ...cap }).run({
+        file_path: 'f.txt',
+        old_string: 'é',
+        new_string,
+        replace_all: true,
+      }),
+    ).rejects.toThrow(message);
+
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe(seed);
+  });
+
+  test.each([
+    ['at the cap', 12, 'é-é-', 'ééb', true, 'ééb-ééb-'],
+    ['of any size when uncapped', null, 'é'.repeat(512), 'b'.repeat(513), true, 'b'.repeat(512 * 513)],
+    ['over the cap for a single match', 4, 'é-', 'bbbb', true, 'bbbb-'],
+    ['over the cap without replace_all', 4, 'é-', 'bbbb', false, 'bbbb-'],
+  ])('edit writes a result %s', async (_, maxFileBytes, seed, new_string, replace_all, want) => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), seed);
+
+    await betaEditTool({ workdir: dir, maxFileBytes }).run({
+      file_path: 'f.txt',
+      old_string: 'é',
+      new_string,
+      replace_all,
+    });
+
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe(want);
+  });
+
   test('edit still refuses a directory even when maxFileBytes is null', async () => {
     fs.mkdirSync(path.join(dir, 'sub'));
     await expect(
