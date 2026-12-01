@@ -43,6 +43,8 @@ const STREAM_BACKOFF_CAP_MS = 10_000;
 const TOOL_TIMEOUT_MS = 325_000;
 /** A tool that has not returned this long after its timeout is left running. */
 const TOOL_RETURN_TIMEOUT_MS = 5_000;
+/** Keeps a stopping worker within the time that its item's token has left. */
+const STOPPED_TOOL_TIMEOUT_MS = 150_000;
 /** Each attempt gets twice as long as the one before, so that a large body can pass a slow link. */
 const REQUEST_TIMEOUT_MS = 15_000;
 const REQUEST_TIMEOUT_CAP_MS = 240_000;
@@ -235,7 +237,10 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
     return this.#controller.signal;
   }
 
-  /** Stop the runner, and abort the `signal` of running tools. `for await` exits cleanly once they are done. */
+  /**
+   * Stop the runner, and abort the `signal` of running tools. `for await` waits up to 150 seconds for them,
+   * then exits cleanly.
+   */
   abort(): void {
     this.#controller.abort();
   }
@@ -512,7 +517,10 @@ class SessionRun {
   ): Promise<RunnableToolOutcome> {
     const toolCtrl = new AbortController();
     const waiting = new AbortController();
-    const detach = linkAbort(signal, toolCtrl);
+    const unlink = [
+      linkAbort(signal, toolCtrl),
+      linkAbort(this.#stopping.signal, waiting, STOPPED_TOOL_TIMEOUT_MS),
+    ];
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = !signal.aborted;
@@ -539,7 +547,7 @@ class SessionRun {
     } finally {
       clearTimeout(timer);
       waiting.abort();
-      detach();
+      unlink.forEach((cleanup) => cleanup());
     }
   }
 

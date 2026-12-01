@@ -1112,13 +1112,25 @@ describe('a tool that does not return after its signal is aborted', () => {
   });
 
   test.each([
-    { stop: 'terminate', posted: [STOPPED, ARCHIVED] },
-    { stop: 'abort', posted: [STOPPED] },
-  ] as const)('is awaited until its deadline after $stop, and iteration ends', async ({ stop, posted }) => {
-    const trace = await run([...requiringAction([A]), [1_000, stop]], { tools });
+    { stop: 'terminate', at: 1_000, posted: [STOPPED, ARCHIVED], exited: 151_000 },
+    { stop: 'abort', at: 1_000, posted: [STOPPED], exited: 151_000 },
+    { stop: 'abort', at: 178_000, posted: [STOPPED], exited: 328_000 },
+    { stop: 'abort', at: 200_000, posted: [STOPPED], exited: 330_000 },
+    { stop: 'abort', at: 326_000, posted: [TIMED_OUT], exited: 330_000 },
+  ] as const)(
+    'is awaited until $exited after $stop at $at, and iteration ends',
+    async ({ stop, at, posted, exited }) => {
+      const trace = await run([...requiringAction([A]), [at, stop]], { tools });
 
-    expect(trace.textsSent('a')).toEqual(posted);
-    expect(roughly(trace.exited)).toBe(330_000);
+      expect(trace.textsSent('a')).toEqual(posted);
+      expect(roughly(trace.exited)).toBe(exited);
+    },
+  );
+
+  test('keeps its result when it returns within 150 seconds of an abort', async () => {
+    const trace = await run([...requiringAction([call('a', { ms: 150_000 })]), [1_000, 'abort']]);
+
+    expect(trace.textsSent('a')).toEqual(['ran a']);
   });
 
   test.each([

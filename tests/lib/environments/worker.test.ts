@@ -475,6 +475,22 @@ describe('stopping the item', () => {
     },
   );
 
+  test.each([
+    { ms: 179_000, posted: 'ran a', stoppedAt: 179_000 },
+    { ms: 320_000, posted: "tool 'bash' was stopped", stoppedAt: 180_000 },
+  ])(
+    'after the lease ends at 30000 for an expiring token, a tool that ends at $ms allows a stop at $stoppedAt',
+    async ({ ms, posted, stoppedAt }) => {
+      const steps: Step[] = [...requiringAction([call('a', { ms })]), [1_000, 'expireTokens', 300_000]];
+
+      const trace = await run(steps, { variant: { stopsBeforeTokenExpiry: true }, until: 310_000 });
+
+      expect(trace.api.session.trace.textsSent('a')).toEqual([expect.stringContaining(posted)]);
+      expect(trace.of('send', 'stop')).toMatchObject([{ status: 200 }, { status: 200 }]);
+      expect(trace.timesRoughly('stop')).toEqual([stoppedAt]);
+    },
+  );
+
   test('a worker cancelled during the backoff of a heartbeat stops the item at once', async () => {
     const trace = await run(failing('heartbeat', 503, { at: 5_000, times: 999 }), { until: 30_200 });
 

@@ -488,7 +488,8 @@ function firstPostDue(session: FakeSession, id: string): number {
   const { call } = session.stateOf(id);
   const startedAt = session.trace.starts.find(([, started]) => started === id)![0];
   const abortedAt = session.trace.aborts.find(([, aborted]) => aborted === id)?.[0] ?? Infinity;
-  return Math.min(startedAt + call.ms, call.abortable ? abortedAt : Infinity, startedAt + 330_000);
+  const givenUpAt = Math.min(startedAt + 330_000, stoppingSince(session) + 150_000);
+  return Math.min(startedAt + call.ms, call.abortable ? abortedAt : Infinity, givenUpAt);
 }
 
 function abandonedAt(session: FakeSession, id?: string): number {
