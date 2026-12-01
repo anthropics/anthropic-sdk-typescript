@@ -49,12 +49,16 @@ export {
   type BetaAnalyticsPluginGroupBy,
   type BetaAnalyticsProductFilter,
   type BetaAnalyticsProjectActivity,
+  type BetaAnalyticsProjectCreatorActor,
   type BetaAnalyticsProjectGroupBy,
   type BetaAnalyticsReportUserActor,
   type BetaAnalyticsScienceMetrics,
   type BetaAnalyticsServerToolUse,
   type BetaAnalyticsServiceAccountActor,
   type BetaAnalyticsServiceTier,
+  type BetaAnalyticsSessionProjectActivity,
+  type BetaAnalyticsSessionProjectGroupBy,
+  type BetaAnalyticsSessionProjectStatus,
   type BetaAnalyticsSingleDayActivitySummary,
   type BetaAnalyticsSkillActivity,
   type BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,
@@ -84,6 +88,7 @@ export {
   type BetaAnalyticsSingleDayActivitySummariesPageCursor,
   type BetaAnalyticsUserActivitiesPageCursor,
   type BetaAnalyticsProjectActivitiesPageCursor,
+  type BetaAnalyticsSessionProjectActivitiesPageCursor,
   type BetaAnalyticsConnectorActivitiesPageCursor,
   type BetaAnalyticsPluginActivitiesPageCursor,
   type BetaAnalyticsSkillActivitiesPageCursor,
@@ -108,6 +113,7 @@ export {
 } from './cost';
 export { CostReport, type CostReportListParams } from './cost-report';
 export { Plugins, type PluginListParams } from './plugins';
+export { Projects, type ProjectListParams } from './projects';
 export { Skills, type SkillListParams } from './skills';
 export { Summaries, type SummaryListParams } from './summaries';
 export {
