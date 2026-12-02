@@ -115,6 +115,7 @@ import {
   LinkedOrganizationSpendLimitReachedError,
   OrganizationOnHoldError,
   OrganizationTypeNotSupportedError,
+  OrganizationURLFetchDisabledError,
   ParentOrganizationRequiredError,
   RampLimitExceededError,
   RequestBodyEncodingInvalidError,
@@ -2380,6 +2381,7 @@ Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
+Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
 Anthropic.ParentOrganizationRequiredError = ParentOrganizationRequiredError;
 Anthropic.RequestBodyEncodingInvalidError = RequestBodyEncodingInvalidError;
 Anthropic.RequestBodyEncodingUnsupportedError = RequestBodyEncodingUnsupportedError;
@@ -3057,6 +3059,7 @@ export declare namespace Anthropic {
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
+    OrganizationURLFetchDisabledError as OrganizationURLFetchDisabledError,
     ParentOrganizationRequiredError as ParentOrganizationRequiredError,
     RequestBodyEncodingInvalidError as RequestBodyEncodingInvalidError,
     RequestBodyEncodingUnsupportedError as RequestBodyEncodingUnsupportedError,
@@ -3097,6 +3100,7 @@ export declare namespace Anthropic {
   export type NotFoundErrorObject = API.NotFoundErrorObject;
   export type OrganizationOnHoldErrorDetails = API.OrganizationOnHoldErrorDetails;
   export type OrganizationTypeNotSupportedErrorDetails = API.OrganizationTypeNotSupportedErrorDetails;
+  export type OrganizationURLFetchDisabledErrorDetails = API.OrganizationURLFetchDisabledErrorDetails;
   export type OverloadedErrorObject = API.OverloadedErrorObject;
   export type ParentOrganizationRequiredErrorDetails = API.ParentOrganizationRequiredErrorDetails;
   export type PermissionErrorObject = API.PermissionErrorObject;

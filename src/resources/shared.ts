@@ -104,6 +104,18 @@ export class OrganizationTypeNotSupportedError extends BadRequestError {
 }
 
 /**
+ * Anthropic has turned off URL image and document sources, the `web_fetch` tool
+ * and `mcp_servers` for the organization, so the request cannot use them.
+ */
+export class OrganizationURLFetchDisabledError extends BadRequestError {
+  declare readonly errorCode: 'organization_url_fetch_disabled';
+  declare readonly details: OrganizationURLFetchDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'OrganizationURLFetchDisabledError';
+}
+
+/**
  * The endpoint serves only organizations that belong to a parent organization, and
  * this organization belongs to none.
  */
@@ -388,6 +400,7 @@ export type ErrorDetails =
   | MessagesAPI.CompactionToolChangesMismatchErrorDetails
   | MessagesAPI.ImageDimensionsTooLargeErrorDetails
   | OrganizationOnHoldErrorDetails
+  | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
   | RequestBodyEncodingUnsupportedErrorDetails
   | MessagesAPI.ThreadAlreadyContinuedErrorDetails
@@ -619,6 +632,14 @@ export interface OrganizationOnHoldErrorDetails {
  */
 export interface OrganizationTypeNotSupportedErrorDetails {
   error_code: 'organization_type_not_supported';
+}
+
+/**
+ * Anthropic has turned off URL image and document sources, the `web_fetch` tool
+ * and `mcp_servers` for the organization, so the request cannot use them.
+ */
+export interface OrganizationURLFetchDisabledErrorDetails {
+  error_code: 'organization_url_fetch_disabled';
 }
 
 export interface OverloadedErrorObject {

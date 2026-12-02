@@ -26,6 +26,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">NotFoundErrorObject</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OverloadedErrorObject</a></code>
 - <code><a href="./src/resources/shared.ts">ParentOrganizationRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">PermissionErrorObject</a></code>
@@ -51,6 +52,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">CMEKKeyNetworkBlockedError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedError</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">ParentOrganizationRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedError</a></code>

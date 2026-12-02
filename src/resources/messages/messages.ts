@@ -290,6 +290,7 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
    * @throws {OrganizationOnHoldError}
+   * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
    * @throws {ThreadAlreadyContinuedError}
@@ -466,6 +467,7 @@ export class Messages extends APIResource {
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {OrganizationOnHoldError}
+   * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
    * @throws {ToolNameConflictError}
