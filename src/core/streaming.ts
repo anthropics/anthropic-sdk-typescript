@@ -1,9 +1,9 @@
-import { AnthropicError } from './error';
+import { APIConnectionError, AnthropicError } from './error';
 import { type ReadableStream } from '../internal/shim-types';
 import { makeReadableStream } from '../internal/shims';
 import { LineDecoder } from '../internal/decoders/line';
 import { ReadableStreamToAsyncIterable } from '../internal/shims';
-import { isAbortError } from '../internal/errors';
+import { castToError, isAbortError } from '../internal/errors';
 import { safeJSON } from '../internal/utils/values';
 import { encodeUTF8 } from '../internal/utils/bytes';
 import { loggerFor } from '../internal/utils/log';
@@ -274,7 +274,7 @@ export async function* _iterSSEMessages(
     return null;
   };
 
-  for await (const chunk of ReadableStreamToAsyncIterable<Bytes>(response.body)) {
+  for await (const chunk of iterBody(response.body)) {
     if (chunk == null) continue;
 
     const decoded = decoder.decode(typeof chunk === 'string' ? encodeUTF8(chunk) : chunk, { stream: true });
@@ -312,5 +312,23 @@ export async function* _iterSSEMessages(
       const sse = takeLine(line);
       if (sse) yield sse;
     }
+  }
+}
+
+/**
+ * Iterates over a response body. fetch fails a body read with a `TypeError`
+ * when the connection drops, which is raised as an `APIConnectionError`; any
+ * other failure, an abort included, is raised as it is.
+ */
+async function* iterBody(body: ReadableStream): AsyncGenerator<Bytes> {
+  // A body that is locked fails with a `TypeError` of its own.
+  const locked = body.locked;
+  try {
+    yield* ReadableStreamToAsyncIterable<Bytes>(body);
+  } catch (err) {
+    // By name, because an error from another realm is not an instance of this realm's `TypeError`.
+    const error = castToError(err);
+    if (!locked && error.name === 'TypeError') throw new APIConnectionError({ cause: error });
+    throw err;
   }
 }

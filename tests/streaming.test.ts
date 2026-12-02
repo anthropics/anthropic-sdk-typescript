@@ -1,7 +1,10 @@
 import assert from 'assert';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import vm from 'node:vm';
 import Anthropic from '@anthropic-ai/sdk';
 import { Stream, _iterSSEMessages, type ServerSentEvent } from '@anthropic-ai/sdk/core/streaming';
-import { APIError } from '@anthropic-ai/sdk/core/error';
+import { APIConnectionError, APIError } from '@anthropic-ai/sdk/core/error';
 import { ReadableStreamFrom } from '@anthropic-ai/sdk/internal/shims';
 
 async function decode(body: AsyncGenerator<Buffer>): Promise<ServerSentEvent[]> {
@@ -507,6 +510,70 @@ test.each<{ name: string; chunk: string; events: ServerSentEvent[] }>([
   for (const event of events) {
     expect((await stream.next()).value).toEqual(event);
   }
+});
+
+describe('a stream whose connection is cut', () => {
+  let server: http.Server;
+  let url: string;
+  let open: http.ServerResponse;
+
+  beforeEach(async () => {
+    server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('event: completion\ndata: {"foo":true}\n\n');
+      open = res;
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    url = `http://localhost:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  test('raises an APIConnectionError when the server drops it', async () => {
+    const events = _iterSSEMessages(await fetch(url), new AbortController());
+    expect((await events.next()).value).toMatchObject({ event: 'completion' });
+
+    open.destroy();
+
+    const error = await events.next().catch((err) => err);
+    expect(error).toBeInstanceOf(APIConnectionError);
+    expect(error.cause).toBeInstanceOf(TypeError);
+  });
+
+  test('raises the abort as it is when the caller aborts it', async () => {
+    const controller = new AbortController();
+    const events = _iterSSEMessages(await fetch(url, { signal: controller.signal }), controller);
+    expect((await events.next()).value).toMatchObject({ event: 'completion' });
+
+    controller.abort();
+
+    const error = await events.next().catch((err) => err);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(error).not.toBeInstanceOf(APIConnectionError);
+  });
+
+  test('raises an APIConnectionError when the error comes from another realm', async () => {
+    const error = vm.runInNewContext('new TypeError("terminated")');
+    const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+    const events = _iterSSEMessages(new Response(body), new AbortController());
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(APIConnectionError);
+    expect(raised.cause).toMatchObject({ name: 'TypeError' });
+  });
+
+  test('a body that is already locked fails with its own error', async () => {
+    const response = new Response('event: completion\ndata: {"foo":true}\n\n');
+    response.body!.getReader();
+    const events = _iterSSEMessages(response, new AbortController());
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(TypeError);
+    expect(raised).not.toBeInstanceOf(APIConnectionError);
+  });
 });
 
 test('skips events without data', async () => {
