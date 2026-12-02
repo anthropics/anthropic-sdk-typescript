@@ -1645,10 +1645,22 @@ export class BaseAnthropic {
     if (!span) {
       return this.makeRequest(options, retriesRemaining, undefined);
     }
+    return this.insideCallSpan(span, options, () =>
+      this.makeRequest(options, retriesRemaining, undefined, span),
+    );
+  }
+
+  /**
+   * Runs `request`, which sends the API call made with `options`, inside `span`, its call span,
+   * and ends the span when `request` fails.
+   */
+  private async insideCallSpan(
+    span: Span,
+    options: FinalRequestOptions,
+    request: () => Promise<APIResponseProps>,
+  ): Promise<APIResponseProps> {
     try {
-      return await context.with(trace.setSpan(context.active(), span), () =>
-        this.makeRequest(options, retriesRemaining, undefined, span),
-      );
+      return await context.with(trace.setSpan(context.active(), span), request);
     } catch (error) {
       const result: ApiCallResult = { status: 'error', options, error };
       guardTracing(this, () => endApiCallSpan(span, result));
@@ -1845,8 +1857,29 @@ export class BaseAnthropic {
       durationMs: headersTime - startTime,
     });
 
+    const retries = retriesRemaining;
+    const retry =
+      retries && response.headers.get('x-should-retry') !== 'false' ?
+        () => {
+          loggerFor(this).info(
+            `[${requestLogID}] connection failed while reading the response - retrying, ${retries} attempts remaining`,
+          );
+          const request = () =>
+            this.retryRequest(options, retries, retryOfRequestLogID ?? requestLogID, span);
+          return span ? this.insideCallSpan(span, options, request) : request();
+        }
+      : undefined;
     armAbandonmentBackstop(response.body ?? response, controller);
-    return { response, options, controller, requestLogID, retryOfRequestLogID, startTime, errorOptions };
+    return {
+      response,
+      options,
+      controller,
+      requestLogID,
+      retryOfRequestLogID,
+      startTime,
+      errorOptions,
+      retry,
+    };
   }
 
   getAPIList<Item, PageClass extends Pagination.AbstractPage<Item> = Pagination.AbstractPage<Item>>(
