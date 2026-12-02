@@ -361,6 +361,154 @@ describe('streaming decoding', () => {
   });
 });
 
+describe('streaming decoding of split and invalid input', () => {
+  // Chunks are latin1, so each character is one byte: '\xd0' is the byte 0xd0.
+  test.each<{ name: string; chunks: string[]; events: ServerSentEvent[] }>([
+    {
+      name: 'invalid bytes before a line end',
+      chunks: ['data: a\xffb\xff\n\n'],
+      events: [{ event: null, data: 'a\ufffdb\ufffd', raw: ['data: a\ufffdb\ufffd'] }],
+    },
+    {
+      name: 'truncated character before a line end',
+      chunks: ['data: a\xe2\x80\ndata: b\n\n'],
+      events: [{ event: null, data: 'a\ufffd\nb', raw: ['data: a\ufffd', 'data: b'] }],
+    },
+    {
+      name: 'truncated character at a chunk end',
+      chunks: ['data: a\xe2\x80', '\ndata: b\n\n'],
+      events: [{ event: null, data: 'a\ufffd\nb', raw: ['data: a\ufffd', 'data: b'] }],
+    },
+    {
+      name: 'truncated character before a carriage return',
+      chunks: ['data: a\xe2\x80', '\rdata: b\n\n'],
+      events: [{ event: null, data: 'a\ufffd\nb', raw: ['data: a\ufffd', 'data: b'] }],
+    },
+    {
+      name: 'truncated character in an unfinished event',
+      chunks: ['data: 1\n\n', 'data: 2\xe2\x80'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'truncated character after the last event',
+      chunks: ['data: 1\r\r', '\xe2\x80'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'byte order mark and truncated character are not a blank line',
+      chunks: ['data: 1\n', '\xef\xbb\xbf\xe2\x80'],
+      events: [],
+    },
+    {
+      name: 'byte order mark across chunks',
+      chunks: ['\xef', '\xbb', '\xbfdata: 1\n\n'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      // The server-sent events spec drops a byte order mark only at the start of the stream, but this
+      // decoder drops one at the start of any line.
+      name: 'later byte order mark across chunks',
+      chunks: ['data: 1\n\xef\xbb', '\xbfdata: 2\n\n'],
+      events: [{ event: null, data: '1\n2', raw: ['data: 1', 'data: 2'] }],
+    },
+    {
+      name: 'empty chunks around line ends',
+      chunks: ['', 'data: 1', '', '\n', '', '\n', ''],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'empty chunk inside a character',
+      chunks: ['data: \xd0', '', '\xb8\n\n'],
+      events: [{ event: null, data: 'и', raw: ['data: и'] }],
+    },
+    {
+      name: 'empty chunk inside a two-byte line end',
+      chunks: ['data: 1\r', '', '\ndata: 2\n\n'],
+      events: [{ event: null, data: '1\n2', raw: ['data: 1', 'data: 2'] }],
+    },
+    {
+      name: 'carriage returns around a chunk end',
+      chunks: ['data: 1\r', '\rdata: 2\n\n'],
+      events: [
+        { event: null, data: '1', raw: ['data: 1'] },
+        { event: null, data: '2', raw: ['data: 2'] },
+      ],
+    },
+    {
+      name: 'last chunk is only a carriage return',
+      chunks: ['data: 1\r', '\r'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'last line ended by a carriage return',
+      chunks: ['data: 1\n\n', 'data: 2\r'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+  ])('$name', async ({ chunks, events }) => {
+    async function* body(): AsyncGenerator<Buffer> {
+      for (const chunk of chunks) yield Buffer.from(chunk, 'latin1');
+    }
+
+    expect(await decode(body())).toEqual(events);
+  });
+
+  test('a long line over many chunks', async () => {
+    const line = 'data: ' + 'известни '.repeat(1000);
+    const bytes = Buffer.from(line + '\n\n');
+
+    async function* body(): AsyncGenerator<Buffer> {
+      for (let i = 0; i < bytes.length; i += 7) yield bytes.subarray(i, i + 7);
+    }
+
+    expect(await decode(body())).toEqual([{ event: null, data: line.slice(6), raw: [line] }]);
+  });
+});
+
+// A \r at the end of a chunk may be half of a \r\n, so an event ending that way is held until
+// more input or the end of the stream. No case here ends that way.
+test.each<{ name: string; chunk: string; events: ServerSentEvent[] }>([
+  {
+    name: 'line feeds',
+    chunk: 'data: 1\n\ndata: 2\n\n',
+    events: [
+      { event: null, data: '1', raw: ['data: 1'] },
+      { event: null, data: '2', raw: ['data: 2'] },
+    ],
+  },
+  {
+    name: 'carriage return line feeds',
+    chunk: 'data: 1\r\n\r\ndata: 2\r\n\r\n',
+    events: [
+      { event: null, data: '1', raw: ['data: 1'] },
+      { event: null, data: '2', raw: ['data: 2'] },
+    ],
+  },
+  {
+    name: 'a carriage return inside the event',
+    chunk: 'event: a\rdata: 1\n\n',
+    events: [{ event: 'a', data: '1', raw: ['event: a', 'data: 1'] }],
+  },
+  {
+    name: 'part of a character after the event',
+    chunk: 'data: 1\n\n\xd0',
+    events: [{ event: null, data: '1', raw: ['data: 1'] }],
+  },
+])('events are yielded before the next chunk arrives: $name', async ({ chunk, events }) => {
+  async function* body(): AsyncGenerator<Buffer> {
+    yield Buffer.from(chunk, 'latin1');
+    await new Promise(() => {});
+  }
+
+  const stream = _iterSSEMessages(new Response(ReadableStreamFrom(body())), new AbortController())[
+    Symbol.asyncIterator
+  ]();
+
+  // The next chunk never arrives, so a decoder that waits for it fails this test by timing out.
+  for (const event of events) {
+    expect((await stream.next()).value).toEqual(event);
+  }
+});
+
 test('skips events without data', async () => {
   async function* body(): AsyncGenerator<Buffer> {
     yield Buffer.from('event: foo\n');
