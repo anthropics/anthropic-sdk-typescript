@@ -70,6 +70,11 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
   try {
     u = new URL(baseURL);
   } catch (err) {
+    if (baseURL.includes('@')) {
+      throw new WorkloadIdentityError(
+        'Invalid token endpoint base URL (the URL is left out because it may hold a password)',
+      );
+    }
     throw new WorkloadIdentityError(`Invalid token endpoint base URL "${baseURL}": ${err}`);
   }
   if (u.protocol === 'https:') return;
@@ -77,6 +82,11 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (u.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) {
     return;
+  }
+  if (baseURL.includes('@')) {
+    throw new WorkloadIdentityError(
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    );
   }
   throw new WorkloadIdentityError(`Refusing to send credential over non-https token endpoint "${baseURL}"`);
 }

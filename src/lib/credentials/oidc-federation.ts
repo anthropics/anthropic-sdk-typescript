@@ -91,6 +91,11 @@ export function oidcFederationProvider(config: OIDCFederationConfig): AccessToke
         body: JSON.stringify(body),
       });
     } catch (err) {
+      if (config.baseURL.includes('@')) {
+        throw new WorkloadIdentityError(
+          'Failed to reach token endpoint (the URL and the reason are left out because the URL may hold a password)',
+        );
+      }
       throw new WorkloadIdentityError(`Failed to reach token endpoint ${url}: ${err}`);
     }
 

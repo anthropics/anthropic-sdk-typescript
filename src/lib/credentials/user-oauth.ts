@@ -103,6 +103,11 @@ export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider 
         body: JSON.stringify(body),
       });
     } catch (err) {
+      if (config.baseURL.includes('@')) {
+        throw new WorkloadIdentityError(
+          'User OAuth refresh failed to reach token endpoint (the reason is left out because the URL may hold a password)',
+        );
+      }
       throw new WorkloadIdentityError(`User OAuth refresh failed to reach token endpoint: ${err}`);
     }
 
