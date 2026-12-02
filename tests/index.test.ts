@@ -5,6 +5,7 @@ import util from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { APIConnectionError, APIUserAbortError, InternalServerError } from '@anthropic-ai/sdk';
 import { buildHeaders } from '@anthropic-ai/sdk/internal/headers';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import vm from 'node:vm';
@@ -836,6 +837,26 @@ describe('retries', () => {
 
       expect(await client.request({ path: '/foo', method: 'get' })).toEqual({ a: 1 });
       expect(count).toEqual(2);
+    });
+
+    test('is retried in the async context of the call, not of the await', async () => {
+      drops = 1;
+      const context = new AsyncLocalStorage<string>();
+      const contexts: (string | undefined)[] = [];
+      const testFetch = (...args: Parameters<typeof fetch>) => {
+        contexts.push(context.getStore());
+        return fetch(...args);
+      };
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        fetch: testFetch,
+        maxRetries: 2,
+      });
+
+      const promise = context.run('call', () => client.request({ path: '/foo', method: 'get' }));
+      expect(await context.run('await', async () => await promise)).toEqual({ a: 1 });
+      expect(contexts).toEqual(['call', 'call']);
     });
 
     test.each([

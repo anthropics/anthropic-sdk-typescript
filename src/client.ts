@@ -1859,15 +1859,20 @@ export class BaseAnthropic {
     });
 
     const retries = retriesRemaining;
+    let resend!: () => void;
+    // `.then` is called here, not in `retry`, so that the resend runs in the `AsyncLocalStorage` context of the call.
+    const resent = new Promise<void>((resolve) => (resend = resolve)).then(() => {
+      loggerFor(this).info(
+        `[${requestLogID}] connection failed while reading the response - retrying, ${retries} attempts remaining`,
+      );
+      const request = () => this.retryRequest(options, retries, retryOfRequestLogID ?? requestLogID, span);
+      return span ? this.insideCallSpan(span, options, request) : request();
+    });
     const retry =
       retries && response.headers.get('x-should-retry') !== 'false' ?
         () => {
-          loggerFor(this).info(
-            `[${requestLogID}] connection failed while reading the response - retrying, ${retries} attempts remaining`,
-          );
-          const request = () =>
-            this.retryRequest(options, retries, retryOfRequestLogID ?? requestLogID, span);
-          return span ? this.insideCallSpan(span, options, request) : request();
+          resend();
+          return resent;
         }
       : undefined;
     armAbandonmentBackstop(response.body ?? response, controller);
