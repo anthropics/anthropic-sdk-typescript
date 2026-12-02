@@ -58,7 +58,8 @@ const CHILD_C_FOR_20S = call('c', { thread: CHILD, ms: 20_000 });
 const TIMED_OUT = "tool 'bash' timed out";
 const NOT_CONTENT = "tool 'bash' returned neither a string nor content blocks";
 const STOPPED = "tool 'bash' was stopped, and may have already done some or all of its work";
-const ARCHIVED = "The API refused the result of tool 'bash': 400 Cannot send events to archived session";
+const ARCHIVED =
+  "The API refused the result of tool 'bash': 400 Cannot send events to archived session (path: /v1/sessions/sesn_1/events, type: error)";
 const NOT_JSON_BLOCK = { type: 'a_future_block', value: BigInt(1) };
 const ENDED_TURN = timed(0, [['startTurn'], ['endTurn']]);
 const DENIED_IN_CHILD: Step[] = [...requiringAction([CHILD_ASK_A]), [0, 'confirm', 'a', 'deny']];
@@ -1194,13 +1195,50 @@ describe('posting results', () => {
     expect(trace.timesRoughly('send').at(-1)).toBe(16_000);
   });
 
-  test('the error result for a refusal with no message names the status once', async () => {
-    const tooLarge: Middleware = async (request, next) =>
-      String(request.body).includes('ran a') ? new Response('Too large', { status: 413 }) : next(request);
+  test.each([
+    {
+      name: 'a body that is not JSON',
+      status: 413,
+      body: 'Too large',
+      message: '413 Too large (path: /v1/sessions/sesn_1/events)',
+    },
+    {
+      name: 'details that hold more than the code',
+      status: 400,
+      body: JSON.stringify({
+        type: 'error',
+        error: {
+          type: 'invalid_request_error',
+          message: 'An image is too large',
+          details: {
+            error_code: 'image_dimensions_too_large',
+            max_side_length_pixels: 8000,
+            paths: ['events.0.content.0'],
+          },
+        },
+        request_id: 'req_1',
+      }),
+      message: [
+        '400 An image is too large (error_code: image_dimensions_too_large, request_id: req_1, path: /v1/sessions/sesn_1/events, type: invalid_request_error)',
+        '',
+        '{',
+        '  "error_code": "image_dimensions_too_large",',
+        '  "max_side_length_pixels": 8000,',
+        '  "paths": [',
+        '    "events.0.content.0"',
+        '  ]',
+        '}',
+      ].join('\n'),
+    },
+  ])('the error result for a refusal with $name has the message of the error', async (refusal) => {
+    const refuse: Middleware = async (request, next) =>
+      String(request.body).includes('ran a') ?
+        new Response(refusal.body, { status: refusal.status })
+      : next(request);
 
-    const trace = await run(requiringAction([A]), { clientOptions: { middleware: [tooLarge] } });
+    const trace = await run(requiringAction([A]), { clientOptions: { middleware: [refuse] } });
 
-    expect(trace.textsSent('a')).toEqual(["The API refused the result of tool 'bash': 413 Too large"]);
+    expect(trace.textsSent('a')).toEqual([`The API refused the result of tool 'bash': ${refusal.message}`]);
   });
 
   test('a failed post is retried past the retry window while the runner is attached', async () => {
@@ -1222,11 +1260,13 @@ describe('posting results', () => {
   test.each([
     {
       call: call('a', { output: 'error_image' }),
-      message: "The API refused the result of tool 'bash': 400 Invalid content",
+      message:
+        "The API refused the result of tool 'bash': 400 Invalid content (path: /v1/sessions/sesn_1/events, type: error)",
     },
     {
       call: call('a', { name: 'lookup', custom: true, output: 'huge' }),
-      message: "The API refused the result of tool 'lookup': 413 Request is too large",
+      message:
+        "The API refused the result of tool 'lookup': 413 Request is too large (path: /v1/sessions/sesn_1/events, type: error)",
     },
   ])('a refused $call.output result is replaced with an error result', async ({ call, message }) => {
     const trace = await run(requiringAction([call]));

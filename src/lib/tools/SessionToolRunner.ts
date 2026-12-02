@@ -981,8 +981,7 @@ class ResultPoster {
 
     // The call stays open after a refusal, so it needs a result.
     if (failure instanceof APIError && (failure.status === 400 || failure.status === 413)) {
-      const reason = failure.apiMessage ? `${failure.status} ${failure.apiMessage}` : failure.message;
-      const text = `The API refused the result of tool '${call.name}': ${reason}`;
+      const text = `The API refused the result of tool '${call.name}': ${failure.message}`;
       const errorResult = buildResultEvent(call, [{ type: 'text', text }], true);
       if (!(await this.#send(errorResult))) return { result: errorResult, posted: true };
     }

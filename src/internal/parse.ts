@@ -1,5 +1,6 @@
 import type { FinalRequestOptions } from './request-options';
 import { Stream } from '../core/streaming';
+import type { APIErrorOptions } from '../core/error';
 import { type BaseAnthropic } from '../client';
 import { debugLogRequestDetails, loggerFor } from './utils/log';
 import { releaseRequestSignal } from './request-signal';
@@ -12,6 +13,7 @@ export type APIResponseProps = {
   requestLogID: string;
   retryOfRequestLogID: string | undefined;
   startTime: number;
+  errorOptions?: APIErrorOptions;
 };
 
 export async function defaultParseResponse<T>(
@@ -26,7 +28,7 @@ export async function defaultParseResponse<T>(
       // Note: there is an invariant here that isn't represented in the type system
       // that if you set `stream: true` the response type must also be `Stream<T>`
 
-      return Stream.fromSSEResponse(response, props.controller, client) as any;
+      return Stream.fromSSEResponse(response, props.controller, client, props.errorOptions) as any;
     }
 
     // fetch refuses to read the body when the status code is 204.

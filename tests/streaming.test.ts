@@ -1,4 +1,5 @@
 import assert from 'assert';
+import Anthropic from '@anthropic-ai/sdk';
 import { Stream, _iterSSEMessages, type ServerSentEvent } from '@anthropic-ai/sdk/core/streaming';
 import { APIError } from '@anthropic-ai/sdk/core/error';
 import { ReadableStreamFrom } from '@anthropic-ai/sdk/internal/shims';
@@ -388,15 +389,67 @@ test('skips events without data', async () => {
   expect(events).toEqual([{ foo: true }, { bar: false }]);
 });
 
+test.each([
+  [
+    '',
+    'http://localhost:5000/foo?bar=baz',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, path: /foo, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
+  ],
+  [
+    'https://example.com:8443/qux?token=my-fake-token',
+    'https://example.com:8443/qux?bar=baz',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, path: /qux, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
+  ],
+  [
+    '/qux?token=my-fake-token',
+    'http://localhost:5000/qux?bar=baz',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, path: /qux, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
+  ],
+])('error handling for a request whose response has the URL %j', async (responseURL, requestURL, message) => {
+  async function* body(): AsyncGenerator<Buffer> {
+    yield Buffer.from('event: error\n');
+    yield Buffer.from(
+      'data: {"error":{"message":"Something went wrong.","details":{"error_code":"example_error_code_in_body","retry_after":3},"type":"example_type_in_body"},"request_id":"example_request_id_in_body"}',
+    );
+    yield Buffer.from('\n\n');
+  }
+
+  const response = new Response(await ReadableStreamFrom(body()), {
+    headers: { 'request-id': 'example_request_id_in_header' },
+  });
+  Object.defineProperty(response, 'url', { value: responseURL });
+  const client = new Anthropic({
+    baseURL: 'http://localhost:5000/',
+    apiKey: 'my-anthropic-api-key',
+    maxRetries: 0,
+    fetch: async () => response,
+  });
+  const stream = await client.post<Stream<unknown>>('/foo', { query: { bar: 'baz' }, stream: true });
+
+  const err = expect(
+    (async () => {
+      for await (const _event of stream) {
+      }
+    })(),
+  ).rejects;
+
+  await err.toHaveProperty('message', message);
+  await err.toHaveProperty('request', { method: 'post', url: requestURL });
+});
+
 test('error handling', async () => {
   async function* body(): AsyncGenerator<Buffer> {
     yield Buffer.from('event: error\n');
-    yield Buffer.from('data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}');
+    yield Buffer.from(
+      'data: {"error":{"message":"Something went wrong.","details":{"error_code":"example_error_code_in_body","retry_after":3},"type":"example_type_in_body"},"request_id":"example_request_id_in_body"}',
+    );
     yield Buffer.from('\n\n');
   }
 
   const stream = Stream.fromSSEResponse(
-    new Response(await ReadableStreamFrom(body())),
+    new Response(await ReadableStreamFrom(body()), {
+      headers: { 'request-id': 'example_request_id_in_header' },
+    }),
     new AbortController(),
   );
 
@@ -407,8 +460,9 @@ test('error handling', async () => {
     })(),
   ).rejects;
 
-  await err.toMatchInlineSnapshot(
-    `[APIError: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}]`,
+  await err.toHaveProperty(
+    'message',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
   );
   await err.toBeInstanceOf(APIError);
 });

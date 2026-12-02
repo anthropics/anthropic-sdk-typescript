@@ -9,7 +9,7 @@ import { encodeUTF8 } from '../internal/utils/bytes';
 import { loggerFor } from '../internal/utils/log';
 import type { BaseAnthropic } from '../client';
 
-import { APIError } from './error';
+import { APIError, type APIErrorOptions } from './error';
 import type { ErrorType } from '../resources/shared';
 import { releaseRequestSignal } from '../internal/request-signal';
 
@@ -53,6 +53,8 @@ export class Stream<Item> implements AsyncIterable<Item> {
     response: Response,
     controller: AbortController,
     client?: BaseAnthropic,
+    /** For the `APIError` that an error event throws. */
+    errorOptions?: APIErrorOptions,
   ): Stream<Item> {
     let consumed = false;
     const logger = client ? loggerFor(client) : console;
@@ -76,7 +78,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
           if (sse.event === 'error') {
             const body = safeJSON(sse.data) ?? sse.data;
             const type = body?.error?.type as ErrorType | undefined;
-            throw new APIError(undefined, body, undefined, response.headers, type);
+            throw new APIError(undefined, body, undefined, response.headers, type, errorOptions);
           } else {
             if (!sse.data) continue;
 

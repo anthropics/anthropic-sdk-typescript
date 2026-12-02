@@ -1463,16 +1463,17 @@ export class BaseAnthropic {
     error: Object,
     message: string | undefined,
     headers: Headers,
+    options?: Errors.APIErrorOptions,
   ): Errors.APIError {
     const body = (error ?? {}) as any;
     const errorCode = body.error?.details?.error_code;
     const errorClass =
       typeof errorCode === 'string' ? ERROR_CODE_CLASSES.get(`${status} ${errorCode}`) : undefined;
     if (errorClass) {
-      return new errorClass(status, error, message, headers);
+      return new errorClass(status, error, message, headers, undefined, options);
     }
 
-    return Errors.APIError.generate(status, error, message, headers);
+    return Errors.APIError.generate(status, error, message, headers, options);
   }
 
   buildURL(
@@ -1782,6 +1783,11 @@ export class BaseAnthropic {
     const responseInfo = `[${requestLogID}${retryLogStr}${specialHeaders}] ${req.method} ${url} ${
       response.ok ? 'succeeded' : 'failed'
     } with status ${response.status} in ${headersTime - startTime}ms`;
+    // Not the query of `response.url`, where a custom `fetch` or a redirect can put a secret.
+    const { origin, pathname } = new URL(response.url || url, url);
+    const errorOptions = {
+      request: { method: options.method, url: origin + pathname + new URL(url).search },
+    };
 
     if (!response.ok) {
       const shouldRetry = await this.shouldRetry(response, options);
@@ -1826,7 +1832,7 @@ export class BaseAnthropic {
       });
 
       releaseRequestSignal(controller);
-      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers);
+      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers, errorOptions);
       throw err;
     }
 
@@ -1840,7 +1846,7 @@ export class BaseAnthropic {
     });
 
     armAbandonmentBackstop(response.body ?? response, controller);
-    return { response, options, controller, requestLogID, retryOfRequestLogID, startTime };
+    return { response, options, controller, requestLogID, retryOfRequestLogID, startTime, errorOptions };
   }
 
   getAPIList<Item, PageClass extends Pagination.AbstractPage<Item> = Pagination.AbstractPage<Item>>(
