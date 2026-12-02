@@ -36,8 +36,12 @@ export class SlackChannels extends APIResource {
    *   await client.beta.organization.claudeTag.slackChannels.create(
    *     {
    *       slack: {
-   *         channel_id: 'C0456EFGH',
    *         workspace_id: 'T0123ABCD',
+   *         channel_id: 'C0456EFGH',
+   *       },
+   *       settings: {
+   *         enabled: true,
+   *         instructions: 'Keep replies short.',
    *       },
    *     },
    *   );
