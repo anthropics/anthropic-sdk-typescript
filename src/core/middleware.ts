@@ -142,7 +142,7 @@ export type Middleware = (
  * transport failures while letting errors thrown by middleware propagate to
  * the caller untouched.
  */
-const fetchOriginErrors = new WeakSet<object>();
+const fetchOriginErrors = /* @__PURE__ */ new WeakSet<object>();
 
 /** Whether `err` was thrown by the underlying `fetch` rather than by a middleware. */
 export function isFetchOriginError(err: unknown): boolean {

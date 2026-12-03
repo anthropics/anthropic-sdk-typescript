@@ -17,7 +17,6 @@ export {
   APIConnectionError,
   APIConnectionTimeoutError,
   APIUserAbortError,
-  RetryableError,
   NotFoundError,
   ConflictError,
   RateLimitError,
@@ -36,9 +35,10 @@ export {
   UnprocessableEntityError,
   ClientClosedRequestError,
   RequestHeaderFieldsTooLargeError,
+  RetryableError,
 } from './core/error';
 
-export { type APIRequest } from './client';
+export { type APIRequest } from './core/api';
 export { type Middleware, type MiddlewareContext, type MiddlewareNext } from './core/middleware';
 export {
   betaRefusalFallbackMiddleware,

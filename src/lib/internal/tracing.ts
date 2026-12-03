@@ -4,7 +4,6 @@ export {
   recordMessagesCreateResponse,
   sessionsCreateSpanAttributes,
 } from './tracing/api-call';
-export { takeTraceHeaders, withoutTraceHeaders } from './tracing/headers';
 export { endAnthropicApiCallSpanWhenStreamEnds, recordStreamedMessageContent } from './tracing/streaming';
 export {
   endEnvironmentWorkSpan,

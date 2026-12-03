@@ -32,6 +32,10 @@ export type {
   OpenTelemetryTracesOptions,
   ResolvedOpenTelemetryOptions,
 } from './internal/tracing';
+import { takeTraceHeaders, withoutTraceHeaders } from './internal/trace-headers';
+import { isFetchOriginError, isRetryableError, wrapFetchWithMiddleware } from './core/middleware';
+export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
+export type { APIRequest } from './core/api';
 import { stringifyQuery } from './internal/utils/query';
 import { trace, type Span } from '@opentelemetry/api';
 import { VERSION } from './version';
@@ -40,17 +44,8 @@ import * as Errors from './core/error';
 import type { AccessTokenProvider } from './lib/credentials/types';
 import { OAUTH_API_BETA_HEADER } from './lib/credentials/types';
 import { TokenCache } from './lib/credentials/token-cache';
-import { takeTraceHeaders, withoutTraceHeaders } from './lib/internal/tracing';
 import { defaultCredentials, resolveCredentialsFromConfig } from './lib/credentials/credential-chain';
 import type { AnthropicConfig } from './core/credentials';
-import {
-  type Middleware,
-  isFetchOriginError,
-  isRetryableError,
-  wrapFetchWithMiddleware,
-} from './core/middleware';
-export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
-export type { APIRequest } from './core/api';
 import * as Pagination from './core/pagination';
 import {
   type BidirectionalPageCursor,
@@ -72,6 +67,7 @@ import {
 import * as Uploads from './core/uploads';
 import * as API from './resources/index';
 import { APIPromise } from './core/api-promise';
+import { type Middleware } from './core/middleware';
 import {
   DeletedFile,
   FileDeleteParams,
@@ -1572,16 +1568,13 @@ export class BaseAnthropic {
   /**
    * Internal {@link Middleware} composed innermost in the chain — inside both
    * client-level and per-request middleware, immediately around the underlying
-   * `fetch`. Subclasses for third-party backends override this to adapt the
-   * canonical Anthropic-shaped request to the backend's wire shape (URL/body
-   * rewriting, request signing) and to normalize the wire response back to the
-   * canonical shape (e.g. AWS EventStream to SSE).
+   * `fetch`. Subclasses for other backends override this to adapt the
+   * canonical request to the backend's wire shape (URL/body rewriting, request
+   * signing) and to normalize the wire response back to the canonical shape.
    *
-   * Running inside the user's middleware means user middleware always observes
-   * canonical Anthropic-shaped traffic, and the adaptation re-runs (e.g.
-   * re-signs) on every `next()` invocation, covering whatever the middleware
-   * mutated. It does not see the trace-context headers of a traced call: see
-   * {@link prepareRequest}.
+   * The adaptation re-runs (e.g. re-signs) on every `next()` invocation,
+   * covering whatever the user's middleware mutated. It does not see the
+   * trace-context headers of a traced call: see {@link prepareRequest}.
    *
    * Errors thrown here follow the middleware error policy: they propagate to
    * the caller as-is — no retries, no `APIConnectionError` wrapping — unless
@@ -1729,11 +1722,6 @@ export class BaseAnthropic {
         isAbortError(response) ||
         /timed? ?out/i.test(String(response) + ('cause' in response ? String(response.cause) : ''));
 
-      // Errors thrown by middleware (user middleware and the backend adaptation
-      // alike) propagate to the caller as-is — no retries, no APIConnectionError
-      // wrapping — except retryable errors (timeouts/aborts, APIConnectionErrors,
-      // and RetryableErrors, directly or in the `cause` chain), which stay on the
-      // retry path.
       const hasMiddleware =
         this.middleware.length > 0 || !!options.middleware?.length || this.backendMiddleware().length > 0;
       if (hasMiddleware && !isTimeout && !isRetryableError(response)) {
@@ -1781,8 +1769,6 @@ export class BaseAnthropic {
         const waited = controller.signal.aborted ? ` after ${timeout / 1000}s` : '';
         throw new Errors.APIConnectionTimeoutError({ message: `Request to ${host} timed out${waited}` });
       }
-      // a retryable middleware-origin error is still the caller's error: once retries are
-      // exhausted it propagates as-is rather than wrapped in APIConnectionError
       if (hasMiddleware && !isFetchOriginError(response)) {
         throw response;
       }
@@ -1956,26 +1942,19 @@ export class BaseAnthropic {
       fetchOptions.method = method.toUpperCase();
     }
 
-    // Arm the timeout around the underlying fetch only, not the middleware
-    // chain — middleware can take arbitrarily long (or call `next` more than
-    // once), and each inner-fetch invocation gets its own `ms` timer.
+    // Each inner fetch gets its own timer, and middleware is not timed.
     const baseFetch = this.fetch;
     const timedFetch: Fetch = async (innerUrl, innerInit) => {
       const timeout = setTimeout(abort, ms);
       try {
+        // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
         return await baseFetch.call(undefined, innerUrl, innerInit);
       } finally {
         clearTimeout(timeout);
       }
     };
 
-    // Prepare the request (auth signing and other `prepareRequest` hooks) as
-    // the innermost step, after any middleware — including the backend
-    // middleware, so it sees exactly what goes over the wire, except the trace
-    // headers. Runs per inner-fetch invocation, so a request middleware rewrote
-    // — or replayed via a second `next()` call — is prepared fresh each time.
-    // Preparation is outside the timeout timer, matching its pre-middleware
-    // behavior.
+    // Innermost, so that a signature covers what middleware changed.
     const innerFetch: Fetch =
       requestOptions === undefined ? timedFetch : (
         async (innerUrl, innerInit = {}) => {

@@ -364,6 +364,15 @@ describe('streaming decoding', () => {
   });
 });
 
+test('rawEvents() yields the events of a response as they were sent', async () => {
+  const events = [];
+  for await (const event of Stream.rawEvents(new Response('event: ping\ndata: not JSON\n\n'))) {
+    events.push(event);
+  }
+
+  expect(events).toEqual([{ event: 'ping', data: 'not JSON', raw: ['event: ping', 'data: not JSON'] }]);
+});
+
 describe('streaming decoding of split and invalid input', () => {
   // Chunks are latin1, so each character is one byte: '\xd0' is the byte 0xd0.
   test.each<{ name: string; chunks: string[]; events: ServerSentEvent[] }>([

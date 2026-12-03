@@ -18,7 +18,7 @@ import {
   type Tracer,
   type TracerProvider,
 } from '@opentelemetry/api';
-import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk';
+import Anthropic, { type ClientOptions, type Middleware } from '@anthropic-ai/sdk';
 import { AbstractPage } from '@anthropic-ai/sdk/core/pagination';
 import type { Stream } from '@anthropic-ai/sdk/core/streaming';
 import { startApiCallSpan } from '@anthropic-ai/sdk/internal/tracing';
@@ -179,8 +179,8 @@ const FAILURES: Record<
   },
 };
 
-const makeClient = (option?: ClientOptions['openTelemetry']) =>
-  new Anthropic({ apiKey: 'my-anthropic-api-key', openTelemetry: option });
+const makeClient = (option?: ClientOptions['openTelemetry'], Client = Anthropic) =>
+  new Client({ apiKey: 'my-anthropic-api-key', openTelemetry: option });
 
 type Handler = () => Response | Promise<Response>;
 
@@ -499,6 +499,37 @@ describe('propagation', () => {
       ]);
       expect(propagator.injected).toBe(0);
     });
+  });
+
+  test('is added after the request is signed', async () => {
+    const { tracerProvider } = provider(() => new RecordingSpan());
+    const signed: Headers[] = [];
+    const sent: Headers[] = [];
+    class SigningClient extends Anthropic {
+      protected override backendMiddleware(): ReadonlyArray<Middleware> {
+        return [
+          async (request, next) => {
+            signed.push(new Headers(request.headers));
+            return next(request);
+          },
+        ];
+      }
+      protected override async prepareRequest(request: RequestInit): Promise<void> {
+        signed.push(new Headers(request.headers));
+      }
+    }
+    const client = makeClient({ tracerProvider }, SigningClient).withOptions({
+      baseURL: BASE_URL,
+      fetch: async (_url, init) => {
+        sent.push(new Headers(init?.headers));
+        return new Response();
+      },
+    });
+
+    await get(client);
+
+    expect(signed.map((headers) => headers.has('traceparent'))).toEqual([false, false]);
+    expect(sent.map((headers) => headers.get('traceparent'))).toEqual([traceparent(SAMPLED_CONTEXT)]);
   });
 
   test('an attempt made because the response body dropped is inside the span too', async () => {
