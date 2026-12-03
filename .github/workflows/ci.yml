@@ -3,16 +3,9 @@ on:
   push:
     branches:
       - '**'
-      - '!integrated/**'
-      - '!stl-preview-head/**'
-      - '!stl-preview-base/**'
-      - '!generated'
-      - '!codegen/**'
-      - 'codegen/stl/**'
-  pull_request:
-    branches-ignore:
-      - 'stl-preview-head/**'
-      - 'stl-preview-base/**'
+  # No pull_request trigger: pushes to the branches above run this workflow. A pull request from a
+  # fork pushes nothing to this repo, so ci-forks.yml calls this workflow for it.
+  workflow_call:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
@@ -22,7 +15,7 @@ jobs:
   lint:
     timeout-minutes: 10
     name: lint
-    runs-on: 'ubuntu-latest'
+    runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
     if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -51,11 +44,10 @@ jobs:
   build:
     timeout-minutes: 5
     name: build
-    runs-on: 'ubuntu-latest'
+    runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
     if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     permissions:
       contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -76,28 +68,10 @@ jobs:
       - name: run build all
         run: ./scripts/build-all
 
-      - name: Get GitHub OIDC Token
-        if: |-
-          github.repository == 'anthropics/anthropic-sdk-typescript-private' &&
-          !startsWith(github.ref, 'refs/heads/stl/')
-        id: github-oidc
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
-        with:
-          script: core.setOutput('github_token', await core.getIDToken());
-
-      - name: Upload tarball
-        if: |-
-          github.repository == 'anthropics/anthropic-sdk-typescript-private' &&
-          !startsWith(github.ref, 'refs/heads/stl/')
-        env:
-          URL: https://pkg.stainless.com/s
-          AUTH: ${{ steps.github-oidc.outputs.github_token }}
-          SHA: ${{ github.sha }}
-        run: ./scripts/utils/upload-artifact.sh
   test:
     timeout-minutes: 10
     name: test
-    runs-on: 'ubuntu-latest'
+    runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
     if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -126,7 +100,7 @@ jobs:
   detect_breaking_changes:
     timeout-minutes: 10
     name: detect-breaking-changes
-    runs-on: 'ubuntu-latest'
+    runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
     if: |-
       (github.event_name == 'push' &&
        !startsWith(github.ref, 'refs/heads/release-please--')) ||
@@ -136,7 +110,7 @@ jobs:
       # tags, so the base ref is available) so `git merge-base`
       # below can resolve the fork point. filter: blob:none keeps the
       # fetch cheap: commit metadata is downloaded eagerly, file blobs
-      # only when a later `git checkout` asks for them.
+      # only when a later git command needs them.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
@@ -169,7 +143,31 @@ jobs:
           fi
           echo "Comparing against $BASE_REF"
           BASE_SHA=$(git merge-base HEAD "$BASE_REF" 2>/dev/null || echo "")
+          # A commit already on synced/published is its own merge-base, and comparing it with itself
+          # would always pass, so it keeps the comparison above. Any other branch fails only for what
+          # it changed after it left synced/published.
+          FORK_SHA=$(git merge-base HEAD 'origin/synced/published' 2>/dev/null || echo "")
+          if [ -n "$FORK_SHA" ] && [ "$FORK_SHA" != "$(git rev-parse HEAD)" ]; then
+            echo "Comparing against $FORK_SHA instead, where this branch left synced/published"
+            BASE_SHA=$FORK_SHA
+          fi
           echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+
+      - name: Download the base commit's files
+        if: env.BASE_SHA != ''
+        run: |
+          # scripts/detect-breaking-changes restores old files with `git checkout <commit> -- <path>`, which downloads each
+          # file this clone lacks in a separate request. So first download all the base commit's missing files in one request.
+          # Without noop, git tells the server which commits this clone has, and the server leaves out those commits' files.
+          MISSING=$(git rev-list --objects --no-walk --missing=print "$BASE_SHA" | sed -n 's/^?//p') || true
+          # Never run the fetch with an empty list: git would then fetch branches, not files.
+          if [ -z "$MISSING" ]; then
+            echo "Found no files of base commit $BASE_SHA left to download."
+          elif echo "$MISSING" | git -c fetch.negotiationAlgorithm=noop fetch --quiet --no-tags --no-write-fetch-head --stdin origin; then
+            echo "Downloaded the $(echo "$MISSING" | wc -l) missing file(s) of base commit $BASE_SHA in one request."
+          else
+            echo "::warning::Could not download the files of base commit $BASE_SHA in one request (the error is in the log of the Download the base commit's files step, which still passes). The rest of the job will try to download the files it needs one at a time, which is slower."
+          fi
 
       - name: Detect breaking changes
         if: env.BASE_SHA != ''
@@ -178,3 +176,32 @@ jobs:
           # we still detect breaking changes when entire files and their tests are removed.
           git checkout "$BASE_SHA" -- ./scripts/detect-breaking-changes 2>/dev/null || true
           ./scripts/detect-breaking-changes "$BASE_SHA"
+
+  # The one check for branch rules to require. `if: always()` runs it even after a job it needs fails,
+  # so that it fails too: if it were skipped, GitHub would count it as passing.
+  ci:
+    timeout-minutes: 5
+    name: ci
+    needs: [lint, build, test]
+    if: always()
+    runs-on: 'ubuntu-latest'
+    permissions: {}
+    steps:
+      - name: Check that lint, build and test passed
+        env:
+          RESULTS: lint=${{ needs.lint.result }} build=${{ needs.build.result }} test=${{ needs.test.result }}
+        run: |
+          status=0
+          passed=0
+          for result in $RESULTS; do
+            case "$result" in
+              *=success) echo "$result"; passed=1 ;;
+              *=skipped) echo "$result" ;;
+              *) echo "::error::The ${result%%=*} job's result was '${result#*=}', so this check fails. Open that job to see why."; status=1 ;;
+            esac
+          done
+          if [ "$status" = 0 ] && [ "$passed" = 0 ]; then
+            echo "::error::Every job this check needs was skipped, so nothing was tested and this check fails."
+            status=1
+          fi
+          exit "$status"

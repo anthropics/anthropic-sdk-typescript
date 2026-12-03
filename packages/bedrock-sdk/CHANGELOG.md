@@ -1,5 +1,115 @@
 # Changelog
 
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.0...bedrock-sdk-v1.2.1) (2026-12-03)
+
+### Chores
+
+* **tests:** check that an API error names the URL that the Bedrock client requested
+
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.4...bedrock-sdk-v1.2.0) (2026-12-01)
+
+### Features
+
+* **api:** add support for Claude Managed Agents on Amazon Bedrock
+
+## [1.1.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.3...bedrock-sdk-v1.1.4) (2026-11-30)
+
+### Bug Fixes
+
+* **bedrock:** refuse the Admin API with a clear error
+
+  `organization` is no longer on the type of `AnthropicBedrock['beta']`, and reading it throws an `AnthropicError`.
+
+## [1.1.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.2...bedrock-sdk-v1.1.3) (2026-11-20)
+
+### Bug Fixes
+
+* **bedrock:** send the user profile ID in the request body
+
+  Amazon Bedrock reads `user_profile_id` from the request body and ignores the `anthropic-user-profile-id` header, so a profile ID given to `AnthropicBedrock` was not applied. `AnthropicBedrock` now moves it into the body of Messages requests and no longer sends the header. A `user_profile_id` already in the body takes priority over the header.
+
+  Some models on Bedrock do not support user profiles. A request to one of them with a profile ID now fails with a 400 error; before, the ID was ignored. Leave the ID off requests to those models.
+
+## [1.1.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.1...bedrock-sdk-v1.1.2) (2026-11-10)
+
+### Bug Fixes
+
+* **bedrock:** throw an `AnthropicError` for a model such as `;x`, `.;x` or `..;x`
+
+## [1.1.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.0...bedrock-sdk-v1.1.1) (2026-10-26)
+
+### Chores
+
+* **internal:** type-check the published declarations of every subpackage
+
+## [1.1.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.0.0...bedrock-sdk-v1.1.0) (2026-10-22)
+
+### Features
+
+* **api:** add support for message threads
+
+## [1.0.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.36.0...bedrock-sdk-v1.0.0) (2026-10-21)
+
+### ⚠ BREAKING CHANGES
+
+* **api:** add support for new API version 2026-10-21
+
+### Features
+
+* **api:** add support for new API version 2026-10-21
+
+## [0.36.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.35.0...bedrock-sdk-v0.36.0) (2026-10-20)
+
+### Features
+
+* **bedrock:** send `user_profile_id` in the request body on `AnthropicBedrockMantle` Messages and token counting requests
+* **bedrock:** throw an `AnthropicError` when `userProfiles` or `beta.userProfiles` is read on `AnthropicBedrock`, which doesn't serve user profiles
+
+## [0.35.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.34.4...bedrock-sdk-v0.35.0) (2026-10-14)
+
+### Features
+
+* **api:** add execution_identity to Managed Agents agents
+* **client:** add native support for OpenTelemetry tracing
+
+  If your app registers a global tracer provider, the SDK will create spans with it after upgrading, and they'll be exported with the rest of your traces. Requests will also get trace context headers from the global propagator. To disable, pass `openTelemetry: false` to the client or set `ANTHROPIC_OPEN_TELEMETRY=false`. Learn more in the [documentation](https://platform.claude.com/docs/en/manage-claude/opentelemetry/sdk).
+
+
+### Chores
+
+* include the license files in the published packages
+* **internal:** strip `@internal` declarations from published types
+
+## [0.34.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.34.3...bedrock-sdk-v0.34.4) (2026-10-08)
+
+### Chores
+
+* **ci:** check that pull requests update the changelog
+
+## 0.34.3 (2026-10-07)
+
+Full Changelog: [bedrock-sdk-v0.34.2...bedrock-sdk-v0.34.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.34.2...bedrock-sdk-v0.34.3)
+
+## 0.34.2 (2026-09-30)
+
+Full Changelog: [bedrock-sdk-v0.34.1...bedrock-sdk-v0.34.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.34.1...bedrock-sdk-v0.34.2)
+
+### Chores
+
+* **client:** deprecate sonnet 4.5 ([d72cfaf](https://github.com/anthropics/anthropic-sdk-typescript/commit/d72cfaf6a551c75d54fad0538fb5fd65fb2346d1))
+
+## 0.34.1 (2026-09-30)
+
+Full Changelog: [bedrock-sdk-v0.34.0...bedrock-sdk-v0.34.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.34.0...bedrock-sdk-v0.34.1)
+
+## 0.34.0 (2026-09-28)
+
+Full Changelog: [bedrock-sdk-v0.33.8...bedrock-sdk-v0.34.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.33.8...bedrock-sdk-v0.34.0)
+
+### Features
+
+* **api:** add claude-sonnet-5-5 ([4e77366](https://github.com/anthropics/anthropic-sdk-typescript/commit/4e7736625fd23a5607800e8de4aa3c37daa74a07))
+
 ## 0.33.8 (2026-09-22)
 
 Full Changelog: [bedrock-sdk-v0.33.7...bedrock-sdk-v0.33.8](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v0.33.7...bedrock-sdk-v0.33.8)

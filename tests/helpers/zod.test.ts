@@ -209,6 +209,22 @@ describe('beta zod helpers', () => {
       }
     });
 
+    it('keeps z.enum and z.literal as enum and const', () => {
+      const format = betaZodOutputFormat(
+        z.object({
+          priority: z.enum(['low', 'high']),
+          kind: z.literal('task'),
+          level: z.literal([1, 2]),
+        }),
+      );
+
+      expect(format.schema['properties']).toEqual({
+        priority: { enum: ['low', 'high'] },
+        kind: { const: 'task' },
+        level: { enum: [1, 2] },
+      });
+    });
+
     it('handles recursive schemas', () => {
       const CategorySchema: any = z.lazy(() =>
         z.object({
@@ -461,6 +477,22 @@ describe('GA zod helpers', () => {
       }
     });
 
+    it('keeps z.enum and z.literal as enum and const', () => {
+      const format = zodOutputFormat(
+        z.object({
+          priority: z.enum(['low', 'high']),
+          kind: z.literal('task'),
+          level: z.literal([1, 2]),
+        }),
+      );
+
+      expect(format.schema['properties']).toEqual({
+        priority: { enum: ['low', 'high'] },
+        kind: { const: 'task' },
+        level: { enum: [1, 2] },
+      });
+    });
+
     it('handles recursive schemas', () => {
       const CategorySchema: any = z.lazy(() =>
         z.object({
@@ -502,6 +534,28 @@ describe('GA zod helpers', () => {
 
       expect(() => format.parse('invalid json')).toThrow();
       expect(() => format.parse('{"incomplete": ')).toThrow();
+    });
+  });
+});
+
+describe('a description that zod writes beside a $ref', () => {
+  const Color = z.enum(['red', 'green']);
+  const schema = z.object({
+    first: Color.describe('The first color'),
+    second: Color.describe('The second color'),
+    note: z.string().optional().describe('An optional note'),
+    size: z.number().default(1).describe('A size with a default'),
+  });
+
+  it.each([
+    ['zodOutputFormat', zodOutputFormat(schema)],
+    ['betaZodOutputFormat', betaZodOutputFormat(schema)],
+  ])('is kept by %s', (_, format) => {
+    expect(format.schema['properties']).toEqual({
+      first: { $ref: '#/$defs/__schema0', description: 'The first color' },
+      second: { $ref: '#/$defs/__schema0', description: 'The second color' },
+      note: { $ref: '#/$defs/__schema1', description: 'An optional note' },
+      size: { $ref: '#/$defs/__schema2', description: 'A size with a default' },
     });
   });
 });

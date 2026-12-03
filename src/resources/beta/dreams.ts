@@ -4,6 +4,7 @@ import { APIPromise } from '../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagination';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
+import { startApiCallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class Dreams extends APIResource {
@@ -30,7 +31,7 @@ export class Dreams extends APIResource {
    */
   create(params: DreamCreateParams, options?: RequestOptions): APIPromise<BetaDream> {
     const { betas, workspace_id, ...body } = params;
-    return this._client.post('/v1/dreams?beta=true', {
+    return this._client.post('/v1/dreams', {
       body,
       ...options,
       headers: buildHeaders([
@@ -40,6 +41,11 @@ export class Dreams extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.dreams.create', options, {
+        route: '/v1/dreams',
+        createdIDAttribute: 'anthropic.dream.id',
+      }),
     });
   }
 
@@ -65,7 +71,7 @@ export class Dreams extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaDream> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.get(path`/v1/dreams/${dreamID}?beta=true`, {
+    return this._client.get(path`/v1/dreams/${dreamID}`, {
       ...options,
       headers: buildHeaders([
         {
@@ -74,6 +80,11 @@ export class Dreams extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.dreams.retrieve', options, {
+        route: '/v1/dreams/{dream_id}',
+        attributes: { 'anthropic.dream.id': dreamID },
+      }),
     });
   }
 
@@ -99,7 +110,7 @@ export class Dreams extends APIResource {
     options?: RequestOptions,
   ): PagePromise<BetaDreamsPageCursor, BetaDream> {
     const { betas, workspace_id, ...query } = params ?? {};
-    return this._client.getAPIList('/v1/dreams?beta=true', PageCursor<BetaDream>, {
+    return this._client.getAPIList('/v1/dreams', PageCursor<BetaDream>, {
       query,
       ...options,
       headers: buildHeaders([
@@ -109,6 +120,11 @@ export class Dreams extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.dreams.list', options, {
+        route: '/v1/dreams',
+        queryParams: ['created_at[gt]', 'created_at[lt]', 'include_archived', 'limit', 'page', 'statuses'],
+      }),
     });
   }
 
@@ -137,7 +153,7 @@ export class Dreams extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaDream> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.post(path`/v1/dreams/${dreamID}/archive?beta=true`, {
+    return this._client.post(path`/v1/dreams/${dreamID}/archive`, {
       ...options,
       headers: buildHeaders([
         {
@@ -146,6 +162,11 @@ export class Dreams extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.dreams.archive', options, {
+        route: '/v1/dreams/{dream_id}/archive',
+        attributes: { 'anthropic.dream.id': dreamID },
+      }),
     });
   }
 
@@ -174,7 +195,7 @@ export class Dreams extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaDream> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.post(path`/v1/dreams/${dreamID}/cancel?beta=true`, {
+    return this._client.post(path`/v1/dreams/${dreamID}/cancel`, {
       ...options,
       headers: buildHeaders([
         {
@@ -183,6 +204,11 @@ export class Dreams extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.dreams.cancel', options, {
+        route: '/v1/dreams/{dream_id}/cancel',
+        attributes: { 'anthropic.dream.id': dreamID },
+      }),
     });
   }
 }
@@ -195,8 +221,11 @@ export type BetaDreamsPageCursor = PageCursor<BetaDream>;
  *
  * By default the dream writes its result to a new memory store and doesn't change
  * the input memory store. With `output_behavior` set to `update_existing`, it
- * writes its result into the input memory store instead. The Dreams API is in
- * research preview, so this resource can still change.
+ * writes its result into the input memory store instead.
+ *
+ * The Dreams API is in research preview: the request and response shapes are
+ * volatile and may change without the deprecation period that applies to stable
+ * endpoints.
  *
  * See the
  * [Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#how-it-works)
@@ -209,24 +238,27 @@ export interface BetaDream {
   id: string;
 
   /**
-   * A timestamp in RFC 3339 format
+   * When the dream was archived, in RFC 3339, or `null` if it hasn't been archived.
    */
   archived_at: string | null;
 
   /**
-   * A timestamp in RFC 3339 format
+   * When the dream was created, in RFC 3339.
+   *
+   * Lists of dreams are sorted by this time, newest first.
    */
   created_at: string;
 
   /**
-   * A timestamp in RFC 3339 format
+   * When the dream reached `completed`, `failed`, or `canceled`, in RFC 3339, or
+   * `null` if it is still `pending` or `running`.
    */
   ended_at: string | null;
 
   /**
-   * Failure detail for a Dream whose `status` is `failed`.
+   * Why the dream failed, or `null` if `status` isn't `failed`.
    */
-  error: BetaDreamError | null;
+  error: BetaDreamErrorObject | null;
 
   /**
    * The sources that the dream reads, from the request that created it.
@@ -247,8 +279,9 @@ export interface BetaDream {
   model: BetaDreamModelConfig;
 
   /**
-   * Which memory store a dream writes its result to. Defaults to `create_new` when
-   * left out of a create request.
+   * Where the dream writes its result, as set in the request that created the dream.
+   * If that request left out `output_behavior`, the dream used the `create_new`
+   * behavior.
    */
   output_behavior: BetaOutputBehavior;
 
@@ -294,16 +327,8 @@ export interface BetaDream {
   type: 'dream';
 
   /**
-   * The tokens that a dream has used so far.
-   *
-   * The counts are zero while the dream is `pending` and update while it is
-   * `running`. They can keep changing after a cancel.
-   *
-   * See the
-   * [Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#billing)
-   * for how dreams are billed. See the
-   * [prompt caching guide](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#tracking-cache-performance)
-   * for how the input token counts add up.
+   * The dream's token counts, which stop changing once its `status` is `completed`
+   * or `failed`. After a cancel, they can keep changing.
    */
   usage: BetaDreamUsage;
 }
@@ -311,7 +336,7 @@ export interface BetaDream {
 /**
  * Failure detail for a Dream whose `status` is `failed`.
  */
-export interface BetaDreamError {
+export interface BetaDreamErrorObject {
   /**
    * A human-readable explanation of why the dream failed.
    */
@@ -379,9 +404,7 @@ export interface BetaDreamModelConfig {
   id: string;
 
   /**
-   * Inference speed mode. `fast` provides significantly faster output token
-   * generation at premium pricing. Not all models support `fast`; invalid
-   * combinations are rejected at create time.
+   * How fast the model generates output for the dream. Always `standard`.
    */
   speed?: 'standard' | 'fast';
 }
@@ -396,21 +419,22 @@ export interface BetaDreamModelConfigParam {
    * The ID can be 1 to 256 characters long.
    *
    * The
-   * [limits table in the Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#limits)
+   * [Availability section of the Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#feature-availability)
    * lists the supported models.
    */
   id: string;
 
   /**
-   * Inference speed mode. `fast` provides significantly faster output token
-   * generation at premium pricing. Not all models support `fast`; invalid
-   * combinations are rejected at create time.
+   * How fast the model generates output for the dream. Defaults to `standard`.
+   *
+   * Dreams accept only `standard`.
    */
   speed?: 'standard' | 'fast' | null;
 }
 
 /**
- * The memory store that holds a dream's result, as an entry in `outputs`.
+ * An entry in a dream's `outputs` that references the memory store holding its
+ * result.
  */
 export interface BetaDreamOutput {
   /**
@@ -433,10 +457,6 @@ export interface BetaDreamSessionsInput {
    *
    * Give 1 to 100 IDs, with no duplicates. Each session must be in the same
    * workspace as the dream. Responses list the IDs in sorted order.
-   *
-   * The
-   * [limits table in the Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#limits)
-   * lists all the limits on a dream.
    */
   session_ids: Array<string>;
 
@@ -456,18 +476,15 @@ export interface BetaDreamSessionsInput {
  * - `pending` - The dream is waiting to start and hasn't read its inputs yet.
  *
  *   `outputs` is empty and every `usage` count is zero.
- *
  * - `running` - The dream is reading its inputs and writing its result.
  *
  *   `usage` updates while the dream has this status.
- *
  * - `completed` - The dream finished and its output memory store holds the
  *   complete result.
  * - `failed` - The dream stopped with an error, which `error` describes.
  *
  *   If `outputs` references a memory store, that memory store keeps what the dream
  *   wrote before it stopped.
- *
  * - `canceled` - A cancel request stopped the dream before it reached `completed`
  *   or `failed`.
  *
@@ -511,17 +528,17 @@ export interface BetaDreamUsage {
   output_tokens: number;
 }
 
-export type BetaDreamingError =
-  | BetaAPI.BetaInvalidRequestError
-  | BetaAPI.BetaAuthenticationError
-  | BetaAPI.BetaBillingError
-  | BetaAPI.BetaPermissionError
-  | BetaAPI.BetaNotFoundError
-  | BetaAPI.BetaRateLimitError
-  | BetaAPI.BetaGatewayTimeoutError
-  | BetaAPI.BetaAPIError
-  | BetaAPI.BetaOverloadedError
-  | BetaTargetStoreHeldError;
+export type BetaDreamingErrorObject =
+  | BetaAPI.BetaInvalidRequestErrorObject
+  | BetaAPI.BetaAuthenticationErrorObject
+  | BetaAPI.BetaBillingErrorObject
+  | BetaAPI.BetaPermissionErrorObject
+  | BetaAPI.BetaNotFoundErrorObject
+  | BetaAPI.BetaRateLimitErrorObject
+  | BetaAPI.BetaGatewayTimeoutErrorObject
+  | BetaAPI.BetaAPIErrorObject
+  | BetaAPI.BetaOverloadedErrorObject
+  | BetaTargetStoreHeldErrorObject;
 
 /**
  * Which memory store a dream writes its result to. Defaults to `create_new` when
@@ -570,15 +587,26 @@ export interface BetaOutputBehaviorUpdateExisting {
  * end or cancel it, then retry. The response sets the `x-should-retry` header to
  * `false`.
  */
-export interface BetaTargetStoreHeldError {
+export interface BetaTargetStoreHeldErrorObject {
   type: 'conflict_error';
 
-  /**
-   * A human-readable explanation of why the memory store can't be used yet, with the
-   * ID of the dream that is using it when the server can identify it.
-   */
   message?: string;
 }
+
+/**
+ * @deprecated BetaDreamError has been renamed to BetaDreamErrorObject
+ */
+export type BetaDreamError = BetaDreamErrorObject;
+
+/**
+ * @deprecated BetaTargetStoreHeldError has been renamed to BetaTargetStoreHeldErrorObject
+ */
+export type BetaTargetStoreHeldError = BetaTargetStoreHeldErrorObject;
+
+/**
+ * @deprecated BetaDreamingError has been renamed to BetaDreamingErrorObject
+ */
+export type BetaDreamingError = BetaDreamingErrorObject;
 
 export interface DreamCreateParams {
   /**
@@ -594,7 +622,7 @@ export interface DreamCreateParams {
    * In the object form, `speed` can only be `standard`.
    *
    * The
-   * [limits table in the Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#limits)
+   * [Availability section of the Dreams guide](https://platform.claude.com/docs/en/managed-agents/dreams#feature-availability)
    * lists the supported models.
    */
   model: string | BetaDreamModelConfigParam;
@@ -616,7 +644,8 @@ export interface DreamCreateParams {
   output_behavior?: BetaOutputBehavior;
 
   /**
-   * Header param: Optional header to specify the beta version(s) you want to use.
+   * Header param: This endpoint is in beta: requests must send `dreaming-2026-04-21`
+   * in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -633,7 +662,8 @@ export interface DreamCreateParams {
 
 export interface DreamRetrieveParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `dreaming-2026-04-21` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -675,7 +705,8 @@ export interface DreamListParams extends PageCursorParams {
   statuses?: Array<BetaDreamStatus>;
 
   /**
-   * Header param: Optional header to specify the beta version(s) you want to use.
+   * Header param: This endpoint is in beta: requests must send `dreaming-2026-04-21`
+   * in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -692,7 +723,8 @@ export interface DreamListParams extends PageCursorParams {
 
 export interface DreamArchiveParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `dreaming-2026-04-21` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -709,7 +741,8 @@ export interface DreamArchiveParams {
 
 export interface DreamCancelParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `dreaming-2026-04-21` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -727,7 +760,7 @@ export interface DreamCancelParams {
 export declare namespace Dreams {
   export {
     type BetaDream as BetaDream,
-    type BetaDreamError as BetaDreamError,
+    type BetaDreamErrorObject as BetaDreamErrorObject,
     type BetaDreamInput as BetaDreamInput,
     type BetaDreamMemoryStoreInput as BetaDreamMemoryStoreInput,
     type BetaDreamMemoryStoreOutput as BetaDreamMemoryStoreOutput,
@@ -737,11 +770,14 @@ export declare namespace Dreams {
     type BetaDreamSessionsInput as BetaDreamSessionsInput,
     type BetaDreamStatus as BetaDreamStatus,
     type BetaDreamUsage as BetaDreamUsage,
-    type BetaDreamingError as BetaDreamingError,
+    type BetaDreamingErrorObject as BetaDreamingErrorObject,
     type BetaOutputBehavior as BetaOutputBehavior,
     type BetaOutputBehaviorCreateNew as BetaOutputBehaviorCreateNew,
     type BetaOutputBehaviorUpdateExisting as BetaOutputBehaviorUpdateExisting,
+    type BetaTargetStoreHeldErrorObject as BetaTargetStoreHeldErrorObject,
+    type BetaDreamError as BetaDreamError,
     type BetaTargetStoreHeldError as BetaTargetStoreHeldError,
+    type BetaDreamingError as BetaDreamingError,
     type BetaDreamsPageCursor as BetaDreamsPageCursor,
     type DreamCreateParams as DreamCreateParams,
     type DreamRetrieveParams as DreamRetrieveParams,

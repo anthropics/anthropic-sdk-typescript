@@ -14,6 +14,7 @@ import {
 } from './api-keys';
 import * as ComplianceSettingsAPI from './compliance-settings';
 import {
+  BetaAccessTransparency,
   BetaComplianceSettings,
   BetaComplianceSettingsState,
   BetaComplianceSettingsStateDisabled,
@@ -21,6 +22,7 @@ import {
   BetaComplianceSettingsStateEnabled,
   BetaComplianceSettingsStateEnabledParam,
   BetaComplianceSettingsStateParam,
+  ComplianceSettingRetrieveParams,
   ComplianceSettingUpdateParams,
   ComplianceSettings,
 } from './compliance-settings';
@@ -41,6 +43,54 @@ import {
   ExternalKeyValidateResponse,
   ExternalKeys,
 } from './external-keys';
+import * as ExternalStorageAPI from './external-storage';
+import {
+  BetaAWSExternalStorageConfig,
+  BetaAWSExternalStorageConfigParam,
+  BetaActiveExternalStorageStatus,
+  BetaAvailableExternalStorageStatus,
+  BetaDeletedExternalStorage,
+  BetaDrainingExternalStorageStatus,
+  BetaExternalStorage,
+  BetaExternalStorageFailedCheck,
+  BetaExternalStorageInUseError,
+  BetaExternalStorageInUseErrorDetails,
+  BetaExternalStorageInWorkspacePolicyError,
+  BetaExternalStorageInWorkspacePolicyErrorDetails,
+  BetaExternalStorageNotAvailableError,
+  BetaExternalStorageNotAvailableErrorDetails,
+  BetaExternalStoragesPageCursor,
+  BetaGCPExternalStorageConfig,
+  BetaGCPExternalStorageConfigParam,
+  BetaGrantRequiredError,
+  BetaGrantRequiredErrorDetails,
+  BetaInvalidStorageARNError,
+  BetaInvalidStorageARNErrorDetails,
+  BetaPendingConfigurationExternalStorageStatus,
+  BetaProviderNotAllowedError,
+  BetaProviderNotAllowedErrorDetails,
+  BetaStorageAlreadyRegisteredError,
+  BetaStorageAlreadyRegisteredErrorDetails,
+  BetaStorageAttachLimitReachedError,
+  BetaStorageAttachLimitReachedErrorDetails,
+  BetaStorageChangedConcurrentlyError,
+  BetaStorageChangedConcurrentlyErrorDetails,
+  BetaStorageNotAttachableError,
+  BetaStorageNotAttachableErrorDetails,
+  BetaStorageProfileStillRequiredError,
+  BetaStorageProfileStillRequiredErrorDetails,
+  BetaStorageVerificationFailedError,
+  BetaStorageVerificationFailedErrorDetails,
+  BetaUnsupportedRegionError,
+  BetaUnsupportedRegionErrorDetails,
+  ExternalStorage,
+  ExternalStorageActivateParams,
+  ExternalStorageCreateParams,
+  ExternalStorageDeleteParams,
+  ExternalStorageListParams,
+  ExternalStorageRetrieveParams,
+  ExternalStorageUpdateParams,
+} from './external-storage';
 import * as InvitesAPI from './invites';
 import {
   BetaOrganizationInvite,
@@ -50,6 +100,22 @@ import {
   InviteListParams,
   Invites,
 } from './invites';
+import * as PluginMarketplacesAPI from './plugin-marketplaces';
+import {
+  BetaPluginMarketplace,
+  BetaPluginMarketplaceValidationPluginError,
+  BetaPluginMarketplaceValidationPluginErrorObject,
+  BetaPluginMarketplaceValidationPluginWarning,
+  BetaPluginMarketplaceValidationPluginWarnings,
+  BetaPluginMarketplaceValidationReport,
+  BetaPluginMarketplacesPageCursor,
+  PluginMarketplaceListParams,
+  PluginMarketplaceRetrieveParams,
+  PluginMarketplaceUpdateParams,
+  PluginMarketplaceValidateArchiveParams,
+  PluginMarketplaceValidateRepositoryParams,
+  PluginMarketplaces,
+} from './plugin-marketplaces';
 import * as RateLimitsAPI from './rate-limits';
 import {
   BetaOrganizationRateLimit,
@@ -66,15 +132,234 @@ import {
 } from './rate-limits';
 import * as UsersAPI from './users';
 import {
+  BetaCannotSignOutManagedMemberError,
+  BetaCannotSignOutManagedMemberErrorDetails,
+  BetaCannotSignOutMembershipAdminError,
+  BetaCannotSignOutMembershipAdminErrorDetails,
+  BetaCannotSignOutOwnerError,
+  BetaCannotSignOutOwnerErrorDetails,
+  BetaCannotSignOutPrimaryOwnerError,
+  BetaCannotSignOutPrimaryOwnerErrorDetails,
+  BetaCannotSignOutPrivilegedMemberError,
+  BetaCannotSignOutPrivilegedMemberErrorDetails,
+  BetaCannotSignOutSelfError,
+  BetaCannotSignOutSelfErrorDetails,
   BetaOrganizationUser,
   BetaOrganizationUsersPage,
   UserListParams,
   UserRemoveResponse,
+  UserSignOutParams,
   UserUpdateParams,
   Users,
 } from './users';
+import * as WebhooksAPI from './webhooks';
+import {
+  BetaDeletedOrganizationWebhookEndpoint,
+  BetaNewOrganizationWebhookEndpoint,
+  BetaOrganizationWebhookEndpoint,
+  BetaOrganizationWebhookEndpointSigningSecret,
+  BetaOrganizationWebhookEndpointState,
+  BetaOrganizationWebhookEndpointsPage,
+  WebhookCreateParams,
+  WebhookDeleteParams,
+  WebhookListParams,
+  WebhookRegenerateSigningSecretParams,
+  WebhookRetrieveParams,
+  WebhookUpdateParams,
+  Webhooks,
+} from './webhooks';
+import * as AnalyticsAPI from './analytics/analytics';
+import {
+  Analytics,
+  BetaAnalyticsAPIActor,
+  BetaAnalyticsActor,
+  BetaAnalyticsActorType,
+  BetaAnalyticsArtifactActivity,
+  BetaAnalyticsArtifactGroupBy,
+  BetaAnalyticsChatCoworkUnifiedChatMetrics,
+  BetaAnalyticsChatCoworkUnifiedMetrics,
+  BetaAnalyticsChatCoworkUnifiedSessionsMetrics,
+  BetaAnalyticsChatMetrics,
+  BetaAnalyticsClaudeCodeMetrics,
+  BetaAnalyticsClaudeTagCategory,
+  BetaAnalyticsClaudeTagMetrics,
+  BetaAnalyticsConnectorActivity,
+  BetaAnalyticsConnectorChatCoworkUnifiedChatMetrics,
+  BetaAnalyticsConnectorChatCoworkUnifiedMetrics,
+  BetaAnalyticsConnectorChatCoworkUnifiedSessionsMetrics,
+  BetaAnalyticsConnectorChatMetrics,
+  BetaAnalyticsConnectorClaudeCodeMetrics,
+  BetaAnalyticsConnectorCoworkMetrics,
+  BetaAnalyticsConnectorGroupBy,
+  BetaAnalyticsConnectorOfficeMetrics,
+  BetaAnalyticsConnectorOfficeProductMetrics,
+  BetaAnalyticsContextWindow,
+  BetaAnalyticsCoreCodeMetrics,
+  BetaAnalyticsCostBucketedResult,
+  BetaAnalyticsCostReportTimeBucket,
+  BetaAnalyticsCostType,
+  BetaAnalyticsCostUsersItem,
+  BetaAnalyticsCoworkMetrics,
+  BetaAnalyticsDesignMetrics,
+  BetaAnalyticsFederatedActor,
+  BetaAnalyticsFederatedActorAWSProvider,
+  BetaAnalyticsFederatedActorAzureProvider,
+  BetaAnalyticsFederatedActorGCPProvider,
+  BetaAnalyticsFederatedActorOIDCProvider,
+  BetaAnalyticsFederatedActorProvider,
+  BetaAnalyticsGroupedCostType,
+  BetaAnalyticsInferenceGeoFilter,
+  BetaAnalyticsLinesOfCode,
+  BetaAnalyticsOfficeMetrics,
+  BetaAnalyticsOfficeProductMetrics,
+  BetaAnalyticsOrder,
+  BetaAnalyticsPluginActivity,
+  BetaAnalyticsPluginChatCoworkUnifiedMetrics,
+  BetaAnalyticsPluginClaudeCodeMetrics,
+  BetaAnalyticsPluginCoworkMetrics,
+  BetaAnalyticsPluginGroupBy,
+  BetaAnalyticsProductFilter,
+  BetaAnalyticsProjectActivity,
+  BetaAnalyticsProjectCreatorActor,
+  BetaAnalyticsProjectGroupBy,
+  BetaAnalyticsReportUserActor,
+  BetaAnalyticsScienceMetrics,
+  BetaAnalyticsServerToolUse,
+  BetaAnalyticsServiceAccountActor,
+  BetaAnalyticsServiceTier,
+  BetaAnalyticsSessionProjectActivity,
+  BetaAnalyticsSessionProjectGroupBy,
+  BetaAnalyticsSessionProjectStatus,
+  BetaAnalyticsSingleDayActivitySummary,
+  BetaAnalyticsSkillActivity,
+  BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,
+  BetaAnalyticsSkillChatCoworkUnifiedMetrics,
+  BetaAnalyticsSkillChatCoworkUnifiedSessionsMetrics,
+  BetaAnalyticsSkillChatMetrics,
+  BetaAnalyticsSkillClaudeCodeMetrics,
+  BetaAnalyticsSkillCoworkMetrics,
+  BetaAnalyticsSkillGroupBy,
+  BetaAnalyticsSkillOfficeMetrics,
+  BetaAnalyticsSkillOfficeProductMetrics,
+  BetaAnalyticsSpeed,
+  BetaAnalyticsTimeBucketWidth,
+  BetaAnalyticsTokenType,
+  BetaAnalyticsToolActionCounts,
+  BetaAnalyticsToolActions,
+  BetaAnalyticsUsageBucketedResult,
+  BetaAnalyticsUsageCostInferenceGeo,
+  BetaAnalyticsUsageCostProductFilter,
+  BetaAnalyticsUsageCostSortOrder,
+  BetaAnalyticsUsageReportTimeBucket,
+  BetaAnalyticsUsageUsersItem,
+  BetaAnalyticsUser,
+  BetaAnalyticsUserActivity,
+  BetaAnalyticsUserActor,
+  BetaAnalyticsUserGroupBy,
+} from './analytics/analytics';
+import * as ClaudeCodeAPI from './claude-code/claude-code';
+import { ClaudeCode } from './claude-code/claude-code';
+import * as ClaudeTagAPI from './claude-tag/claude-tag';
+import {
+  BetaAPIKeyScopeMissingError,
+  BetaAPIKeyScopeMissingErrorDetails,
+  BetaBundleAttachmentNotSupportedError,
+  BetaBundleAttachmentNotSupportedErrorDetails,
+  BetaBundleOnCallError,
+  BetaBundleOnCallErrorDetails,
+  BetaClaudeTagDefaultSettingSource,
+  BetaClaudeTagGuestPolicy,
+  BetaClaudeTagGuestPolicyAllow,
+  BetaClaudeTagGuestPolicyChannelOnly,
+  BetaClaudeTagGuestPolicyRestrict,
+  BetaClaudeTagReplyMode,
+  BetaClaudeTagReplyModeAlwaysAwake,
+  BetaClaudeTagReplyModeAutomatic,
+  BetaClaudeTagReplyModeMentionOnly,
+  BetaClaudeTagReplyModeThread,
+  BetaClaudeTagSettingSource,
+  BetaClaudeTagSettingSources,
+  BetaClaudeTagSettings,
+  BetaClaudeTagSettingsCreate,
+  BetaClaudeTagSettingsUpdate,
+  BetaClaudeTagSlackChannelIdentifiers,
+  BetaClaudeTagSlackChannelSettingSource,
+  BetaClaudeTagSlackDefaultSettingSource,
+  BetaClaudeTagSlackGridChannelSettingSource,
+  BetaClaudeTagSlackParentChannelSettingSource,
+  BetaClaudeTagSlackWorkspaceIdentifiers,
+  BetaClaudeTagSlackWorkspaceSettingSource,
+  BetaClaudeTagWritesNotEnabledError,
+  BetaClaudeTagWritesNotEnabledErrorDetails,
+  BetaComplianceConfigurationRestrictedError,
+  BetaComplianceConfigurationRestrictedErrorDetails,
+  BetaOrganizationLevelScopedAPIKeyRequiredError,
+  BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+  BetaSlackChannelSetUpEnvironmentNotFoundError,
+  BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
+  BetaSlackChannelSetUpSettingsConflictError,
+  BetaSlackChannelSetUpSettingsConflictErrorDetails,
+  BetaSlackChannelSetUpSettingsRefusedError,
+  BetaSlackChannelSetUpSettingsRefusedErrorDetails,
+  ClaudeTag,
+} from './claude-tag/claude-tag';
 import * as FederationAPI from './federation/federation';
 import { Federation } from './federation/federation';
+import * as PluginsAPI from './plugins/plugins';
+import {
+  BetaDeletedPlugin,
+  BetaPlugin,
+  BetaPluginAPIActor,
+  BetaPluginComponent,
+  BetaPluginContentScan,
+  BetaPluginNameTakenError,
+  BetaPluginNameTakenErrorDetails,
+  BetaPluginOwnerOrganization,
+  BetaPluginOwnerUser,
+  BetaPluginTargetOrganization,
+  BetaPluginTargetOrganizationMember,
+  BetaPluginTargetRBACGroup,
+  BetaPluginUserActor,
+  BetaPluginsPageCursor,
+  BetaRegistrationPendingError,
+  BetaRegistrationPendingErrorDetails,
+  BetaScanFailedError,
+  BetaScanFailedErrorDetails,
+  BetaScanPendingError,
+  BetaScanPendingErrorDetails,
+  BetaSkillNameTakenError,
+  BetaSkillNameTakenErrorDetails,
+  PluginCreateParams,
+  PluginDeleteParams,
+  PluginListParams,
+  PluginRetrieveParams,
+  PluginUpdateParams,
+  Plugins,
+} from './plugins/plugins';
+import * as ProvidersAPI from './providers/providers';
+import { Providers } from './providers/providers';
+import * as RBACGroupsAPI from './rbac-groups/rbac-groups';
+import {
+  BetaDeletedRBACGroup,
+  BetaRBACGroup,
+  BetaRBACGroupNotFoundError,
+  BetaRBACGroupNotFoundErrorDetails,
+  BetaRBACGroupsPageCursor,
+  RBACGroupCreateParams,
+  RBACGroupListParams,
+  RBACGroupUpdateParams,
+  RBACGroups,
+} from './rbac-groups/rbac-groups';
+import * as RBACRolesAPI from './rbac-roles/rbac-roles';
+import {
+  BetaRBACRole,
+  BetaRBACRoleSource,
+  BetaRBACRoleSourceBuiltIn,
+  BetaRBACRoleSourceCustom,
+  BetaRBACRolesPageCursor,
+  RBACRoleListParams,
+  RBACRoles,
+} from './rbac-roles/rbac-roles';
 import * as ServiceAccountsAPI from './service-accounts/service-accounts';
 import {
   BetaServiceAccount,
@@ -87,24 +372,181 @@ import {
   ServiceAccountUpdateParams,
   ServiceAccounts,
 } from './service-accounts/service-accounts';
+import * as SpendLimitsAPI from './spend-limits/spend-limits';
+import {
+  BetaSpendLimit,
+  BetaSpendLimitOrganizationScope,
+  BetaSpendLimitOrganizationServiceScope,
+  BetaSpendLimitPeriod,
+  BetaSpendLimitRBACGroupScope,
+  BetaSpendLimitScopedAPIKeyActor,
+  BetaSpendLimitSeatTierScope,
+  BetaSpendLimitUsageTierScope,
+  BetaSpendLimitUserActor,
+  BetaSpendLimitUserScope,
+  BetaSpendLimitWorkspaceScope,
+  BetaSpendLimitsAdminAPIWritesNotEnabledError,
+  BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails,
+  BetaSpendLimitsPageCursor,
+  BetaSpendSummary,
+  SpendLimitDeleteResponse,
+  SpendLimitListParams,
+  SpendLimitSetParams,
+  SpendLimits,
+} from './spend-limits/spend-limits';
+import * as TelemetryDestinationsAPI from './telemetry-destinations/telemetry-destinations';
+import {
+  BetaDeletedTelemetryDestination,
+  BetaTelemetryDestination,
+  BetaTelemetryDestinationContentMode,
+  BetaTelemetryDestinationDeliveryHealth,
+  BetaTelemetryDestinationDisabledReason,
+  BetaTelemetryDestinationDisabledReasonCaller,
+  BetaTelemetryDestinationDisabledReasonInvalidAddress,
+  BetaTelemetryDestinationDisabledReasonRedirect,
+  BetaTelemetryDestinationDisabledReasonSustainedFailure,
+  BetaTelemetryDestinationState,
+  BetaTelemetryDestinationStateDisabled,
+  BetaTelemetryDestinationStateDisabledParams,
+  BetaTelemetryDestinationStateEnabled,
+  BetaTelemetryDestinationStateEnabledParams,
+  BetaTelemetryDestinationStateParams,
+  BetaTelemetryDestinationTestFailure,
+  BetaTelemetryDestinationTestResponse,
+  BetaTelemetryDestinationTestResult,
+  BetaTelemetryDestinationTestSuccess,
+  BetaTelemetryDestinationTraces,
+  BetaTelemetryDestinationTracesParams,
+  BetaTelemetryDestinationWorkspaces,
+  BetaTelemetryDestinationWorkspacesAll,
+  BetaTelemetryDestinationWorkspacesAllParams,
+  BetaTelemetryDestinationWorkspacesExclude,
+  BetaTelemetryDestinationWorkspacesExcludeParams,
+  BetaTelemetryDestinationWorkspacesInclude,
+  BetaTelemetryDestinationWorkspacesIncludeParams,
+  BetaTelemetryDestinationWorkspacesParams,
+  BetaTelemetryDestinationsPageCursor,
+  TelemetryDestinationCreateParams,
+  TelemetryDestinationDeleteParams,
+  TelemetryDestinationListParams,
+  TelemetryDestinationRetrieveParams,
+  TelemetryDestinationTestParams,
+  TelemetryDestinationUpdateParams,
+  TelemetryDestinations,
+} from './telemetry-destinations/telemetry-destinations';
 import * as WorkspacesAPI from './workspaces/workspaces';
 import {
   BetaAllowedInferenceGeo,
+  BetaAnthropicHumanReview,
+  BetaAnthropicHumanReviewParam,
   BetaDataResidency,
   BetaDataResidencyCreateConfig,
   BetaDataResidencyUpdateConfig,
+  BetaExternalStorageMember,
+  BetaExternalStorageMemberParam,
+  BetaHumanReviewOnWithExternalStorageError,
+  BetaHumanReviewOnWithExternalStorageErrorDetails,
+  BetaInferenceDataPrivacy,
+  BetaInferenceDataPrivacyCreateParam,
+  BetaInferenceDataPrivacyUpdateParam,
+  BetaInternalStorage,
+  BetaInternalStorageParam,
   BetaNoBillingWorkspaceRole,
+  BetaStorageMember,
+  BetaStorageMemberParam,
+  BetaTranscriptsStorageRequiredError,
+  BetaTranscriptsStorageRequiredErrorDetails,
   BetaWorkspace,
+  BetaWorkspaceChangedConcurrentlyError,
+  BetaWorkspaceChangedConcurrentlyErrorDetails,
+  BetaWorkspaceChangedConcurrentlyField,
   BetaWorkspaceMember,
   BetaWorkspaceRole,
   BetaWorkspacesPage,
+  WorkspaceArchiveParams,
   WorkspaceCreateParams,
   WorkspaceListParams,
+  WorkspaceRetrieveParams,
   WorkspaceUpdateParams,
   Workspaces,
 } from './workspaces/workspaces';
 import { APIPromise } from '../../../core/api-promise';
+import { BadRequestError, ServiceUnavailableError } from '../../../core/error';
 import { RequestOptions } from '../../../internal/request-options';
+import { startApiCallSpan } from '../../../internal/tracing';
+
+/**
+ * Turning human review off needs Anthropic's approval for the organization, and
+ * the organization doesn't have it. Contact Anthropic support to request approval.
+ */
+export class BetaApprovalRequiredError extends BadRequestError {
+  declare readonly errorCode: 'approval_required';
+  declare readonly details: BetaApprovalRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaApprovalRequiredError';
+}
+
+/**
+ * Human review can't be set as requested on this Workspace, so the request changed
+ * nothing. The error's `message` says what to do instead.
+ */
+export class BetaHumanReviewNotAvailableError extends BadRequestError {
+  declare readonly errorCode: 'human_review_not_available';
+  declare readonly details: BetaHumanReviewNotAvailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaHumanReviewNotAvailableError';
+}
+
+/**
+ * The feature isn't offered to this organization. The error's `message` names the
+ * kind of organization or, when it names none, says to contact your Anthropic
+ * account team.
+ */
+export class BetaOrganizationNotEligibleError extends BadRequestError {
+  declare readonly errorCode: 'organization_not_eligible';
+  declare readonly details: BetaOrganizationNotEligibleErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaOrganizationNotEligibleError';
+}
+
+/**
+ * The requested page of the report has more usage than one page can hold. Send a
+ * lower `limit` and page through the rest.
+ */
+export class BetaReportPageTooLargeError extends BadRequestError {
+  declare readonly errorCode: 'report_page_too_large';
+  declare readonly details: BetaReportPageTooLargeErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaReportPageTooLargeError';
+}
+
+/**
+ * A day in the report has usage in more groups than the report can return. The
+ * error message names the endpoint to use instead.
+ */
+export class BetaTooManyReportGroupsError extends BadRequestError {
+  declare readonly errorCode: 'too_many_report_groups';
+  declare readonly details: BetaTooManyReportGroupsErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaTooManyReportGroupsError';
+}
+
+/**
+ * One of the organization's approvals from Anthropic could not be read right now,
+ * so nothing was done. Retry after the `Retry-After` delay.
+ */
+export class BetaAuthorizationCheckUnavailableError extends ServiceUnavailableError {
+  declare readonly errorCode: 'authorization_check_unavailable';
+  declare readonly details: BetaAuthorizationCheckUnavailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaAuthorizationCheckUnavailableError';
+}
 
 export class Organization extends APIResource {
   apiKeys: APIKeysAPI.APIKeys = new APIKeysAPI.APIKeys(this._client);
@@ -112,12 +554,27 @@ export class Organization extends APIResource {
   federation: FederationAPI.Federation = new FederationAPI.Federation(this._client);
   invites: InvitesAPI.Invites = new InvitesAPI.Invites(this._client);
   serviceAccounts: ServiceAccountsAPI.ServiceAccounts = new ServiceAccountsAPI.ServiceAccounts(this._client);
+  externalStorage: ExternalStorageAPI.ExternalStorage = new ExternalStorageAPI.ExternalStorage(this._client);
+  providers: ProvidersAPI.Providers = new ProvidersAPI.Providers(this._client);
   users: UsersAPI.Users = new UsersAPI.Users(this._client);
   workspaces: WorkspacesAPI.Workspaces = new WorkspacesAPI.Workspaces(this._client);
   rateLimits: RateLimitsAPI.RateLimits = new RateLimitsAPI.RateLimits(this._client);
   complianceSettings: ComplianceSettingsAPI.ComplianceSettings = new ComplianceSettingsAPI.ComplianceSettings(
     this._client,
   );
+  analytics: AnalyticsAPI.Analytics = new AnalyticsAPI.Analytics(this._client);
+  spendLimits: SpendLimitsAPI.SpendLimits = new SpendLimitsAPI.SpendLimits(this._client);
+  rbacGroups: RBACGroupsAPI.RBACGroups = new RBACGroupsAPI.RBACGroups(this._client);
+  rbacRoles: RBACRolesAPI.RBACRoles = new RBACRolesAPI.RBACRoles(this._client);
+  plugins: PluginsAPI.Plugins = new PluginsAPI.Plugins(this._client);
+  pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
+    this._client,
+  );
+  telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
+    new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
+  webhooks: WebhooksAPI.Webhooks = new WebhooksAPI.Webhooks(this._client);
+  claudeCode: ClaudeCodeAPI.ClaudeCode = new ClaudeCodeAPI.ClaudeCode(this._client);
+  claudeTag: ClaudeTagAPI.ClaudeTag = new ClaudeTagAPI.ClaudeTag(this._client);
 
   /**
    * Retrieve information about the organization associated with the authenticated
@@ -130,8 +587,43 @@ export class Organization extends APIResource {
    * ```
    */
   retrieve(options?: RequestOptions): APIPromise<BetaOrganization> {
-    return this._client.get('/v1/organizations/me?beta=true', options);
+    return this._client.get('/v1/organizations/me', {
+      ...options,
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.organization.retrieve', options, {
+        route: '/v1/organizations/me',
+      }),
+    });
   }
+}
+
+/**
+ * Turning human review off needs Anthropic's approval for the organization, and
+ * the organization doesn't have it. Contact Anthropic support to request approval.
+ */
+export interface BetaApprovalRequiredErrorDetails {
+  error_code: 'approval_required';
+
+  /**
+   * The request field that needs the approval.
+   */
+  field: string;
+}
+
+/**
+ * One of the organization's approvals from Anthropic could not be read right now,
+ * so nothing was done. Retry after the `Retry-After` delay.
+ */
+export interface BetaAuthorizationCheckUnavailableErrorDetails {
+  error_code: 'authorization_check_unavailable';
+}
+
+/**
+ * Human review can't be set as requested on this Workspace, so the request changed
+ * nothing. The error's `message` says what to do instead.
+ */
+export interface BetaHumanReviewNotAvailableErrorDetails {
+  error_code: 'human_review_not_available';
 }
 
 export interface BetaOrganization {
@@ -153,6 +645,15 @@ export interface BetaOrganization {
   type: 'organization';
 }
 
+/**
+ * The feature isn't offered to this organization. The error's `message` names the
+ * kind of organization or, when it names none, says to contact your Anthropic
+ * account team.
+ */
+export interface BetaOrganizationNotEligibleErrorDetails {
+  error_code: 'organization_not_eligible';
+}
+
 export type BetaOrganizationRole =
   | 'admin'
   | 'billing'
@@ -164,18 +665,105 @@ export type BetaOrganizationRole =
   | 'primary_owner'
   | 'user';
 
+/**
+ * The requested page of the report has more usage than one page can hold. Send a
+ * lower `limit` and page through the rest.
+ */
+export interface BetaReportPageTooLargeErrorDetails {
+  error_code: 'report_page_too_large';
+}
+
+/**
+ * A day in the report has usage in more groups than the report can return. The
+ * error message names the endpoint to use instead.
+ */
+export interface BetaTooManyReportGroupsErrorDetails {
+  error_code: 'too_many_report_groups';
+}
+
+Organization.BetaApprovalRequiredError = BetaApprovalRequiredError;
+Organization.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Organization.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
+Organization.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
+Organization.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
+Organization.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableError;
 Organization.APIKeys = APIKeys;
 Organization.ExternalKeys = ExternalKeys;
 Organization.Federation = Federation;
 Organization.Invites = Invites;
 Organization.ServiceAccounts = ServiceAccounts;
+Organization.ExternalStorage = ExternalStorage;
+Organization.BetaExternalStorageInUseError = BetaExternalStorageInUseError;
+Organization.BetaExternalStorageInWorkspacePolicyError = BetaExternalStorageInWorkspacePolicyError;
+Organization.BetaExternalStorageNotAvailableError = BetaExternalStorageNotAvailableError;
+Organization.BetaGrantRequiredError = BetaGrantRequiredError;
+Organization.BetaInvalidStorageARNError = BetaInvalidStorageARNError;
+Organization.BetaProviderNotAllowedError = BetaProviderNotAllowedError;
+Organization.BetaStorageAttachLimitReachedError = BetaStorageAttachLimitReachedError;
+Organization.BetaStorageNotAttachableError = BetaStorageNotAttachableError;
+Organization.BetaStorageProfileStillRequiredError = BetaStorageProfileStillRequiredError;
+Organization.BetaStorageVerificationFailedError = BetaStorageVerificationFailedError;
+Organization.BetaUnsupportedRegionError = BetaUnsupportedRegionError;
+Organization.BetaStorageAlreadyRegisteredError = BetaStorageAlreadyRegisteredError;
+Organization.BetaStorageChangedConcurrentlyError = BetaStorageChangedConcurrentlyError;
+Organization.Providers = Providers;
 Organization.Users = Users;
+Organization.BetaCannotSignOutPrimaryOwnerError = BetaCannotSignOutPrimaryOwnerError;
+Organization.BetaCannotSignOutSelfError = BetaCannotSignOutSelfError;
+Organization.BetaCannotSignOutManagedMemberError = BetaCannotSignOutManagedMemberError;
+Organization.BetaCannotSignOutMembershipAdminError = BetaCannotSignOutMembershipAdminError;
+Organization.BetaCannotSignOutOwnerError = BetaCannotSignOutOwnerError;
+Organization.BetaCannotSignOutPrivilegedMemberError = BetaCannotSignOutPrivilegedMemberError;
 Organization.Workspaces = Workspaces;
+Organization.BetaHumanReviewOnWithExternalStorageError = BetaHumanReviewOnWithExternalStorageError;
+Organization.BetaTranscriptsStorageRequiredError = BetaTranscriptsStorageRequiredError;
+Organization.BetaWorkspaceChangedConcurrentlyError = BetaWorkspaceChangedConcurrentlyError;
 Organization.RateLimits = RateLimits;
 Organization.ComplianceSettings = ComplianceSettings;
+Organization.Analytics = Analytics;
+Organization.SpendLimits = SpendLimits;
+Organization.BetaSpendLimitsAdminAPIWritesNotEnabledError = BetaSpendLimitsAdminAPIWritesNotEnabledError;
+Organization.RBACGroups = RBACGroups;
+Organization.BetaRBACGroupNotFoundError = BetaRBACGroupNotFoundError;
+Organization.RBACRoles = RBACRoles;
+Organization.Plugins = Plugins;
+Organization.BetaScanFailedError = BetaScanFailedError;
+Organization.BetaPluginNameTakenError = BetaPluginNameTakenError;
+Organization.BetaScanPendingError = BetaScanPendingError;
+Organization.BetaSkillNameTakenError = BetaSkillNameTakenError;
+Organization.BetaRegistrationPendingError = BetaRegistrationPendingError;
+Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.TelemetryDestinations = TelemetryDestinations;
+Organization.Webhooks = Webhooks;
+Organization.ClaudeCode = ClaudeCode;
+Organization.ClaudeTag = ClaudeTag;
+Organization.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
+Organization.BetaBundleOnCallError = BetaBundleOnCallError;
+Organization.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
+Organization.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
+Organization.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
+Organization.BetaComplianceConfigurationRestrictedError = BetaComplianceConfigurationRestrictedError;
+Organization.BetaOrganizationLevelScopedAPIKeyRequiredError = BetaOrganizationLevelScopedAPIKeyRequiredError;
+Organization.BetaSlackChannelSetUpEnvironmentNotFoundError = BetaSlackChannelSetUpEnvironmentNotFoundError;
+Organization.BetaSlackChannelSetUpSettingsConflictError = BetaSlackChannelSetUpSettingsConflictError;
 
 export declare namespace Organization {
-  export { type BetaOrganization as BetaOrganization, type BetaOrganizationRole as BetaOrganizationRole };
+  export {
+    BetaApprovalRequiredError as BetaApprovalRequiredError,
+    BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
+    BetaReportPageTooLargeError as BetaReportPageTooLargeError,
+    BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
+    BetaAuthorizationCheckUnavailableError as BetaAuthorizationCheckUnavailableError,
+    type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
+    type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
+    type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaOrganization as BetaOrganization,
+    type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
+    type BetaOrganizationRole as BetaOrganizationRole,
+    type BetaReportPageTooLargeErrorDetails as BetaReportPageTooLargeErrorDetails,
+    type BetaTooManyReportGroupsErrorDetails as BetaTooManyReportGroupsErrorDetails,
+  };
 
   export {
     APIKeys as APIKeys,
@@ -231,28 +819,111 @@ export declare namespace Organization {
   };
 
   export {
+    ExternalStorage as ExternalStorage,
+    BetaExternalStorageInUseError as BetaExternalStorageInUseError,
+    BetaExternalStorageInWorkspacePolicyError as BetaExternalStorageInWorkspacePolicyError,
+    BetaExternalStorageNotAvailableError as BetaExternalStorageNotAvailableError,
+    BetaGrantRequiredError as BetaGrantRequiredError,
+    BetaInvalidStorageARNError as BetaInvalidStorageARNError,
+    BetaProviderNotAllowedError as BetaProviderNotAllowedError,
+    BetaStorageAttachLimitReachedError as BetaStorageAttachLimitReachedError,
+    BetaStorageNotAttachableError as BetaStorageNotAttachableError,
+    BetaStorageProfileStillRequiredError as BetaStorageProfileStillRequiredError,
+    BetaStorageVerificationFailedError as BetaStorageVerificationFailedError,
+    BetaUnsupportedRegionError as BetaUnsupportedRegionError,
+    BetaStorageAlreadyRegisteredError as BetaStorageAlreadyRegisteredError,
+    BetaStorageChangedConcurrentlyError as BetaStorageChangedConcurrentlyError,
+    type BetaActiveExternalStorageStatus as BetaActiveExternalStorageStatus,
+    type BetaAvailableExternalStorageStatus as BetaAvailableExternalStorageStatus,
+    type BetaAWSExternalStorageConfig as BetaAWSExternalStorageConfig,
+    type BetaAWSExternalStorageConfigParam as BetaAWSExternalStorageConfigParam,
+    type BetaDeletedExternalStorage as BetaDeletedExternalStorage,
+    type BetaDrainingExternalStorageStatus as BetaDrainingExternalStorageStatus,
+    type BetaExternalStorage as BetaExternalStorage,
+    type BetaExternalStorageFailedCheck as BetaExternalStorageFailedCheck,
+    type BetaExternalStorageInUseErrorDetails as BetaExternalStorageInUseErrorDetails,
+    type BetaExternalStorageInWorkspacePolicyErrorDetails as BetaExternalStorageInWorkspacePolicyErrorDetails,
+    type BetaExternalStorageNotAvailableErrorDetails as BetaExternalStorageNotAvailableErrorDetails,
+    type BetaGCPExternalStorageConfig as BetaGCPExternalStorageConfig,
+    type BetaGCPExternalStorageConfigParam as BetaGCPExternalStorageConfigParam,
+    type BetaGrantRequiredErrorDetails as BetaGrantRequiredErrorDetails,
+    type BetaInvalidStorageARNErrorDetails as BetaInvalidStorageARNErrorDetails,
+    type BetaPendingConfigurationExternalStorageStatus as BetaPendingConfigurationExternalStorageStatus,
+    type BetaProviderNotAllowedErrorDetails as BetaProviderNotAllowedErrorDetails,
+    type BetaStorageAlreadyRegisteredErrorDetails as BetaStorageAlreadyRegisteredErrorDetails,
+    type BetaStorageAttachLimitReachedErrorDetails as BetaStorageAttachLimitReachedErrorDetails,
+    type BetaStorageChangedConcurrentlyErrorDetails as BetaStorageChangedConcurrentlyErrorDetails,
+    type BetaStorageNotAttachableErrorDetails as BetaStorageNotAttachableErrorDetails,
+    type BetaStorageProfileStillRequiredErrorDetails as BetaStorageProfileStillRequiredErrorDetails,
+    type BetaStorageVerificationFailedErrorDetails as BetaStorageVerificationFailedErrorDetails,
+    type BetaUnsupportedRegionErrorDetails as BetaUnsupportedRegionErrorDetails,
+    type BetaExternalStoragesPageCursor as BetaExternalStoragesPageCursor,
+    type ExternalStorageCreateParams as ExternalStorageCreateParams,
+    type ExternalStorageRetrieveParams as ExternalStorageRetrieveParams,
+    type ExternalStorageUpdateParams as ExternalStorageUpdateParams,
+    type ExternalStorageListParams as ExternalStorageListParams,
+    type ExternalStorageDeleteParams as ExternalStorageDeleteParams,
+    type ExternalStorageActivateParams as ExternalStorageActivateParams,
+  };
+
+  export { Providers as Providers };
+
+  export {
     Users as Users,
+    BetaCannotSignOutPrimaryOwnerError as BetaCannotSignOutPrimaryOwnerError,
+    BetaCannotSignOutSelfError as BetaCannotSignOutSelfError,
+    BetaCannotSignOutManagedMemberError as BetaCannotSignOutManagedMemberError,
+    BetaCannotSignOutMembershipAdminError as BetaCannotSignOutMembershipAdminError,
+    BetaCannotSignOutOwnerError as BetaCannotSignOutOwnerError,
+    BetaCannotSignOutPrivilegedMemberError as BetaCannotSignOutPrivilegedMemberError,
+    type BetaCannotSignOutManagedMemberErrorDetails as BetaCannotSignOutManagedMemberErrorDetails,
+    type BetaCannotSignOutMembershipAdminErrorDetails as BetaCannotSignOutMembershipAdminErrorDetails,
+    type BetaCannotSignOutOwnerErrorDetails as BetaCannotSignOutOwnerErrorDetails,
+    type BetaCannotSignOutPrimaryOwnerErrorDetails as BetaCannotSignOutPrimaryOwnerErrorDetails,
+    type BetaCannotSignOutPrivilegedMemberErrorDetails as BetaCannotSignOutPrivilegedMemberErrorDetails,
+    type BetaCannotSignOutSelfErrorDetails as BetaCannotSignOutSelfErrorDetails,
     type BetaOrganizationUser as BetaOrganizationUser,
     type UserRemoveResponse as UserRemoveResponse,
     type BetaOrganizationUsersPage as BetaOrganizationUsersPage,
     type UserUpdateParams as UserUpdateParams,
     type UserListParams as UserListParams,
+    type UserSignOutParams as UserSignOutParams,
   };
 
   export {
     Workspaces as Workspaces,
+    BetaHumanReviewOnWithExternalStorageError as BetaHumanReviewOnWithExternalStorageError,
+    BetaTranscriptsStorageRequiredError as BetaTranscriptsStorageRequiredError,
+    BetaWorkspaceChangedConcurrentlyError as BetaWorkspaceChangedConcurrentlyError,
     type BetaAllowedInferenceGeo as BetaAllowedInferenceGeo,
+    type BetaAnthropicHumanReview as BetaAnthropicHumanReview,
+    type BetaAnthropicHumanReviewParam as BetaAnthropicHumanReviewParam,
     type BetaDataResidency as BetaDataResidency,
     type BetaDataResidencyCreateConfig as BetaDataResidencyCreateConfig,
     type BetaDataResidencyUpdateConfig as BetaDataResidencyUpdateConfig,
+    type BetaExternalStorageMember as BetaExternalStorageMember,
+    type BetaExternalStorageMemberParam as BetaExternalStorageMemberParam,
+    type BetaHumanReviewOnWithExternalStorageErrorDetails as BetaHumanReviewOnWithExternalStorageErrorDetails,
+    type BetaInferenceDataPrivacy as BetaInferenceDataPrivacy,
+    type BetaInferenceDataPrivacyCreateParam as BetaInferenceDataPrivacyCreateParam,
+    type BetaInferenceDataPrivacyUpdateParam as BetaInferenceDataPrivacyUpdateParam,
+    type BetaInternalStorage as BetaInternalStorage,
+    type BetaInternalStorageParam as BetaInternalStorageParam,
     type BetaNoBillingWorkspaceRole as BetaNoBillingWorkspaceRole,
+    type BetaStorageMember as BetaStorageMember,
+    type BetaStorageMemberParam as BetaStorageMemberParam,
+    type BetaTranscriptsStorageRequiredErrorDetails as BetaTranscriptsStorageRequiredErrorDetails,
     type BetaWorkspace as BetaWorkspace,
+    type BetaWorkspaceChangedConcurrentlyErrorDetails as BetaWorkspaceChangedConcurrentlyErrorDetails,
+    type BetaWorkspaceChangedConcurrentlyField as BetaWorkspaceChangedConcurrentlyField,
     type BetaWorkspaceMember as BetaWorkspaceMember,
     type BetaWorkspaceRole as BetaWorkspaceRole,
     type BetaWorkspacesPage as BetaWorkspacesPage,
     type WorkspaceCreateParams as WorkspaceCreateParams,
+    type WorkspaceRetrieveParams as WorkspaceRetrieveParams,
     type WorkspaceUpdateParams as WorkspaceUpdateParams,
     type WorkspaceListParams as WorkspaceListParams,
+    type WorkspaceArchiveParams as WorkspaceArchiveParams,
   };
 
   export {
@@ -271,6 +942,7 @@ export declare namespace Organization {
 
   export {
     ComplianceSettings as ComplianceSettings,
+    type BetaAccessTransparency as BetaAccessTransparency,
     type BetaComplianceSettings as BetaComplianceSettings,
     type BetaComplianceSettingsState as BetaComplianceSettingsState,
     type BetaComplianceSettingsStateDisabled as BetaComplianceSettingsStateDisabled,
@@ -278,6 +950,289 @@ export declare namespace Organization {
     type BetaComplianceSettingsStateEnabled as BetaComplianceSettingsStateEnabled,
     type BetaComplianceSettingsStateEnabledParam as BetaComplianceSettingsStateEnabledParam,
     type BetaComplianceSettingsStateParam as BetaComplianceSettingsStateParam,
+    type ComplianceSettingRetrieveParams as ComplianceSettingRetrieveParams,
     type ComplianceSettingUpdateParams as ComplianceSettingUpdateParams,
+  };
+
+  export {
+    Analytics as Analytics,
+    type BetaAnalyticsActor as BetaAnalyticsActor,
+    type BetaAnalyticsActorType as BetaAnalyticsActorType,
+    type BetaAnalyticsAPIActor as BetaAnalyticsAPIActor,
+    type BetaAnalyticsArtifactActivity as BetaAnalyticsArtifactActivity,
+    type BetaAnalyticsArtifactGroupBy as BetaAnalyticsArtifactGroupBy,
+    type BetaAnalyticsChatCoworkUnifiedChatMetrics as BetaAnalyticsChatCoworkUnifiedChatMetrics,
+    type BetaAnalyticsChatCoworkUnifiedMetrics as BetaAnalyticsChatCoworkUnifiedMetrics,
+    type BetaAnalyticsChatCoworkUnifiedSessionsMetrics as BetaAnalyticsChatCoworkUnifiedSessionsMetrics,
+    type BetaAnalyticsChatMetrics as BetaAnalyticsChatMetrics,
+    type BetaAnalyticsClaudeCodeMetrics as BetaAnalyticsClaudeCodeMetrics,
+    type BetaAnalyticsClaudeTagCategory as BetaAnalyticsClaudeTagCategory,
+    type BetaAnalyticsClaudeTagMetrics as BetaAnalyticsClaudeTagMetrics,
+    type BetaAnalyticsConnectorActivity as BetaAnalyticsConnectorActivity,
+    type BetaAnalyticsConnectorChatCoworkUnifiedChatMetrics as BetaAnalyticsConnectorChatCoworkUnifiedChatMetrics,
+    type BetaAnalyticsConnectorChatCoworkUnifiedMetrics as BetaAnalyticsConnectorChatCoworkUnifiedMetrics,
+    type BetaAnalyticsConnectorChatCoworkUnifiedSessionsMetrics as BetaAnalyticsConnectorChatCoworkUnifiedSessionsMetrics,
+    type BetaAnalyticsConnectorChatMetrics as BetaAnalyticsConnectorChatMetrics,
+    type BetaAnalyticsConnectorClaudeCodeMetrics as BetaAnalyticsConnectorClaudeCodeMetrics,
+    type BetaAnalyticsConnectorCoworkMetrics as BetaAnalyticsConnectorCoworkMetrics,
+    type BetaAnalyticsConnectorGroupBy as BetaAnalyticsConnectorGroupBy,
+    type BetaAnalyticsConnectorOfficeMetrics as BetaAnalyticsConnectorOfficeMetrics,
+    type BetaAnalyticsConnectorOfficeProductMetrics as BetaAnalyticsConnectorOfficeProductMetrics,
+    type BetaAnalyticsContextWindow as BetaAnalyticsContextWindow,
+    type BetaAnalyticsCoreCodeMetrics as BetaAnalyticsCoreCodeMetrics,
+    type BetaAnalyticsCostBucketedResult as BetaAnalyticsCostBucketedResult,
+    type BetaAnalyticsCostReportTimeBucket as BetaAnalyticsCostReportTimeBucket,
+    type BetaAnalyticsCostType as BetaAnalyticsCostType,
+    type BetaAnalyticsCostUsersItem as BetaAnalyticsCostUsersItem,
+    type BetaAnalyticsCoworkMetrics as BetaAnalyticsCoworkMetrics,
+    type BetaAnalyticsDesignMetrics as BetaAnalyticsDesignMetrics,
+    type BetaAnalyticsFederatedActor as BetaAnalyticsFederatedActor,
+    type BetaAnalyticsFederatedActorAWSProvider as BetaAnalyticsFederatedActorAWSProvider,
+    type BetaAnalyticsFederatedActorAzureProvider as BetaAnalyticsFederatedActorAzureProvider,
+    type BetaAnalyticsFederatedActorGCPProvider as BetaAnalyticsFederatedActorGCPProvider,
+    type BetaAnalyticsFederatedActorOIDCProvider as BetaAnalyticsFederatedActorOIDCProvider,
+    type BetaAnalyticsFederatedActorProvider as BetaAnalyticsFederatedActorProvider,
+    type BetaAnalyticsGroupedCostType as BetaAnalyticsGroupedCostType,
+    type BetaAnalyticsInferenceGeoFilter as BetaAnalyticsInferenceGeoFilter,
+    type BetaAnalyticsLinesOfCode as BetaAnalyticsLinesOfCode,
+    type BetaAnalyticsOfficeMetrics as BetaAnalyticsOfficeMetrics,
+    type BetaAnalyticsOfficeProductMetrics as BetaAnalyticsOfficeProductMetrics,
+    type BetaAnalyticsOrder as BetaAnalyticsOrder,
+    type BetaAnalyticsPluginActivity as BetaAnalyticsPluginActivity,
+    type BetaAnalyticsPluginChatCoworkUnifiedMetrics as BetaAnalyticsPluginChatCoworkUnifiedMetrics,
+    type BetaAnalyticsPluginClaudeCodeMetrics as BetaAnalyticsPluginClaudeCodeMetrics,
+    type BetaAnalyticsPluginCoworkMetrics as BetaAnalyticsPluginCoworkMetrics,
+    type BetaAnalyticsPluginGroupBy as BetaAnalyticsPluginGroupBy,
+    type BetaAnalyticsProductFilter as BetaAnalyticsProductFilter,
+    type BetaAnalyticsProjectActivity as BetaAnalyticsProjectActivity,
+    type BetaAnalyticsProjectCreatorActor as BetaAnalyticsProjectCreatorActor,
+    type BetaAnalyticsProjectGroupBy as BetaAnalyticsProjectGroupBy,
+    type BetaAnalyticsReportUserActor as BetaAnalyticsReportUserActor,
+    type BetaAnalyticsScienceMetrics as BetaAnalyticsScienceMetrics,
+    type BetaAnalyticsServerToolUse as BetaAnalyticsServerToolUse,
+    type BetaAnalyticsServiceAccountActor as BetaAnalyticsServiceAccountActor,
+    type BetaAnalyticsServiceTier as BetaAnalyticsServiceTier,
+    type BetaAnalyticsSessionProjectActivity as BetaAnalyticsSessionProjectActivity,
+    type BetaAnalyticsSessionProjectGroupBy as BetaAnalyticsSessionProjectGroupBy,
+    type BetaAnalyticsSessionProjectStatus as BetaAnalyticsSessionProjectStatus,
+    type BetaAnalyticsSingleDayActivitySummary as BetaAnalyticsSingleDayActivitySummary,
+    type BetaAnalyticsSkillActivity as BetaAnalyticsSkillActivity,
+    type BetaAnalyticsSkillChatCoworkUnifiedChatMetrics as BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,
+    type BetaAnalyticsSkillChatCoworkUnifiedMetrics as BetaAnalyticsSkillChatCoworkUnifiedMetrics,
+    type BetaAnalyticsSkillChatCoworkUnifiedSessionsMetrics as BetaAnalyticsSkillChatCoworkUnifiedSessionsMetrics,
+    type BetaAnalyticsSkillChatMetrics as BetaAnalyticsSkillChatMetrics,
+    type BetaAnalyticsSkillClaudeCodeMetrics as BetaAnalyticsSkillClaudeCodeMetrics,
+    type BetaAnalyticsSkillCoworkMetrics as BetaAnalyticsSkillCoworkMetrics,
+    type BetaAnalyticsSkillGroupBy as BetaAnalyticsSkillGroupBy,
+    type BetaAnalyticsSkillOfficeMetrics as BetaAnalyticsSkillOfficeMetrics,
+    type BetaAnalyticsSkillOfficeProductMetrics as BetaAnalyticsSkillOfficeProductMetrics,
+    type BetaAnalyticsSpeed as BetaAnalyticsSpeed,
+    type BetaAnalyticsTimeBucketWidth as BetaAnalyticsTimeBucketWidth,
+    type BetaAnalyticsTokenType as BetaAnalyticsTokenType,
+    type BetaAnalyticsToolActionCounts as BetaAnalyticsToolActionCounts,
+    type BetaAnalyticsToolActions as BetaAnalyticsToolActions,
+    type BetaAnalyticsUsageBucketedResult as BetaAnalyticsUsageBucketedResult,
+    type BetaAnalyticsUsageCostInferenceGeo as BetaAnalyticsUsageCostInferenceGeo,
+    type BetaAnalyticsUsageCostProductFilter as BetaAnalyticsUsageCostProductFilter,
+    type BetaAnalyticsUsageCostSortOrder as BetaAnalyticsUsageCostSortOrder,
+    type BetaAnalyticsUsageReportTimeBucket as BetaAnalyticsUsageReportTimeBucket,
+    type BetaAnalyticsUsageUsersItem as BetaAnalyticsUsageUsersItem,
+    type BetaAnalyticsUser as BetaAnalyticsUser,
+    type BetaAnalyticsUserActivity as BetaAnalyticsUserActivity,
+    type BetaAnalyticsUserActor as BetaAnalyticsUserActor,
+    type BetaAnalyticsUserGroupBy as BetaAnalyticsUserGroupBy,
+  };
+
+  export {
+    SpendLimits as SpendLimits,
+    BetaSpendLimitsAdminAPIWritesNotEnabledError as BetaSpendLimitsAdminAPIWritesNotEnabledError,
+    type BetaSpendLimit as BetaSpendLimit,
+    type BetaSpendLimitOrganizationScope as BetaSpendLimitOrganizationScope,
+    type BetaSpendLimitOrganizationServiceScope as BetaSpendLimitOrganizationServiceScope,
+    type BetaSpendLimitPeriod as BetaSpendLimitPeriod,
+    type BetaSpendLimitRBACGroupScope as BetaSpendLimitRBACGroupScope,
+    type BetaSpendLimitScopedAPIKeyActor as BetaSpendLimitScopedAPIKeyActor,
+    type BetaSpendLimitSeatTierScope as BetaSpendLimitSeatTierScope,
+    type BetaSpendLimitUsageTierScope as BetaSpendLimitUsageTierScope,
+    type BetaSpendLimitUserActor as BetaSpendLimitUserActor,
+    type BetaSpendLimitUserScope as BetaSpendLimitUserScope,
+    type BetaSpendLimitWorkspaceScope as BetaSpendLimitWorkspaceScope,
+    type BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails as BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails,
+    type BetaSpendSummary as BetaSpendSummary,
+    type SpendLimitDeleteResponse as SpendLimitDeleteResponse,
+    type BetaSpendLimitsPageCursor as BetaSpendLimitsPageCursor,
+    type SpendLimitListParams as SpendLimitListParams,
+    type SpendLimitSetParams as SpendLimitSetParams,
+  };
+
+  export {
+    RBACGroups as RBACGroups,
+    BetaRBACGroupNotFoundError as BetaRBACGroupNotFoundError,
+    type BetaDeletedRBACGroup as BetaDeletedRBACGroup,
+    type BetaRBACGroup as BetaRBACGroup,
+    type BetaRBACGroupNotFoundErrorDetails as BetaRBACGroupNotFoundErrorDetails,
+    type BetaRBACGroupsPageCursor as BetaRBACGroupsPageCursor,
+    type RBACGroupCreateParams as RBACGroupCreateParams,
+    type RBACGroupUpdateParams as RBACGroupUpdateParams,
+    type RBACGroupListParams as RBACGroupListParams,
+  };
+
+  export {
+    RBACRoles as RBACRoles,
+    type BetaRBACRole as BetaRBACRole,
+    type BetaRBACRoleSource as BetaRBACRoleSource,
+    type BetaRBACRoleSourceBuiltIn as BetaRBACRoleSourceBuiltIn,
+    type BetaRBACRoleSourceCustom as BetaRBACRoleSourceCustom,
+    type BetaRBACRolesPageCursor as BetaRBACRolesPageCursor,
+    type RBACRoleListParams as RBACRoleListParams,
+  };
+
+  export {
+    Plugins as Plugins,
+    BetaScanFailedError as BetaScanFailedError,
+    BetaPluginNameTakenError as BetaPluginNameTakenError,
+    BetaScanPendingError as BetaScanPendingError,
+    BetaSkillNameTakenError as BetaSkillNameTakenError,
+    BetaRegistrationPendingError as BetaRegistrationPendingError,
+    type BetaDeletedPlugin as BetaDeletedPlugin,
+    type BetaPlugin as BetaPlugin,
+    type BetaPluginAPIActor as BetaPluginAPIActor,
+    type BetaPluginComponent as BetaPluginComponent,
+    type BetaPluginContentScan as BetaPluginContentScan,
+    type BetaPluginNameTakenErrorDetails as BetaPluginNameTakenErrorDetails,
+    type BetaPluginOwnerOrganization as BetaPluginOwnerOrganization,
+    type BetaPluginOwnerUser as BetaPluginOwnerUser,
+    type BetaPluginTargetOrganization as BetaPluginTargetOrganization,
+    type BetaPluginTargetOrganizationMember as BetaPluginTargetOrganizationMember,
+    type BetaPluginTargetRBACGroup as BetaPluginTargetRBACGroup,
+    type BetaPluginUserActor as BetaPluginUserActor,
+    type BetaRegistrationPendingErrorDetails as BetaRegistrationPendingErrorDetails,
+    type BetaScanFailedErrorDetails as BetaScanFailedErrorDetails,
+    type BetaScanPendingErrorDetails as BetaScanPendingErrorDetails,
+    type BetaSkillNameTakenErrorDetails as BetaSkillNameTakenErrorDetails,
+    type BetaPluginsPageCursor as BetaPluginsPageCursor,
+    type PluginCreateParams as PluginCreateParams,
+    type PluginRetrieveParams as PluginRetrieveParams,
+    type PluginUpdateParams as PluginUpdateParams,
+    type PluginListParams as PluginListParams,
+    type PluginDeleteParams as PluginDeleteParams,
+  };
+
+  export {
+    PluginMarketplaces as PluginMarketplaces,
+    type BetaPluginMarketplace as BetaPluginMarketplace,
+    type BetaPluginMarketplaceValidationPluginErrorObject as BetaPluginMarketplaceValidationPluginErrorObject,
+    type BetaPluginMarketplaceValidationPluginWarning as BetaPluginMarketplaceValidationPluginWarning,
+    type BetaPluginMarketplaceValidationPluginWarnings as BetaPluginMarketplaceValidationPluginWarnings,
+    type BetaPluginMarketplaceValidationReport as BetaPluginMarketplaceValidationReport,
+    type BetaPluginMarketplaceValidationPluginError as BetaPluginMarketplaceValidationPluginError,
+    type BetaPluginMarketplacesPageCursor as BetaPluginMarketplacesPageCursor,
+    type PluginMarketplaceRetrieveParams as PluginMarketplaceRetrieveParams,
+    type PluginMarketplaceUpdateParams as PluginMarketplaceUpdateParams,
+    type PluginMarketplaceListParams as PluginMarketplaceListParams,
+    type PluginMarketplaceValidateArchiveParams as PluginMarketplaceValidateArchiveParams,
+    type PluginMarketplaceValidateRepositoryParams as PluginMarketplaceValidateRepositoryParams,
+  };
+
+  export {
+    TelemetryDestinations as TelemetryDestinations,
+    type BetaDeletedTelemetryDestination as BetaDeletedTelemetryDestination,
+    type BetaTelemetryDestination as BetaTelemetryDestination,
+    type BetaTelemetryDestinationContentMode as BetaTelemetryDestinationContentMode,
+    type BetaTelemetryDestinationDeliveryHealth as BetaTelemetryDestinationDeliveryHealth,
+    type BetaTelemetryDestinationDisabledReason as BetaTelemetryDestinationDisabledReason,
+    type BetaTelemetryDestinationDisabledReasonCaller as BetaTelemetryDestinationDisabledReasonCaller,
+    type BetaTelemetryDestinationDisabledReasonInvalidAddress as BetaTelemetryDestinationDisabledReasonInvalidAddress,
+    type BetaTelemetryDestinationDisabledReasonRedirect as BetaTelemetryDestinationDisabledReasonRedirect,
+    type BetaTelemetryDestinationDisabledReasonSustainedFailure as BetaTelemetryDestinationDisabledReasonSustainedFailure,
+    type BetaTelemetryDestinationState as BetaTelemetryDestinationState,
+    type BetaTelemetryDestinationStateDisabled as BetaTelemetryDestinationStateDisabled,
+    type BetaTelemetryDestinationStateDisabledParams as BetaTelemetryDestinationStateDisabledParams,
+    type BetaTelemetryDestinationStateEnabled as BetaTelemetryDestinationStateEnabled,
+    type BetaTelemetryDestinationStateEnabledParams as BetaTelemetryDestinationStateEnabledParams,
+    type BetaTelemetryDestinationStateParams as BetaTelemetryDestinationStateParams,
+    type BetaTelemetryDestinationTestFailure as BetaTelemetryDestinationTestFailure,
+    type BetaTelemetryDestinationTestResponse as BetaTelemetryDestinationTestResponse,
+    type BetaTelemetryDestinationTestResult as BetaTelemetryDestinationTestResult,
+    type BetaTelemetryDestinationTestSuccess as BetaTelemetryDestinationTestSuccess,
+    type BetaTelemetryDestinationTraces as BetaTelemetryDestinationTraces,
+    type BetaTelemetryDestinationTracesParams as BetaTelemetryDestinationTracesParams,
+    type BetaTelemetryDestinationWorkspaces as BetaTelemetryDestinationWorkspaces,
+    type BetaTelemetryDestinationWorkspacesAll as BetaTelemetryDestinationWorkspacesAll,
+    type BetaTelemetryDestinationWorkspacesAllParams as BetaTelemetryDestinationWorkspacesAllParams,
+    type BetaTelemetryDestinationWorkspacesExclude as BetaTelemetryDestinationWorkspacesExclude,
+    type BetaTelemetryDestinationWorkspacesExcludeParams as BetaTelemetryDestinationWorkspacesExcludeParams,
+    type BetaTelemetryDestinationWorkspacesInclude as BetaTelemetryDestinationWorkspacesInclude,
+    type BetaTelemetryDestinationWorkspacesIncludeParams as BetaTelemetryDestinationWorkspacesIncludeParams,
+    type BetaTelemetryDestinationWorkspacesParams as BetaTelemetryDestinationWorkspacesParams,
+    type BetaTelemetryDestinationsPageCursor as BetaTelemetryDestinationsPageCursor,
+    type TelemetryDestinationCreateParams as TelemetryDestinationCreateParams,
+    type TelemetryDestinationRetrieveParams as TelemetryDestinationRetrieveParams,
+    type TelemetryDestinationUpdateParams as TelemetryDestinationUpdateParams,
+    type TelemetryDestinationListParams as TelemetryDestinationListParams,
+    type TelemetryDestinationDeleteParams as TelemetryDestinationDeleteParams,
+    type TelemetryDestinationTestParams as TelemetryDestinationTestParams,
+  };
+
+  export {
+    Webhooks as Webhooks,
+    type BetaDeletedOrganizationWebhookEndpoint as BetaDeletedOrganizationWebhookEndpoint,
+    type BetaNewOrganizationWebhookEndpoint as BetaNewOrganizationWebhookEndpoint,
+    type BetaOrganizationWebhookEndpoint as BetaOrganizationWebhookEndpoint,
+    type BetaOrganizationWebhookEndpointSigningSecret as BetaOrganizationWebhookEndpointSigningSecret,
+    type BetaOrganizationWebhookEndpointState as BetaOrganizationWebhookEndpointState,
+    type BetaOrganizationWebhookEndpointsPage as BetaOrganizationWebhookEndpointsPage,
+    type WebhookCreateParams as WebhookCreateParams,
+    type WebhookRetrieveParams as WebhookRetrieveParams,
+    type WebhookUpdateParams as WebhookUpdateParams,
+    type WebhookListParams as WebhookListParams,
+    type WebhookDeleteParams as WebhookDeleteParams,
+    type WebhookRegenerateSigningSecretParams as WebhookRegenerateSigningSecretParams,
+  };
+
+  export { ClaudeCode as ClaudeCode };
+
+  export {
+    ClaudeTag as ClaudeTag,
+    BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
+    BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
+    BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
+    BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
+    BetaComplianceConfigurationRestrictedError as BetaComplianceConfigurationRestrictedError,
+    BetaOrganizationLevelScopedAPIKeyRequiredError as BetaOrganizationLevelScopedAPIKeyRequiredError,
+    BetaSlackChannelSetUpEnvironmentNotFoundError as BetaSlackChannelSetUpEnvironmentNotFoundError,
+    BetaSlackChannelSetUpSettingsConflictError as BetaSlackChannelSetUpSettingsConflictError,
+    type BetaAPIKeyScopeMissingErrorDetails as BetaAPIKeyScopeMissingErrorDetails,
+    type BetaBundleAttachmentNotSupportedErrorDetails as BetaBundleAttachmentNotSupportedErrorDetails,
+    type BetaBundleOnCallErrorDetails as BetaBundleOnCallErrorDetails,
+    type BetaClaudeTagDefaultSettingSource as BetaClaudeTagDefaultSettingSource,
+    type BetaClaudeTagGuestPolicy as BetaClaudeTagGuestPolicy,
+    type BetaClaudeTagGuestPolicyAllow as BetaClaudeTagGuestPolicyAllow,
+    type BetaClaudeTagGuestPolicyChannelOnly as BetaClaudeTagGuestPolicyChannelOnly,
+    type BetaClaudeTagGuestPolicyRestrict as BetaClaudeTagGuestPolicyRestrict,
+    type BetaClaudeTagReplyMode as BetaClaudeTagReplyMode,
+    type BetaClaudeTagReplyModeAlwaysAwake as BetaClaudeTagReplyModeAlwaysAwake,
+    type BetaClaudeTagReplyModeAutomatic as BetaClaudeTagReplyModeAutomatic,
+    type BetaClaudeTagReplyModeMentionOnly as BetaClaudeTagReplyModeMentionOnly,
+    type BetaClaudeTagReplyModeThread as BetaClaudeTagReplyModeThread,
+    type BetaClaudeTagSettingSource as BetaClaudeTagSettingSource,
+    type BetaClaudeTagSettingSources as BetaClaudeTagSettingSources,
+    type BetaClaudeTagSettings as BetaClaudeTagSettings,
+    type BetaClaudeTagSettingsCreate as BetaClaudeTagSettingsCreate,
+    type BetaClaudeTagSettingsUpdate as BetaClaudeTagSettingsUpdate,
+    type BetaClaudeTagSlackChannelIdentifiers as BetaClaudeTagSlackChannelIdentifiers,
+    type BetaClaudeTagSlackChannelSettingSource as BetaClaudeTagSlackChannelSettingSource,
+    type BetaClaudeTagSlackDefaultSettingSource as BetaClaudeTagSlackDefaultSettingSource,
+    type BetaClaudeTagSlackGridChannelSettingSource as BetaClaudeTagSlackGridChannelSettingSource,
+    type BetaClaudeTagSlackParentChannelSettingSource as BetaClaudeTagSlackParentChannelSettingSource,
+    type BetaClaudeTagSlackWorkspaceIdentifiers as BetaClaudeTagSlackWorkspaceIdentifiers,
+    type BetaClaudeTagSlackWorkspaceSettingSource as BetaClaudeTagSlackWorkspaceSettingSource,
+    type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
+    type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
+    type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+    type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
+    type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
+    type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,
   };
 }

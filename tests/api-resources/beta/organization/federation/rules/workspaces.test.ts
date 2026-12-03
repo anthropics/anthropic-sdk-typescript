@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource workspaces', () => {
@@ -25,7 +26,7 @@ describe('resource workspaces', () => {
         {
           limit: 1,
           page: 'page',
-          betas: ['message-batches-2024-09-24'],
+          betas: ['computer-use-2024-10-22'],
         },
         { path: '/_stainless_unknown_path' },
       ),
@@ -34,7 +35,7 @@ describe('resource workspaces', () => {
 
   test('add: only required params', async () => {
     const responsePromise = client.beta.organization.federation.rules.workspaces.add('federation_rule_id', {
-      workspace_id: 'workspace_id',
+      workspace_id: 'wrkspc_01AbCdEfGhJkLmNpQrStUvWx',
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -47,8 +48,8 @@ describe('resource workspaces', () => {
 
   test('add: required and optional params', async () => {
     const response = await client.beta.organization.federation.rules.workspaces.add('federation_rule_id', {
-      workspace_id: 'workspace_id',
-      betas: ['message-batches-2024-09-24'],
+      workspace_id: 'wrkspc_01AbCdEfGhJkLmNpQrStUvWx',
+      betas: ['computer-use-2024-10-22'],
     });
   });
 
@@ -68,7 +69,7 @@ describe('resource workspaces', () => {
   test('remove: required and optional params', async () => {
     const response = await client.beta.organization.federation.rules.workspaces.remove('workspace_id', {
       federation_rule_id: 'federation_rule_id',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
     });
   });
 });

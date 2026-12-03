@@ -1,542 +1,545 @@
-/**
- * Memory-store sync driven end to end through the real `EnvironmentWorker`.
- *
- * Real: the worker, the `SessionToolRunner`, `SessionMemoryStores`,
- * `FileStore`, and the filesystem. Faked: the network (an in-memory
- * `MemoryServer` plus stub heartbeat/stop and a scripted session event
- * stream) and the clock. So the chain worker → gate on the sessions token →
- * download → `syncIfDue` per tool call → `finish` → `dispose` runs for
- * real against a fake server; assertions read the server and the disk.
- */
-
-import type { Mock, MockInstance } from 'vitest';
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as os from 'node:os';
+import * as path from 'node:path';
+import Anthropic, { type Middleware } from '@anthropic-ai/sdk';
+import { sleep } from '@anthropic-ai/sdk/internal/utils/sleep';
 import { EnvironmentWorker } from '@anthropic-ai/sdk/lib/environments';
+import { SessionMemoryError, type AgentToolContext } from '@anthropic-ai/sdk/tools/agent-toolset/node';
+import { secretOf, type Action, type Fault } from '../../environments/fake-work-api';
 import {
-  SessionMemoryStores,
-  type AgentToolContext,
-  type MemoryDeleteMode,
-} from '@anthropic-ai/sdk/tools/agent-toolset/node';
-import * as agentToolset from '@anthropic-ai/sdk/tools/agent-toolset/node';
-import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
-import { MemoryServer, created, updated, fakeAnthropic } from './fake-anthropic';
+  DISPATCHED,
+  ENDED_TURN,
+  IDS,
+  capturing,
+  failing,
+  requeuedAndClaimed,
+  requiringAction,
+  run,
+  type RunOptions,
+  type Step,
+} from '../../environments/schedules';
+import { CHILD, call, roughly, tool } from '../fake-sessions-api';
+import { created, deleted, updated } from './fake-anthropic';
 
-// Make `setupSkills` and `MEMORY_FLUSH_TIMEOUT_MS` mockable — worker.ts loads
-// them from this module lazily.
-vi.mock('@anthropic-ai/sdk/tools/agent-toolset/node', async () => {
-  const actual = await vi.importActual<typeof import('@anthropic-ai/sdk/tools/agent-toolset/node')>(
-    '@anthropic-ai/sdk/tools/agent-toolset/node',
-  );
-  return { ...actual, setupSkills: vi.fn(actual.setupSkills) };
-});
-
-const REAL_MEMORY_FLUSH_TIMEOUT_MS = agentToolset.MEMORY_FLUSH_TIMEOUT_MS;
-let tmp: string;
-let dateNow: MockInstance<() => number>;
+const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-memory-')));
+const notes = path.join(tmp, 'notes');
 beforeEach(() => {
-  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-memory-'));
-  dateNow = vi.spyOn(Date, 'now');
+  fs.mkdirSync(tmp, { recursive: true });
 });
 afterEach(() => {
-  dateNow.mockRestore();
-  setMemoryFlushTimeoutMs(REAL_MEMORY_FLUSH_TIMEOUT_MS);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-/** Override the worker's bound on each teardown pass for the rest of the test; `afterEach` restores it. */
-function setMemoryFlushTimeoutMs(ms: number): void {
-  (agentToolset as any).MEMORY_FLUSH_TIMEOUT_MS = ms;
+const A = call('a');
+const SLOW = call('slow', { ms: 60_000, abortable: true });
+const TURN: Step = [0, 'startTurn'];
+const ATTACHED: Step = [0, 'attachMemory', { 'note.md': 'v1' }, notes];
+const NO_TOKEN: Step = [0, 'setSecret', null];
+const NEW_FILE = written(5_000, 'new.md', 'new');
+const LAST_EDIT = written(5_000, 'note.md', 'last');
+const NOTE_REMOVED = removed(5_000, 'note.md');
+const UPLOAD_HANGS: Step = [5_000, 'fail', 'a', 'memory_write', 'hang'];
+const HANDLING = { handleItem: { ...IDS, workSecret: secretOf('token_0') } };
+
+function written(at: number, name: string, text: string): Step {
+  return [at, 'writeFile', path.join(notes, name), text];
 }
 
-/** Encode the token the way the poll response carries it: base64url JSON. */
-function encodeSecret(token: string): string {
-  return Buffer.from(JSON.stringify({ sessions_token: token })).toString('base64url');
+function removed(at: number, name: string): Step {
+  return [at, 'removeFile', path.join(notes, name)];
 }
 
-function waitUntil(cond: () => boolean, timeoutMs = 5_000): Promise<void> {
-  const start = performance.now();
-  return new Promise((resolve, reject) => {
-    const tick = () => {
-      if (cond()) return resolve();
-      if (performance.now() - start > timeoutMs) return reject(new Error('waitUntil timed out'));
-      setTimeout(tick, 5);
-    };
-    tick();
-  });
+function turnWithCall(id: string, at: number): Step[] {
+  return [...requiringAction([call(id)], at), [at + 1_000, 'processInput'], [at + 1_000, 'endTurn']];
 }
 
-/** Run to completion and return the wall-clock milliseconds it took. */
-async function runTimed(run: () => Promise<void>): Promise<number> {
-  const start = performance.now();
-  await run();
-  return performance.now() - start;
-}
+test.each([
+  { access: 'read_write', readOnly: false },
+  { access: 'read_only', readOnly: true },
+])('the file tools are given a $access memory folder', async ({ access, readOnly }) => {
+  const contexts: AgentToolContext[] = [];
 
-/**
- * An `EnvironmentWorker` pointed at a fake client; one claimed work item's
- * session scripted to dispatch `toolCalls` calls of the `note` tool, which
- * edits the note on disk and jumps the (mocked) clock past the sync interval —
- * so every worker `syncIfDue` poll is due. The stream releases the next tool
- * call only after the previous cadence sync landed, keeping the
- * edit → sync → edit order deterministic.
- */
-function fakeSession(opts: {
-  token: string | null;
-  toolCalls: number;
-  intervalMs?: number | null;
-  abortAfterFirstSync?: boolean;
-  syncDeletions?: MemoryDeleteMode;
-  onCall?: (i: number, advance: (ms: number) => void) => void;
-  onCtx?: (ctx: AgentToolContext) => void;
-  heartbeat?: (workId: string, params: unknown, o?: { signal?: AbortSignal }) => Promise<unknown>;
-}): {
-  worker: EnvironmentWorker;
-  server: MemoryServer;
-  local: string;
-  logs: string[];
-  run: () => Promise<void>;
-} {
-  const { client: memoryClient, server, logs } = fakeAnthropic({ 'note.md': 'v1' });
-  const local = path.join(tmp, 'memory', 'notes');
-  const externalAbort = new AbortController();
+  await run([[0, 'attachMemory', {}, notes, access]], { until: 5_000, tools: capturing(contexts) });
 
-  let now = 0;
-  const advance = (ms: number) => (now += ms);
-  dateNow.mockImplementation(() => now);
+  expect(contexts).toMatchObject([{ allowedRoots: [notes], readOnlyRoots: readOnly ? [notes] : [] }]);
+});
 
-  const noteTool: BetaRunnableTool = {
-    type: 'custom',
-    name: 'note',
-    description: 'note',
-    input_schema: { type: 'object', properties: {} },
-    parse: (x: unknown) => x as never,
-    run: async (input: unknown) => {
-      const i = (input as { i: number }).i;
-      if (opts.onCall) {
-        opts.onCall(i, advance);
-      } else {
-        // The agent edits its note, then a long gap passes before the worker's
-        // syncIfDue poll — so every poll is due.
-        fs.writeFileSync(path.join(local, 'note.md'), `edit ${i}`);
-        now += 400_000;
-      }
-      return 'ok';
-    },
-  };
+test('the file tools are given no other folders when sync is disabled', async () => {
+  const contexts: AgentToolContext[] = [];
 
-  async function* stream(signal?: AbortSignal): AsyncGenerator<unknown> {
-    for (let i = 0; i < opts.toolCalls; i++) {
-      yield { type: 'agent.tool_use', id: `tu_${i}`, name: 'note', input: { i } };
-      // Hold the next call until the worker's cadence sync for this one landed
-      // (memory off → nothing to wait for).
-      if (opts.token !== null && opts.intervalMs !== null && !opts.onCall) {
-        await waitUntil(() => server.received.length === i + 1);
-      }
-    }
-    if (opts.abortAfterFirstSync) {
-      // A post-sync edit still on disk when the run is aborted, before any
-      // further sync could fire — only the shutdown flush can rescue it.
-      fs.writeFileSync(path.join(local, 'note.md'), 'edit after last sync');
-      externalAbort.abort();
-      if (signal && !signal.aborted) {
-        await new Promise<void>((resolve) =>
-          signal.addEventListener('abort', () => resolve(), { once: true }),
-        );
-      }
-      return;
-    }
-    yield { type: 'session.status_terminated', id: 'ev_term' };
-  }
+  await run([ATTACHED], { until: 5_000, tools: capturing(contexts), memorySyncIntervalMs: null });
 
-  const fake: any = {
-    _options: { defaultHeaders: undefined },
-    logger: (memoryClient as any).logger,
-    logLevel: 'debug',
-    withOptions: () => fake,
-    beta: {
-      sessions: {
-        retrieve: (memoryClient as any).beta.sessions.retrieve,
-        events: {
-          list: () => ({ async *[Symbol.asyncIterator]() {} }),
-          send: async () => ({}),
-          stream: async (_s: string, _p: unknown, o?: { signal?: AbortSignal }) => stream(o?.signal),
-        },
-      },
-      memoryStores: (memoryClient as any).beta.memoryStores,
-      environments: {
-        work: {
-          heartbeat:
-            opts.heartbeat ??
-            (async () => ({
-              last_heartbeat: 'hb',
-              ttl_seconds: 60,
-              state: 'running',
-              lease_extended: true,
-            })),
-          stop: async () => ({}),
-        },
-      },
-    },
-  };
+  expect(contexts[0]).not.toHaveProperty('allowedRoots');
+});
 
-  const worker = new EnvironmentWorker({
-    client: fake,
-    workdir: tmp,
-    maxIdleMs: 0,
-    tools: (ctx) => {
-      opts.onCtx?.(ctx);
-      return [noteTool];
-    },
-    ...(opts.intervalMs !== undefined ? { memorySyncIntervalMs: opts.intervalMs } : {}),
-    ...(opts.syncDeletions !== undefined ? { memorySyncDeletions: opts.syncDeletions } : {}),
-    signal: externalAbort.signal,
-  });
-  const run = () =>
-    worker.handleItem({
-      workId: 'w1',
-      environmentId: 'e1',
-      sessionId: 's1',
-      environmentKey: 'ek',
-      ...(opts.token !== null ? { workSecret: encodeSecret(opts.token) } : {}),
+test('a memory store without a mount path is downloaded to the workdir', async () => {
+  const contexts: AgentToolContext[] = [];
+
+  await run([[0, 'attachMemory', {}, null]], { until: 5_000, tools: capturing(contexts), workdir: tmp });
+
+  expect(contexts).toMatchObject([{ allowedRoots: [path.join(tmp, 'memory', 'memstore_notes')] }]);
+});
+
+test('the session is read once for skills and memory', async () => {
+  const trace = await run([ATTACHED, [0, 'attachSkills', 'one']], { until: 5_000 });
+
+  const helpers = trace.of('get').map(({ headers }) => headers.get('x-stainless-helper'));
+  expect(helpers.filter((helper) => helper === 'environments-worker')).toHaveLength(1);
+});
+
+test.each([
+  { memorySyncIntervalMs: 10_000, uploads: [20_000, 40_000, 60_000, 100_000] },
+  { memorySyncIntervalMs: 30_000, uploads: [40_000, 100_000] },
+  { memorySyncIntervalMs: 300_000, uploads: [100_000] },
+])(
+  'memory is synced after a call once $memorySyncIntervalMs ms have passed',
+  async ({ memorySyncIntervalMs, uploads }) => {
+    const edits = [1, 2, 3].flatMap((n): Step[] => [
+      written(20_000 * n, 'note.md', 'edit'.repeat(n)),
+      [20_000 * n, 'emitCalls', call(`call_${n}`)],
+      [20_000 * n + 1_000, 'processInput'],
+    ]);
+
+    const trace = await run([ATTACHED, TURN, ...edits, written(70_000, 'note.md', 'last')], {
+      memorySyncIntervalMs,
+      until: 100_000,
     });
-  return { worker, server, local, logs, run };
-}
 
-/** The error for a session whose memories cannot be mounted because the item carried no sessions token. */
-const NO_TOKEN_ERROR = 'the work item carried no sessions token';
+    expect(trace.timesRoughly('memory_write')).toEqual(uploads);
+    expect(trace.api.memory.files).toEqual({ 'note.md': 'last' });
+  },
+);
 
-test('worker syncs on cadence, finishes, and disposes', async () => {
-  const { server, local, run } = fakeSession({ token: 'tok', toolCalls: 3 });
+test.each<[string, Step[]]>([
+  ['ends its turn', [TURN, [8_000, 'endTurn']]],
+  ['waits for a confirmation', requiringAction([call('a', { permission: 'ask' })], 8_000)],
+  ['waits for another client', requiringAction([call('a', { name: 'unowned', custom: true })], 8_000)],
+  ['ended its turn while the stream was closed', [TURN, [7_750, 'closeStream'], [7_800, 'endTurn']]],
+])('writes are uploaded and deletions are not sent when the session %s', async (_, idle) => {
+  const trace = await run([ATTACHED, NOTE_REMOVED, NEW_FILE, ...idle], { until: 20_000 });
 
-  await run();
+  expect(trace.timesRoughly('memory_write')).toEqual([8_000]);
+  expect(trace.api.memory.received).toEqual([created('new.md', 'new')]);
+});
 
-  // One session fetch, shared by the skills and memory downloads.
-  expect(server.retrieves).toEqual(['s1']);
-  // Download happened (the file landed on disk before any edit); three
-  // cadence syncs pushed edits 0/1/2; the final sync had nothing new.
-  expect(server.received).toEqual([
-    updated('note.md', 'edit 0', 'v1'),
-    updated('note.md', 'edit 1', 'edit 0'),
-    updated('note.md', 'edit 2', 'edit 1'),
+test.each<[string, Step[]]>([
+  ['goes idle', []],
+  ['is read again', [[9_000, 'closeStream']]],
+])('writes are not uploaded when the session %s while a call runs', async (_, steps) => {
+  const running = requiringAction([call('a', { ms: 9_000 })], 8_000);
+
+  const trace = await run([ATTACHED, NEW_FILE, ...running, ...steps], { until: 20_000 });
+
+  expect(trace.timesRoughly('memory_write')).toEqual([17_000]);
+});
+
+test('writes are not uploaded when the stream reconnects during a turn', async () => {
+  const trace = await run([ATTACHED, TURN, NEW_FILE, [6_000, 'closeStream']], { until: 20_000 });
+
+  expect(trace.timesRoughly('memory_write')).toEqual([20_000]);
+});
+
+test('uploads at idle are cut off after 30 seconds, and at most one waits', async () => {
+  const turns = [8_000, 9_000, 10_000].flatMap((at): Step[] => [
+    [at - 500, 'startTurn'],
+    [at, 'endTurn'],
   ]);
-  // Dispose removed the store dir the download created.
-  expect(fs.existsSync(local)).toBe(false);
+  const steps = [ATTACHED, NEW_FILE, ...failing('memory_write', 'hang', { times: 9 }), ...turns];
+
+  const trace = await run(steps, { until: 100_000, maxIdleMs: 0 });
+
+  expect(trace.timesRoughly('memory_write')).toEqual([8_000, 38_000, 100_000]);
 });
 
-test('worker lists the store folders as allowed roots', async () => {
-  let seen: AgentToolContext | undefined;
-  const { local, run } = fakeSession({ token: 'tok', toolCalls: 1, onCtx: (ctx) => (seen = ctx) });
+test('an upload at idle delays no call, runs beside no sync, and is waited for', async () => {
+  const steps: Step[] = [NEW_FILE, UPLOAD_HANGS, TURN, [8_000, 'endTurn']];
 
-  await run();
+  const trace = await run([ATTACHED, ...steps, ...requiringAction([A], 20_000)], { until: 25_000 });
 
-  expect(seen?.allowedRoots).toEqual([local]);
-  expect(seen?.readOnlyRoots).toEqual([]);
+  expect(trace.timesRoughly('send')).toEqual([20_000]);
+  expect(trace.timesRoughly('memory_write')).toEqual([8_000, 38_000]);
 });
 
-test('worker leaves the allowed roots unset when memory is off', async () => {
-  let seen: AgentToolContext | undefined;
-  const { run } = fakeSession({ token: 'tok', toolCalls: 1, intervalMs: null, onCtx: (ctx) => (seen = ctx) });
+test('a sync whose listing is an HTML page leaves the files alone', async () => {
+  const steps = [...failing('memory_read', 'html', { at: 5_000 }), ...turnWithCall('a', 20_000)];
 
-  await run();
+  const trace = await run([ATTACHED, ...steps, [30_000, 'terminate']]);
 
-  expect(seen).toBeDefined();
-  expect(seen?.allowedRoots).toBeUndefined();
+  expect(trace.statuses('memory_read')).toEqual([200, 'html', 200]);
+  expect(trace.logged).toContain('memory sync failed');
 });
 
-test('worker fails the item when the sessions token is missing', async () => {
-  // The session has a memory store attached but the item carried no sessions
-  // token, so its memories cannot be mounted. The item fails before a single
-  // tool call is served — running it anyway would give the session amnesia,
-  // where a hosted sandbox refuses to start.
-  const calls: number[] = [];
-  const { server, local, run } = fakeSession({ token: null, toolCalls: 2, onCall: (i) => calls.push(i) });
+test('a sync whose download is an HTML page leaves the file alone', async () => {
+  const contents: string[] = [];
+  const steps: Step[] = [
+    [5_000, 'attachMemory', { 'note.md': 'v2' }, notes],
+    ...failing('memory_read', 'html', { at: 5_000, after: 1 }),
+    ...turnWithCall('a', 20_000),
+    [25_000, () => (contents.push(fs.readFileSync(path.join(notes, 'note.md'), 'utf-8')), [['terminate']])],
+  ];
 
-  await expect(run()).rejects.toThrow(NO_TOKEN_ERROR);
+  await run([ATTACHED, ...steps]);
 
-  // The one shared session fetch still happened; no tool call ran, and
-  // memory was never touched: no download, no sync, no store dir.
-  expect(server.retrieves).toEqual(['s1']);
-  expect(calls).toEqual([]);
-  expect(server.received).toEqual([]);
-  expect(fs.existsSync(local)).toBe(false);
+  expect(contents).toEqual(['v1']);
 });
 
-test('worker skips memory when the interval is null', async () => {
-  const { server, local, run } = fakeSession({ token: 'tok', toolCalls: 2, intervalMs: null });
+test('a change of the system time does not end the wait before a deletion', async () => {
+  const steps: Step[] = [
+    NOTE_REMOVED,
+    ...turnWithCall('first', 20_000),
+    [30_000, 'changeSystemTime', 3_600_000],
+    ...turnWithCall('second', 40_000),
+  ];
 
-  await run();
+  const trace = await run([ATTACHED, ...steps], { until: 45_000 });
 
-  // Even with a sessions token, memorySyncIntervalMs: null turns memory off
-  // entirely: the run resolves and touches no store.
-  expect(server.received).toEqual([]);
-  expect(fs.existsSync(local)).toBe(false);
+  expect(trace.api.memory.received).toEqual([]);
 });
 
-test('worker stays silent about a missing token when the interval turns memory off', async () => {
-  // Both reasons to skip memory at once. The interval knob is the deliberate
-  // opt-out and it wins: there is nothing to warn the operator about.
-  const { server, local, run } = fakeSession({ token: null, toolCalls: 2, intervalMs: null });
+test.each<[string, Step[], RunOptions, unknown]>([
+  ['uploads the last edit once', [LAST_EDIT], {}, updated('note.md', 'last', 'v1')],
+  ['sends the last deletion', [removed(45_000, 'note.md')], {}, deleted('note.md', 'v1')],
+  [
+    'is not interrupted once it has begun',
+    [removed(45_000, 'note.md'), ...failing('memory_read', 503, { at: 45_000 })],
+    { until: 50_500 },
+    deleted('note.md', 'v1'),
+  ],
+  [
+    'can skip deletions',
+    [NOTE_REMOVED, NEW_FILE],
+    { memorySyncDeletions: 'disabled' },
+    created('new.md', 'new'),
+  ],
+])('the final sync %s', async (_, steps, options, received) => {
+  const trace = await run([ATTACHED, ...ENDED_TURN, ...steps], { maxIdleMs: 50_000, ...options });
 
-  await run();
-
-  expect(server.received).toEqual([]);
-  expect(fs.existsSync(local)).toBe(false);
+  expect(trace.api.memory.received).toEqual([received]);
+  expect(trace.logged).not.toContain('cut off');
 });
 
-test('worker fails the item when a memory store cannot be downloaded', async () => {
-  // A folder already at the store's path is debris from a run that died. The
-  // download refuses it and the work item fails, rather than serving a session
-  // whose system prompt names a memory folder holding someone else's files.
-  const debris = path.join(tmp, 'memory', 'notes');
-  fs.mkdirSync(debris, { recursive: true });
-  fs.writeFileSync(path.join(debris, 'left-behind.md'), 'from a dead run');
+test.each<[string, Step[]]>([
+  ['the worker is cancelled', [[20_000, 'cancel', 'a']]],
+  ['the item is stopping', [[20_000, 'stopFromOutside']]],
+  ['the lease is lost', requeuedAndClaimed(20_000)],
+  ['the runner is refused', [...failing('get', 403, { at: 20_000 }), [20_000, 'closeStream']]],
+  ['the session ends during a call', [...requiringAction([SLOW]), [8_000, 'terminate']]],
+  ['the last call was interrupted', [...requiringAction([SLOW]), [8_000, 'interrupt']]],
+  [
+    'a call ran after the interrupted one',
+    [...requiringAction([SLOW]), [8_000, 'interrupt'], ...turnWithCall('a', 9_000), [11_000, 'terminate']],
+  ],
+  [
+    'the last call of another thread was interrupted',
+    [
+      ...requiringAction([{ ...SLOW, thread: CHILD }]),
+      [8_000, 'interrupt', CHILD],
+      [9_000, 'emitCalls', A],
+      [10_000, 'terminate'],
+    ],
+  ],
+])('writes are uploaded and deletions are not sent when %s', async (_, ending) => {
+  const trace = await run([ATTACHED, NOTE_REMOVED, NEW_FILE, ...ending], { until: 100_000 });
 
-  const { server, run } = fakeSession({ token: 'tok', toolCalls: 2 });
-
-  await expect(run()).rejects.toThrow(/already exists/);
-
-  // Nothing was pushed, and the debris is exactly as it was found.
-  expect(server.received).toEqual([]);
-  expect(fs.readFileSync(path.join(debris, 'left-behind.md'), 'utf-8')).toBe('from a dead run');
+  expect(trace.api.memory.received).toEqual([created('new.md', 'new')]);
+  expect(fs.existsSync(notes)).toBe(false);
 });
 
-test('worker flushes writes when the run is aborted mid-stream', async () => {
-  const { server, local, run } = fakeSession({ token: 'tok', toolCalls: 1, abortAfterFirstSync: true });
+test.each<[string, Step[], unknown]>([
+  ['a deletion', [removed(9_000, 'note.md')], deleted('note.md', 'v1')],
+  [
+    'a file that is put back',
+    [NOTE_REMOVED, written(9_000, 'note.md', 'v2')],
+    updated('note.md', 'v2', 'v1'),
+  ],
+])('%s after a call was interrupted is sent', async (_, changes, received) => {
+  const steps: Step[] = [...requiringAction([{ ...SLOW, thread: CHILD }]), [8_000, 'interrupt', CHILD]];
 
-  await run();
+  const trace = await run([ATTACHED, ...steps, ...changes, [11_000, 'terminate']], { until: 20_000 });
 
-  // The abort skipped the final sync, but the shutdown flush pushed the
-  // pending edit before dispose removed the folder.
-  expect(server.received).toEqual([
-    updated('note.md', 'edit 0', 'v1'),
-    updated('note.md', 'edit after last sync', 'edit 0'),
-  ]);
-  // Dispose still ran on the aborted path.
-  expect(fs.existsSync(local)).toBe(false);
+  expect(trace.api.memory.received).toEqual([received]);
 });
 
-test('worker clean end syncs once and the flush adds nothing', async () => {
-  const { server, local, logs, run } = fakeSession({
-    token: 'tok',
-    toolCalls: 1,
-    onCall: () => fs.writeFileSync(path.join(local, 'note.md'), 'last edit'),
+test('a file that an interrupted call removed is downloaded again', async () => {
+  const steps: Step[] = [...requiringAction([SLOW]), [8_000, 'interrupt'], ...turnWithCall('a', 20_000)];
+  const later = [removed(30_000, 'note.md'), ...turnWithCall('b', 40_000)];
+
+  const trace = await run([ATTACHED, NOTE_REMOVED, ...steps, ...later, [42_000, 'terminate']]);
+
+  expect(trace.api.memory.received).toEqual([deleted('note.md', 'v1')]);
+});
+
+test('a file that a call interrupted during a sync removed is downloaded again', async () => {
+  const slowReads: Middleware = async (request, next) => {
+    if (request.url.includes('memor') && request.method === 'GET') await sleep(2_000);
+    return next(request);
+  };
+  const steps: Step[] = [
+    ...requiringAction([A, SLOW], 20_000),
+    removed(20_500, 'note.md'),
+    [21_000, 'interrupt'],
+    [30_000, 'terminate'],
+  ];
+
+  const trace = await run([ATTACHED, ...steps], { clientOptions: { middleware: [slowReads] } });
+
+  expect(trace.api.memory.received).toEqual([]);
+  expect(trace.timesRoughly('memory_read')).toEqual([2_000, 22_000, 32_000, 34_000]);
+});
+
+test('a deletion is sent after an upload at idle of a file that was put back', async () => {
+  const steps: Step[] = [
+    NOTE_REMOVED,
+    ...requiringAction([SLOW]),
+    [8_000, 'interrupt'],
+    written(9_000, 'note.md', 'v2'),
+    ...turnWithCall('a', 9_000),
+    removed(11_000, 'note.md'),
+    [12_000, 'terminate'],
+  ];
+
+  const trace = await run([ATTACHED, ...steps], { until: 20_000 });
+
+  expect(trace.api.memory.received).toEqual([updated('note.md', 'v2', 'v1'), deleted('note.md', 'v2')]);
+});
+
+test.each<Step>([
+  [8_000, 'terminate'],
+  [8_000, 'cancel', 'a'],
+])('at %s, %s waits for a call that ignores its signal, and its write is saved', async (...ending) => {
+  const steps = [...requiringAction([call('a', { ms: 70_000 })]), written(69_000, 'new.md', 'new')];
+
+  const trace = await run([ATTACHED, ...steps, ending], { until: 100_000 });
+
+  expect(trace.api.memory.received).toEqual([created('new.md', 'new')]);
+});
+
+test('a deletion that is due is not sent after a call that finishes once the lease is lost', async () => {
+  const steps = [
+    ATTACHED,
+    NOTE_REMOVED,
+    ...turnWithCall('first', 20_000),
+    ...requiringAction([call('slow', { ms: 38_000 })], 25_000),
+    ...requeuedAndClaimed(31_000),
+  ];
+
+  const trace = await run(steps, { until: 90_000 });
+
+  expect(trace.timesRoughly('send')).toEqual([20_000]);
+  expect(trace.api.memory.received).toEqual([]);
+});
+
+test('a removed folder is not rebuilt after a call that finishes once the lease is lost', async () => {
+  const steps: Step[] = [
+    ...requiringAction([call('slow', { ms: 33_000 })]),
+    ...requeuedAndClaimed(5_000),
+    removed(31_000, '.'),
+  ];
+
+  const trace = await run([ATTACHED, ...steps], { until: 50_000 });
+
+  expect(trace.timesRoughly('send')).toEqual([]);
+  expect(trace.logged).not.toContain('re-downloading');
+});
+
+describe.each<[string, Step[], number]>([
+  ['the worker is cancelled', [[50_000, 'cancel', 'a']], 50_000],
+  ['the lease is lost', requeuedAndClaimed(50_000), 60_000],
+  ['the session ends', [[50_000, 'terminate']], 50_000],
+])('when %s', (_, ending, endedAt) => {
+  test.each<[string, string, number, Step[], number?]>([
+    ['list', 'memory_read', 0, []],
+    ['rebuild', 'memory_read', 0, [removed(44_000, '.')]],
+    ['delete', 'memory_write', 0, []],
+    ['create', 'memory_write', 0, [written(44_000, 'a.md', '')], 75_000],
+    ['update', 'memory_write', 0, [written(44_000, 'note.md', '')], 75_000],
+    ['download', 'memory_read', 1, [[44_000, 'attachMemory', { 'new.md': 'new' }, notes]]],
+  ])('a sync whose %s request gets no response is interrupted', async (_, kind, after, edits, cutOffAt) => {
+    const steps: Step[] = [
+      DISPATCHED,
+      ATTACHED,
+      removed(1_000, 'note.md'),
+      ...turnWithCall('first', 10_000),
+      ...edits,
+      ...failing(kind, 'hang', { at: 44_000, after }),
+      ...requiringAction([call('last')], 45_000),
+      ...ending,
+    ];
+
+    const trace = await run(steps, { ...HANDLING, memorySyncIntervalMs: 5_000 });
+
+    expect(trace.statuses(kind)).toContain('hang');
+    expect(roughly(trace.exited['a'])).toBe(cutOffAt ?? endedAt);
+    expect(trace.logged).not.toContain('memory sync failed');
   });
-
-  await run();
-
-  // The clean-end final sync pushed the edit — exactly once. The teardown
-  // flush runs after it but finds nothing dirty, so nothing more is sent.
-  expect(server.received).toEqual([updated('note.md', 'last edit', 'v1')]);
-  // Neither teardown pass hit its time bound.
-  expect(logs.join('\n')).not.toContain('cut off');
-  expect(fs.existsSync(local)).toBe(false);
 });
 
-test('worker flushes after a clean final sync that failed', async () => {
-  // finish() swallows its own failures, so a clean stream end whose final
-  // sync broke would silently lose the last edits — the teardown flush is
-  // their second chance.
-  const spy = vi.spyOn(SessionMemoryStores.prototype, 'finish').mockImplementation(async () => {}); // a store-level failure inside the last sync: logged, nothing pushed
-  try {
-    const { server, local, run } = fakeSession({
-      token: 'tok',
-      toolCalls: 1,
-      onCall: () => fs.writeFileSync(path.join(local, 'note.md'), 'last edit'),
+test('an interrupted sync does not go on with the other files', async () => {
+  const steps: Step[] = [ATTACHED, NEW_FILE, LAST_EDIT, UPLOAD_HANGS, TURN, [20_000, 'emitCalls', A]];
+
+  const trace = await run(steps, { until: 25_000 });
+
+  expect(trace.logs.filter((log) => log.includes('failed to upload'))).toHaveLength(1);
+  expect(trace.api.memory.files).toEqual({ 'new.md': 'new', 'note.md': 'last' });
+});
+
+test.each<Action>([['cancel', 'a'], ['terminate']])(
+  'an edit of a file that a sync uploaded before %s interrupted it is saved',
+  async (...ending) => {
+    const steps: Step[] = [
+      written(5_000, 'a.md', 'first'),
+      written(5_000, 'b.md', 'b'),
+      written(5_000, 'c.md', 'c'),
+      ...failing('memory_write', 'hang', { after: 1 }),
+      TURN,
+      [20_000, 'emitCalls', A],
+      written(22_000, 'a.md', 'second'),
+      [25_000, ...ending],
+    ];
+
+    const trace = await run([ATTACHED, ...steps], { until: 30_000 });
+
+    expect(trace.api.memory.files).toMatchObject({ 'a.md': 'second' });
+  },
+);
+
+test('the final sync waits until an interrupted sync has returned', async () => {
+  const slowToFail: Middleware = (request, next) =>
+    next(request).catch(async (e) => {
+      if (request.url.includes('memor')) await sleep(1_000);
+      throw e;
     });
+  const steps: Step[] = [NEW_FILE, UPLOAD_HANGS, TURN, [20_000, 'emitCalls', A], [25_000, 'terminate']];
 
-    await run();
+  const trace = await run([ATTACHED, ...steps], { clientOptions: { middleware: [slowToFail] } });
 
-    expect(server.files['note.md']).toBe('last edit');
-    expect(fs.existsSync(local)).toBe(false);
-  } finally {
-    spy.mockRestore();
-  }
+  expect(trace.timesRoughly('memory_write')).toEqual([20_000, 51_000]);
 });
 
-test('worker flushes and disposes even when skill teardown throws', async () => {
-  // A throwing skill cleanup must not skip the flush or leave the folder
-  // behind for the next work item to trip over.
-  (agentToolset.setupSkills as Mock).mockImplementationOnce(async () => async () => {
-    throw new Error('teardown burp');
-  });
-  const { server, local, logs, run } = fakeSession({
-    token: 'tok',
-    toolCalls: 1,
-    onCall: () => fs.writeFileSync(path.join(local, 'note.md'), 'edit before burp'),
-  });
-
-  await run();
-
-  expect(server.files['note.md']).toBe('edit before burp');
-  expect(fs.existsSync(local)).toBe(false);
-  expect(logs.join('\n')).toContain('teardown burp');
-});
-
-test('worker flush is bounded and teardown still runs', async () => {
-  // A flush that hangs is cut off at MEMORY_FLUSH_TIMEOUT_MS and says so; dispose still runs.
-  let flushStarted = false;
-  const flushSpy = vi.spyOn(SessionMemoryStores.prototype, 'flushWrites').mockImplementation(async () => {
-    flushStarted = true;
-    await new Promise<void>((r) => setTimeout(r, 5_000).unref());
-  });
-  try {
-    setMemoryFlushTimeoutMs(50);
-    const { local, logs, run } = fakeSession({ token: 'tok', toolCalls: 1, abortAfterFirstSync: true });
-
-    const elapsedMs = await runTimed(run);
-
-    expect(flushStarted).toBe(true);
-    // Without the timeout the hung flush would hold teardown the full 5s.
-    expect(elapsedMs).toBeLessThan(2_000);
-    expect(logs.join('\n')).toContain('memory flush cut off after');
-    expect(fs.existsSync(local)).toBe(false);
-  } finally {
-    flushSpy.mockRestore();
-  }
-});
-
-test('worker final sync is bounded and the flush still runs', async () => {
-  // A final sync that hangs is cut off at MEMORY_FLUSH_TIMEOUT_MS and says so;
-  // the flush after it still uploads the last edit.
-  const finishSpy = vi.spyOn(SessionMemoryStores.prototype, 'finish').mockImplementation(async () => {
-    await new Promise<void>((r) => setTimeout(r, 5_000).unref());
-  });
-  try {
-    // The same bound covers the real flush that follows, which must finish
-    // inside it even on a loaded CI machine.
-    setMemoryFlushTimeoutMs(500);
-    const { server, local, logs, run } = fakeSession({
-      token: 'tok',
-      toolCalls: 1,
-      onCall: () => fs.writeFileSync(path.join(local, 'note.md'), 'last edit'),
-    });
-
-    const elapsedMs = await runTimed(run);
-
-    expect(elapsedMs).toBeLessThan(2_000);
-    expect(logs.join('\n')).toContain('final memory sync cut off after');
-    // The flush finished in time, so only the final sync reports a cut-off.
-    expect(logs.join('\n')).not.toContain('memory flush cut off after');
-    expect(server.files['note.md']).toBe('last edit');
-    expect(fs.existsSync(local)).toBe(false);
-  } finally {
-    finishSpy.mockRestore();
-  }
-});
-
-test('worker logs what a cut off flush left behind', async () => {
-  // One upload never completes: the flush is cut off, the store logs that one
-  // of its two changed files did not make it, and the other one did.
-  setMemoryFlushTimeoutMs(500);
-  const { server, local, logs, run } = fakeSession({
-    token: 'tok',
-    toolCalls: 1,
-    abortAfterFirstSync: true,
-    onCall: () => fs.writeFileSync(path.join(local, 'stuck.md'), 'only copy'),
-  });
-  server.uploadHook = async (p) => {
-    if (p === 'stuck.md') await new Promise<void>(() => {});
+describe.each<Action>([['cancel', 'a'], ['terminate']])('after %s', (...ending) => {
+  const savedLate: Middleware = async (request, next) => {
+    if (!request.url.includes('memor') || request.method === 'GET') return next(request);
+    const saved = sleep(300).then(() => next({ ...request, signal: new AbortController().signal }));
+    await sleep(300, request.signal!);
+    request.signal!.throwIfAborted();
+    return saved;
   };
 
-  const elapsedMs = await runTimed(run);
+  test.each<[string, Step]>([
+    ['a sync', [20_000, 'emitCalls', A]],
+    ['an upload at idle', [20_000, 'endTurn']],
+  ])('the write in flight of %s finishes, and a later edit is saved', async (_, saving) => {
+    const edits = [written(5_000, 'note.md', 'first'), written(20_100, 'note.md', 'second')];
 
-  expect(elapsedMs).toBeLessThan(3_000);
-  expect(server.files['note.md']).toBe('edit after last sync');
-  expect(server.files).not.toHaveProperty(['stuck.md']);
-  const storeLine = logs.find((l) => l.includes('cut off part-way'));
-  expect(storeLine).toContain('1 of 2 changed files had not finished uploading');
-  expect(storeLine).toContain('memstore_notes');
-  expect(logs.join('\n')).toContain('memory flush cut off after');
-  expect(fs.existsSync(local)).toBe(false);
-});
-
-test('the last sync runs after the skill teardown', async () => {
-  // finish() skips the delete waiting window, so it must only run once
-  // nothing can still be rewriting files — after the skill teardown.
-  const order: string[] = [];
-  (agentToolset.setupSkills as Mock).mockImplementationOnce(async () => async () => {
-    order.push('env_teardown');
-  });
-  const realFinish = SessionMemoryStores.prototype.finish;
-  const finishSpy = vi.spyOn(SessionMemoryStores.prototype, 'finish').mockImplementation(async function (
-    this: SessionMemoryStores,
-  ) {
-    order.push('finish');
-    return realFinish.call(this);
-  });
-  try {
-    const { server, local, run } = fakeSession({
-      token: 'tok',
-      toolCalls: 1,
-      onCall: () => fs.writeFileSync(path.join(local, 'note.md'), 'last edit'),
+    const trace = await run([ATTACHED, TURN, saving, ...edits, [20_150, ...ending]], {
+      clientOptions: { middleware: [savedLate] },
+      until: 30_000,
     });
 
-    await run();
-
-    expect(order).toEqual(['env_teardown', 'finish']);
-    expect(server.files['note.md']).toBe('last edit');
-    expect(fs.existsSync(local)).toBe(false);
-  } finally {
-    finishSpy.mockRestore();
-  }
+    expect(trace.api.memory.files).toEqual({ 'note.md': 'second' });
+  });
 });
 
-test('the lease is heartbeated until the memory teardown is done', async () => {
-  // The lease must not lapse while the final sync, flush and dispose still
-  // hold the folder.
-  const order: string[] = [];
-  const realDispose = SessionMemoryStores.prototype.dispose;
-  const disposeSpy = vi.spyOn(SessionMemoryStores.prototype, 'dispose').mockImplementation(async function (
-    this: SessionMemoryStores,
-  ) {
-    await realDispose.call(this);
-    order.push('folder removed');
-  });
-  try {
-    const { run } = fakeSession({
-      token: 'tok',
-      toolCalls: 1,
-      // A heartbeat held open until the worker ends the lease, which is when
-      // it stops heartbeating.
-      heartbeat: (_id, _params, o) =>
-        new Promise(
-          (_, reject) =>
-            o?.signal?.addEventListener('abort', () => {
-              order.push('heartbeat stopped');
-              reject(o.signal?.reason);
-            }),
-        ),
-    });
+test.each<[Fault, number, string[]]>([
+  [403, 50_250, []],
+  ['hang', 80_250, ['final memory sync cut off after 30000ms']],
+])('the last edit is uploaded after a final sync that got %s', async (fault, uploadedAt, cutOff) => {
+  const steps = [LAST_EDIT, ...failing('memory_read', fault, { at: 5_000 })];
 
-    await run();
+  const trace = await run([ATTACHED, ...ENDED_TURN, ...steps], { maxIdleMs: 50_000 });
 
-    expect(order).toEqual(['folder removed', 'heartbeat stopped']);
-  } finally {
-    disposeSpy.mockRestore();
-  }
+  expect(trace.timesRoughly('memory_write')).toEqual([uploadedAt]);
+  expect(trace.logs.filter((log) => log.includes('cut off')).map((log) => log.split(';')[0])).toEqual(cutOff);
 });
 
-test('worker can turn remote deletes off', async () => {
-  // `memorySyncDeletions: "disabled"` reaches the stores: a local deletion
-  // never propagates however many syncs run, while uploads still do.
-  const { server, local, run } = fakeSession({
-    token: 'tok',
-    toolCalls: 3,
-    syncDeletions: 'disabled',
-    onCall: (i, advance) => {
-      if (i === 0) {
-        fs.unlinkSync(path.join(local, 'note.md'));
-        fs.writeFileSync(path.join(local, 'new.md'), 'survives');
-      }
-      // Every gap dwarfs both the sync interval and the corroboration window.
-      advance(400_000);
-    },
+test('the flush is cut off and logs what it did not upload', async () => {
+  const trace = await run([ATTACHED, NEW_FILE, LAST_EDIT, UPLOAD_HANGS], { until: 20_000 });
+
+  expect(trace.timesRoughly('stop')).toEqual([50_000]);
+  expect(trace.api.memory.received).toHaveLength(1);
+  expect(trace.logged).toContain('1 of 2 changed files had not finished uploading');
+  expect(trace.logged).toContain('memory flush cut off after 30000ms');
+  expect(fs.existsSync(notes)).toBe(false);
+});
+
+test('the lease is kept until the memory is saved', async () => {
+  const trace = await run([ATTACHED, ...ENDED_TURN, LAST_EDIT, UPLOAD_HANGS, UPLOAD_HANGS], {
+    maxIdleMs: 50_000,
   });
 
-  await run();
+  expect(trace.timesRoughly('heartbeat')).toEqual([0, 30_000, 60_000, 90_000]);
+  expect(trace.timesRoughly('stop')).toEqual([110_250]);
+});
 
-  expect(server.files['note.md']).toBe('v1');
-  expect(server.received).toEqual([created('new.md', 'survives')]);
+test('memory is saved after the tools are closed', async () => {
+  const close = async () => fs.writeFileSync(path.join(notes, 'note.md'), 'from a process that still ran');
+  const tools = [tool('bash', async () => '', close)];
+
+  const trace = await run([ATTACHED, ...ENDED_TURN], { maxIdleMs: 50_000, tools });
+
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'from a process that still ran' });
+});
+
+test.each<[string, Step]>([
+  ['the worker is cancelled', [20_000, 'cancel', 'a']],
+  ['the item is stopping', [20_000, 'stopFromOutside']],
+])('the download is interrupted without an error and its folder is removed when %s', async (_, ending) => {
+  const trace = await run([DISPATCHED, ATTACHED, ...failing('memory_read', 'hang'), ending], HANDLING);
+
+  expect(trace.exited['a']).toBeLessThan(31_000);
+  expect(trace.errors).toEqual({});
+  expect(fs.existsSync(notes)).toBe(false);
+});
+
+test('the item fails when it has memory and no token', async () => {
+  const trace = await run([ATTACHED, ...requiringAction([A]), DISPATCHED], { handleItem: IDS });
+
+  expect(trace.errors['a']).toBeInstanceOf(SessionMemoryError);
+  expect(String(trace.errors['a'])).toContain('carried no sessions token');
+  expect(trace.kinds).toEqual(['heartbeat', 'get', 'stop']);
+});
+
+test('the item fails before skills are downloaded when its memory cannot be', async () => {
+  const steps: Step[] = [DISPATCHED, [0, 'attachSkills', 'one'], [0, 'fail', 'a', 'memory_read', 403]];
+
+  const trace = await run([ATTACHED, ...steps], HANDLING);
+
+  expect(trace.errors['a']).toBeInstanceOf(SessionMemoryError);
+  expect(trace.kinds).toEqual(['heartbeat', 'get', 'memory_read', 'stop']);
+  expect(fs.existsSync(notes)).toBe(false);
+});
+
+test('the item fails and does not change the folder when one is already there', async () => {
+  fs.mkdirSync(notes);
+  fs.writeFileSync(path.join(notes, 'left-behind.md'), 'from a dead run');
+
+  const trace = await run([ATTACHED, ...requiringAction([A])], { until: 20_000 });
+
+  expect(trace.logged).toContain('already exists');
+  expect([trace.started, trace.api.memory.received]).toEqual([[], []]);
+  expect(fs.readdirSync(notes)).toEqual(['left-behind.md']);
+});
+
+test.each<[string, Step[], RunOptions]>([
+  ['sync is disabled', [ATTACHED], { memorySyncIntervalMs: null }],
+  ['sync is disabled and it has no token', [ATTACHED, NO_TOKEN], { memorySyncIntervalMs: null }],
+  ['it has no memory and no token', [NO_TOKEN], {}],
+])('the item is served without memory when %s', async (_, steps, options) => {
+  const trace = await run([...steps, ...requiringAction([A])], { until: 20_000, ...options });
+
+  expect(trace.started).toEqual([['a', 'a']]);
+  expect(trace.of('memory_read', 'memory_write')).toEqual([]);
+  expect(trace.logs).toEqual([]);
+});
+
+test.each([4_999, 0, -1, NaN])('a sync interval of %s ms is rejected', (memorySyncIntervalMs) => {
+  const client = new Anthropic({ apiKey: 'key' });
+
+  expect(() => new EnvironmentWorker({ client, memorySyncIntervalMs })).toThrow('memorySyncIntervalMs');
+});
+
+test.each([5_000, null])('a sync interval of %s ms is accepted', (memorySyncIntervalMs) => {
+  const client = new Anthropic({ apiKey: 'key' });
+
+  expect(new EnvironmentWorker({ client, memorySyncIntervalMs })).toMatchObject({ memorySyncIntervalMs });
 });

@@ -1,6 +1,8 @@
 import type { Mock } from 'vitest';
 import { getAuthHeaders } from '@anthropic-ai/bedrock-sdk/core/auth';
+import { Bedrock } from '@anthropic-ai/sdk/resources/beta/bedrock/bedrock';
 import { VERSION } from '@anthropic-ai/sdk/version';
+import { copyClientForHelper } from '@anthropic-ai/sdk/lib/helper-client';
 import AnthropicBedrock from '../src';
 import * as fs from 'fs';
 import { mkdtempSync } from 'fs';
@@ -119,6 +121,41 @@ describe('Bedrock model ARN URL encoding integration test', () => {
     // Verify the exact URL matches what we expect
     expect(fetchUrl).toBe(expectedUrl);
   });
+
+  const createWithModel = (model: string, stream: boolean) =>
+    new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+    }).messages.create({
+      model,
+      stream,
+      max_tokens: 1024,
+      messages: [{ content: 'Test message', role: 'user' }],
+    });
+
+  test.each([
+    { stream: false, sent: 'a;b/invoke' },
+    { stream: true, sent: 'a;b/invoke-with-response-stream' },
+  ])('model a;b with stream $stream is sent as $sent', async ({ stream, sent }) => {
+    await createWithModel('a;b', stream);
+
+    expect(mockFetch.mock.calls.map(([wireUrl]) => wireUrl)).toEqual([`http://localhost:4010/model/${sent}`]);
+  });
+
+  test.each(
+    ['', '.', '..', ';x', '.;x', '..;x'].flatMap((model) => [
+      { model, stream: false },
+      { model, stream: true },
+    ]),
+  )('model $model with stream $stream throws before any request is sent', async ({ model, stream }) => {
+    await expect(createWithModel(model, stream)).rejects.toThrow(
+      `Value "${model}" can't be safely passed as a path parameter`,
+    );
+
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
 });
 
 describe('Bedrock bearer token authentication', () => {
@@ -170,6 +207,146 @@ describe('Bedrock bearer token authentication', () => {
     const headers = new Headers(init.headers);
 
     expect(headers.get('Authorization')).toBe('Bearer test-bearer-token');
+  });
+
+  test('withOptions keeps the apiKey, and an apiKey override replaces it', async () => {
+    const { AnthropicBedrock } = await import('../src');
+
+    const client = new AnthropicBedrock({
+      apiKey: 'test-bearer-token',
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+    });
+
+    for (const clone of [
+      client.withOptions({ timeout: 1234 }),
+      client.withOptions({ apiKey: 'new-token' }),
+    ]) {
+      try {
+        await clone.messages.create({
+          model: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
+          max_tokens: 1024,
+          messages: [{ content: 'Hello', role: 'user' }],
+        });
+      } catch (e) {
+        // may error due to mocking, we only care about the request
+      }
+    }
+
+    const sent = mockFetch.mock.calls.map(([, init]) => new Headers(init.headers).get('Authorization'));
+    expect(sent).toEqual(['Bearer test-bearer-token', 'Bearer new-token']);
+  });
+
+  test('a copy signs with the region, AWS keys and resolver of its parent', async () => {
+    vi.stubEnv('AWS_REGION', 'us-east-1');
+    const providerChainResolver = vi.fn();
+
+    try {
+      const client = new AnthropicBedrock({
+        awsRegion: 'eu-west-1',
+        awsAccessKey: 'my-access-key',
+        awsSecretKey: 'my-secret-key',
+        awsSessionToken: 'my-session-token',
+        providerChainResolver,
+      });
+      await client.withOptions({ timeout: 1234 }).messages.create({
+        model: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
+        max_tokens: 1024,
+        messages: [{ content: 'Hello', role: 'user' }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(getAuthHeaders).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        regionName: 'eu-west-1',
+        awsAccessKey: 'my-access-key',
+        awsSecretKey: 'my-secret-key',
+        awsSessionToken: 'my-session-token',
+        providerChainResolver,
+      }),
+    );
+  });
+
+  const otherResolver = vi.fn();
+
+  test.each<[string, object]>([
+    ['keys', { awsAccessKey: 'other-access-key', awsSecretKey: 'other-secret-key' }],
+    ['a resolver', { providerChainResolver: otherResolver }],
+  ])('a copy given %s uses none of the AWS credentials of its parent', async (_what, extra) => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'eu-west-1',
+      awsAccessKey: 'my-access-key',
+      awsSecretKey: 'my-secret-key',
+      awsSessionToken: 'my-session-token',
+      providerChainResolver: vi.fn(),
+    });
+
+    await client.withOptions(extra).messages.create({
+      model: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
+      max_tokens: 1024,
+      messages: [{ content: 'Hello', role: 'user' }],
+    });
+
+    expect(getAuthHeaders).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        regionName: 'eu-west-1',
+        awsAccessKey: null,
+        awsSecretKey: null,
+        awsSessionToken: null,
+        providerChainResolver: null,
+        ...extra,
+      }),
+    );
+  });
+
+  describe.each<[string, (extra: object) => AnthropicBedrock]>([
+    ['the constructor', (extra) => new AnthropicBedrock({ apiKey: 'test-bearer-token', ...extra })],
+    ['withOptions', (extra) => new AnthropicBedrock({ apiKey: 'test-bearer-token' }).withOptions(extra)],
+  ])('%s', (_where, build) => {
+    test.each<[string, object]>([
+      ['authToken', { authToken: 'first-party-token' }],
+      ['credentials', { credentials: async () => ({ token: 'first-party-token', expiresAt: null }) }],
+      ['config', { config: { authentication: { type: 'user_oauth' } } }],
+      ['profile', { profile: 'my-profile' }],
+    ])('rejects `%s`', (name, extra) => {
+      expect(() => build(extra)).toThrow(
+        `The \`${name}\` option is not supported by AnthropicBedrock; ` +
+          'authentication uses a Bedrock API key (`apiKey`) or AWS credentials (SigV4).',
+      );
+    });
+  });
+
+  test('a copy that clears the apiKey signs, and reads no key from the parent or AWS_BEARER_TOKEN_BEDROCK', async () => {
+    vi.stubEnv('AWS_BEARER_TOKEN_BEDROCK', 'env-bearer-token');
+
+    try {
+      const client = new AnthropicBedrock({ apiKey: 'test-bearer-token', awsRegion: 'us-east-1' });
+      await client.withOptions({ apiKey: null }).messages.create({
+        model: 'anthropic.claude-3-5-sonnet-20241022-v2:0',
+        max_tokens: 1024,
+        messages: [{ content: 'Hello', role: 'user' }],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    const [, init] = mockFetch.mock.calls[0]!;
+    expect(new Headers(init.headers).get('Authorization')).toBeNull();
+    expect(getAuthHeaders).toHaveBeenCalledTimes(1);
+  });
+
+  test('a helper sub-client is refused rather than sent out with the environment key', () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-bearer-token' });
+
+    expect(() =>
+      // @ts-expect-error the helpers take an `Anthropic` client
+      copyClientForHelper(client, { authToken: 'environment-key', helper: 'environments-work-poller' }),
+    ).toThrow('The `authToken` option is not supported by AnthropicBedrock');
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   test('does not send Authorization header when no apiKey is provided', async () => {
@@ -363,7 +540,7 @@ describe('middleware order (Bedrock adaptation runs inside user middleware)', ()
   };
 
   test('middleware observes the canonical Anthropic request; the wire receives the Bedrock shape', async () => {
-    const observed: { url?: string; body?: any } = {};
+    const observed: { url?: string; body?: any; version?: string | null } = {};
     const client = new AnthropicBedrock({
       awsRegion: 'us-east-1',
       baseURL: 'http://localhost:4010',
@@ -373,6 +550,7 @@ describe('middleware order (Bedrock adaptation runs inside user middleware)', ()
         async (request, next) => {
           observed.url = request.url;
           observed.body = JSON.parse(request.body as string);
+          observed.version = request.headers.get('anthropic-version');
           return next(request);
         },
       ],
@@ -386,9 +564,30 @@ describe('middleware order (Bedrock adaptation runs inside user middleware)', ()
 
     const [wireUrl, wireInit] = mockFetch.mock.calls[0]!;
     expect(wireUrl).toBe(`http://localhost:4010/model/${createParams.model}/invoke`);
+    expect(new Headers(wireInit.headers).has('anthropic-version')).toBe(false);
     const wireBody = JSON.parse(wireInit.body);
     expect(wireBody.model).toBeUndefined();
-    expect(wireBody.anthropic_version).toBe('bedrock-2023-05-31');
+    expect(wireBody.anthropic_version).toBe(observed.version);
+  });
+
+  test.each([
+    { name: 'a header the caller set', headers: { 'anthropic-version': '2030-01-01' }, sent: '2030-01-01' },
+    { name: 'a header the caller removed', headers: { 'anthropic-version': null }, sent: undefined },
+    { name: 'a body value the caller set', body: { anthropic_version: '2030-01-02' }, sent: '2030-01-02' },
+  ])('$name sends $sent in the body', async ({ headers, body, sent }) => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+      defaultHeaders: headers,
+    });
+
+    await client.messages.create({ ...createParams, ...body });
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(new Headers(wireInit.headers).has('anthropic-version')).toBe(false);
+    expect(JSON.parse(wireInit.body).anthropic_version).toBe(sent);
   });
 
   test('preserves base URL path prefixes when rewriting', async () => {
@@ -428,7 +627,37 @@ describe('middleware order (Bedrock adaptation runs inside user middleware)', ()
     const signedBody = JSON.parse(signedRequest.body);
     expect(signedBody.metadata).toEqual({ user_id: 'user-123' });
     expect(signedBody.model).toBeUndefined();
+    expect(signedRequest.headers.has('anthropic-version')).toBe(false);
     expect(signedProps.url).toBe(`http://localhost:4010/model/${createParams.model}/invoke`);
+  });
+
+  test('sends the user profile ID in the body, not the header', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+    });
+
+    await client.messages.create({ ...createParams, user_profile_id: 'uprof_test' });
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(new Headers(wireInit.headers).has('anthropic-user-profile-id')).toBe(false);
+    expect(JSON.parse(wireInit.body).user_profile_id).toBe('uprof_test');
+  });
+
+  test('no user profile ID sends no body field', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+    });
+
+    await client.messages.create(createParams);
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(JSON.parse(wireInit.body)).not.toHaveProperty('user_profile_id');
   });
 
   test('anthropic-beta headers set by middleware move into the body', async () => {
@@ -498,6 +727,153 @@ describe('AnthropicBedrock constructor deprecation warnings', () => {
       expect.stringContaining('Passing only one of `awsAccessKey` or `awsSecretKey` is deprecated'),
     );
   });
+});
+
+describe('AnthropicBedrock user profiles', () => {
+  const unavailable = 'User profiles are not available on `AnthropicBedrock`';
+  const newClient = () =>
+    new AnthropicBedrock({ awsAccessKey: 'access-key', awsSecretKey: 'secret-key', awsRegion: 'us-east-1' });
+
+  test('userProfiles throws an explanatory error', () => {
+    expect(() => newClient().userProfiles).toThrow(unavailable);
+  });
+
+  test('beta.userProfiles throws an explanatory error', () => {
+    expect(() => (newClient().beta as any).userProfiles).toThrow(unavailable);
+  });
+
+  test('a clone from withOptions has no user profiles either', () => {
+    const clone = newClient().withOptions({ maxRetries: 0 });
+
+    expect(() => clone.userProfiles).toThrow(unavailable);
+    expect(() => (clone.beta as any).userProfiles).toThrow(unavailable);
+  });
+});
+
+describe('AnthropicBedrock resources that only Amazon Bedrock has', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    async () => new Response('{}', { headers: { 'content-type': 'application/json' } }),
+  );
+  const agentParams = {
+    model: 'global.anthropic.claude-sonnet-5-5',
+    name: 'My First Agent',
+    execution_identity: {
+      type: 'aws_role' as const,
+      role_arn: 'arn:aws:iam::111122223333:role/ExampleAgentRole',
+    },
+  };
+  const messageParams = {
+    model: 'global.anthropic.claude-sonnet-5-5',
+    max_tokens: 1,
+    messages: [{ role: 'user' as const, content: 'Hello' }],
+  };
+  const gateway = 'https://gateway.example.com';
+
+  beforeEach(() => {
+    fetch.mockClear();
+    (getAuthHeaders as Mock).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test.each(Object.entries(new Bedrock(new AnthropicBedrock({ apiKey: 'test-key' }))))(
+    'beta.%s is that of the generated class',
+    (name, value) => {
+      const client = new AnthropicBedrock({ apiKey: 'test-key' });
+
+      expect(client.beta).toHaveProperty(name, expect.any(value.constructor));
+    },
+  );
+
+  test.each([
+    {
+      name: 'derived from the region',
+      bedrock: 'https://bedrock.eu-west-1.amazonaws.com/anthropic',
+      runtime: 'https://bedrock-runtime.eu-west-1.amazonaws.com',
+    },
+    { name: 'from the baseURL option', baseURL: gateway, bedrock: gateway, runtime: gateway },
+    {
+      name: 'from a baseURL option that ends in /anthropic',
+      baseURL: `${gateway}/anthropic`,
+      bedrock: `${gateway}/anthropic`,
+      runtime: `${gateway}/anthropic`,
+    },
+    { name: 'from ANTHROPIC_BEDROCK_BASE_URL', env: gateway, bedrock: gateway, runtime: gateway },
+  ])('a client and its copy send to a base URL $name', async ({ env, baseURL, bedrock, runtime }) => {
+    vi.stubEnv('ANTHROPIC_BEDROCK_BASE_URL', env);
+    const client = new AnthropicBedrock({ awsRegion: 'eu-west-1', apiKey: 'test-key', fetch, baseURL });
+    vi.unstubAllEnvs();
+    const copy = client.withOptions({});
+
+    await client.beta.agents.list({ limit: 1 });
+    await client.beta.files.list({ limit: 1 });
+    await copy.beta.agents.list({ limit: 1 });
+    await copy.beta.files.list({ limit: 1 });
+    await client.messages.create(messageParams);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${bedrock}/v1/agents?limit=1`,
+      `${runtime}/v1/files?limit=1`,
+      `${bedrock}/v1/agents?limit=1`,
+      `${runtime}/v1/files?limit=1`,
+      `${runtime}/model/${messageParams.model}/invoke`,
+    ]);
+  });
+
+  test('a copy given a base URL sends to it', async () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
+
+    await client.withOptions({ baseURL: gateway }).beta.agents.list();
+
+    expect(fetch.mock.calls[0]![0]).toBe(`${gateway}/v1/agents`);
+  });
+
+  test('the version and the betas stay in the headers, and the body is as given', async () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
+
+    await client.beta.agents.create(agentParams);
+
+    const init = fetch.mock.calls[0]![1]!;
+    const headers = new Headers(init.headers);
+    expect(init.body).toBe(JSON.stringify(agentParams));
+    expect(headers.has('anthropic-version')).toBe(true);
+    expect(headers.get('anthropic-beta')).toBe('managed-agents-2026-04-01');
+    expect(headers.get('authorization')).toBe('Bearer test-key');
+  });
+
+  test('SigV4 signing covers the URL that is sent', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'eu-west-1',
+      apiKey: null,
+      awsAccessKey: 'access-key',
+      awsSecretKey: 'secret-key',
+      fetch,
+    });
+
+    await client.beta.agents.create(agentParams);
+
+    expect(getAuthHeaders).toHaveBeenCalledWith(
+      expect.objectContaining({ body: JSON.stringify(agentParams) }),
+      expect.objectContaining({
+        url: 'https://bedrock.eu-west-1.amazonaws.com/anthropic/v1/agents',
+        regionName: 'eu-west-1',
+      }),
+    );
+  });
+});
+
+test('beta.organization throws an explanatory error', () => {
+  const client = new AnthropicBedrock({
+    awsAccessKey: 'access-key',
+    awsSecretKey: 'secret-key',
+    awsRegion: 'us-east-1',
+  });
+
+  expect(() => (client.beta as any).organization).toThrow(
+    'The Admin API is not available on `AnthropicBedrock`',
+  );
 });
 
 describe('AnthropicBedrock user agent', () => {

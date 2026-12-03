@@ -3,17 +3,21 @@ import Anthropic from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource deployments', () => {
   test('create: only required params', async () => {
     const responsePromise = client.beta.deployments.create({
-      agent: 'string',
-      environment_id: 'x',
+      agent: { id: 'agent_011CZkYpogX7uDKUyvBTophP', type: 'agent' },
+      environment_id: 'env_011CZkZ9X2dpNyB7HsEFoRfW',
       initial_events: [
-        { content: [{ text: 'Where is my order #1234?', type: 'text' }], type: 'user.message' },
+        {
+          content: [{ text: "Compile yesterday's orders into report.md.", type: 'text' }],
+          type: 'user.message',
+        },
       ],
-      name: 'x',
+      name: 'Daily order report',
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -26,12 +30,19 @@ describe('resource deployments', () => {
 
   test('create: required and optional params', async () => {
     const response = await client.beta.deployments.create({
-      agent: 'string',
-      environment_id: 'x',
+      agent: {
+        id: 'agent_011CZkYpogX7uDKUyvBTophP',
+        type: 'agent',
+        version: 0,
+      },
+      environment_id: 'env_011CZkZ9X2dpNyB7HsEFoRfW',
       initial_events: [
-        { content: [{ text: 'Where is my order #1234?', type: 'text' }], type: 'user.message' },
+        {
+          content: [{ text: "Compile yesterday's orders into report.md.", type: 'text' }],
+          type: 'user.message',
+        },
       ],
-      name: 'x',
+      name: 'Daily order report',
       budget: {
         max_list_cost: { amount: '2500', currency: 'USD' },
         type: 'limit',
@@ -51,13 +62,12 @@ describe('resource deployments', () => {
         type: 'cron',
       },
       vault_ids: ['string'],
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });
 
-  // buildURL drops path-level query params
-  test.skip('retrieve', async () => {
+  test('retrieve', async () => {
     const responsePromise = client.beta.deployments.retrieve('depl_011CZkZcDH3vPqd7xnEfwTai');
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -68,13 +78,12 @@ describe('resource deployments', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // buildURL drops path-level query params
-  test.skip('retrieve: request options and params are passed correctly', async () => {
+  test('retrieve: request options and params are passed correctly', async () => {
     // ensure the request options are being passed correctly by passing an invalid HTTP method in order to cause an error
     await expect(
       client.beta.deployments.retrieve(
         'depl_011CZkZcDH3vPqd7xnEfwTai',
-        { betas: ['message-batches-2024-09-24'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
+        { betas: ['computer-use-2024-10-22'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
@@ -91,8 +100,7 @@ describe('resource deployments', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // buildURL drops path-level query params
-  test.skip('list', async () => {
+  test('list', async () => {
     const responsePromise = client.beta.deployments.list();
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -103,8 +111,7 @@ describe('resource deployments', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // buildURL drops path-level query params
-  test.skip('list: request options and params are passed correctly', async () => {
+  test('list: request options and params are passed correctly', async () => {
     // ensure the request options are being passed correctly by passing an invalid HTTP method in order to cause an error
     await expect(
       client.beta.deployments.list(
@@ -116,7 +123,7 @@ describe('resource deployments', () => {
           limit: 0,
           page: 'page',
           status: 'active',
-          betas: ['message-batches-2024-09-24'],
+          betas: ['computer-use-2024-10-22'],
           workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
         },
         { path: '/_stainless_unknown_path' },
@@ -140,7 +147,7 @@ describe('resource deployments', () => {
     await expect(
       client.beta.deployments.archive(
         'depl_011CZkZcDH3vPqd7xnEfwTai',
-        { betas: ['message-batches-2024-09-24'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
+        { betas: ['computer-use-2024-10-22'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
@@ -162,7 +169,7 @@ describe('resource deployments', () => {
     await expect(
       client.beta.deployments.pause(
         'depl_011CZkZcDH3vPqd7xnEfwTai',
-        { betas: ['message-batches-2024-09-24'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
+        { betas: ['computer-use-2024-10-22'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
@@ -184,7 +191,7 @@ describe('resource deployments', () => {
     await expect(
       client.beta.deployments.run(
         'depl_011CZkZcDH3vPqd7xnEfwTai',
-        { betas: ['message-batches-2024-09-24'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
+        { betas: ['computer-use-2024-10-22'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
@@ -206,7 +213,7 @@ describe('resource deployments', () => {
     await expect(
       client.beta.deployments.unpause(
         'depl_011CZkZcDH3vPqd7xnEfwTai',
-        { betas: ['message-batches-2024-09-24'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
+        { betas: ['computer-use-2024-10-22'], workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy' },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);

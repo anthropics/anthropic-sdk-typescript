@@ -3,7 +3,12 @@ import { APIError } from '@anthropic-ai/sdk/core/error';
 
 import util from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
-import { APIUserAbortError, InternalServerError } from '@anthropic-ai/sdk';
+import { APIConnectionError, APIUserAbortError, InternalServerError } from '@anthropic-ai/sdk';
+import { buildHeaders } from '@anthropic-ai/sdk/internal/headers';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import vm from 'node:vm';
 const defaultFetch = fetch;
 
 describe('instantiate client', () => {
@@ -46,6 +51,50 @@ describe('instantiate client', () => {
         headers: { 'X-My-Default-Header': null },
       });
       expect(req.headers.has('x-my-default-header')).toBe(false);
+    });
+  });
+
+  describe('ANTHROPIC_CUSTOM_HEADERS', () => {
+    test.each([
+      ['a plain object', () => ({ 'X-My-Default-Header': '2' })],
+      ['a Headers object', () => new Headers({ 'X-My-Default-Header': '2' })],
+      ['an array of pairs', () => [['X-My-Default-Header', '2']]],
+    ])('is merged with defaultHeaders given as %s, and defaultHeaders win', async (_, makeDefaultHeaders) => {
+      process.env['ANTHROPIC_CUSTOM_HEADERS'] = 'X-My-Env-Header: 1\nX-My-Default-Header: env';
+      const client = new Anthropic({
+        baseURL: 'http://localhost:5000/',
+        defaultHeaders: makeDefaultHeaders(),
+        apiKey: 'my-anthropic-api-key',
+      });
+
+      const { req } = await client.buildRequest({ path: '/foo', method: 'post' });
+      expect(req.headers.get('x-my-env-header')).toEqual('1');
+      expect(req.headers.get('x-my-default-header')).toEqual('2');
+    });
+
+    test('can have a header removed by a `null` in defaultHeaders', async () => {
+      process.env['ANTHROPIC_CUSTOM_HEADERS'] = 'X-My-Env-Header: 1';
+      const client = new Anthropic({
+        baseURL: 'http://localhost:5000/',
+        defaultHeaders: [['X-My-Env-Header', null]],
+        apiKey: 'my-anthropic-api-key',
+      });
+
+      const { req } = await client.buildRequest({ path: '/foo', method: 'post' });
+      expect(req.headers.has('x-my-env-header')).toBe(false);
+    });
+
+    test('is not added to a buildHeaders() result', async () => {
+      process.env['ANTHROPIC_CUSTOM_HEADERS'] = 'X-My-Env-Header: 1';
+      const client = new Anthropic({
+        baseURL: 'http://localhost:5000/',
+        defaultHeaders: buildHeaders([{ 'X-My-Default-Header': '2' }]),
+        apiKey: 'my-anthropic-api-key',
+      });
+
+      const { req } = await client.buildRequest({ path: '/foo', method: 'post' });
+      expect(req.headers.has('x-my-env-header')).toBe(false);
+      expect(req.headers.get('x-my-default-header')).toEqual('2');
     });
   });
   describe('logging', () => {
@@ -114,7 +163,7 @@ describe('instantiate client', () => {
       expect(sending?.[1]).toMatchObject({
         url: new URL('https://api.anthropic.com/foo').toString(),
         options: { method: 'get', path: '/foo' },
-        headers: expect.objectContaining({ 'x-api-key': '***' }),
+        headers: expect.objectContaining({ authorization: '***' }),
       });
       expect(sending?.[1].options).not.toHaveProperty('headers');
       expect(sending?.[1]).not.toHaveProperty('retryOfRequestLogID');
@@ -124,6 +173,24 @@ describe('instantiate client', () => {
         status: 200,
         headers: expect.objectContaining({ 'set-cookie': '***' }),
       });
+    });
+
+    test.each([
+      ['JSON', '{"error":{"message":"bad"}}', { error: { message: 'bad' } }],
+      ['not JSON', 'bad gateway', 'bad gateway'],
+    ])('debug logs include the body of a failed response that is %s', async (_, responseBody, loggedBody) => {
+      const debugMock = vi.fn();
+      const client = new Anthropic({
+        logger: { debug: debugMock, info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+        logLevel: 'debug',
+        apiKey: 'my-anthropic-api-key',
+        fetch: async () => new Response(responseBody, { status: 400 }),
+      });
+
+      await expect(client.get('/foo')).rejects.toThrow();
+
+      const failed = debugMock.mock.calls.find(([message]) => message.includes('response error'));
+      expect(failed?.[1]).toMatchObject({ body: loggedBody });
     });
 
     test('default logLevel is warn', async () => {
@@ -579,6 +646,16 @@ describe('request building', () => {
       expect(message.id).toEqual('msg_abc');
     });
   });
+
+  test('a request with no credentials throws CredentialsError', async () => {
+    const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
+    client.apiKey = null;
+    client.authToken = null;
+
+    await expect(client.buildRequest({ path: '/foo', method: 'post' })).rejects.toThrow(
+      Anthropic.CredentialsError,
+    );
+  });
 });
 
 describe('default encoder', () => {
@@ -697,6 +774,238 @@ describe('retries', () => {
     expect(count).toEqual(1);
   });
 
+  describe('a connection that drops part-way through a response body', () => {
+    let drops: number;
+    let server: http.Server;
+    let baseURL: string;
+    let requests: number;
+
+    beforeEach(async () => {
+      requests = 0;
+      server = http.createServer((req, res) => {
+        res.writeHead(200, {
+          'content-type': 'application/json',
+          'x-attempt': String(++requests),
+          ...(req.url === '/no-retry' ? { 'x-should-retry': 'false' } : {}),
+        });
+        if (requests <= drops) res.write('{"a":', () => res.destroy());
+        else res.end('{"a":1}');
+      });
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      baseURL = `http://localhost:${(server.address() as AddressInfo).port}`;
+    });
+
+    afterEach(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+
+    test.each([
+      ['the promise', (promise: APIPromise<{ a: number }>) => promise],
+      ['a derived promise', (promise: APIPromise<{ a: number }>) => promise._thenUnwrap((data) => data)],
+    ])('is retried when %s is awaited', async (_, view) => {
+      drops = 1;
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      expect(await view(client.request({ path: '/foo', method: 'get' }))).toEqual({ a: 1 });
+      expect(requests).toEqual(2);
+    });
+
+    test('is retried for withResponse(), which returns the response that was parsed', async () => {
+      drops = 1;
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      const { data, response } = await client.request({ path: '/foo', method: 'get' }).withResponse();
+      expect(data).toEqual({ a: 1 });
+      expect(response.headers.get('x-attempt')).toEqual('2');
+    });
+
+    test.each([
+      ['the promise', (promise: APIPromise<{ a: number }>) => promise],
+      ['a derived promise', (promise: APIPromise<{ a: number }>) => promise._thenUnwrap((data) => data)],
+    ])(
+      'is retried for asResponse() after %s is awaited, which returns the response that was parsed',
+      async (_, view) => {
+        drops = 1;
+        const client = new Anthropic({
+          apiKey: 'my-anthropic-api-key',
+          baseURL: baseURL,
+          maxRetries: 2,
+        });
+
+        const promise = client.request<{ a: number }>({ path: '/foo', method: 'get' });
+        await view(promise);
+        expect((await promise.asResponse()).headers.get('x-attempt')).toEqual('2');
+        expect(requests).toEqual(2);
+      },
+    );
+
+    test('is not retried when the response says not to retry', async () => {
+      drops = Infinity;
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      const error = await client.request({ path: '/no-retry', method: 'get' }).catch((err) => err);
+      expect(error).toBeInstanceOf(APIConnectionError);
+      expect(requests).toEqual(1);
+    });
+
+    test('raises an APIConnectionError once retries run out', async () => {
+      drops = Infinity;
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 1,
+      });
+
+      const error = await client.request({ path: '/foo', method: 'get' }).catch((err) => err);
+      expect(error).toBeInstanceOf(APIConnectionError);
+      expect((error as APIConnectionError).cause).toBeInstanceOf(TypeError);
+      expect(requests).toEqual(2);
+    });
+
+    test('is retried when the error comes from another realm', async () => {
+      let count = 0;
+      const testFetch = async (): Promise<Response> => {
+        if (count++ > 0) return Response.json({ a: 1 });
+        const error = vm.runInNewContext('new TypeError("terminated")');
+        const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+        return new Response(body, { headers: { 'content-type': 'application/json' } });
+      };
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        fetch: testFetch,
+        maxRetries: 2,
+      });
+
+      expect(await client.request({ path: '/foo', method: 'get' })).toEqual({ a: 1 });
+      expect(count).toEqual(2);
+    });
+
+    test('is retried in the async context of the call, not of the await', async () => {
+      drops = 1;
+      const context = new AsyncLocalStorage<string>();
+      const contexts: (string | undefined)[] = [];
+      const testFetch = (...args: Parameters<typeof fetch>) => {
+        contexts.push(context.getStore());
+        return fetch(...args);
+      };
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        fetch: testFetch,
+        maxRetries: 2,
+      });
+
+      const promise = context.run('call', () => client.request({ path: '/foo', method: 'get' }));
+      expect(await context.run('await', async () => await promise)).toEqual({ a: 1 });
+      expect(contexts).toEqual(['call', 'call']);
+    });
+
+    test.each([
+      ['the promise itself', 'promise', 'promise'],
+      ['its parent', 'promise', 'derived'],
+      ['a promise derived from it', 'derived', 'promise'],
+    ] as const)('is not retried once %s has handed out the raw response', async (_, taker, awaited) => {
+      drops = Infinity;
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      const promise = client.request<{ a: number }>({ path: '/foo', method: 'get' });
+      const views = { promise, derived: promise._thenUnwrap((data) => data.a) };
+      expect((await views[taker].asResponse()).headers.get('x-attempt')).toEqual('1');
+      const error = await views[awaited].catch((err) => err);
+      expect(error).toBeInstanceOf(APIConnectionError);
+      expect(requests).toEqual(1);
+    });
+
+    test('is not retried when the caller has already read the body', async () => {
+      drops = 0;
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      const promise = client.request({ path: '/foo', method: 'get' });
+      await (await promise.asResponse()).json();
+      const error = await promise.catch((err) => err);
+      expect(error).toBeInstanceOf(TypeError);
+      expect(requests).toEqual(1);
+    });
+  });
+
+  describe('a response whose body is still being sent', () => {
+    let server: http.Server;
+    let baseURL: string;
+    let requests: number;
+
+    beforeEach(async () => {
+      requests = 0;
+      server = http.createServer((req, res) => {
+        requests++;
+        res.writeHead(200, { 'content-type': req.headers['accept'] });
+        // The rest of the body never comes.
+        res.write('data: 1\n\n');
+      });
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      baseURL = `http://localhost:${(server.address() as AddressInfo).port}`;
+    });
+
+    afterEach(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+
+    test.each(['text/event-stream', 'application/octet-stream', 'application/json'])(
+      'is returned raw as soon as the headers arrive (%s)',
+      async (accept) => {
+        const client = new Anthropic({
+          apiKey: 'my-anthropic-api-key',
+          baseURL: baseURL,
+          maxRetries: 2,
+        });
+
+        const response = await client
+          .post('/foo', { body: { stream: true }, headers: { accept } })
+          .asResponse();
+        expect(response.bodyUsed).toEqual(false);
+        const { value } = await response.body!.getReader().read();
+        expect(new TextDecoder().decode(value)).toEqual('data: 1\n\n');
+      },
+    );
+
+    test('is not requested again when the caller aborts', async () => {
+      const controller = new AbortController();
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      const promise = client.request({ path: '/foo', method: 'get', signal: controller.signal });
+      await promise.asResponse();
+      controller.abort();
+      const error = await promise.catch((err) => err);
+      expect(error).toMatchObject({ name: 'AbortError' });
+      expect(requests).toEqual(1);
+    });
+  });
+
   test('retry on timeout', async () => {
     let count = 0;
     const testFetch = async (
@@ -726,6 +1035,30 @@ describe('retries', () => {
         .then((r) => r.text()),
     ).toEqual(JSON.stringify({ a: 1 }));
     expect(count).toEqual(3);
+  });
+
+  test('every attempt has the qualifiers', async () => {
+    const debugMock = vi.fn();
+    let count = 0;
+    const testFetch = async (): Promise<Response> =>
+      count++ === 0 ?
+        new Response(undefined, { status: 429, headers: { 'Retry-After-Ms': '1' } })
+      : new Response(JSON.stringify({ a: 1 }), { headers: { 'Content-Type': 'application/json' } });
+    const client = new Anthropic({
+      logger: { debug: debugMock, info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      logLevel: 'debug',
+      apiKey: 'my-anthropic-api-key',
+      fetch: testFetch,
+      maxRetries: 1,
+    });
+
+    await client.get('/foo', { __qualifiers: { variant: 'b' } });
+
+    const sent = debugMock.mock.calls.filter(([message]) => message.endsWith('sending request'));
+    expect(sent.map(([, details]) => details.options.__qualifiers)).toEqual([
+      { variant: 'b' },
+      { variant: 'b' },
+    ]);
   });
 
   test('retry count header', async () => {
@@ -820,7 +1153,7 @@ describe('retries', () => {
       }),
     ).toEqual({ a: 1 });
 
-    expect(capturedRequest!.headers as Headers).not.toHaveProperty('x-stainless-retry-count');
+    expect((capturedRequest!.headers as Headers).has('x-stainless-retry-count')).toBe(false);
   });
 
   test('overwrite retry count header', async () => {
@@ -974,7 +1307,7 @@ describe('retries', () => {
 
     try {
       await client.messages.create({
-        model: 'claude-sonnet-4-5-20250929',
+        model: 'claude-sonnet-5-5',
         max_tokens: 1,
         messages: [{ role: 'user', content: 'hi' }],
       });
@@ -986,5 +1319,82 @@ describe('retries', () => {
         expect(err.status).toBe(400);
       }
     }
+  });
+});
+
+describe('connection errors', () => {
+  const refused = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:5000'), { code: 'ECONNREFUSED' });
+  const fetchFailed = new TypeError('fetch failed', { cause: refused });
+
+  const reset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+  const looping = new TypeError('fetch failed', { cause: reset });
+  let reads = 0;
+  // a walk that never ends would hang the test run, so the loop throws after enough reads
+  Object.defineProperty(reset, 'cause', {
+    get() {
+      if (++reads > 100) throw new Error('the walk of the causes did not end');
+      return looping;
+    },
+  });
+
+  test.each([
+    ['the code of the error', refused, 'ECONNREFUSED'],
+    ['the code of the innermost cause', new Error('failed', { cause: fetchFailed }), 'ECONNREFUSED'],
+    ['the code of the last error before its causes loop', looping, 'ECONNRESET'],
+    [
+      'the name of an error that has no code',
+      new TypeError('"secret" is an invalid header value'),
+      'TypeError',
+    ],
+    [
+      'the name of an error whose code is a number',
+      new DOMException('failed', 'NotReadableError'),
+      'NotReadableError',
+    ],
+    [
+      '"Error" for a cause that has no name',
+      new TypeError('Failed to fetch', { cause: Response.error() }),
+      'Error',
+    ],
+  ])('the message names only the host and %s', async (_, thrown, reason) => {
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://user:password@localhost:5000/v1',
+      maxRetries: 0,
+      fetch: () => Promise.reject(thrown),
+    });
+
+    const request = client.get('/foo');
+
+    await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
+    await expect(request).rejects.toHaveProperty('message', `Connection to localhost:5000 failed: ${reason}`);
+    await expect(request).rejects.toHaveProperty('cause', thrown);
+  });
+
+  const untilAborted = (_url: unknown, { signal }: RequestInit = {}): Promise<Response> =>
+    new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+  const connectTimeout = () =>
+    Promise.reject(new TypeError('fetch failed', { cause: new Error('Connect Timeout Error') }));
+
+  test.each([
+    [
+      'of the client says how long the client waited',
+      untilAborted,
+      'Request to localhost:5000 timed out after 0.01s',
+    ],
+    ['that the runtime reports gives no duration', connectTimeout, 'Request to localhost:5000 timed out'],
+  ])('a timeout %s', async (_, testFetch, message) => {
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://user:password@localhost:5000/v1',
+      maxRetries: 0,
+      timeout: 10,
+      fetch: testFetch,
+    });
+
+    const request = client.get('/foo');
+
+    await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionTimeoutError);
+    await expect(request).rejects.toHaveProperty('message', message);
   });
 });

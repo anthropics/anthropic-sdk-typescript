@@ -1,5 +1,8 @@
 import type { FinalRequestOptions } from './request-options';
+import { APIConnectionError } from '../core/error';
+import { castToError } from './errors';
 import { Stream } from '../core/streaming';
+import type { APIErrorOptions } from '../core/error';
 import { type BaseAnthropic } from '../client';
 import { debugLogRequestDetails, loggerFor } from './utils/log';
 import { releaseRequestSignal } from './request-signal';
@@ -12,6 +15,12 @@ export type APIResponseProps = {
   requestLogID: string;
   retryOfRequestLogID: string | undefined;
   startTime: number;
+  errorOptions?: APIErrorOptions;
+  /**
+   * Sends the request again. Unset when no retries are left, when the response says not to retry,
+   * and once a caller has taken the raw response.
+   */
+  retry?: (() => Promise<APIResponseProps>) | undefined;
 };
 
 export async function defaultParseResponse<T>(
@@ -26,7 +35,7 @@ export async function defaultParseResponse<T>(
       // Note: there is an invariant here that isn't represented in the type system
       // that if you set `stream: true` the response type must also be `Stream<T>`
 
-      return Stream.fromSSEResponse(response, props.controller, client) as any;
+      return Stream.fromSSEResponse(response, props.controller, client, props.errorOptions) as any;
     }
 
     // fetch refuses to read the body when the status code is 204.
@@ -48,11 +57,11 @@ export async function defaultParseResponse<T>(
         return undefined as T;
       }
 
-      const json = await response.json();
+      const json = await readBody(response, () => response.json());
       return addResponseIDs(json as T, response);
     }
 
-    const text = await response.text();
+    const text = await readBody(response, () => response.text());
     return text as unknown as T;
   })().finally(() => {
     // The body is settled (or parsing threw), so the caller-signal abort
@@ -71,6 +80,22 @@ export async function defaultParseResponse<T>(
     durationMs: Date.now() - startTime,
   });
   return body;
+}
+
+/**
+ * Reads the whole body. fetch fails the read with a `TypeError` when the connection drops
+ * part-way through the body, which is raised as an `APIConnectionError`.
+ */
+async function readBody<T>(response: Response, read: () => Promise<T>): Promise<T> {
+  // A body that is already read or locked also fails with a `TypeError`, but never reached the network.
+  const unread = !response.bodyUsed && !response.body?.locked;
+  try {
+    return await read();
+  } catch (err) {
+    const error = castToError(err);
+    if (unread && error.name === 'TypeError') throw new APIConnectionError({ cause: error });
+    throw err;
+  }
 }
 
 export type WithRequestID<T> =

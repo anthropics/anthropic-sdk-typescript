@@ -1,4 +1,4 @@
-# <img src=".github/logo.svg" alt="" width="32"> Claude SDK for Microsoft Foundry
+# <img src=".github/logo.svg" alt="" width="32"> Anthropic SDK for Microsoft Foundry
 
 [![NPM version](https://img.shields.io/npm/v/@anthropic-ai/foundry-sdk.svg?color=blue)](https://npmjs.org/package/@anthropic-ai/foundry-sdk)
 
@@ -25,7 +25,7 @@ const client = new AnthropicFoundry({
 });
 
 const message = await client.messages.create({
-  model: 'claude-sonnet-5',
+  model: 'claude-sonnet-5-5',
   max_tokens: 1024,
   messages: [{ role: 'user', content: 'Hello, Claude!' }],
 });
@@ -51,7 +51,7 @@ const client = new AnthropicFoundry({
 });
 
 const message = await client.messages.create({
-  model: 'claude-sonnet-5',
+  model: 'claude-sonnet-5-5',
   max_tokens: 1024,
   messages: [{ role: 'user', content: 'Hello, Claude!' }],
 });
@@ -71,7 +71,7 @@ const client = new AnthropicFoundry({
 
 // The SDK will automatically use /deployments/my-claude-deployment/messages
 const message = await client.messages.create({
-  model: 'claude-sonnet-5',
+  model: 'claude-sonnet-5-5',
   max_tokens: 1024,
   messages: [{ role: 'user', content: 'Hello!' }],
 });

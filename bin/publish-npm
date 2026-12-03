@@ -16,12 +16,20 @@ else
   fi
 fi
 
-pnpm build
-cd dist
-
 # Get package name and version from package.json
 PACKAGE_NAME="$(jq -r -e '.name' ./package.json)"
 VERSION="$(jq -r -e '.version' ./package.json)"
+
+# A run can cover packages that have no new version, and can be a second try
+if [[ "$(npm view "$PACKAGE_NAME@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
+  echo "$PACKAGE_NAME@$VERSION is already on npm"
+  exit 0
+fi
+
+# The name that pnpm pack gives the tarball
+TARBALL_NAME="$(tr / - <<<"${PACKAGE_NAME#@}")-$VERSION.tgz"
+TARBALL="$(dirname "$0")/../packed/$TARBALL_NAME"
+node "$(dirname "$0")/../scripts/utils/check-tarball.cjs" "$TARBALL"
 
 # Get latest version from npm
 #
@@ -70,4 +78,4 @@ else
 fi
 
 # Publish with the appropriate tag
-pnpm publish --no-git-checks --tag "$TAG"
+npm publish "$TARBALL" --ignore-scripts --tag "$TAG"

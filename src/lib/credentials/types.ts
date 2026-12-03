@@ -50,8 +50,7 @@ export const OAUTH_API_BETA_HEADER = 'oauth-2025-04-20';
 
 /**
  * `anthropic-beta` value required on jwt-bearer exchanges against the token
- * endpoint. It routes the request to the federation service; it must NOT be
- * sent on `refresh_token` grants, which are handled by a different backend.
+ * endpoint. It must NOT be sent on `refresh_token` grants.
  */
 export const FEDERATION_BETA_HEADER = 'oidc-federation-2026-04-01';
 
@@ -71,6 +70,11 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
   try {
     u = new URL(baseURL);
   } catch (err) {
+    if (baseURL.includes('@')) {
+      throw new WorkloadIdentityError(
+        'Invalid token endpoint base URL (the URL is left out because it may hold a password)',
+      );
+    }
     throw new WorkloadIdentityError(`Invalid token endpoint base URL "${baseURL}": ${err}`);
   }
   if (u.protocol === 'https:') return;
@@ -78,6 +82,11 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (u.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) {
     return;
+  }
+  if (baseURL.includes('@')) {
+    throw new WorkloadIdentityError(
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    );
   }
   throw new WorkloadIdentityError(`Refusing to send credential over non-https token endpoint "${baseURL}"`);
 }
@@ -291,4 +300,7 @@ export class WorkloadIdentityError extends AnthropicError {
     this.body = body;
     this.requestId = requestId;
   }
+
+  /** @internal */
+  static override readonly _errorName: string = 'WorkloadIdentityError';
 }

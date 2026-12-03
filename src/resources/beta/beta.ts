@@ -2,27 +2,43 @@ import { APIResource } from '../../core/resource';
 import * as DeploymentRunsAPI from './deployment-runs';
 import {
   BetaManagedAgentsAgentArchivedRunError,
+  BetaManagedAgentsAgentArchivedRunErrorObject,
   BetaManagedAgentsDeploymentRun,
   BetaManagedAgentsDeploymentRunsPageCursor,
   BetaManagedAgentsEnvironmentArchivedRunError,
+  BetaManagedAgentsEnvironmentArchivedRunErrorObject,
   BetaManagedAgentsEnvironmentNotFoundRunError,
+  BetaManagedAgentsEnvironmentNotFoundRunErrorObject,
   BetaManagedAgentsFileNotFoundRunError,
+  BetaManagedAgentsFileNotFoundRunErrorObject,
   BetaManagedAgentsMCPEgressBlockedRunError,
+  BetaManagedAgentsMCPEgressBlockedRunErrorObject,
   BetaManagedAgentsManualTriggerContext,
   BetaManagedAgentsMemoryStoreArchivedRunError,
+  BetaManagedAgentsMemoryStoreArchivedRunErrorObject,
   BetaManagedAgentsOrganizationDisabledRunError,
+  BetaManagedAgentsOrganizationDisabledRunErrorObject,
   BetaManagedAgentsScheduleTriggerContext,
   BetaManagedAgentsSelfHostedResourcesUnsupportedRunError,
+  BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject,
   BetaManagedAgentsSessionCreationRejectedRunError,
+  BetaManagedAgentsSessionCreationRejectedRunErrorObject,
   BetaManagedAgentsSessionRateLimitedRunError,
+  BetaManagedAgentsSessionRateLimitedRunErrorObject,
   BetaManagedAgentsSessionResourceNotFoundRunError,
+  BetaManagedAgentsSessionResourceNotFoundRunErrorObject,
   BetaManagedAgentsSkillNotFoundRunError,
+  BetaManagedAgentsSkillNotFoundRunErrorObject,
   BetaManagedAgentsTriggerContext,
   BetaManagedAgentsTriggerType,
   BetaManagedAgentsUnknownRunError,
+  BetaManagedAgentsUnknownRunErrorObject,
   BetaManagedAgentsVaultArchivedRunError,
+  BetaManagedAgentsVaultArchivedRunErrorObject,
   BetaManagedAgentsVaultNotFoundRunError,
+  BetaManagedAgentsVaultNotFoundRunErrorObject,
   BetaManagedAgentsWorkspaceArchivedRunError,
+  BetaManagedAgentsWorkspaceArchivedRunErrorObject,
   DeploymentRunListParams,
   DeploymentRunRetrieveParams,
   DeploymentRuns,
@@ -30,6 +46,7 @@ import {
 import * as DeploymentsAPI from './deployments';
 import {
   BetaManagedAgentsAgentArchivedDeploymentPausedReasonError,
+  BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject,
   BetaManagedAgentsCronSchedule,
   BetaManagedAgentsCronScheduleParams,
   BetaManagedAgentsDeployment,
@@ -37,32 +54,46 @@ import {
   BetaManagedAgentsDeploymentInitialEventParams,
   BetaManagedAgentsDeploymentPausedReason,
   BetaManagedAgentsDeploymentPausedReasonError,
+  BetaManagedAgentsDeploymentPausedReasonErrorObject,
   BetaManagedAgentsDeploymentStatus,
   BetaManagedAgentsDeploymentSystemMessageEvent,
   BetaManagedAgentsDeploymentUserDefineOutcomeEvent,
   BetaManagedAgentsDeploymentUserMessageEvent,
   BetaManagedAgentsDeploymentsPageCursor,
   BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError,
+  BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject,
   BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError,
+  BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject,
   BetaManagedAgentsErrorDeploymentPausedReason,
   BetaManagedAgentsFileNotFoundDeploymentPausedReasonError,
+  BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject,
   BetaManagedAgentsFileResourceConfig,
   BetaManagedAgentsGitHubRepositoryResourceConfig,
   BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError,
+  BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject,
   BetaManagedAgentsManualDeploymentPausedReason,
   BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError,
+  BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject,
   BetaManagedAgentsMemoryStoreResourceConfig,
   BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError,
+  BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject,
   BetaManagedAgentsSchedule,
   BetaManagedAgentsScheduleParams,
   BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError,
+  BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject,
   BetaManagedAgentsSessionResourceConfig,
   BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError,
+  BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject,
   BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError,
+  BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject,
   BetaManagedAgentsUnknownDeploymentPausedReasonError,
+  BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject,
   BetaManagedAgentsVaultArchivedDeploymentPausedReasonError,
+  BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject,
   BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError,
+  BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject,
   BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError,
+  BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject,
   DeploymentArchiveParams,
   DeploymentCreateParams,
   DeploymentListParams,
@@ -77,6 +108,7 @@ import * as DreamsAPI from './dreams';
 import {
   BetaDream,
   BetaDreamError,
+  BetaDreamErrorObject,
   BetaDreamInput,
   BetaDreamMemoryStoreInput,
   BetaDreamMemoryStoreOutput,
@@ -87,11 +119,13 @@ import {
   BetaDreamStatus,
   BetaDreamUsage,
   BetaDreamingError,
+  BetaDreamingErrorObject,
   BetaDreamsPageCursor,
   BetaOutputBehavior,
   BetaOutputBehaviorCreateNew,
   BetaOutputBehaviorUpdateExisting,
   BetaTargetStoreHeldError,
+  BetaTargetStoreHeldErrorObject,
   DreamArchiveParams,
   DreamCancelParams,
   DreamCreateParams,
@@ -121,27 +155,14 @@ import {
   BetaModelCapabilities,
   BetaModelInfo,
   BetaModelInfosPage,
+  BetaModelLine,
+  BetaServerToolsCapability,
   BetaThinkingCapability,
   BetaThinkingTypes,
   ModelListParams,
   ModelRetrieveParams,
   Models,
 } from './models';
-import * as UserProfilesAPI from './user-profiles';
-import {
-  BetaUserProfile,
-  BetaUserProfileEnrollmentURL,
-  BetaUserProfileExternalUserDetails,
-  BetaUserProfileExternalUserDetailsParams,
-  BetaUserProfileTrustGrant,
-  BetaUserProfilesPageCursor,
-  UserProfileCreateEnrollmentURLParams,
-  UserProfileCreateParams,
-  UserProfileListParams,
-  UserProfileRetrieveParams,
-  UserProfileUpdateParams,
-  UserProfiles,
-} from './user-profiles';
 import * as WebhooksAPI from './webhooks';
 import {
   BetaWebhookAgentArchivedEventData,
@@ -163,6 +184,10 @@ import {
   BetaWebhookEnvironmentUpdatedEventData,
   BetaWebhookEvent,
   BetaWebhookEventData,
+  BetaWebhookExternalKeyFailedEventData,
+  BetaWebhookExternalKeyRecoveredEventData,
+  BetaWebhookExternalStorageFailedEventData,
+  BetaWebhookExternalStorageRecoveredEventData,
   BetaWebhookMemoryStoreArchivedEventData,
   BetaWebhookMemoryStoreCreatedEventData,
   BetaWebhookMemoryStoreDeletedEventData,
@@ -183,6 +208,9 @@ import {
   BetaWebhookSessionThreadIdledEventData,
   BetaWebhookSessionThreadTerminatedEventData,
   BetaWebhookSessionUpdatedEventData,
+  BetaWebhookUserProfileEnforcementActionOpenedEventData,
+  BetaWebhookUserProfileEnforcementActionResolvedEventData,
+  BetaWebhookUserProfileProgramStatusUpdatedEventData,
   BetaWebhookVaultArchivedEventData,
   BetaWebhookVaultCreatedEventData,
   BetaWebhookVaultCredentialArchivedEventData,
@@ -201,6 +229,8 @@ import {
   AgentRetrieveParams,
   AgentUpdateParams,
   Agents,
+  BetaManagedAgentsAWSRoleExecutionIdentity,
+  BetaManagedAgentsAWSRoleExecutionIdentityParams,
   BetaManagedAgentsAdvisor,
   BetaManagedAgentsAgent,
   BetaManagedAgentsAgentReference,
@@ -236,6 +266,8 @@ import {
   BetaManagedAgentsEffortMax,
   BetaManagedAgentsEffortMedium,
   BetaManagedAgentsEffortXhigh,
+  BetaManagedAgentsExecutionIdentity,
+  BetaManagedAgentsExecutionIdentityParams,
   BetaManagedAgentsGlobToolConfig,
   BetaManagedAgentsGlobToolConfigParams,
   BetaManagedAgentsGrepToolConfig,
@@ -250,29 +282,84 @@ import {
   BetaManagedAgentsModel,
   BetaManagedAgentsModelConfig,
   BetaManagedAgentsModelConfigParams,
+  BetaManagedAgentsMultiagent20261001,
+  BetaManagedAgentsMultiagent20261001Params,
+  BetaManagedAgentsMultiagentAdvisor,
+  BetaManagedAgentsMultiagentAdvisorDisabled,
+  BetaManagedAgentsMultiagentAdvisorDisabledParams,
+  BetaManagedAgentsMultiagentAdvisorEnabled,
+  BetaManagedAgentsMultiagentAdvisorEnabledParams,
+  BetaManagedAgentsMultiagentAdvisorParams,
   BetaManagedAgentsMultiagentCoordinator,
   BetaManagedAgentsMultiagentCoordinatorParams,
+  BetaManagedAgentsMultiagentInlineAgents,
+  BetaManagedAgentsMultiagentInlineAgentsDisabled,
+  BetaManagedAgentsMultiagentInlineAgentsDisabledParams,
+  BetaManagedAgentsMultiagentInlineAgentsEnabled,
+  BetaManagedAgentsMultiagentInlineAgentsEnabledParams,
+  BetaManagedAgentsMultiagentInlineAgentsParams,
+  BetaManagedAgentsMultiagentPredefinedAgentParams,
   BetaManagedAgentsMultiagentSelfParams,
+  BetaManagedAgentsMultiagentSubagents,
+  BetaManagedAgentsMultiagentSubagentsDisabled,
+  BetaManagedAgentsMultiagentSubagentsDisabledParams,
+  BetaManagedAgentsMultiagentSubagentsEnabled,
+  BetaManagedAgentsMultiagentSubagentsEnabledParams,
+  BetaManagedAgentsMultiagentSubagentsParams,
+  BetaManagedAgentsMultiagentWorkflows,
+  BetaManagedAgentsMultiagentWorkflowsDisabled,
+  BetaManagedAgentsMultiagentWorkflowsDisabledParams,
+  BetaManagedAgentsMultiagentWorkflowsEnabled,
+  BetaManagedAgentsMultiagentWorkflowsEnabledParams,
+  BetaManagedAgentsMultiagentWorkflowsParams,
   BetaManagedAgentsReadToolConfig,
   BetaManagedAgentsReadToolConfigParams,
+  BetaManagedAgentsServiceAccountExecutionIdentity,
+  BetaManagedAgentsServiceAccountExecutionIdentityParams,
   BetaManagedAgentsSessionThreadAgent,
   BetaManagedAgentsSkillParams,
   BetaManagedAgentsURLMCPServerParams,
   BetaManagedAgentsUserLocation,
   BetaManagedAgentsWebFetchToolConfig,
   BetaManagedAgentsWebFetchToolConfigParams,
+  BetaManagedAgentsWebFetchURLSourceAll,
+  BetaManagedAgentsWebFetchURLSourceExcept,
+  BetaManagedAgentsWebFetchURLSourceNone,
+  BetaManagedAgentsWebFetchURLSourceOnly,
+  BetaManagedAgentsWebFetchURLSourceShorthand,
+  BetaManagedAgentsWebFetchURLSourceToolFilter,
+  BetaManagedAgentsWebFetchURLSourceToolFilterParams,
+  BetaManagedAgentsWebFetchURLSourceToolReference,
+  BetaManagedAgentsWebFetchURLSourceUserInput,
+  BetaManagedAgentsWebFetchURLSourceUserInputParams,
+  BetaManagedAgentsWebFetchURLSources,
+  BetaManagedAgentsWebFetchURLSourcesParams,
   BetaManagedAgentsWebSearchToolConfig,
   BetaManagedAgentsWebSearchToolConfigParams,
   BetaManagedAgentsWriteToolConfig,
   BetaManagedAgentsWriteToolConfigParams,
 } from './agents/agents';
+import * as ComplianceAPI from './compliance/compliance';
+import { Compliance } from './compliance/compliance';
 import * as EnvironmentsAPI from './environments/environments';
 import {
   BetaCloudConfig,
   BetaCloudConfigParams,
   BetaEnvironment,
+  BetaEnvironmentArchivedError,
+  BetaEnvironmentArchivedErrorDetails,
+  BetaEnvironmentCreateDisabledError,
+  BetaEnvironmentCreateDisabledErrorDetails,
   BetaEnvironmentDeleteResponse,
+  BetaEnvironmentNotFoundError,
+  BetaEnvironmentNotFoundErrorDetails,
+  BetaEnvironmentUpdateDisabledError,
+  BetaEnvironmentUpdateDisabledErrorDetails,
   BetaEnvironmentsPageCursor,
+  BetaInvalidConfigTypeChangeError,
+  BetaInvalidConfigTypeChangeErrorDetails,
+  BetaInvalidMetadataError,
+  BetaInvalidMetadataErrorDetails,
   BetaLimitedNetwork,
   BetaLimitedNetworkParams,
   BetaPackages,
@@ -312,8 +399,10 @@ import {
   BetaAdvisorToolResultBlock,
   BetaAdvisorToolResultBlockParam,
   BetaAdvisorToolResultError,
+  BetaAdvisorToolResultErrorObject,
   BetaAdvisorToolResultErrorParam,
   BetaAllThinkingTurns,
+  BetaAssistantMessageParam,
   BetaBase64ImageSource,
   BetaBase64PDFBlock,
   BetaBase64PDFSource,
@@ -324,33 +413,96 @@ import {
   BetaBashCodeExecutionToolResultBlock,
   BetaBashCodeExecutionToolResultBlockParam,
   BetaBashCodeExecutionToolResultError,
+  BetaBashCodeExecutionToolResultErrorObject,
   BetaBashCodeExecutionToolResultErrorParam,
+  BetaBillTo,
+  BetaBillingPolicy,
+  BetaBrowserClickTarget,
   BetaBrowserCloseTabConfig,
+  BetaBrowserCloseTabInput,
+  BetaBrowserCloseTabToolUseBlock,
+  BetaBrowserCoordinateTarget,
   BetaBrowserDoubleClickConfig,
+  BetaBrowserDoubleClickInput,
+  BetaBrowserDoubleClickToolUseBlock,
   BetaBrowserFileUploadConfig,
+  BetaBrowserFileUploadInput,
+  BetaBrowserFileUploadToolUseBlock,
   BetaBrowserFindConfig,
+  BetaBrowserFindInput,
+  BetaBrowserFindToolUseBlock,
   BetaBrowserFormInputConfig,
+  BetaBrowserFormInputInput,
+  BetaBrowserFormInputToolUseBlock,
+  BetaBrowserFormInputValue,
   BetaBrowserGetPageTextConfig,
+  BetaBrowserGetPageTextInput,
+  BetaBrowserGetPageTextToolUseBlock,
   BetaBrowserHoldKeyConfig,
+  BetaBrowserHoldKeyInput,
+  BetaBrowserHoldKeyToolUseBlock,
   BetaBrowserHoverConfig,
+  BetaBrowserHoverInput,
+  BetaBrowserHoverToolUseBlock,
   BetaBrowserJavascriptExecConfig,
+  BetaBrowserJavascriptExecInput,
+  BetaBrowserJavascriptExecToolUseBlock,
   BetaBrowserKeyConfig,
+  BetaBrowserKeyInput,
+  BetaBrowserKeyToolUseBlock,
   BetaBrowserLeftClickConfig,
   BetaBrowserLeftClickDragConfig,
+  BetaBrowserLeftClickDragInput,
+  BetaBrowserLeftClickDragToolUseBlock,
+  BetaBrowserLeftClickInput,
+  BetaBrowserLeftClickToolUseBlock,
   BetaBrowserLeftMouseDownConfig,
+  BetaBrowserLeftMouseDownInput,
+  BetaBrowserLeftMouseDownToolUseBlock,
   BetaBrowserLeftMouseUpConfig,
+  BetaBrowserLeftMouseUpInput,
+  BetaBrowserLeftMouseUpToolUseBlock,
   BetaBrowserListTabsConfig,
+  BetaBrowserListTabsInput,
+  BetaBrowserListTabsToolUseBlock,
+  BetaBrowserMemberInput,
+  BetaBrowserMemberName,
   BetaBrowserMiddleClickConfig,
+  BetaBrowserMiddleClickInput,
+  BetaBrowserMiddleClickToolUseBlock,
   BetaBrowserMouseMoveConfig,
+  BetaBrowserMouseMoveInput,
+  BetaBrowserMouseMoveToolUseBlock,
   BetaBrowserNavigateConfig,
+  BetaBrowserNavigateInput,
+  BetaBrowserNavigateToolUseBlock,
   BetaBrowserNewTabConfig,
+  BetaBrowserNewTabInput,
+  BetaBrowserNewTabToolUseBlock,
   BetaBrowserReadConsoleConfig,
+  BetaBrowserReadConsoleInput,
+  BetaBrowserReadConsoleToolUseBlock,
   BetaBrowserReadNetworkConfig,
+  BetaBrowserReadNetworkInput,
+  BetaBrowserReadNetworkToolUseBlock,
   BetaBrowserReadPageConfig,
+  BetaBrowserReadPageFilter,
+  BetaBrowserReadPageInput,
+  BetaBrowserReadPageToolUseBlock,
+  BetaBrowserRefTarget,
   BetaBrowserRightClickConfig,
+  BetaBrowserRightClickInput,
+  BetaBrowserRightClickToolUseBlock,
   BetaBrowserScreenshotConfig,
+  BetaBrowserScreenshotInput,
+  BetaBrowserScreenshotToolUseBlock,
   BetaBrowserScrollConfig,
+  BetaBrowserScrollDirection,
+  BetaBrowserScrollInput,
   BetaBrowserScrollToConfig,
+  BetaBrowserScrollToInput,
+  BetaBrowserScrollToToolUseBlock,
+  BetaBrowserScrollToolUseBlock,
   BetaBrowserStateBlockParam,
   BetaBrowserStateChange,
   BetaBrowserStateChangeDownloadCompleted,
@@ -359,17 +511,29 @@ import {
   BetaBrowserStateChangeTabOpened,
   BetaBrowserStateTabEntry,
   BetaBrowserSwitchTabConfig,
+  BetaBrowserSwitchTabInput,
+  BetaBrowserSwitchTabToolUseBlock,
+  BetaBrowserToolUseBlock,
   BetaBrowserToolset20260801,
   BetaBrowserToolsetConfigs,
   BetaBrowserTripleClickConfig,
+  BetaBrowserTripleClickInput,
+  BetaBrowserTripleClickToolUseBlock,
   BetaBrowserTypeConfig,
+  BetaBrowserTypeInput,
+  BetaBrowserTypeToolUseBlock,
   BetaBrowserWaitConfig,
+  BetaBrowserWaitInput,
+  BetaBrowserWaitToolUseBlock,
   BetaBrowserZoomConfig,
+  BetaBrowserZoomInput,
+  BetaBrowserZoomToolUseBlock,
   BetaCacheControlEphemeral,
   BetaCacheCreation,
   BetaCacheMissMessagesChanged,
   BetaCacheMissModelChanged,
   BetaCacheMissPreviousMessageNotFound,
+  BetaCacheMissReason,
   BetaCacheMissSystemChanged,
   BetaCacheMissToolsChanged,
   BetaCacheMissUnavailable,
@@ -390,6 +554,7 @@ import {
   BetaClearThinking20251015EditResponse,
   BetaClearToolUses20250919Edit,
   BetaClearToolUses20250919EditResponse,
+  BetaClientToolUnion,
   BetaCodeExecutionOutputBlock,
   BetaCodeExecutionOutputBlockParam,
   BetaCodeExecutionResultBlock,
@@ -404,6 +569,7 @@ import {
   BetaCodeExecutionToolResultBlockParamContent,
   BetaCodeExecutionToolResultError,
   BetaCodeExecutionToolResultErrorCode,
+  BetaCodeExecutionToolResultErrorObject,
   BetaCodeExecutionToolResultErrorParam,
   BetaCompact20260112Edit,
   BetaCompactionBlock,
@@ -412,24 +578,62 @@ import {
   BetaCompactionContentBlockDelta,
   BetaCompactionIterationUsage,
   BetaComputerCursorPositionConfig,
+  BetaComputerCursorPositionInput,
+  BetaComputerCursorPositionToolUseBlock,
   BetaComputerDoubleClickConfig,
+  BetaComputerDoubleClickInput,
+  BetaComputerDoubleClickToolUseBlock,
   BetaComputerHoldKeyConfig,
+  BetaComputerHoldKeyInput,
+  BetaComputerHoldKeyToolUseBlock,
   BetaComputerKeyConfig,
+  BetaComputerKeyInput,
+  BetaComputerKeyToolUseBlock,
   BetaComputerLeftClickConfig,
   BetaComputerLeftClickDragConfig,
+  BetaComputerLeftClickDragInput,
+  BetaComputerLeftClickDragToolUseBlock,
+  BetaComputerLeftClickInput,
+  BetaComputerLeftClickToolUseBlock,
   BetaComputerLeftMouseDownConfig,
+  BetaComputerLeftMouseDownInput,
+  BetaComputerLeftMouseDownToolUseBlock,
   BetaComputerLeftMouseUpConfig,
+  BetaComputerLeftMouseUpInput,
+  BetaComputerLeftMouseUpToolUseBlock,
+  BetaComputerMemberInput,
+  BetaComputerMemberName,
   BetaComputerMiddleClickConfig,
+  BetaComputerMiddleClickInput,
+  BetaComputerMiddleClickToolUseBlock,
   BetaComputerMouseMoveConfig,
+  BetaComputerMouseMoveInput,
+  BetaComputerMouseMoveToolUseBlock,
   BetaComputerRightClickConfig,
+  BetaComputerRightClickInput,
+  BetaComputerRightClickToolUseBlock,
   BetaComputerScreenshotConfig,
+  BetaComputerScreenshotInput,
+  BetaComputerScreenshotToolUseBlock,
   BetaComputerScrollConfig,
+  BetaComputerScrollDirection,
+  BetaComputerScrollInput,
+  BetaComputerScrollToolUseBlock,
+  BetaComputerToolUseBlock,
   BetaComputerToolset20260801,
   BetaComputerToolsetConfigs,
   BetaComputerTripleClickConfig,
+  BetaComputerTripleClickInput,
+  BetaComputerTripleClickToolUseBlock,
   BetaComputerTypeConfig,
+  BetaComputerTypeInput,
+  BetaComputerTypeToolUseBlock,
   BetaComputerWaitConfig,
+  BetaComputerWaitInput,
+  BetaComputerWaitToolUseBlock,
   BetaComputerZoomConfig,
+  BetaComputerZoomInput,
+  BetaComputerZoomToolUseBlock,
   BetaContainer,
   BetaContainerParams,
   BetaContainerSkill,
@@ -469,6 +673,7 @@ import {
   BetaInputTokensClearAtLeast,
   BetaInputTokensTrigger,
   BetaInputTransformation,
+  BetaIterationsUsage,
   BetaMCPTool,
   BetaMCPToolListingBlock,
   BetaMCPToolListingBlockParam,
@@ -486,9 +691,11 @@ import {
   BetaMemoryTool20250818StrReplaceCommand,
   BetaMemoryTool20250818ViewCommand,
   BetaMessage,
+  BetaMessageContentParam,
   BetaMessageDeltaUsage,
   BetaMessageIterationUsage,
   BetaMessageParam,
+  BetaMessageThreadParam,
   BetaMessageTokensCount,
   BetaMetadata,
   BetaOutputConfig,
@@ -511,6 +718,56 @@ import {
   BetaRequestMCPToolResultBlockParam,
   BetaRequestToolAdditionBlock,
   BetaRequestToolRemovalBlock,
+  BetaResponseBrowserCloseTabToolUseBlock,
+  BetaResponseBrowserDoubleClickToolUseBlock,
+  BetaResponseBrowserFileUploadToolUseBlock,
+  BetaResponseBrowserFindToolUseBlock,
+  BetaResponseBrowserFormInputToolUseBlock,
+  BetaResponseBrowserGetPageTextToolUseBlock,
+  BetaResponseBrowserHoldKeyToolUseBlock,
+  BetaResponseBrowserHoverToolUseBlock,
+  BetaResponseBrowserJavascriptExecToolUseBlock,
+  BetaResponseBrowserKeyToolUseBlock,
+  BetaResponseBrowserLeftClickDragToolUseBlock,
+  BetaResponseBrowserLeftClickToolUseBlock,
+  BetaResponseBrowserLeftMouseDownToolUseBlock,
+  BetaResponseBrowserLeftMouseUpToolUseBlock,
+  BetaResponseBrowserListTabsToolUseBlock,
+  BetaResponseBrowserMiddleClickToolUseBlock,
+  BetaResponseBrowserMouseMoveToolUseBlock,
+  BetaResponseBrowserNavigateToolUseBlock,
+  BetaResponseBrowserNewTabToolUseBlock,
+  BetaResponseBrowserReadConsoleToolUseBlock,
+  BetaResponseBrowserReadNetworkToolUseBlock,
+  BetaResponseBrowserReadPageToolUseBlock,
+  BetaResponseBrowserRightClickToolUseBlock,
+  BetaResponseBrowserScreenshotToolUseBlock,
+  BetaResponseBrowserScrollToToolUseBlock,
+  BetaResponseBrowserScrollToolUseBlock,
+  BetaResponseBrowserSwitchTabToolUseBlock,
+  BetaResponseBrowserToolUseBlock,
+  BetaResponseBrowserTripleClickToolUseBlock,
+  BetaResponseBrowserTypeToolUseBlock,
+  BetaResponseBrowserWaitToolUseBlock,
+  BetaResponseBrowserZoomToolUseBlock,
+  BetaResponseComputerCursorPositionToolUseBlock,
+  BetaResponseComputerDoubleClickToolUseBlock,
+  BetaResponseComputerHoldKeyToolUseBlock,
+  BetaResponseComputerKeyToolUseBlock,
+  BetaResponseComputerLeftClickDragToolUseBlock,
+  BetaResponseComputerLeftClickToolUseBlock,
+  BetaResponseComputerLeftMouseDownToolUseBlock,
+  BetaResponseComputerLeftMouseUpToolUseBlock,
+  BetaResponseComputerMiddleClickToolUseBlock,
+  BetaResponseComputerMouseMoveToolUseBlock,
+  BetaResponseComputerRightClickToolUseBlock,
+  BetaResponseComputerScreenshotToolUseBlock,
+  BetaResponseComputerScrollToolUseBlock,
+  BetaResponseComputerToolUseBlock,
+  BetaResponseComputerTripleClickToolUseBlock,
+  BetaResponseComputerTypeToolUseBlock,
+  BetaResponseComputerWaitToolUseBlock,
+  BetaResponseComputerZoomToolUseBlock,
   BetaResponseTool,
   BetaResponseToolAdditionBlock,
   BetaResponseToolChangeMCPToolReference,
@@ -519,6 +776,7 @@ import {
   BetaResponseToolInputSchema,
   BetaResponseToolRemovalBlock,
   BetaResponseToolUnion,
+  BetaResponseToolUseBlockUnion,
   BetaSearchResultBlockParam,
   BetaServerToolCaller,
   BetaServerToolCaller20260120,
@@ -530,6 +788,7 @@ import {
   BetaStopReason,
   BetaSummarizeCompaction,
   BetaSystemMessageOutputConfig,
+  BetaSystemMessageParam,
   BetaTextBlock,
   BetaTextBlockParam,
   BetaTextCitation,
@@ -542,6 +801,7 @@ import {
   BetaTextEditorCodeExecutionToolResultBlock,
   BetaTextEditorCodeExecutionToolResultBlockParam,
   BetaTextEditorCodeExecutionToolResultError,
+  BetaTextEditorCodeExecutionToolResultErrorObject,
   BetaTextEditorCodeExecutionToolResultErrorParam,
   BetaTextEditorCodeExecutionViewResultBlock,
   BetaTextEditorCodeExecutionViewResultBlockParam,
@@ -549,6 +809,7 @@ import {
   BetaThinkingBlockBinding,
   BetaThinkingBlockParam,
   BetaThinkingConfigAdaptive,
+  BetaThinkingConfigBetweenTools,
   BetaThinkingConfigDisabled,
   BetaThinkingConfigEnabled,
   BetaThinkingConfigParam,
@@ -557,6 +818,8 @@ import {
   BetaThinkingMismatchAllowedInputTransformation,
   BetaThinkingPrefixMismatchBehavior,
   BetaThinkingTurns,
+  BetaThreadContinueParams,
+  BetaThreadCreateParams,
   BetaTokenTaskBudget,
   BetaTool,
   BetaToolBash20241022,
@@ -577,6 +840,8 @@ import {
   BetaToolReferenceBlock,
   BetaToolReferenceBlockParam,
   BetaToolResultBlockParam,
+  BetaToolSearchToolResultError,
+  BetaToolSearchToolResultErrorObject,
   BetaToolTextEditor20241022,
   BetaToolTextEditor20250124,
   BetaToolTextEditor20250429,
@@ -584,12 +849,15 @@ import {
   BetaToolUnion,
   BetaToolUseBlock,
   BetaToolUseBlockParam,
+  BetaToolUseCaller,
   BetaToolUsesKeep,
   BetaToolUsesTrigger,
+  BetaToolsetToolUseBlock,
   BetaURLImageSource,
   BetaURLPDFSource,
   BetaUsage,
   BetaUserLocation,
+  BetaUserMessageParam,
   BetaWebFetchBlock,
   BetaWebFetchBlockParam,
   BetaWebFetchTool20250910,
@@ -613,12 +881,14 @@ import {
   BetaWebSearchTool20260209,
   BetaWebSearchTool20260318,
   BetaWebSearchToolRequestError,
+  BetaWebSearchToolRequestErrorObject,
   BetaWebSearchToolResultBlock,
   BetaWebSearchToolResultBlockContent,
   BetaWebSearchToolResultBlockParam,
   BetaWebSearchToolResultBlockParamContent,
   BetaWebSearchToolResultError,
   BetaWebSearchToolResultErrorCode,
+  BetaWebSearchToolResultErrorObject,
   MessageCountTokensParams,
   MessageCreateParams,
   MessageCreateParamsNonStreaming,
@@ -628,7 +898,23 @@ import {
   BetaMCPToolDefaultConfig,
 } from './messages/messages';
 import * as OrganizationAPI from './organization/organization';
-import { BetaOrganization, BetaOrganizationRole, Organization } from './organization/organization';
+import {
+  BetaApprovalRequiredError,
+  BetaApprovalRequiredErrorDetails,
+  BetaAuthorizationCheckUnavailableError,
+  BetaAuthorizationCheckUnavailableErrorDetails,
+  BetaHumanReviewNotAvailableError,
+  BetaHumanReviewNotAvailableErrorDetails,
+  BetaOrganization,
+  BetaOrganizationNotEligibleError,
+  BetaOrganizationNotEligibleErrorDetails,
+  BetaOrganizationRole,
+  BetaReportPageTooLargeError,
+  BetaReportPageTooLargeErrorDetails,
+  BetaTooManyReportGroupsError,
+  BetaTooManyReportGroupsErrorDetails,
+  Organization,
+} from './organization/organization';
 import * as SessionsAPI from './sessions/sessions';
 import {
   BetaManagedAgentsAdvisorParams,
@@ -655,7 +941,13 @@ import {
   BetaManagedAgentsSession,
   BetaManagedAgentsSessionAgent,
   BetaManagedAgentsSessionAgentUpdate,
+  BetaManagedAgentsSessionMultiagent,
+  BetaManagedAgentsSessionMultiagent20261001,
   BetaManagedAgentsSessionMultiagentCoordinator,
+  BetaManagedAgentsSessionMultiagentSubagents,
+  BetaManagedAgentsSessionMultiagentSubagentsEnabled,
+  BetaManagedAgentsSessionMultiagentWorkflows,
+  BetaManagedAgentsSessionMultiagentWorkflowsEnabled,
   BetaManagedAgentsSessionStats,
   BetaManagedAgentsSessionUpdatedEvent,
   BetaManagedAgentsSessionUsage,
@@ -699,6 +991,23 @@ import {
   TunnelRotateTokenParams,
   Tunnels,
 } from './tunnels/tunnels';
+import * as UserProfilesAPI from './user-profiles/user-profiles';
+import {
+  BetaDeletedUserProfile,
+  BetaUserProfile,
+  BetaUserProfileEnrollmentURL,
+  BetaUserProfileExternalUserDetails,
+  BetaUserProfileExternalUserDetailsParams,
+  BetaUserProfileTrustGrant,
+  BetaUserProfilesPageCursor,
+  UserProfileCreateEnrollmentURLParams,
+  UserProfileCreateParams,
+  UserProfileDeleteParams,
+  UserProfileListParams,
+  UserProfileRetrieveParams,
+  UserProfileUpdateParams,
+  UserProfiles,
+} from './user-profiles/user-profiles';
 import * as VaultsAPI from './vaults/vaults';
 import {
   BetaManagedAgentsDeletedVault,
@@ -712,6 +1021,140 @@ import {
   VaultUpdateParams,
   Vaults,
 } from './vaults/vaults';
+import { BadRequestError, ConflictError } from '../../core/error';
+
+/**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export class BetaCMEKNotApprovedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_approved';
+  declare readonly details: BetaCMEKNotApprovedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKNotApprovedError';
+}
+
+/**
+ * The organization has no active External Key with this ID. The message names the
+ * field.
+ */
+export class BetaExternalKeyNotFoundError extends BadRequestError {
+  declare readonly errorCode: 'external_key_not_found';
+  declare readonly details: BetaExternalKeyNotFoundErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaExternalKeyNotFoundError';
+}
+
+/**
+ * The External Key is held by a key management service that this endpoint does not
+ * take. The message names the field and the service it takes.
+ */
+export class BetaExternalKeyProviderMismatchError extends BadRequestError {
+  declare readonly errorCode: 'external_key_provider_mismatch';
+  declare readonly details: BetaExternalKeyProviderMismatchErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaExternalKeyProviderMismatchError';
+}
+
+/**
+ * The organization has not proved that it owns the Google Cloud project that holds
+ * the key or bucket. The message names the field.
+ */
+export class BetaGCPProjectNotVerifiedError extends BadRequestError {
+  declare readonly errorCode: 'gcp_project_not_verified';
+  declare readonly details: BetaGCPProjectNotVerifiedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaGCPProjectNotVerifiedError';
+}
+
+/**
+ * The beta that the endpoint requires is not enabled for the organization. The
+ * message names the beta value.
+ */
+export class BetaOrganizationNotEnrolledInBetaError extends BadRequestError {
+  declare readonly errorCode: 'organization_not_enrolled_in_beta';
+  declare readonly details: BetaOrganizationNotEnrolledInBetaErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaOrganizationNotEnrolledInBetaError';
+}
+
+/**
+ * The request names a region code that the control does not take from this
+ * organization. The message names the field.
+ */
+export class BetaRegionNotSupportedError extends BadRequestError {
+  declare readonly errorCode: 'region_not_supported';
+  declare readonly details: BetaRegionNotSupportedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRegionNotSupportedError';
+}
+
+/**
+ * The request body did not finish arriving in time, so nothing was done. Send a
+ * smaller body, or send it over a faster connection.
+ */
+export class BetaRequestBodyTimeoutError extends BadRequestError {
+  declare readonly errorCode: 'request_body_timeout';
+  declare readonly details: BetaRequestBodyTimeoutErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRequestBodyTimeoutError';
+}
+
+/**
+ * Anthropic has not approved keeping data in a customer-owned storage bucket for
+ * the organization, project or user profile this request applies to, or has paused
+ * or withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export class BetaStorageNotApprovedError extends BadRequestError {
+  declare readonly errorCode: 'storage_not_approved';
+  declare readonly details: BetaStorageNotApprovedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaStorageNotApprovedError';
+}
+
+/**
+ * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
+ * or US-ASCII. Send the request with no charset, or with one of these.
+ */
+export class BetaUnsupportedCharsetError extends BadRequestError {
+  declare readonly errorCode: 'unsupported_charset';
+  declare readonly details: BetaUnsupportedCharsetErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaUnsupportedCharsetError';
+}
+
+/**
+ * Another organization has data controls turned on for this Google Cloud project,
+ * or turned them off recently. The message says how long to wait.
+ */
+export class BetaGCPProjectControlledByAnotherOrganizationError extends ConflictError {
+  declare readonly errorCode: 'gcp_project_controlled_by_another_organization';
+  declare readonly details: BetaGCPProjectControlledByAnotherOrganizationErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaGCPProjectControlledByAnotherOrganizationError';
+}
+
+/**
+ * The bucket is already in use, or was in use recently. Name a different bucket.
+ */
+export class BetaStorageInUseError extends ConflictError {
+  declare readonly errorCode: 'storage_in_use';
+  declare readonly details: BetaStorageInUseErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaStorageInUseError';
+}
 
 export class Beta extends APIResource {
   models: ModelsAPI.Models = new ModelsAPI.Models(this._client);
@@ -729,30 +1172,29 @@ export class Beta extends APIResource {
   userProfiles: UserProfilesAPI.UserProfiles = new UserProfilesAPI.UserProfiles(this._client);
   dreams: DreamsAPI.Dreams = new DreamsAPI.Dreams(this._client);
   tunnels: TunnelsAPI.Tunnels = new TunnelsAPI.Tunnels(this._client);
+  compliance: ComplianceAPI.Compliance = new ComplianceAPI.Compliance(this._client);
   organization: OrganizationAPI.Organization = new OrganizationAPI.Organization(this._client);
 }
 
+/**
+ * Beta names you can send in the `anthropic-beta` header.
+ *
+ * See [Beta headers](https://platform.claude.com/docs/en/api/beta-headers) for how
+ * to send them and where to find the name a feature needs.
+ */
 export type AnthropicBeta =
   | (string & {})
-  | 'message-batches-2024-09-24'
-  | 'prompt-caching-2024-07-31'
   | 'computer-use-2024-10-22'
   | 'computer-use-2025-01-24'
-  | 'pdfs-2024-09-25'
-  | 'token-counting-2024-11-01'
-  | 'token-efficient-tools-2025-02-19'
   | 'output-128k-2025-02-19'
-  | 'files-api-2025-04-14'
   | 'mcp-client-2025-04-04'
   | 'mcp-client-2025-11-20'
   | 'dev-full-thinking-2025-05-14'
   | 'interleaved-thinking-2025-05-14'
   | 'code-execution-2025-05-22'
-  | 'extended-cache-ttl-2025-04-11'
   | 'context-1m-2025-08-07'
   | 'context-management-2025-06-27'
   | 'model-context-window-exceeded-2025-08-26'
-  | 'skills-2025-10-02'
   | 'fast-mode-2026-02-01'
   | 'output-300k-2026-03-24'
   | 'user-profiles-2026-03-24'
@@ -760,7 +1202,6 @@ export type AnthropicBeta =
   | 'user-profiles-2026-09-04'
   | 'advisor-tool-2026-03-01'
   | 'managed-agents-2026-04-01'
-  | 'cache-diagnosis-2026-04-07'
   | 'dreaming-2026-04-21'
   | 'thinking-token-count-2026-05-13'
   | 'server-side-fallback-2026-06-01'
@@ -775,62 +1216,159 @@ export type AnthropicBeta =
   | 'structured-outputs-2025-11-13'
   | 'task-budgets-2026-03-13'
   | 'thinking-display-updates-2026-08-18'
-  | 'ce-user-management-2026-07-13'
   | 'mid-conversation-output-config-2026-07-01'
   | 'thinking-binding-controls-2026-08-01'
   | 'mid-conversation-system-clear-at-2026-08-21'
   | 'compact-2026-09-04'
   | 'inline-tools-2026-09-15'
-  | 'mcp-client-2026-09-15';
+  | 'mcp-client-2026-09-15'
+  | 'ce-plugins-2026-09-01'
+  | 'spend-limit-reads-2026-09-26'
+  | 'telemetry-destinations-2026-08-11'
+  | 'webhooks-2026-10-07'
+  | 'admin-user-sign-out-2026-10-08'
+  | 'message-threads-2026-08-12'
+  | 'analytics-usage-cost-2026-08-24'
+  | 'experimental-claude-tag-2026-10-21'
+  | 'message-batches-2024-09-24'
+  | 'prompt-caching-2024-07-31'
+  | 'pdfs-2024-09-25'
+  | 'token-counting-2024-11-01'
+  | 'token-efficient-tools-2025-02-19'
+  | 'files-api-2025-04-14'
+  | 'extended-cache-ttl-2025-04-11'
+  | 'skills-2025-10-02'
+  | 'cache-diagnosis-2026-04-07'
+  | 'ce-user-management-2026-07-13'
+  | 'ce-claude-code-managed-settings-2026-10-06'
+  | 'efs-2026-10-01'
+  | 'google-managed-data-controls-2026-09-01'
+  | 'user-profiles-billing-2026-10-01';
 
-export interface BetaAPIError {
+export interface BetaAPIErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'api_error';
 }
 
-export interface BetaAuthenticationError {
+export interface BetaAuthenticationErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'authentication_error';
 }
 
-export interface BetaBillingError {
+export interface BetaBillingErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'billing_error';
+}
+
+/**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export interface BetaCMEKNotApprovedErrorDetails {
+  error_code: 'cmek_not_approved';
 }
 
 export type BetaCurrency = 'USD';
 
-export type BetaError =
-  | BetaInvalidRequestError
-  | BetaAuthenticationError
-  | BetaBillingError
-  | BetaPermissionError
-  | BetaNotFoundError
-  | BetaRateLimitError
-  | BetaGatewayTimeoutError
-  | BetaAPIError
-  | BetaOverloadedError;
+export type BetaErrorObject =
+  | BetaInvalidRequestErrorObject
+  | BetaAuthenticationErrorObject
+  | BetaBillingErrorObject
+  | BetaPermissionErrorObject
+  | BetaNotFoundErrorObject
+  | BetaRateLimitErrorObject
+  | BetaGatewayTimeoutErrorObject
+  | BetaAPIErrorObject
+  | BetaOverloadedErrorObject;
 
 export interface BetaErrorResponse {
-  error: BetaError;
+  error: BetaErrorObject;
 
   request_id: string | null;
 
   type: 'error';
 }
 
-export interface BetaGatewayTimeoutError {
+/**
+ * The organization has no active External Key with this ID. The message names the
+ * field.
+ */
+export interface BetaExternalKeyNotFoundErrorDetails {
+  error_code: 'external_key_not_found';
+}
+
+/**
+ * The External Key is held by a key management service that this endpoint does not
+ * take. The message names the field and the service it takes.
+ */
+export interface BetaExternalKeyProviderMismatchErrorDetails {
+  error_code: 'external_key_provider_mismatch';
+}
+
+export interface BetaGatewayTimeoutErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'timeout_error';
 }
 
-export interface BetaInvalidRequestError {
+/**
+ * Another organization has data controls turned on for this Google Cloud project,
+ * or turned them off recently. The message says how long to wait.
+ */
+export interface BetaGCPProjectControlledByAnotherOrganizationErrorDetails {
+  error_code: 'gcp_project_controlled_by_another_organization';
+}
+
+/**
+ * The organization has not proved that it owns the Google Cloud project that holds
+ * the key or bucket. The message names the field.
+ */
+export interface BetaGCPProjectNotVerifiedErrorDetails {
+  error_code: 'gcp_project_not_verified';
+}
+
+export interface BetaInvalidRequestErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'invalid_request_error';
 }
 
@@ -853,34 +1391,177 @@ export interface BetaMonetaryAmount {
   currency: BetaCurrency;
 }
 
-export interface BetaNotFoundError {
+export interface BetaNotFoundErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'not_found_error';
 }
 
-export interface BetaOverloadedError {
+/**
+ * The beta that the endpoint requires is not enabled for the organization. The
+ * message names the beta value.
+ */
+export interface BetaOrganizationNotEnrolledInBetaErrorDetails {
+  error_code: 'organization_not_enrolled_in_beta';
+}
+
+export interface BetaOverloadedErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'overloaded_error';
 }
 
-export interface BetaPermissionError {
+export interface BetaPermissionErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'permission_error';
 }
 
-export interface BetaRateLimitError {
+export interface BetaRateLimitErrorObject {
+  /**
+   * A human-readable explanation of the error. Its wording can change, so don't
+   * match on it.
+   */
   message: string;
 
+  /**
+   * The broad category of the error.
+   */
   type: 'rate_limit_error';
 }
 
+/**
+ * The request names a region code that the control does not take from this
+ * organization. The message names the field.
+ */
+export interface BetaRegionNotSupportedErrorDetails {
+  error_code: 'region_not_supported';
+}
+
+/**
+ * The request body did not finish arriving in time, so nothing was done. Send a
+ * smaller body, or send it over a faster connection.
+ */
+export interface BetaRequestBodyTimeoutErrorDetails {
+  error_code: 'request_body_timeout';
+}
+
+/**
+ * The bucket is already in use, or was in use recently. Name a different bucket.
+ */
+export interface BetaStorageInUseErrorDetails {
+  error_code: 'storage_in_use';
+}
+
+/**
+ * Anthropic has not approved keeping data in a customer-owned storage bucket for
+ * the organization, project or user profile this request applies to, or has paused
+ * or withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export interface BetaStorageNotApprovedErrorDetails {
+  error_code: 'storage_not_approved';
+}
+
+/**
+ * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
+ * or US-ASCII. Send the request with no charset, or with one of these.
+ */
+export interface BetaUnsupportedCharsetErrorDetails {
+  error_code: 'unsupported_charset';
+}
+
+/**
+ * @deprecated BetaError has been renamed to BetaErrorObject
+ */
+export type BetaError = BetaErrorObject;
+
+/**
+ * @deprecated BetaAPIError has been renamed to BetaAPIErrorObject
+ */
+export type BetaAPIError = BetaAPIErrorObject;
+
+/**
+ * @deprecated BetaAuthenticationError has been renamed to BetaAuthenticationErrorObject
+ */
+export type BetaAuthenticationError = BetaAuthenticationErrorObject;
+
+/**
+ * @deprecated BetaInvalidRequestError has been renamed to BetaInvalidRequestErrorObject
+ */
+export type BetaInvalidRequestError = BetaInvalidRequestErrorObject;
+
+/**
+ * @deprecated BetaBillingError has been renamed to BetaBillingErrorObject
+ */
+export type BetaBillingError = BetaBillingErrorObject;
+
+/**
+ * @deprecated BetaGatewayTimeoutError has been renamed to BetaGatewayTimeoutErrorObject
+ */
+export type BetaGatewayTimeoutError = BetaGatewayTimeoutErrorObject;
+
+/**
+ * @deprecated BetaNotFoundError has been renamed to BetaNotFoundErrorObject
+ */
+export type BetaNotFoundError = BetaNotFoundErrorObject;
+
+/**
+ * @deprecated BetaOverloadedError has been renamed to BetaOverloadedErrorObject
+ */
+export type BetaOverloadedError = BetaOverloadedErrorObject;
+
+/**
+ * @deprecated BetaPermissionError has been renamed to BetaPermissionErrorObject
+ */
+export type BetaPermissionError = BetaPermissionErrorObject;
+
+/**
+ * @deprecated BetaRateLimitError has been renamed to BetaRateLimitErrorObject
+ */
+export type BetaRateLimitError = BetaRateLimitErrorObject;
+
+Beta.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
+Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
+Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
+Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
+Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
+Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
+Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
+Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
+Beta.BetaStorageInUseError = BetaStorageInUseError;
 Beta.Models = Models;
 Beta.Messages = Messages;
 Beta.Agents = Agents;
 Beta.Environments = Environments;
+Beta.BetaEnvironmentArchivedError = BetaEnvironmentArchivedError;
+Beta.BetaInvalidConfigTypeChangeError = BetaInvalidConfigTypeChangeError;
+Beta.BetaInvalidMetadataError = BetaInvalidMetadataError;
+Beta.BetaEnvironmentCreateDisabledError = BetaEnvironmentCreateDisabledError;
+Beta.BetaEnvironmentUpdateDisabledError = BetaEnvironmentUpdateDisabledError;
+Beta.BetaEnvironmentNotFoundError = BetaEnvironmentNotFoundError;
 Beta.Sessions = Sessions;
 Beta.Deployments = Deployments;
 Beta.DeploymentRuns = DeploymentRuns;
@@ -892,20 +1573,59 @@ Beta.Webhooks = Webhooks;
 Beta.UserProfiles = UserProfiles;
 Beta.Dreams = Dreams;
 Beta.Tunnels = Tunnels;
+Beta.Compliance = Compliance;
 Beta.Organization = Organization;
+Beta.BetaApprovalRequiredError = BetaApprovalRequiredError;
+Beta.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Beta.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
+Beta.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
+Beta.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
+Beta.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableError;
 
 export declare namespace Beta {
   export {
+    BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
+    BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
+    BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
+    BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
+    BetaRegionNotSupportedError as BetaRegionNotSupportedError,
+    BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
+    BetaStorageNotApprovedError as BetaStorageNotApprovedError,
+    BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
+    BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
+    type BetaAPIErrorObject as BetaAPIErrorObject,
+    type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
+    type BetaBillingErrorObject as BetaBillingErrorObject,
+    type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
+    type BetaCurrency as BetaCurrency,
+    type BetaErrorObject as BetaErrorObject,
+    type BetaErrorResponse as BetaErrorResponse,
+    type BetaExternalKeyNotFoundErrorDetails as BetaExternalKeyNotFoundErrorDetails,
+    type BetaExternalKeyProviderMismatchErrorDetails as BetaExternalKeyProviderMismatchErrorDetails,
+    type BetaGatewayTimeoutErrorObject as BetaGatewayTimeoutErrorObject,
+    type BetaGCPProjectControlledByAnotherOrganizationErrorDetails as BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
+    type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
+    type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
+    type BetaMonetaryAmount as BetaMonetaryAmount,
+    type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
+    type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
+    type BetaPermissionErrorObject as BetaPermissionErrorObject,
+    type BetaRateLimitErrorObject as BetaRateLimitErrorObject,
+    type BetaRegionNotSupportedErrorDetails as BetaRegionNotSupportedErrorDetails,
+    type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
+    type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
+    type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
+    type BetaUnsupportedCharsetErrorDetails as BetaUnsupportedCharsetErrorDetails,
+    type BetaError as BetaError,
     type BetaAPIError as BetaAPIError,
     type BetaAuthenticationError as BetaAuthenticationError,
-    type BetaBillingError as BetaBillingError,
-    type BetaCurrency as BetaCurrency,
-    type BetaError as BetaError,
-    type BetaErrorResponse as BetaErrorResponse,
-    type BetaGatewayTimeoutError as BetaGatewayTimeoutError,
     type BetaInvalidRequestError as BetaInvalidRequestError,
-    type BetaMonetaryAmount as BetaMonetaryAmount,
+    type BetaBillingError as BetaBillingError,
+    type BetaGatewayTimeoutError as BetaGatewayTimeoutError,
     type BetaNotFoundError as BetaNotFoundError,
     type BetaOverloadedError as BetaOverloadedError,
     type BetaPermissionError as BetaPermissionError,
@@ -920,6 +1640,8 @@ export declare namespace Beta {
     type BetaEffortCapability as BetaEffortCapability,
     type BetaModelCapabilities as BetaModelCapabilities,
     type BetaModelInfo as BetaModelInfo,
+    type BetaModelLine as BetaModelLine,
+    type BetaServerToolsCapability as BetaServerToolsCapability,
     type BetaThinkingCapability as BetaThinkingCapability,
     type BetaThinkingTypes as BetaThinkingTypes,
     type BetaModelInfosPage as BetaModelInfosPage,
@@ -937,9 +1659,10 @@ export declare namespace Beta {
     type BetaAdvisorTool20260301 as BetaAdvisorTool20260301,
     type BetaAdvisorToolResultBlock as BetaAdvisorToolResultBlock,
     type BetaAdvisorToolResultBlockParam as BetaAdvisorToolResultBlockParam,
-    type BetaAdvisorToolResultError as BetaAdvisorToolResultError,
+    type BetaAdvisorToolResultErrorObject as BetaAdvisorToolResultErrorObject,
     type BetaAdvisorToolResultErrorParam as BetaAdvisorToolResultErrorParam,
     type BetaAllThinkingTurns as BetaAllThinkingTurns,
+    type BetaAssistantMessageParam as BetaAssistantMessageParam,
     type BetaBase64ImageSource as BetaBase64ImageSource,
     type BetaBase64PDFSource as BetaBase64PDFSource,
     type BetaBashCodeExecutionOutputBlock as BetaBashCodeExecutionOutputBlock,
@@ -948,34 +1671,96 @@ export declare namespace Beta {
     type BetaBashCodeExecutionResultBlockParam as BetaBashCodeExecutionResultBlockParam,
     type BetaBashCodeExecutionToolResultBlock as BetaBashCodeExecutionToolResultBlock,
     type BetaBashCodeExecutionToolResultBlockParam as BetaBashCodeExecutionToolResultBlockParam,
-    type BetaBashCodeExecutionToolResultError as BetaBashCodeExecutionToolResultError,
+    type BetaBashCodeExecutionToolResultErrorObject as BetaBashCodeExecutionToolResultErrorObject,
     type BetaBashCodeExecutionToolResultErrorParam as BetaBashCodeExecutionToolResultErrorParam,
+    type BetaBillTo as BetaBillTo,
+    type BetaBillingPolicy as BetaBillingPolicy,
+    type BetaBrowserClickTarget as BetaBrowserClickTarget,
     type BetaBrowserCloseTabConfig as BetaBrowserCloseTabConfig,
+    type BetaBrowserCloseTabInput as BetaBrowserCloseTabInput,
+    type BetaBrowserCloseTabToolUseBlock as BetaBrowserCloseTabToolUseBlock,
+    type BetaBrowserCoordinateTarget as BetaBrowserCoordinateTarget,
     type BetaBrowserDoubleClickConfig as BetaBrowserDoubleClickConfig,
+    type BetaBrowserDoubleClickInput as BetaBrowserDoubleClickInput,
+    type BetaBrowserDoubleClickToolUseBlock as BetaBrowserDoubleClickToolUseBlock,
     type BetaBrowserFileUploadConfig as BetaBrowserFileUploadConfig,
+    type BetaBrowserFileUploadInput as BetaBrowserFileUploadInput,
+    type BetaBrowserFileUploadToolUseBlock as BetaBrowserFileUploadToolUseBlock,
     type BetaBrowserFindConfig as BetaBrowserFindConfig,
+    type BetaBrowserFindInput as BetaBrowserFindInput,
+    type BetaBrowserFindToolUseBlock as BetaBrowserFindToolUseBlock,
     type BetaBrowserFormInputConfig as BetaBrowserFormInputConfig,
+    type BetaBrowserFormInputInput as BetaBrowserFormInputInput,
+    type BetaBrowserFormInputToolUseBlock as BetaBrowserFormInputToolUseBlock,
+    type BetaBrowserFormInputValue as BetaBrowserFormInputValue,
     type BetaBrowserGetPageTextConfig as BetaBrowserGetPageTextConfig,
+    type BetaBrowserGetPageTextInput as BetaBrowserGetPageTextInput,
+    type BetaBrowserGetPageTextToolUseBlock as BetaBrowserGetPageTextToolUseBlock,
     type BetaBrowserHoldKeyConfig as BetaBrowserHoldKeyConfig,
+    type BetaBrowserHoldKeyInput as BetaBrowserHoldKeyInput,
+    type BetaBrowserHoldKeyToolUseBlock as BetaBrowserHoldKeyToolUseBlock,
     type BetaBrowserHoverConfig as BetaBrowserHoverConfig,
+    type BetaBrowserHoverInput as BetaBrowserHoverInput,
+    type BetaBrowserHoverToolUseBlock as BetaBrowserHoverToolUseBlock,
     type BetaBrowserJavascriptExecConfig as BetaBrowserJavascriptExecConfig,
+    type BetaBrowserJavascriptExecInput as BetaBrowserJavascriptExecInput,
+    type BetaBrowserJavascriptExecToolUseBlock as BetaBrowserJavascriptExecToolUseBlock,
     type BetaBrowserKeyConfig as BetaBrowserKeyConfig,
+    type BetaBrowserKeyInput as BetaBrowserKeyInput,
+    type BetaBrowserKeyToolUseBlock as BetaBrowserKeyToolUseBlock,
     type BetaBrowserLeftClickConfig as BetaBrowserLeftClickConfig,
     type BetaBrowserLeftClickDragConfig as BetaBrowserLeftClickDragConfig,
+    type BetaBrowserLeftClickDragInput as BetaBrowserLeftClickDragInput,
+    type BetaBrowserLeftClickDragToolUseBlock as BetaBrowserLeftClickDragToolUseBlock,
+    type BetaBrowserLeftClickInput as BetaBrowserLeftClickInput,
+    type BetaBrowserLeftClickToolUseBlock as BetaBrowserLeftClickToolUseBlock,
     type BetaBrowserLeftMouseDownConfig as BetaBrowserLeftMouseDownConfig,
+    type BetaBrowserLeftMouseDownInput as BetaBrowserLeftMouseDownInput,
+    type BetaBrowserLeftMouseDownToolUseBlock as BetaBrowserLeftMouseDownToolUseBlock,
     type BetaBrowserLeftMouseUpConfig as BetaBrowserLeftMouseUpConfig,
+    type BetaBrowserLeftMouseUpInput as BetaBrowserLeftMouseUpInput,
+    type BetaBrowserLeftMouseUpToolUseBlock as BetaBrowserLeftMouseUpToolUseBlock,
     type BetaBrowserListTabsConfig as BetaBrowserListTabsConfig,
+    type BetaBrowserListTabsInput as BetaBrowserListTabsInput,
+    type BetaBrowserListTabsToolUseBlock as BetaBrowserListTabsToolUseBlock,
+    type BetaBrowserMemberInput as BetaBrowserMemberInput,
+    type BetaBrowserMemberName as BetaBrowserMemberName,
     type BetaBrowserMiddleClickConfig as BetaBrowserMiddleClickConfig,
+    type BetaBrowserMiddleClickInput as BetaBrowserMiddleClickInput,
+    type BetaBrowserMiddleClickToolUseBlock as BetaBrowserMiddleClickToolUseBlock,
     type BetaBrowserMouseMoveConfig as BetaBrowserMouseMoveConfig,
+    type BetaBrowserMouseMoveInput as BetaBrowserMouseMoveInput,
+    type BetaBrowserMouseMoveToolUseBlock as BetaBrowserMouseMoveToolUseBlock,
     type BetaBrowserNavigateConfig as BetaBrowserNavigateConfig,
+    type BetaBrowserNavigateInput as BetaBrowserNavigateInput,
+    type BetaBrowserNavigateToolUseBlock as BetaBrowserNavigateToolUseBlock,
     type BetaBrowserNewTabConfig as BetaBrowserNewTabConfig,
+    type BetaBrowserNewTabInput as BetaBrowserNewTabInput,
+    type BetaBrowserNewTabToolUseBlock as BetaBrowserNewTabToolUseBlock,
     type BetaBrowserReadConsoleConfig as BetaBrowserReadConsoleConfig,
+    type BetaBrowserReadConsoleInput as BetaBrowserReadConsoleInput,
+    type BetaBrowserReadConsoleToolUseBlock as BetaBrowserReadConsoleToolUseBlock,
     type BetaBrowserReadNetworkConfig as BetaBrowserReadNetworkConfig,
+    type BetaBrowserReadNetworkInput as BetaBrowserReadNetworkInput,
+    type BetaBrowserReadNetworkToolUseBlock as BetaBrowserReadNetworkToolUseBlock,
     type BetaBrowserReadPageConfig as BetaBrowserReadPageConfig,
+    type BetaBrowserReadPageFilter as BetaBrowserReadPageFilter,
+    type BetaBrowserReadPageInput as BetaBrowserReadPageInput,
+    type BetaBrowserReadPageToolUseBlock as BetaBrowserReadPageToolUseBlock,
+    type BetaBrowserRefTarget as BetaBrowserRefTarget,
     type BetaBrowserRightClickConfig as BetaBrowserRightClickConfig,
+    type BetaBrowserRightClickInput as BetaBrowserRightClickInput,
+    type BetaBrowserRightClickToolUseBlock as BetaBrowserRightClickToolUseBlock,
     type BetaBrowserScreenshotConfig as BetaBrowserScreenshotConfig,
+    type BetaBrowserScreenshotInput as BetaBrowserScreenshotInput,
+    type BetaBrowserScreenshotToolUseBlock as BetaBrowserScreenshotToolUseBlock,
     type BetaBrowserScrollConfig as BetaBrowserScrollConfig,
+    type BetaBrowserScrollDirection as BetaBrowserScrollDirection,
+    type BetaBrowserScrollInput as BetaBrowserScrollInput,
     type BetaBrowserScrollToConfig as BetaBrowserScrollToConfig,
+    type BetaBrowserScrollToInput as BetaBrowserScrollToInput,
+    type BetaBrowserScrollToToolUseBlock as BetaBrowserScrollToToolUseBlock,
+    type BetaBrowserScrollToolUseBlock as BetaBrowserScrollToolUseBlock,
     type BetaBrowserStateBlockParam as BetaBrowserStateBlockParam,
     type BetaBrowserStateChange as BetaBrowserStateChange,
     type BetaBrowserStateChangeDownloadCompleted as BetaBrowserStateChangeDownloadCompleted,
@@ -984,17 +1769,29 @@ export declare namespace Beta {
     type BetaBrowserStateChangeTabOpened as BetaBrowserStateChangeTabOpened,
     type BetaBrowserStateTabEntry as BetaBrowserStateTabEntry,
     type BetaBrowserSwitchTabConfig as BetaBrowserSwitchTabConfig,
+    type BetaBrowserSwitchTabInput as BetaBrowserSwitchTabInput,
+    type BetaBrowserSwitchTabToolUseBlock as BetaBrowserSwitchTabToolUseBlock,
+    type BetaBrowserToolUseBlock as BetaBrowserToolUseBlock,
     type BetaBrowserToolset20260801 as BetaBrowserToolset20260801,
     type BetaBrowserToolsetConfigs as BetaBrowserToolsetConfigs,
     type BetaBrowserTripleClickConfig as BetaBrowserTripleClickConfig,
+    type BetaBrowserTripleClickInput as BetaBrowserTripleClickInput,
+    type BetaBrowserTripleClickToolUseBlock as BetaBrowserTripleClickToolUseBlock,
     type BetaBrowserTypeConfig as BetaBrowserTypeConfig,
+    type BetaBrowserTypeInput as BetaBrowserTypeInput,
+    type BetaBrowserTypeToolUseBlock as BetaBrowserTypeToolUseBlock,
     type BetaBrowserWaitConfig as BetaBrowserWaitConfig,
+    type BetaBrowserWaitInput as BetaBrowserWaitInput,
+    type BetaBrowserWaitToolUseBlock as BetaBrowserWaitToolUseBlock,
     type BetaBrowserZoomConfig as BetaBrowserZoomConfig,
+    type BetaBrowserZoomInput as BetaBrowserZoomInput,
+    type BetaBrowserZoomToolUseBlock as BetaBrowserZoomToolUseBlock,
     type BetaCacheControlEphemeral as BetaCacheControlEphemeral,
     type BetaCacheCreation as BetaCacheCreation,
     type BetaCacheMissMessagesChanged as BetaCacheMissMessagesChanged,
     type BetaCacheMissModelChanged as BetaCacheMissModelChanged,
     type BetaCacheMissPreviousMessageNotFound as BetaCacheMissPreviousMessageNotFound,
+    type BetaCacheMissReason as BetaCacheMissReason,
     type BetaCacheMissSystemChanged as BetaCacheMissSystemChanged,
     type BetaCacheMissToolsChanged as BetaCacheMissToolsChanged,
     type BetaCacheMissUnavailable as BetaCacheMissUnavailable,
@@ -1015,6 +1812,7 @@ export declare namespace Beta {
     type BetaClearThinking20251015EditResponse as BetaClearThinking20251015EditResponse,
     type BetaClearToolUses20250919Edit as BetaClearToolUses20250919Edit,
     type BetaClearToolUses20250919EditResponse as BetaClearToolUses20250919EditResponse,
+    type BetaClientToolUnion as BetaClientToolUnion,
     type BetaCodeExecutionOutputBlock as BetaCodeExecutionOutputBlock,
     type BetaCodeExecutionOutputBlockParam as BetaCodeExecutionOutputBlockParam,
     type BetaCodeExecutionResultBlock as BetaCodeExecutionResultBlock,
@@ -1027,8 +1825,8 @@ export declare namespace Beta {
     type BetaCodeExecutionToolResultBlockContent as BetaCodeExecutionToolResultBlockContent,
     type BetaCodeExecutionToolResultBlockParam as BetaCodeExecutionToolResultBlockParam,
     type BetaCodeExecutionToolResultBlockParamContent as BetaCodeExecutionToolResultBlockParamContent,
-    type BetaCodeExecutionToolResultError as BetaCodeExecutionToolResultError,
     type BetaCodeExecutionToolResultErrorCode as BetaCodeExecutionToolResultErrorCode,
+    type BetaCodeExecutionToolResultErrorObject as BetaCodeExecutionToolResultErrorObject,
     type BetaCodeExecutionToolResultErrorParam as BetaCodeExecutionToolResultErrorParam,
     type BetaCompact20260112Edit as BetaCompact20260112Edit,
     type BetaCompactionBlock as BetaCompactionBlock,
@@ -1037,24 +1835,62 @@ export declare namespace Beta {
     type BetaCompactionContentBlockDelta as BetaCompactionContentBlockDelta,
     type BetaCompactionIterationUsage as BetaCompactionIterationUsage,
     type BetaComputerCursorPositionConfig as BetaComputerCursorPositionConfig,
+    type BetaComputerCursorPositionInput as BetaComputerCursorPositionInput,
+    type BetaComputerCursorPositionToolUseBlock as BetaComputerCursorPositionToolUseBlock,
     type BetaComputerDoubleClickConfig as BetaComputerDoubleClickConfig,
+    type BetaComputerDoubleClickInput as BetaComputerDoubleClickInput,
+    type BetaComputerDoubleClickToolUseBlock as BetaComputerDoubleClickToolUseBlock,
     type BetaComputerHoldKeyConfig as BetaComputerHoldKeyConfig,
+    type BetaComputerHoldKeyInput as BetaComputerHoldKeyInput,
+    type BetaComputerHoldKeyToolUseBlock as BetaComputerHoldKeyToolUseBlock,
     type BetaComputerKeyConfig as BetaComputerKeyConfig,
+    type BetaComputerKeyInput as BetaComputerKeyInput,
+    type BetaComputerKeyToolUseBlock as BetaComputerKeyToolUseBlock,
     type BetaComputerLeftClickConfig as BetaComputerLeftClickConfig,
     type BetaComputerLeftClickDragConfig as BetaComputerLeftClickDragConfig,
+    type BetaComputerLeftClickDragInput as BetaComputerLeftClickDragInput,
+    type BetaComputerLeftClickDragToolUseBlock as BetaComputerLeftClickDragToolUseBlock,
+    type BetaComputerLeftClickInput as BetaComputerLeftClickInput,
+    type BetaComputerLeftClickToolUseBlock as BetaComputerLeftClickToolUseBlock,
     type BetaComputerLeftMouseDownConfig as BetaComputerLeftMouseDownConfig,
+    type BetaComputerLeftMouseDownInput as BetaComputerLeftMouseDownInput,
+    type BetaComputerLeftMouseDownToolUseBlock as BetaComputerLeftMouseDownToolUseBlock,
     type BetaComputerLeftMouseUpConfig as BetaComputerLeftMouseUpConfig,
+    type BetaComputerLeftMouseUpInput as BetaComputerLeftMouseUpInput,
+    type BetaComputerLeftMouseUpToolUseBlock as BetaComputerLeftMouseUpToolUseBlock,
+    type BetaComputerMemberInput as BetaComputerMemberInput,
+    type BetaComputerMemberName as BetaComputerMemberName,
     type BetaComputerMiddleClickConfig as BetaComputerMiddleClickConfig,
+    type BetaComputerMiddleClickInput as BetaComputerMiddleClickInput,
+    type BetaComputerMiddleClickToolUseBlock as BetaComputerMiddleClickToolUseBlock,
     type BetaComputerMouseMoveConfig as BetaComputerMouseMoveConfig,
+    type BetaComputerMouseMoveInput as BetaComputerMouseMoveInput,
+    type BetaComputerMouseMoveToolUseBlock as BetaComputerMouseMoveToolUseBlock,
     type BetaComputerRightClickConfig as BetaComputerRightClickConfig,
+    type BetaComputerRightClickInput as BetaComputerRightClickInput,
+    type BetaComputerRightClickToolUseBlock as BetaComputerRightClickToolUseBlock,
     type BetaComputerScreenshotConfig as BetaComputerScreenshotConfig,
+    type BetaComputerScreenshotInput as BetaComputerScreenshotInput,
+    type BetaComputerScreenshotToolUseBlock as BetaComputerScreenshotToolUseBlock,
     type BetaComputerScrollConfig as BetaComputerScrollConfig,
+    type BetaComputerScrollDirection as BetaComputerScrollDirection,
+    type BetaComputerScrollInput as BetaComputerScrollInput,
+    type BetaComputerScrollToolUseBlock as BetaComputerScrollToolUseBlock,
+    type BetaComputerToolUseBlock as BetaComputerToolUseBlock,
     type BetaComputerToolset20260801 as BetaComputerToolset20260801,
     type BetaComputerToolsetConfigs as BetaComputerToolsetConfigs,
     type BetaComputerTripleClickConfig as BetaComputerTripleClickConfig,
+    type BetaComputerTripleClickInput as BetaComputerTripleClickInput,
+    type BetaComputerTripleClickToolUseBlock as BetaComputerTripleClickToolUseBlock,
     type BetaComputerTypeConfig as BetaComputerTypeConfig,
+    type BetaComputerTypeInput as BetaComputerTypeInput,
+    type BetaComputerTypeToolUseBlock as BetaComputerTypeToolUseBlock,
     type BetaComputerWaitConfig as BetaComputerWaitConfig,
+    type BetaComputerWaitInput as BetaComputerWaitInput,
+    type BetaComputerWaitToolUseBlock as BetaComputerWaitToolUseBlock,
     type BetaComputerZoomConfig as BetaComputerZoomConfig,
+    type BetaComputerZoomInput as BetaComputerZoomInput,
+    type BetaComputerZoomToolUseBlock as BetaComputerZoomToolUseBlock,
     type BetaContainer as BetaContainer,
     type BetaContainerParams as BetaContainerParams,
     type BetaContainerSkill as BetaContainerSkill,
@@ -1094,6 +1930,7 @@ export declare namespace Beta {
     type BetaInputTokensClearAtLeast as BetaInputTokensClearAtLeast,
     type BetaInputTokensTrigger as BetaInputTokensTrigger,
     type BetaInputTransformation as BetaInputTransformation,
+    type BetaIterationsUsage as BetaIterationsUsage,
     type BetaMCPTool as BetaMCPTool,
     type BetaMCPToolConfig as BetaMCPToolConfig,
     type BetaMCPToolDefaultConfig as BetaMCPToolDefaultConfig,
@@ -1113,9 +1950,11 @@ export declare namespace Beta {
     type BetaMemoryTool20250818StrReplaceCommand as BetaMemoryTool20250818StrReplaceCommand,
     type BetaMemoryTool20250818ViewCommand as BetaMemoryTool20250818ViewCommand,
     type BetaMessage as BetaMessage,
+    type BetaMessageContentParam as BetaMessageContentParam,
     type BetaMessageDeltaUsage as BetaMessageDeltaUsage,
     type BetaMessageIterationUsage as BetaMessageIterationUsage,
     type BetaMessageParam as BetaMessageParam,
+    type BetaMessageThreadParam as BetaMessageThreadParam,
     type BetaMessageTokensCount as BetaMessageTokensCount,
     type BetaMetadata as BetaMetadata,
     type BetaOutputConfig as BetaOutputConfig,
@@ -1157,6 +1996,7 @@ export declare namespace Beta {
     type BetaStopReason as BetaStopReason,
     type BetaSummarizeCompaction as BetaSummarizeCompaction,
     type BetaSystemMessageOutputConfig as BetaSystemMessageOutputConfig,
+    type BetaSystemMessageParam as BetaSystemMessageParam,
     type BetaTextBlock as BetaTextBlock,
     type BetaTextBlockParam as BetaTextBlockParam,
     type BetaTextCitation as BetaTextCitation,
@@ -1168,7 +2008,7 @@ export declare namespace Beta {
     type BetaTextEditorCodeExecutionStrReplaceResultBlockParam as BetaTextEditorCodeExecutionStrReplaceResultBlockParam,
     type BetaTextEditorCodeExecutionToolResultBlock as BetaTextEditorCodeExecutionToolResultBlock,
     type BetaTextEditorCodeExecutionToolResultBlockParam as BetaTextEditorCodeExecutionToolResultBlockParam,
-    type BetaTextEditorCodeExecutionToolResultError as BetaTextEditorCodeExecutionToolResultError,
+    type BetaTextEditorCodeExecutionToolResultErrorObject as BetaTextEditorCodeExecutionToolResultErrorObject,
     type BetaTextEditorCodeExecutionToolResultErrorParam as BetaTextEditorCodeExecutionToolResultErrorParam,
     type BetaTextEditorCodeExecutionViewResultBlock as BetaTextEditorCodeExecutionViewResultBlock,
     type BetaTextEditorCodeExecutionViewResultBlockParam as BetaTextEditorCodeExecutionViewResultBlockParam,
@@ -1176,6 +2016,7 @@ export declare namespace Beta {
     type BetaThinkingBlockBinding as BetaThinkingBlockBinding,
     type BetaThinkingBlockParam as BetaThinkingBlockParam,
     type BetaThinkingConfigAdaptive as BetaThinkingConfigAdaptive,
+    type BetaThinkingConfigBetweenTools as BetaThinkingConfigBetweenTools,
     type BetaThinkingConfigDisabled as BetaThinkingConfigDisabled,
     type BetaThinkingConfigEnabled as BetaThinkingConfigEnabled,
     type BetaThinkingConfigParam as BetaThinkingConfigParam,
@@ -1184,6 +2025,8 @@ export declare namespace Beta {
     type BetaThinkingMismatchAllowedInputTransformation as BetaThinkingMismatchAllowedInputTransformation,
     type BetaThinkingPrefixMismatchBehavior as BetaThinkingPrefixMismatchBehavior,
     type BetaThinkingTurns as BetaThinkingTurns,
+    type BetaThreadContinueParams as BetaThreadContinueParams,
+    type BetaThreadCreateParams as BetaThreadCreateParams,
     type BetaTokenTaskBudget as BetaTokenTaskBudget,
     type BetaTool as BetaTool,
     type BetaToolBash20241022 as BetaToolBash20241022,
@@ -1204,6 +2047,7 @@ export declare namespace Beta {
     type BetaToolReferenceBlock as BetaToolReferenceBlock,
     type BetaToolReferenceBlockParam as BetaToolReferenceBlockParam,
     type BetaToolResultBlockParam as BetaToolResultBlockParam,
+    type BetaToolSearchToolResultErrorObject as BetaToolSearchToolResultErrorObject,
     type BetaToolTextEditor20241022 as BetaToolTextEditor20241022,
     type BetaToolTextEditor20250124 as BetaToolTextEditor20250124,
     type BetaToolTextEditor20250429 as BetaToolTextEditor20250429,
@@ -1211,12 +2055,15 @@ export declare namespace Beta {
     type BetaToolUnion as BetaToolUnion,
     type BetaToolUseBlock as BetaToolUseBlock,
     type BetaToolUseBlockParam as BetaToolUseBlockParam,
+    type BetaToolUseCaller as BetaToolUseCaller,
     type BetaToolUsesKeep as BetaToolUsesKeep,
     type BetaToolUsesTrigger as BetaToolUsesTrigger,
+    type BetaToolsetToolUseBlock as BetaToolsetToolUseBlock,
     type BetaURLImageSource as BetaURLImageSource,
     type BetaURLPDFSource as BetaURLPDFSource,
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
+    type BetaUserMessageParam as BetaUserMessageParam,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,
@@ -1239,14 +2086,72 @@ export declare namespace Beta {
     type BetaWebSearchTool20250305 as BetaWebSearchTool20250305,
     type BetaWebSearchTool20260209 as BetaWebSearchTool20260209,
     type BetaWebSearchTool20260318 as BetaWebSearchTool20260318,
-    type BetaWebSearchToolRequestError as BetaWebSearchToolRequestError,
+    type BetaWebSearchToolRequestErrorObject as BetaWebSearchToolRequestErrorObject,
     type BetaWebSearchToolResultBlock as BetaWebSearchToolResultBlock,
     type BetaWebSearchToolResultBlockContent as BetaWebSearchToolResultBlockContent,
     type BetaWebSearchToolResultBlockParam as BetaWebSearchToolResultBlockParam,
     type BetaWebSearchToolResultBlockParamContent as BetaWebSearchToolResultBlockParamContent,
-    type BetaWebSearchToolResultError as BetaWebSearchToolResultError,
     type BetaWebSearchToolResultErrorCode as BetaWebSearchToolResultErrorCode,
+    type BetaWebSearchToolResultErrorObject as BetaWebSearchToolResultErrorObject,
     type BetaBase64PDFBlock as BetaBase64PDFBlock,
+    type BetaWebSearchToolResultError as BetaWebSearchToolResultError,
+    type BetaWebSearchToolRequestError as BetaWebSearchToolRequestError,
+    type BetaCodeExecutionToolResultError as BetaCodeExecutionToolResultError,
+    type BetaBashCodeExecutionToolResultError as BetaBashCodeExecutionToolResultError,
+    type BetaTextEditorCodeExecutionToolResultError as BetaTextEditorCodeExecutionToolResultError,
+    type BetaToolSearchToolResultError as BetaToolSearchToolResultError,
+    type BetaAdvisorToolResultError as BetaAdvisorToolResultError,
+    type BetaResponseToolUseBlockUnion as BetaResponseToolUseBlockUnion,
+    type BetaResponseBrowserToolUseBlock as BetaResponseBrowserToolUseBlock,
+    type BetaResponseBrowserCloseTabToolUseBlock as BetaResponseBrowserCloseTabToolUseBlock,
+    type BetaResponseBrowserDoubleClickToolUseBlock as BetaResponseBrowserDoubleClickToolUseBlock,
+    type BetaResponseBrowserFileUploadToolUseBlock as BetaResponseBrowserFileUploadToolUseBlock,
+    type BetaResponseBrowserFindToolUseBlock as BetaResponseBrowserFindToolUseBlock,
+    type BetaResponseBrowserFormInputToolUseBlock as BetaResponseBrowserFormInputToolUseBlock,
+    type BetaResponseBrowserGetPageTextToolUseBlock as BetaResponseBrowserGetPageTextToolUseBlock,
+    type BetaResponseBrowserHoldKeyToolUseBlock as BetaResponseBrowserHoldKeyToolUseBlock,
+    type BetaResponseBrowserHoverToolUseBlock as BetaResponseBrowserHoverToolUseBlock,
+    type BetaResponseBrowserJavascriptExecToolUseBlock as BetaResponseBrowserJavascriptExecToolUseBlock,
+    type BetaResponseBrowserKeyToolUseBlock as BetaResponseBrowserKeyToolUseBlock,
+    type BetaResponseBrowserLeftClickDragToolUseBlock as BetaResponseBrowserLeftClickDragToolUseBlock,
+    type BetaResponseBrowserLeftClickToolUseBlock as BetaResponseBrowserLeftClickToolUseBlock,
+    type BetaResponseBrowserLeftMouseDownToolUseBlock as BetaResponseBrowserLeftMouseDownToolUseBlock,
+    type BetaResponseBrowserLeftMouseUpToolUseBlock as BetaResponseBrowserLeftMouseUpToolUseBlock,
+    type BetaResponseBrowserListTabsToolUseBlock as BetaResponseBrowserListTabsToolUseBlock,
+    type BetaResponseBrowserMiddleClickToolUseBlock as BetaResponseBrowserMiddleClickToolUseBlock,
+    type BetaResponseBrowserMouseMoveToolUseBlock as BetaResponseBrowserMouseMoveToolUseBlock,
+    type BetaResponseBrowserNavigateToolUseBlock as BetaResponseBrowserNavigateToolUseBlock,
+    type BetaResponseBrowserNewTabToolUseBlock as BetaResponseBrowserNewTabToolUseBlock,
+    type BetaResponseBrowserReadConsoleToolUseBlock as BetaResponseBrowserReadConsoleToolUseBlock,
+    type BetaResponseBrowserReadNetworkToolUseBlock as BetaResponseBrowserReadNetworkToolUseBlock,
+    type BetaResponseBrowserReadPageToolUseBlock as BetaResponseBrowserReadPageToolUseBlock,
+    type BetaResponseBrowserRightClickToolUseBlock as BetaResponseBrowserRightClickToolUseBlock,
+    type BetaResponseBrowserScreenshotToolUseBlock as BetaResponseBrowserScreenshotToolUseBlock,
+    type BetaResponseBrowserScrollToToolUseBlock as BetaResponseBrowserScrollToToolUseBlock,
+    type BetaResponseBrowserScrollToolUseBlock as BetaResponseBrowserScrollToolUseBlock,
+    type BetaResponseBrowserSwitchTabToolUseBlock as BetaResponseBrowserSwitchTabToolUseBlock,
+    type BetaResponseBrowserTripleClickToolUseBlock as BetaResponseBrowserTripleClickToolUseBlock,
+    type BetaResponseBrowserTypeToolUseBlock as BetaResponseBrowserTypeToolUseBlock,
+    type BetaResponseBrowserWaitToolUseBlock as BetaResponseBrowserWaitToolUseBlock,
+    type BetaResponseBrowserZoomToolUseBlock as BetaResponseBrowserZoomToolUseBlock,
+    type BetaResponseComputerToolUseBlock as BetaResponseComputerToolUseBlock,
+    type BetaResponseComputerCursorPositionToolUseBlock as BetaResponseComputerCursorPositionToolUseBlock,
+    type BetaResponseComputerDoubleClickToolUseBlock as BetaResponseComputerDoubleClickToolUseBlock,
+    type BetaResponseComputerHoldKeyToolUseBlock as BetaResponseComputerHoldKeyToolUseBlock,
+    type BetaResponseComputerKeyToolUseBlock as BetaResponseComputerKeyToolUseBlock,
+    type BetaResponseComputerLeftClickDragToolUseBlock as BetaResponseComputerLeftClickDragToolUseBlock,
+    type BetaResponseComputerLeftClickToolUseBlock as BetaResponseComputerLeftClickToolUseBlock,
+    type BetaResponseComputerLeftMouseDownToolUseBlock as BetaResponseComputerLeftMouseDownToolUseBlock,
+    type BetaResponseComputerLeftMouseUpToolUseBlock as BetaResponseComputerLeftMouseUpToolUseBlock,
+    type BetaResponseComputerMiddleClickToolUseBlock as BetaResponseComputerMiddleClickToolUseBlock,
+    type BetaResponseComputerMouseMoveToolUseBlock as BetaResponseComputerMouseMoveToolUseBlock,
+    type BetaResponseComputerRightClickToolUseBlock as BetaResponseComputerRightClickToolUseBlock,
+    type BetaResponseComputerScreenshotToolUseBlock as BetaResponseComputerScreenshotToolUseBlock,
+    type BetaResponseComputerScrollToolUseBlock as BetaResponseComputerScrollToolUseBlock,
+    type BetaResponseComputerTripleClickToolUseBlock as BetaResponseComputerTripleClickToolUseBlock,
+    type BetaResponseComputerTypeToolUseBlock as BetaResponseComputerTypeToolUseBlock,
+    type BetaResponseComputerWaitToolUseBlock as BetaResponseComputerWaitToolUseBlock,
+    type BetaResponseComputerZoomToolUseBlock as BetaResponseComputerZoomToolUseBlock,
     type MessageCreateParams as MessageCreateParams,
     type MessageCreateParamsNonStreaming as MessageCreateParamsNonStreaming,
     type MessageCreateParamsStreaming as MessageCreateParamsStreaming,
@@ -1275,6 +2180,8 @@ export declare namespace Beta {
     type BetaManagedAgentsAnthropicSkill as BetaManagedAgentsAnthropicSkill,
     type BetaManagedAgentsAnthropicSkillParams as BetaManagedAgentsAnthropicSkillParams,
     type BetaManagedAgentsAutoPolicy as BetaManagedAgentsAutoPolicy,
+    type BetaManagedAgentsAWSRoleExecutionIdentity as BetaManagedAgentsAWSRoleExecutionIdentity,
+    type BetaManagedAgentsAWSRoleExecutionIdentityParams as BetaManagedAgentsAWSRoleExecutionIdentityParams,
     type BetaManagedAgentsBashToolConfig as BetaManagedAgentsBashToolConfig,
     type BetaManagedAgentsBashToolConfigParams as BetaManagedAgentsBashToolConfigParams,
     type BetaManagedAgentsCustomSkill as BetaManagedAgentsCustomSkill,
@@ -1289,6 +2196,8 @@ export declare namespace Beta {
     type BetaManagedAgentsEffortMax as BetaManagedAgentsEffortMax,
     type BetaManagedAgentsEffortMedium as BetaManagedAgentsEffortMedium,
     type BetaManagedAgentsEffortXhigh as BetaManagedAgentsEffortXhigh,
+    type BetaManagedAgentsExecutionIdentity as BetaManagedAgentsExecutionIdentity,
+    type BetaManagedAgentsExecutionIdentityParams as BetaManagedAgentsExecutionIdentityParams,
     type BetaManagedAgentsGlobToolConfig as BetaManagedAgentsGlobToolConfig,
     type BetaManagedAgentsGlobToolConfigParams as BetaManagedAgentsGlobToolConfigParams,
     type BetaManagedAgentsGrepToolConfig as BetaManagedAgentsGrepToolConfig,
@@ -1303,17 +2212,58 @@ export declare namespace Beta {
     type BetaManagedAgentsModel as BetaManagedAgentsModel,
     type BetaManagedAgentsModelConfig as BetaManagedAgentsModelConfig,
     type BetaManagedAgentsModelConfigParams as BetaManagedAgentsModelConfigParams,
+    type BetaManagedAgentsMultiagentAdvisor as BetaManagedAgentsMultiagentAdvisor,
+    type BetaManagedAgentsMultiagentAdvisorDisabled as BetaManagedAgentsMultiagentAdvisorDisabled,
+    type BetaManagedAgentsMultiagentAdvisorDisabledParams as BetaManagedAgentsMultiagentAdvisorDisabledParams,
+    type BetaManagedAgentsMultiagentAdvisorEnabled as BetaManagedAgentsMultiagentAdvisorEnabled,
+    type BetaManagedAgentsMultiagentAdvisorEnabledParams as BetaManagedAgentsMultiagentAdvisorEnabledParams,
+    type BetaManagedAgentsMultiagentAdvisorParams as BetaManagedAgentsMultiagentAdvisorParams,
     type BetaManagedAgentsMultiagentCoordinator as BetaManagedAgentsMultiagentCoordinator,
     type BetaManagedAgentsMultiagentCoordinatorParams as BetaManagedAgentsMultiagentCoordinatorParams,
+    type BetaManagedAgentsMultiagentInlineAgents as BetaManagedAgentsMultiagentInlineAgents,
+    type BetaManagedAgentsMultiagentInlineAgentsDisabled as BetaManagedAgentsMultiagentInlineAgentsDisabled,
+    type BetaManagedAgentsMultiagentInlineAgentsDisabledParams as BetaManagedAgentsMultiagentInlineAgentsDisabledParams,
+    type BetaManagedAgentsMultiagentInlineAgentsEnabled as BetaManagedAgentsMultiagentInlineAgentsEnabled,
+    type BetaManagedAgentsMultiagentInlineAgentsEnabledParams as BetaManagedAgentsMultiagentInlineAgentsEnabledParams,
+    type BetaManagedAgentsMultiagentInlineAgentsParams as BetaManagedAgentsMultiagentInlineAgentsParams,
+    type BetaManagedAgentsMultiagentPredefinedAgentParams as BetaManagedAgentsMultiagentPredefinedAgentParams,
     type BetaManagedAgentsMultiagentSelfParams as BetaManagedAgentsMultiagentSelfParams,
+    type BetaManagedAgentsMultiagentSubagents as BetaManagedAgentsMultiagentSubagents,
+    type BetaManagedAgentsMultiagentSubagentsDisabled as BetaManagedAgentsMultiagentSubagentsDisabled,
+    type BetaManagedAgentsMultiagentSubagentsDisabledParams as BetaManagedAgentsMultiagentSubagentsDisabledParams,
+    type BetaManagedAgentsMultiagentSubagentsEnabled as BetaManagedAgentsMultiagentSubagentsEnabled,
+    type BetaManagedAgentsMultiagentSubagentsEnabledParams as BetaManagedAgentsMultiagentSubagentsEnabledParams,
+    type BetaManagedAgentsMultiagentSubagentsParams as BetaManagedAgentsMultiagentSubagentsParams,
+    type BetaManagedAgentsMultiagentWorkflows as BetaManagedAgentsMultiagentWorkflows,
+    type BetaManagedAgentsMultiagentWorkflowsDisabled as BetaManagedAgentsMultiagentWorkflowsDisabled,
+    type BetaManagedAgentsMultiagentWorkflowsDisabledParams as BetaManagedAgentsMultiagentWorkflowsDisabledParams,
+    type BetaManagedAgentsMultiagentWorkflowsEnabled as BetaManagedAgentsMultiagentWorkflowsEnabled,
+    type BetaManagedAgentsMultiagentWorkflowsEnabledParams as BetaManagedAgentsMultiagentWorkflowsEnabledParams,
+    type BetaManagedAgentsMultiagentWorkflowsParams as BetaManagedAgentsMultiagentWorkflowsParams,
+    type BetaManagedAgentsMultiagent20261001 as BetaManagedAgentsMultiagent20261001,
+    type BetaManagedAgentsMultiagent20261001Params as BetaManagedAgentsMultiagent20261001Params,
     type BetaManagedAgentsReadToolConfig as BetaManagedAgentsReadToolConfig,
     type BetaManagedAgentsReadToolConfigParams as BetaManagedAgentsReadToolConfigParams,
+    type BetaManagedAgentsServiceAccountExecutionIdentity as BetaManagedAgentsServiceAccountExecutionIdentity,
+    type BetaManagedAgentsServiceAccountExecutionIdentityParams as BetaManagedAgentsServiceAccountExecutionIdentityParams,
     type BetaManagedAgentsSessionThreadAgent as BetaManagedAgentsSessionThreadAgent,
     type BetaManagedAgentsSkillParams as BetaManagedAgentsSkillParams,
     type BetaManagedAgentsURLMCPServerParams as BetaManagedAgentsURLMCPServerParams,
     type BetaManagedAgentsUserLocation as BetaManagedAgentsUserLocation,
     type BetaManagedAgentsWebFetchToolConfig as BetaManagedAgentsWebFetchToolConfig,
     type BetaManagedAgentsWebFetchToolConfigParams as BetaManagedAgentsWebFetchToolConfigParams,
+    type BetaManagedAgentsWebFetchURLSourceAll as BetaManagedAgentsWebFetchURLSourceAll,
+    type BetaManagedAgentsWebFetchURLSourceExcept as BetaManagedAgentsWebFetchURLSourceExcept,
+    type BetaManagedAgentsWebFetchURLSourceNone as BetaManagedAgentsWebFetchURLSourceNone,
+    type BetaManagedAgentsWebFetchURLSourceOnly as BetaManagedAgentsWebFetchURLSourceOnly,
+    type BetaManagedAgentsWebFetchURLSourceShorthand as BetaManagedAgentsWebFetchURLSourceShorthand,
+    type BetaManagedAgentsWebFetchURLSourceToolFilter as BetaManagedAgentsWebFetchURLSourceToolFilter,
+    type BetaManagedAgentsWebFetchURLSourceToolFilterParams as BetaManagedAgentsWebFetchURLSourceToolFilterParams,
+    type BetaManagedAgentsWebFetchURLSourceToolReference as BetaManagedAgentsWebFetchURLSourceToolReference,
+    type BetaManagedAgentsWebFetchURLSourceUserInput as BetaManagedAgentsWebFetchURLSourceUserInput,
+    type BetaManagedAgentsWebFetchURLSourceUserInputParams as BetaManagedAgentsWebFetchURLSourceUserInputParams,
+    type BetaManagedAgentsWebFetchURLSources as BetaManagedAgentsWebFetchURLSources,
+    type BetaManagedAgentsWebFetchURLSourcesParams as BetaManagedAgentsWebFetchURLSourcesParams,
     type BetaManagedAgentsWebSearchToolConfig as BetaManagedAgentsWebSearchToolConfig,
     type BetaManagedAgentsWebSearchToolConfigParams as BetaManagedAgentsWebSearchToolConfigParams,
     type BetaManagedAgentsWriteToolConfig as BetaManagedAgentsWriteToolConfig,
@@ -1328,10 +2278,22 @@ export declare namespace Beta {
 
   export {
     Environments as Environments,
+    BetaEnvironmentArchivedError as BetaEnvironmentArchivedError,
+    BetaInvalidConfigTypeChangeError as BetaInvalidConfigTypeChangeError,
+    BetaInvalidMetadataError as BetaInvalidMetadataError,
+    BetaEnvironmentCreateDisabledError as BetaEnvironmentCreateDisabledError,
+    BetaEnvironmentUpdateDisabledError as BetaEnvironmentUpdateDisabledError,
+    BetaEnvironmentNotFoundError as BetaEnvironmentNotFoundError,
     type BetaCloudConfig as BetaCloudConfig,
     type BetaCloudConfigParams as BetaCloudConfigParams,
     type BetaEnvironment as BetaEnvironment,
+    type BetaEnvironmentArchivedErrorDetails as BetaEnvironmentArchivedErrorDetails,
+    type BetaEnvironmentCreateDisabledErrorDetails as BetaEnvironmentCreateDisabledErrorDetails,
     type BetaEnvironmentDeleteResponse as BetaEnvironmentDeleteResponse,
+    type BetaEnvironmentNotFoundErrorDetails as BetaEnvironmentNotFoundErrorDetails,
+    type BetaEnvironmentUpdateDisabledErrorDetails as BetaEnvironmentUpdateDisabledErrorDetails,
+    type BetaInvalidConfigTypeChangeErrorDetails as BetaInvalidConfigTypeChangeErrorDetails,
+    type BetaInvalidMetadataErrorDetails as BetaInvalidMetadataErrorDetails,
     type BetaLimitedNetwork as BetaLimitedNetwork,
     type BetaLimitedNetworkParams as BetaLimitedNetworkParams,
     type BetaPackages as BetaPackages,
@@ -1374,7 +2336,13 @@ export declare namespace Beta {
     type BetaManagedAgentsSession as BetaManagedAgentsSession,
     type BetaManagedAgentsSessionAgent as BetaManagedAgentsSessionAgent,
     type BetaManagedAgentsSessionAgentUpdate as BetaManagedAgentsSessionAgentUpdate,
+    type BetaManagedAgentsSessionMultiagent as BetaManagedAgentsSessionMultiagent,
     type BetaManagedAgentsSessionMultiagentCoordinator as BetaManagedAgentsSessionMultiagentCoordinator,
+    type BetaManagedAgentsSessionMultiagentSubagents as BetaManagedAgentsSessionMultiagentSubagents,
+    type BetaManagedAgentsSessionMultiagentSubagentsEnabled as BetaManagedAgentsSessionMultiagentSubagentsEnabled,
+    type BetaManagedAgentsSessionMultiagentWorkflows as BetaManagedAgentsSessionMultiagentWorkflows,
+    type BetaManagedAgentsSessionMultiagentWorkflowsEnabled as BetaManagedAgentsSessionMultiagentWorkflowsEnabled,
+    type BetaManagedAgentsSessionMultiagent20261001 as BetaManagedAgentsSessionMultiagent20261001,
     type BetaManagedAgentsSessionStats as BetaManagedAgentsSessionStats,
     type BetaManagedAgentsSessionUpdatedEvent as BetaManagedAgentsSessionUpdatedEvent,
     type BetaManagedAgentsSessionUsage as BetaManagedAgentsSessionUsage,
@@ -1395,39 +2363,54 @@ export declare namespace Beta {
 
   export {
     Deployments as Deployments,
-    type BetaManagedAgentsAgentArchivedDeploymentPausedReasonError as BetaManagedAgentsAgentArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsCronSchedule as BetaManagedAgentsCronSchedule,
     type BetaManagedAgentsCronScheduleParams as BetaManagedAgentsCronScheduleParams,
     type BetaManagedAgentsDeployment as BetaManagedAgentsDeployment,
     type BetaManagedAgentsDeploymentInitialEvent as BetaManagedAgentsDeploymentInitialEvent,
     type BetaManagedAgentsDeploymentInitialEventParams as BetaManagedAgentsDeploymentInitialEventParams,
     type BetaManagedAgentsDeploymentPausedReason as BetaManagedAgentsDeploymentPausedReason,
-    type BetaManagedAgentsDeploymentPausedReasonError as BetaManagedAgentsDeploymentPausedReasonError,
+    type BetaManagedAgentsDeploymentPausedReasonErrorObject as BetaManagedAgentsDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsDeploymentStatus as BetaManagedAgentsDeploymentStatus,
     type BetaManagedAgentsDeploymentSystemMessageEvent as BetaManagedAgentsDeploymentSystemMessageEvent,
     type BetaManagedAgentsDeploymentUserDefineOutcomeEvent as BetaManagedAgentsDeploymentUserDefineOutcomeEvent,
     type BetaManagedAgentsDeploymentUserMessageEvent as BetaManagedAgentsDeploymentUserMessageEvent,
-    type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError as BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError,
-    type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError as BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsErrorDeploymentPausedReason as BetaManagedAgentsErrorDeploymentPausedReason,
-    type BetaManagedAgentsFileNotFoundDeploymentPausedReasonError as BetaManagedAgentsFileNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsFileResourceConfig as BetaManagedAgentsFileResourceConfig,
     type BetaManagedAgentsGitHubRepositoryResourceConfig as BetaManagedAgentsGitHubRepositoryResourceConfig,
     type BetaManagedAgentsManualDeploymentPausedReason as BetaManagedAgentsManualDeploymentPausedReason,
-    type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError as BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError,
-    type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError as BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject as BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsMemoryStoreResourceConfig as BetaManagedAgentsMemoryStoreResourceConfig,
-    type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError as BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError,
+    type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject as BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsSchedule as BetaManagedAgentsSchedule,
     type BetaManagedAgentsScheduleParams as BetaManagedAgentsScheduleParams,
-    type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError as BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject as BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsSessionResourceConfig as BetaManagedAgentsSessionResourceConfig,
-    type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError as BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError,
-    type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError as BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError,
-    type BetaManagedAgentsUnknownDeploymentPausedReasonError as BetaManagedAgentsUnknownDeploymentPausedReasonError,
-    type BetaManagedAgentsVaultArchivedDeploymentPausedReasonError as BetaManagedAgentsVaultArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject as BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError as BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsAgentArchivedDeploymentPausedReasonError as BetaManagedAgentsAgentArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError as BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError as BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError,
+    type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError as BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError,
     type BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError as BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsFileNotFoundDeploymentPausedReasonError as BetaManagedAgentsFileNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError as BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError,
     type BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError as BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError as BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError,
+    type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError as BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError as BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsVaultArchivedDeploymentPausedReasonError as BetaManagedAgentsVaultArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsUnknownDeploymentPausedReasonError as BetaManagedAgentsUnknownDeploymentPausedReasonError,
+    type BetaManagedAgentsDeploymentPausedReasonError as BetaManagedAgentsDeploymentPausedReasonError,
     type BetaManagedAgentsDeploymentsPageCursor as BetaManagedAgentsDeploymentsPageCursor,
     type DeploymentCreateParams as DeploymentCreateParams,
     type DeploymentRetrieveParams as DeploymentRetrieveParams,
@@ -1441,27 +2424,43 @@ export declare namespace Beta {
 
   export {
     DeploymentRuns as DeploymentRuns,
-    type BetaManagedAgentsAgentArchivedRunError as BetaManagedAgentsAgentArchivedRunError,
+    type BetaManagedAgentsAgentArchivedRunErrorObject as BetaManagedAgentsAgentArchivedRunErrorObject,
     type BetaManagedAgentsDeploymentRun as BetaManagedAgentsDeploymentRun,
-    type BetaManagedAgentsEnvironmentArchivedRunError as BetaManagedAgentsEnvironmentArchivedRunError,
-    type BetaManagedAgentsEnvironmentNotFoundRunError as BetaManagedAgentsEnvironmentNotFoundRunError,
-    type BetaManagedAgentsFileNotFoundRunError as BetaManagedAgentsFileNotFoundRunError,
+    type BetaManagedAgentsEnvironmentArchivedRunErrorObject as BetaManagedAgentsEnvironmentArchivedRunErrorObject,
+    type BetaManagedAgentsEnvironmentNotFoundRunErrorObject as BetaManagedAgentsEnvironmentNotFoundRunErrorObject,
+    type BetaManagedAgentsFileNotFoundRunErrorObject as BetaManagedAgentsFileNotFoundRunErrorObject,
     type BetaManagedAgentsManualTriggerContext as BetaManagedAgentsManualTriggerContext,
-    type BetaManagedAgentsMCPEgressBlockedRunError as BetaManagedAgentsMCPEgressBlockedRunError,
-    type BetaManagedAgentsMemoryStoreArchivedRunError as BetaManagedAgentsMemoryStoreArchivedRunError,
-    type BetaManagedAgentsOrganizationDisabledRunError as BetaManagedAgentsOrganizationDisabledRunError,
+    type BetaManagedAgentsMCPEgressBlockedRunErrorObject as BetaManagedAgentsMCPEgressBlockedRunErrorObject,
+    type BetaManagedAgentsMemoryStoreArchivedRunErrorObject as BetaManagedAgentsMemoryStoreArchivedRunErrorObject,
+    type BetaManagedAgentsOrganizationDisabledRunErrorObject as BetaManagedAgentsOrganizationDisabledRunErrorObject,
     type BetaManagedAgentsScheduleTriggerContext as BetaManagedAgentsScheduleTriggerContext,
-    type BetaManagedAgentsSelfHostedResourcesUnsupportedRunError as BetaManagedAgentsSelfHostedResourcesUnsupportedRunError,
-    type BetaManagedAgentsSessionCreationRejectedRunError as BetaManagedAgentsSessionCreationRejectedRunError,
-    type BetaManagedAgentsSessionRateLimitedRunError as BetaManagedAgentsSessionRateLimitedRunError,
-    type BetaManagedAgentsSessionResourceNotFoundRunError as BetaManagedAgentsSessionResourceNotFoundRunError,
-    type BetaManagedAgentsSkillNotFoundRunError as BetaManagedAgentsSkillNotFoundRunError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject as BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject,
+    type BetaManagedAgentsSessionCreationRejectedRunErrorObject as BetaManagedAgentsSessionCreationRejectedRunErrorObject,
+    type BetaManagedAgentsSessionRateLimitedRunErrorObject as BetaManagedAgentsSessionRateLimitedRunErrorObject,
+    type BetaManagedAgentsSessionResourceNotFoundRunErrorObject as BetaManagedAgentsSessionResourceNotFoundRunErrorObject,
+    type BetaManagedAgentsSkillNotFoundRunErrorObject as BetaManagedAgentsSkillNotFoundRunErrorObject,
     type BetaManagedAgentsTriggerContext as BetaManagedAgentsTriggerContext,
     type BetaManagedAgentsTriggerType as BetaManagedAgentsTriggerType,
-    type BetaManagedAgentsUnknownRunError as BetaManagedAgentsUnknownRunError,
-    type BetaManagedAgentsVaultArchivedRunError as BetaManagedAgentsVaultArchivedRunError,
+    type BetaManagedAgentsUnknownRunErrorObject as BetaManagedAgentsUnknownRunErrorObject,
+    type BetaManagedAgentsVaultArchivedRunErrorObject as BetaManagedAgentsVaultArchivedRunErrorObject,
+    type BetaManagedAgentsVaultNotFoundRunErrorObject as BetaManagedAgentsVaultNotFoundRunErrorObject,
+    type BetaManagedAgentsWorkspaceArchivedRunErrorObject as BetaManagedAgentsWorkspaceArchivedRunErrorObject,
+    type BetaManagedAgentsEnvironmentArchivedRunError as BetaManagedAgentsEnvironmentArchivedRunError,
+    type BetaManagedAgentsAgentArchivedRunError as BetaManagedAgentsAgentArchivedRunError,
+    type BetaManagedAgentsEnvironmentNotFoundRunError as BetaManagedAgentsEnvironmentNotFoundRunError,
     type BetaManagedAgentsVaultNotFoundRunError as BetaManagedAgentsVaultNotFoundRunError,
+    type BetaManagedAgentsVaultArchivedRunError as BetaManagedAgentsVaultArchivedRunError,
+    type BetaManagedAgentsFileNotFoundRunError as BetaManagedAgentsFileNotFoundRunError,
+    type BetaManagedAgentsMemoryStoreArchivedRunError as BetaManagedAgentsMemoryStoreArchivedRunError,
+    type BetaManagedAgentsSkillNotFoundRunError as BetaManagedAgentsSkillNotFoundRunError,
+    type BetaManagedAgentsSessionResourceNotFoundRunError as BetaManagedAgentsSessionResourceNotFoundRunError,
     type BetaManagedAgentsWorkspaceArchivedRunError as BetaManagedAgentsWorkspaceArchivedRunError,
+    type BetaManagedAgentsOrganizationDisabledRunError as BetaManagedAgentsOrganizationDisabledRunError,
+    type BetaManagedAgentsSessionRateLimitedRunError as BetaManagedAgentsSessionRateLimitedRunError,
+    type BetaManagedAgentsSessionCreationRejectedRunError as BetaManagedAgentsSessionCreationRejectedRunError,
+    type BetaManagedAgentsUnknownRunError as BetaManagedAgentsUnknownRunError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedRunError as BetaManagedAgentsSelfHostedResourcesUnsupportedRunError,
+    type BetaManagedAgentsMCPEgressBlockedRunError as BetaManagedAgentsMCPEgressBlockedRunError,
     type BetaManagedAgentsDeploymentRunsPageCursor as BetaManagedAgentsDeploymentRunsPageCursor,
     type DeploymentRunRetrieveParams as DeploymentRunRetrieveParams,
     type DeploymentRunListParams as DeploymentRunListParams,
@@ -1539,6 +2538,10 @@ export declare namespace Beta {
     type BetaWebhookEnvironmentUpdatedEventData as BetaWebhookEnvironmentUpdatedEventData,
     type BetaWebhookEvent as BetaWebhookEvent,
     type BetaWebhookEventData as BetaWebhookEventData,
+    type BetaWebhookExternalKeyFailedEventData as BetaWebhookExternalKeyFailedEventData,
+    type BetaWebhookExternalKeyRecoveredEventData as BetaWebhookExternalKeyRecoveredEventData,
+    type BetaWebhookExternalStorageFailedEventData as BetaWebhookExternalStorageFailedEventData,
+    type BetaWebhookExternalStorageRecoveredEventData as BetaWebhookExternalStorageRecoveredEventData,
     type BetaWebhookMemoryStoreArchivedEventData as BetaWebhookMemoryStoreArchivedEventData,
     type BetaWebhookMemoryStoreCreatedEventData as BetaWebhookMemoryStoreCreatedEventData,
     type BetaWebhookMemoryStoreDeletedEventData as BetaWebhookMemoryStoreDeletedEventData,
@@ -1559,6 +2562,9 @@ export declare namespace Beta {
     type BetaWebhookSessionThreadIdledEventData as BetaWebhookSessionThreadIdledEventData,
     type BetaWebhookSessionThreadTerminatedEventData as BetaWebhookSessionThreadTerminatedEventData,
     type BetaWebhookSessionUpdatedEventData as BetaWebhookSessionUpdatedEventData,
+    type BetaWebhookUserProfileEnforcementActionOpenedEventData as BetaWebhookUserProfileEnforcementActionOpenedEventData,
+    type BetaWebhookUserProfileEnforcementActionResolvedEventData as BetaWebhookUserProfileEnforcementActionResolvedEventData,
+    type BetaWebhookUserProfileProgramStatusUpdatedEventData as BetaWebhookUserProfileProgramStatusUpdatedEventData,
     type BetaWebhookVaultArchivedEventData as BetaWebhookVaultArchivedEventData,
     type BetaWebhookVaultCreatedEventData as BetaWebhookVaultCreatedEventData,
     type BetaWebhookVaultCredentialArchivedEventData as BetaWebhookVaultCredentialArchivedEventData,
@@ -1571,6 +2577,7 @@ export declare namespace Beta {
 
   export {
     UserProfiles as UserProfiles,
+    type BetaDeletedUserProfile as BetaDeletedUserProfile,
     type BetaUserProfile as BetaUserProfile,
     type BetaUserProfileEnrollmentURL as BetaUserProfileEnrollmentURL,
     type BetaUserProfileExternalUserDetails as BetaUserProfileExternalUserDetails,
@@ -1581,13 +2588,14 @@ export declare namespace Beta {
     type UserProfileRetrieveParams as UserProfileRetrieveParams,
     type UserProfileUpdateParams as UserProfileUpdateParams,
     type UserProfileListParams as UserProfileListParams,
+    type UserProfileDeleteParams as UserProfileDeleteParams,
     type UserProfileCreateEnrollmentURLParams as UserProfileCreateEnrollmentURLParams,
   };
 
   export {
     Dreams as Dreams,
     type BetaDream as BetaDream,
-    type BetaDreamError as BetaDreamError,
+    type BetaDreamErrorObject as BetaDreamErrorObject,
     type BetaDreamInput as BetaDreamInput,
     type BetaDreamMemoryStoreInput as BetaDreamMemoryStoreInput,
     type BetaDreamMemoryStoreOutput as BetaDreamMemoryStoreOutput,
@@ -1597,11 +2605,14 @@ export declare namespace Beta {
     type BetaDreamSessionsInput as BetaDreamSessionsInput,
     type BetaDreamStatus as BetaDreamStatus,
     type BetaDreamUsage as BetaDreamUsage,
-    type BetaDreamingError as BetaDreamingError,
+    type BetaDreamingErrorObject as BetaDreamingErrorObject,
     type BetaOutputBehavior as BetaOutputBehavior,
     type BetaOutputBehaviorCreateNew as BetaOutputBehaviorCreateNew,
     type BetaOutputBehaviorUpdateExisting as BetaOutputBehaviorUpdateExisting,
+    type BetaTargetStoreHeldErrorObject as BetaTargetStoreHeldErrorObject,
+    type BetaDreamError as BetaDreamError,
     type BetaTargetStoreHeldError as BetaTargetStoreHeldError,
+    type BetaDreamingError as BetaDreamingError,
     type BetaDreamsPageCursor as BetaDreamsPageCursor,
     type DreamCreateParams as DreamCreateParams,
     type DreamRetrieveParams as DreamRetrieveParams,
@@ -1623,9 +2634,23 @@ export declare namespace Beta {
     type TunnelRotateTokenParams as TunnelRotateTokenParams,
   };
 
+  export { Compliance as Compliance };
+
   export {
     Organization as Organization,
+    BetaApprovalRequiredError as BetaApprovalRequiredError,
+    BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
+    BetaReportPageTooLargeError as BetaReportPageTooLargeError,
+    BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
+    BetaAuthorizationCheckUnavailableError as BetaAuthorizationCheckUnavailableError,
+    type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
+    type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
+    type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
     type BetaOrganization as BetaOrganization,
+    type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,
+    type BetaReportPageTooLargeErrorDetails as BetaReportPageTooLargeErrorDetails,
+    type BetaTooManyReportGroupsErrorDetails as BetaTooManyReportGroupsErrorDetails,
   };
 }

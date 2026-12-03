@@ -1,9 +1,15 @@
 import { accumulateManagedAgentsEvent } from '@anthropic-ai/sdk/lib/sessions/accumulate';
-import type { BetaManagedAgentsAgentMessageEvent } from '@anthropic-ai/sdk/resources/beta/sessions/events';
+import type { BetaManagedAgentsStreamBedrockSessionEvents } from '@anthropic-ai/sdk/resources/beta/bedrock/sessions/events';
+import type { BetaManagedAgentsStreamBedrockSessionThreadEvents } from '@anthropic-ai/sdk/resources/beta/bedrock/sessions/threads/threads';
+import type {
+  BetaManagedAgentsAgentMessageEvent,
+  BetaManagedAgentsStreamSessionEvents,
+} from '@anthropic-ai/sdk/resources/beta/sessions/events';
 import type {
   BetaManagedAgentsDeltaEvent,
   BetaManagedAgentsStartEvent,
 } from '@anthropic-ai/sdk/resources/beta/sessions/sessions';
+import type { BetaManagedAgentsStreamSessionThreadEvents } from '@anthropic-ai/sdk/resources/beta/sessions/threads/threads';
 
 function start(eventId: string): BetaManagedAgentsStartEvent {
   return { type: 'event_start', event: { id: eventId, type: 'agent.message' } };
@@ -152,6 +158,46 @@ describe('accumulateManagedAgentsEvent', () => {
     const ev = { type: 'session.some_future_event', id: 'evt_2' } as any;
     expect(accumulateManagedAgentsEvent(msg, ev)).toBe(msg);
     expect(accumulateManagedAgentsEvent(undefined, ev)).toBeUndefined();
+  });
+
+  // If this stops compiling, widen the `event` parameter of `accumulateManagedAgentsEvent`.
+  test('accepts the events of every session and thread stream', () => {
+    type Accepted = Parameters<typeof accumulateManagedAgentsEvent>[1];
+    type Streamed =
+      | BetaManagedAgentsStreamSessionEvents
+      | BetaManagedAgentsStreamSessionThreadEvents
+      | BetaManagedAgentsStreamBedrockSessionEvents
+      | BetaManagedAgentsStreamBedrockSessionThreadEvents;
+    const accepted: Streamed extends Accepted ? true : false = true;
+    expect(accepted).toBe(true);
+  });
+
+  test('an Amazon Bedrock stream folds the same way, and its other events leave the snapshot unchanged', () => {
+    const events: Array<BetaManagedAgentsStreamBedrockSessionEvents> = [
+      start('evt_1'),
+      delta('evt_1', 'Hel', 0),
+      {
+        type: 'agent.tool_result',
+        id: 'evt_2',
+        tool_use_id: 'evt_0',
+        content: [{ type: 'text', text: 'ok' }],
+        is_error: false,
+        processed_at: null,
+      },
+      delta('evt_1', 'lo', 0),
+    ];
+
+    let msg: BetaManagedAgentsAgentMessageEvent | undefined;
+    for (const ev of events) {
+      msg = accumulateManagedAgentsEvent(msg, ev);
+    }
+
+    expect(msg).toEqual({
+      id: 'evt_1',
+      type: 'agent.message',
+      content: [{ type: 'text', text: 'Hello' }],
+      processed_at: '',
+    });
   });
 
   test('unknown delta fragment type leaves the existing block unchanged (forward compat)', () => {

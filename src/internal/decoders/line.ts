@@ -15,10 +15,12 @@ export class LineDecoder {
 
   #buffer: Uint8Array;
   #carriageReturnIndex: number | null;
+  #hasCarriage: boolean;
 
   constructor() {
     this.#buffer = new Uint8Array();
     this.#carriageReturnIndex = null;
+    this.#hasCarriage = false;
   }
 
   decode(chunk: Bytes): string[] {
@@ -31,11 +33,14 @@ export class LineDecoder {
       : typeof chunk === 'string' ? encodeUTF8(chunk)
       : chunk;
 
+    const pendingLength = this.#buffer.length;
     this.#buffer = concatBytes([this.#buffer, binaryChunk]);
+    // `\r` is looked for once per chunk: per line, it would rescan the rest of the chunk every time.
+    const hasCarriage = (this.#hasCarriage ||= this.#buffer.includes(0x0d, pendingLength));
 
     const lines: string[] = [];
     let patternIndex;
-    while ((patternIndex = findNewlineIndex(this.#buffer, this.#carriageReturnIndex)) != null) {
+    while ((patternIndex = findNewlineIndex(this.#buffer, this.#carriageReturnIndex, hasCarriage)) != null) {
       if (patternIndex.carriage && this.#carriageReturnIndex == null) {
         // skip until we either get a corresponding `\n`, a new `\r` or nothing
         this.#carriageReturnIndex = patternIndex.index;
@@ -86,9 +91,15 @@ export class LineDecoder {
 function findNewlineIndex(
   buffer: Uint8Array,
   startIndex: number | null,
+  hasCarriage: boolean,
 ): { preceding: number; index: number; carriage: boolean } | null {
   const newline = 0x0a; // \n
   const carriage = 0x0d; // \r
+
+  if (!hasCarriage) {
+    const i = buffer.indexOf(newline, startIndex ?? 0);
+    return i === -1 ? null : { preceding: i, index: i + 1, carriage: false };
+  }
 
   for (let i = startIndex ?? 0; i < buffer.length; i++) {
     if (buffer[i] === newline) {
