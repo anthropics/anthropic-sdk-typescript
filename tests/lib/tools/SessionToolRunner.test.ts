@@ -993,6 +993,71 @@ describe('tools', () => {
 
     expect(trace.textsSent('a')).toEqual([posted]);
   });
+
+  test('a tool call requesting a larger timeout_ms is not cut off at 325 seconds', async () => {
+    const trace = await run(
+      requiringAction([call('a', { ms: 600_000, extra: { input: { id: 'a', timeout_ms: 600_000 } } })]),
+      { until: 700_000 },
+    );
+
+    expect(trace.abortedAt).toEqual([]);
+    expect(trace.calls).toMatchObject([{ isError: false, posted: true }]);
+  });
+
+  test('a tool call that exceeds its requested timeout_ms + margin is timed out', async () => {
+    const trace = await run(
+      requiringAction([
+        call('a', { ms: 700_000, abortable: true, extra: { input: { id: 'a', timeout_ms: 600_000 } } }),
+      ]),
+      { until: 700_000 },
+    );
+
+    expect(trace.abortedAt).toEqual(['a@630']);
+    expect(trace.calls).toMatchObject([
+      { isError: true, posted: true, result: { content: [text(TIMED_OUT)] } },
+    ]);
+  });
+
+  test('explicit toolTimeoutMs overrides both the 325s default and larger input.timeout_ms', async () => {
+    const trace = await run(
+      requiringAction([
+        call('a', {
+          ms: 700_000,
+          abortable: true,
+          extra: { input: { id: 'a', timeout_ms: 3_100_000 } },
+        }),
+      ]),
+      { toolTimeoutMs: 600_000, until: 700_000 },
+    );
+
+    expect(trace.abortedAt).toEqual(['a@600']);
+    expect(trace.calls).toMatchObject([
+      { isError: true, posted: true, result: { content: [text(TIMED_OUT)] } },
+    ]);
+  });
+
+  test('toolTimeoutMs: null disables the runner per-call timeout while keeping abort()', async () => {
+    const trace = await run(requiringAction([call('a', { ms: 1_000_000 })]), {
+      toolTimeoutMs: null,
+      until: 1_100_000,
+    });
+
+    expect(trace.abortedAt).toEqual([]);
+    expect(trace.calls).toMatchObject([{ isError: false, posted: true }]);
+  });
+
+  test.each([0, -100, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects invalid toolTimeoutMs %s with RangeError',
+    (toolTimeoutMs) => {
+      const client = new Anthropic({ apiKey: 'api_key' });
+      expect(() =>
+        client.beta.sessions.events.toolRunner('sesn_1', {
+          tools: [tool('bash', returning(''))],
+          toolTimeoutMs,
+        }),
+      ).toThrow(RangeError);
+    },
+  );
 });
 
 describe('the signal of a running tool', () => {

@@ -78,6 +78,8 @@ export {
 const BASH_OUTPUT_LIMIT = 30_000;
 const BASH_SAVED_OUTPUT_BYTES = 32 * 1024 * 1024;
 const BASH_TIMEOUT_MS = 295_000;
+/** Node's `setTimeout` caps delays at signed 32-bit int max; anything larger overflows to 1ms. */
+const MAX_SET_TIMEOUT_MS = 2_147_483_647;
 const BASH_EXIT_DRAIN_MS = 200;
 // Default size cap for the edit tool (it loads the whole file into
 // memory) when AgentToolContext.maxFileBytes is unset.
@@ -224,6 +226,16 @@ export interface AgentToolContext {
    * value.
    */
   maxFileBytes?: number | null;
+  /**
+   * Maximum per-call timeout (milliseconds) that {@link betaBashTool} honors
+   * when a command passes `timeout_ms`. `undefined` (default) caps calls at
+   * `295_000` ms (`~5 min`); a positive finite number sets a custom ceiling
+   * (and lowers the default when smaller than `295_000`); `null` removes the
+   * 295-second cap so any positive `timeout_ms` is honored up to Node's
+   * 32-bit timer limit. When `timeout_ms` is omitted or non-positive, calls
+   * still default to `295_000` ms (or `maxBashTimeoutMs` if smaller).
+   */
+  maxBashTimeoutMs?: number | null;
 }
 
 /**
@@ -671,6 +683,19 @@ class SavedOutput {
  */
 export function betaBashTool(ctx: AgentToolContext): BetaRunnableTool {
   rejectUnrestrictedPaths(ctx.unrestrictedPaths);
+  const { maxBashTimeoutMs } = ctx;
+  if (
+    maxBashTimeoutMs !== undefined &&
+    maxBashTimeoutMs !== null &&
+    (!Number.isFinite(maxBashTimeoutMs) || maxBashTimeoutMs <= 0)
+  ) {
+    throw new RangeError(`maxBashTimeoutMs must be a positive number or null, got ${maxBashTimeoutMs}`);
+  }
+  const bashCapMs =
+    maxBashTimeoutMs === null ? MAX_SET_TIMEOUT_MS
+    : maxBashTimeoutMs !== undefined ? Math.min(maxBashTimeoutMs, MAX_SET_TIMEOUT_MS)
+    : BASH_TIMEOUT_MS;
+  const defaultBashTimeoutMs = Math.min(BASH_TIMEOUT_MS, bashCapMs);
   const shells = new Map<string | undefined, Shell>();
   const shellOf = (thread: BetaToolRunContext['_sessionThread']): Shell => {
     let shell = shells.get(thread?.key);
@@ -710,7 +735,7 @@ export function betaBashTool(ctx: AgentToolContext): BetaRunnableTool {
           throw new ToolError('bash: command is required');
         }
         const timeoutMs =
-          timeout_ms && timeout_ms > 0 ? Math.min(timeout_ms, BASH_TIMEOUT_MS) : BASH_TIMEOUT_MS;
+          timeout_ms && timeout_ms > 0 ? Math.min(timeout_ms, bashCapMs) : defaultBashTimeoutMs;
         return await shell.run(command, timeoutMs, context?.signal);
       } catch (e) {
         if (e instanceof ToolError) throw e;

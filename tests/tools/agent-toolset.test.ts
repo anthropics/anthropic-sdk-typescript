@@ -1338,6 +1338,15 @@ describe('grep without ripgrep', () => {
 
 const describeBash = process.platform === 'win32' ? describe.skip : describe;
 
+describe('betaBashTool options', () => {
+  test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects invalid maxBashTimeoutMs %s with RangeError',
+    (maxBashTimeoutMs) => {
+      expect(() => betaBashTool({ workdir: tmpdir(), maxBashTimeoutMs })).toThrow(RangeError);
+    },
+  );
+});
+
 describeBash('betaBashTool', () => {
   let dir: string;
   let tool: BetaRunnableTool<{ command?: string; restart?: boolean; timeout_ms?: number }>;
@@ -1518,6 +1527,35 @@ describeBash('betaBashTool', () => {
       spy.mockRestore();
     }
   });
+
+  test.each([
+    { maxBashTimeoutMs: 600_000, timeout_ms: 500_000, after: 500_000 },
+    { maxBashTimeoutMs: 600_000, timeout_ms: 700_000, after: 600_000 },
+    { maxBashTimeoutMs: 600_000, timeout_ms: undefined, after: 295_000 },
+    { maxBashTimeoutMs: 1_000, timeout_ms: undefined, after: 1_000 },
+    { maxBashTimeoutMs: null, timeout_ms: 3_100_000, after: 3_100_000 },
+    { maxBashTimeoutMs: null, timeout_ms: undefined, after: 295_000 },
+  ])(
+    'maxBashTimeoutMs $maxBashTimeoutMs with timeout_ms $timeout_ms times out after $after ms',
+    async ({ maxBashTimeoutMs, timeout_ms, after }) => {
+      const configured = betaBashTool({ workdir: dir, maxBashTimeoutMs });
+      const realSetTimeout = setTimeout;
+      const spy = vi
+        .spyOn(globalThis, 'setTimeout')
+        .mockImplementation(((fn: () => void, ms: number) =>
+          realSetTimeout(fn, ms === after ? 200 : ms)) as typeof setTimeout);
+      try {
+        expect(
+          await failure(
+            configured.run({ command: 'sleep 30', ...(timeout_ms === undefined ? {} : { timeout_ms }) }),
+          ),
+        ).toBe(`\ncommand timed out after ${after / 1000}s\n${SHELL_GONE}`);
+      } finally {
+        spy.mockRestore();
+        await configured.close?.();
+      }
+    },
+  );
 
   test.each([
     ['echo out; echo err >&2; echo out', 'out\nout\n\nerr', false, true],

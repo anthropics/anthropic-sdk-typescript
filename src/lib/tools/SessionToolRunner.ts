@@ -41,8 +41,30 @@ const STREAM_BACKOFF_START_MS = 500;
 const STREAM_BACKOFF_CAP_MS = 10_000;
 /** Longer than the timeout of the `bash` tool, so that `bash` reports its own timeout. */
 const TOOL_TIMEOUT_MS = 325_000;
+/** Extra margin above a tool's requested `timeout_ms` so the tool reports its own timeout first. */
+const TOOL_TIMEOUT_MARGIN_MS = 30_000;
 /** A tool that has not returned this long after its timeout is left running. */
 const TOOL_RETURN_TIMEOUT_MS = 5_000;
+/** Node's `setTimeout` caps delays at signed 32-bit int max; reserve `TOOL_RETURN_TIMEOUT_MS`. */
+const MAX_RUNNER_TIMEOUT_MS = 2_147_483_647 - TOOL_RETURN_TIMEOUT_MS;
+
+export function checkToolTimeoutMs(value: number | null | undefined): void {
+  if (value !== undefined && value !== null && (!Number.isFinite(value) || value <= 0)) {
+    throw new RangeError(`toolTimeoutMs must be a positive finite number or null (got ${value})`);
+  }
+}
+
+function resolveToolTimeoutMs(configured: number | null | undefined, input: unknown): number | null {
+  if (configured === null) return null;
+  if (configured !== undefined) return Math.min(configured, MAX_RUNNER_TIMEOUT_MS);
+  if (input && typeof input === 'object' && 'timeout_ms' in input) {
+    const requested = (input as { timeout_ms?: unknown }).timeout_ms;
+    if (typeof requested === 'number' && Number.isFinite(requested) && requested > 0) {
+      return Math.min(Math.max(TOOL_TIMEOUT_MS, requested + TOOL_TIMEOUT_MARGIN_MS), MAX_RUNNER_TIMEOUT_MS);
+    }
+  }
+  return TOOL_TIMEOUT_MS;
+}
 /** Keeps a stopping worker within the time that its item's token has left. */
 const STOPPED_TOOL_TIMEOUT_MS = 150_000;
 /** Each attempt gets twice as long as the one before, so that a large body can pass a slow link. */
@@ -99,6 +121,13 @@ export interface SessionToolRunnerOptions {
    * @default 1
    */
   maxConcurrentCalls?: number | null;
+  /**
+   * Maximum time (milliseconds) a single tool call may run before the runner
+   * aborts it. Defaults to `325_000` ms, or `input.timeout_ms + 30_000` when
+   * the call requests a larger `timeout_ms`. Passing a positive number sets an
+   * explicit per-call ceiling; `null` disables the runner's per-call timeout.
+   */
+  toolTimeoutMs?: number | null;
   /** External abort signal. Aborting it has the effect of {@link SessionToolRunner.abort}. */
   signal?: AbortSignal;
   /**
@@ -205,6 +234,7 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
   readonly sessionId: string;
   readonly tools: ReadonlyArray<BetaRunnableTool>;
   readonly maxIdleMs: number;
+  readonly toolTimeoutMs: number | null | undefined;
 
   #consumed = false;
   readonly #maxConcurrentCalls: number;
@@ -221,12 +251,14 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
   };
 
   constructor(sessionId: string, opts: SessionToolRunnerOptions) {
-    const { maxConcurrentCalls = 1 } = opts;
+    const { maxConcurrentCalls = 1, toolTimeoutMs } = opts;
     checkMaxConcurrentCalls(maxConcurrentCalls);
+    checkToolTimeoutMs(toolTimeoutMs);
     this.client = opts.client;
     this.sessionId = sessionId;
     this.tools = opts.tools;
     this.maxIdleMs = opts.maxIdleMs ?? DEFAULT_MAX_IDLE_MS;
+    this.toolTimeoutMs = toolTimeoutMs;
     this.#maxConcurrentCalls = maxConcurrentCalls ?? Infinity;
     this.#detachExternal = linkAbort(opts.signal, this.#controller);
     this.#requestOptions = opts.requestOptions;
@@ -522,10 +554,14 @@ class SessionRun {
       linkAbort(this.#stopping.signal, waiting, STOPPED_TOOL_TIMEOUT_MS),
     ];
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = !signal.aborted;
-      toolCtrl.abort();
-    }, TOOL_TIMEOUT_MS);
+    const effectiveTimeoutMs = resolveToolTimeoutMs(this.#options.runner.toolTimeoutMs, call.input);
+    const timer =
+      effectiveTimeoutMs === null ? undefined : (
+        setTimeout(() => {
+          timedOut = !signal.aborted;
+          toolCtrl.abort();
+        }, effectiveTimeoutMs)
+      );
     const { sessionId, _worker: worker } = this.#options.runner;
     const thread = threadOf(call);
     try {
@@ -535,17 +571,24 @@ class SessionRun {
         signal: toolCtrl.signal,
         _sessionThread: { key: `${sessionId}/${thread ?? ''}`, signal: this.#threadSignals.of(thread) },
       };
-      const outcome = await Promise.race([
-        runRunnableTool(tool, { ...call.input }, runContext),
-        sleep(TOOL_TIMEOUT_MS + TOOL_RETURN_TIMEOUT_MS, waiting.signal).then(() => undefined),
-      ]);
+      const waitStop =
+        effectiveTimeoutMs === null ?
+          new Promise<undefined>((resolve) => {
+            if (waiting.signal.aborted) {
+              resolve(undefined);
+            } else {
+              waiting.signal.addEventListener('abort', () => resolve(undefined), { once: true });
+            }
+          })
+        : sleep(effectiveTimeoutMs + TOOL_RETURN_TIMEOUT_MS, waiting.signal).then(() => undefined);
+      const outcome = await Promise.race([runRunnableTool(tool, { ...call.input }, runContext), waitStop]);
       if (!timedOut && outcome && !(outcome.isError && toolCtrl.signal.aborted)) return outcome;
       await worker?.onCallStopped();
       if (timedOut) return { content: `tool '${call.name}' timed out`, isError: true };
       const content = `tool '${call.name}' was stopped, and may have already done some or all of its work`;
       return { content, isError: true };
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
       waiting.abort();
       unlink.forEach((cleanup) => cleanup());
     }
