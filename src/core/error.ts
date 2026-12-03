@@ -12,6 +12,14 @@ export class AnthropicError extends Error {
   }
 }
 
+/**
+ * Thrown when the client can't resolve credentials for a request.
+ */
+export class CredentialsError extends AnthropicError {
+  /** @internal */
+  static override readonly _errorName: string = 'CredentialsError';
+}
+
 export class APIError<
   TStatus extends number | undefined = number | undefined,
   THeaders extends Headers | undefined = Headers | undefined,

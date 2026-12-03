@@ -602,6 +602,16 @@ describe('request building', () => {
       expect(req.headers.get('x-baz')).toEqual(null);
     });
   });
+
+  test('a request with no credentials throws CredentialsError', async () => {
+    const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
+    client.apiKey = null;
+    client.authToken = null;
+
+    await expect(client.buildRequest({ path: '/foo', method: 'post' })).rejects.toThrow(
+      Anthropic.CredentialsError,
+    );
+  });
 });
 
 describe('default encoder', () => {

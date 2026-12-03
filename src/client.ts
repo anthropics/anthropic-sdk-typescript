@@ -1388,7 +1388,7 @@ export class BaseAnthropic {
       return;
     }
 
-    throw new Error(
+    throw new Errors.CredentialsError(
       'Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set. Or for the "Authorization" header to be explicitly omitted',
     );
   }
@@ -2286,6 +2286,7 @@ export class BaseAnthropic {
   static DEFAULT_TIMEOUT = 600000; // 10 minutes
 
   static AnthropicError = Errors.AnthropicError;
+  static CredentialsError = Errors.CredentialsError;
   static APIError = Errors.APIError;
   static APIConnectionError = Errors.APIConnectionError;
   static APIConnectionTimeoutError = Errors.APIConnectionTimeoutError;
