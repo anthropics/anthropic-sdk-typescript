@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.0...bedrock-sdk-v1.2.1) (2026-12-03)
+
+### Chores
+
+* **tests:** check that an API error names the URL that the Bedrock client requested
+
 ## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.4...bedrock-sdk-v1.2.0) (2026-12-01)
 
 ### Features
