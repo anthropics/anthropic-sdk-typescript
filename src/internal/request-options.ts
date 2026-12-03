@@ -147,6 +147,13 @@ export interface RequestOptions {
    * @internal
    */
   __qualifiers?: Record<string, string> | undefined;
+
+  /**
+   * The path to each property of the response that holds a secret. Set by the SDK method that
+   * makes the API call; not a public option.
+   * @internal
+   */
+  __sensitiveProperties?: string[][] | undefined;
   __streamClass?: typeof Stream;
 }
 

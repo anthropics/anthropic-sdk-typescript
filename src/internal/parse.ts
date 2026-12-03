@@ -3,6 +3,7 @@ import { APIConnectionError } from '../core/error';
 import { castToError } from './errors';
 import { Stream } from '../core/streaming';
 import type { APIErrorOptions } from '../core/error';
+import { hasOwn, isObj } from './utils/values';
 import { type BaseAnthropic } from '../client';
 import { debugLogRequestDetails, loggerFor } from './utils/log';
 import { releaseRequestSignal } from './request-signal';
@@ -79,7 +80,39 @@ export async function defaultParseResponse<T>(
     body,
     durationMs: Date.now() - startTime,
   });
+  hideSensitiveProperties(body, props.options.__sensitiveProperties);
   return body;
+}
+
+/**
+ * Makes `console.log` and `util.inspect` print `REDACTED` for the property at each path, where an array
+ * stands for its items. Only the body and each item of an array in it, such as an item of a page, print that
+ * way, so that a large body costs little: an object further down shows its values when printed by itself.
+ */
+function hideSensitiveProperties(value: unknown, paths: string[][] | undefined, isBody = true): void {
+  if (!paths || !isObj(value) || !paths.some((path) => hasOwn(value, path[0]!))) return;
+
+  Object.defineProperty(value, Symbol.for('nodejs.util.inspect.custom'), {
+    value: () => paths.reduce(redact, value),
+    enumerable: false,
+    configurable: true,
+  });
+  if (!isBody) return;
+
+  for (const key of new Set(paths.map((path) => path[0]!))) {
+    if (!Array.isArray(value[key])) continue;
+
+    const inside = paths.filter((path) => path[0] === key).map((path) => path.slice(1));
+    for (const item of value[key]) hideSensitiveProperties(item, inside, false);
+  }
+}
+
+function redact(value: unknown, path: string[]): unknown {
+  const [key, ...rest] = path;
+  if (key === undefined) return 'REDACTED';
+  if (Array.isArray(value)) return value.map((item) => redact(item, path));
+  if (!isObj(value) || !hasOwn(value, key)) return value;
+  return { ...value, [key]: redact(value[key], rest) };
 }
 
 /**

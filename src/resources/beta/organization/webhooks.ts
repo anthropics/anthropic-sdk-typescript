@@ -50,6 +50,7 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['signing_secret'], ['url']],
       __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.create', options, {
         route: '/v1/organizations/webhooks',
         createdIDAttribute: 'anthropic.organization.webhook.id',
@@ -88,6 +89,7 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['url']],
       __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.retrieve', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
@@ -128,6 +130,7 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['url']],
       __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.update', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
@@ -170,6 +173,7 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['data', 'url']],
       __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.list', options, {
         route: '/v1/organizations/webhooks',
         queryParams: ['after_id', 'before_id', 'limit', 'order'],
@@ -253,6 +257,7 @@ export class Webhooks extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
+        __sensitiveProperties: [['signing_secret']],
         __span: startApiCallSpan(
           this._client,
           'anthropic.organization.webhooks.regenerate_signing_secret',

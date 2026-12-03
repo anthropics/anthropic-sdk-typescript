@@ -1607,3 +1607,52 @@ describe('connection errors', () => {
     await expect(request).rejects.toHaveProperty('message', message);
   });
 });
+
+describe('sensitive properties of a response', () => {
+  const body = {
+    secret: 'FAKE_secret',
+    unset: null,
+    auth: { type: 'bearer', token: 'FAKE_token' },
+    data: [{ id: 'a', auth: { token: 'FAKE_token_of_a' } }, { id: 'b' }, 'c', null],
+  };
+  const testFetch = async (): Promise<Response> =>
+    new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  const client = new Anthropic({ apiKey: 'my-anthropic-api-key', fetch: testFetch });
+  const request = () =>
+    client.get<typeof body>('/foo', {
+      __sensitiveProperties: [['secret'], ['unset'], ['none'], ['auth', 'token'], ['data', 'auth', 'token']],
+    });
+  const print = (value: unknown) => util.inspect(value, { breakLength: Infinity, depth: null });
+
+  test('print as REDACTED in the body and in each item of an array in it', async () => {
+    const item = "{ id: 'a', auth: { token: 'REDACTED' } }";
+    const { data: response } = await request().withResponse();
+
+    expect(print(response)).toEqual(
+      "{ secret: 'REDACTED', unset: 'REDACTED', auth: { type: 'bearer', token: 'REDACTED' }, " +
+        `data: [ ${item}, { id: 'b' }, 'c', null ] }`,
+    );
+    expect(print(response.data[0])).toEqual(item);
+  });
+
+  test('show in an object further down that is printed by itself', async () => {
+    expect(print((await request()).auth)).toEqual("{ type: 'bearer', token: 'FAKE_token' }");
+  });
+
+  test('keep their values', async () => {
+    const response = await request();
+
+    expect(response).toStrictEqual(body);
+    expect(JSON.stringify(response)).toEqual(JSON.stringify(body));
+  });
+
+  test('print as REDACTED when a stub fetch gives the same object twice', async () => {
+    const stubFetch = async (): Promise<Response> =>
+      Object.assign(await testFetch(), { json: async () => body });
+    const client = new Anthropic({ apiKey: 'my-anthropic-api-key', fetch: stubFetch });
+    const request = () => client.get('/foo', { __sensitiveProperties: [['secret']] });
+
+    await request();
+    expect(print(await request())).toContain("secret: 'REDACTED'");
+  });
+});

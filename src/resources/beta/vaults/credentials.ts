@@ -44,6 +44,10 @@ export class Credentials extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['auth', 'mcp_server_url'],
+        ['auth', 'refresh', 'token_endpoint'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.vaults.credentials.create', options, {
         route: '/v1/vaults/{vault_id}/credentials',
         attributes: { 'anthropic.vault.id': vaultID },
@@ -80,6 +84,10 @@ export class Credentials extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['auth', 'mcp_server_url'],
+        ['auth', 'refresh', 'token_endpoint'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.vaults.credentials.retrieve', options, {
         route: '/v1/vaults/{vault_id}/credentials/{credential_id}',
         attributes: { 'anthropic.vault.id': vault_id, 'anthropic.vault.credential.id': credentialID },
@@ -116,6 +124,10 @@ export class Credentials extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['auth', 'mcp_server_url'],
+        ['auth', 'refresh', 'token_endpoint'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.vaults.credentials.update', options, {
         route: '/v1/vaults/{vault_id}/credentials/{credential_id}',
         attributes: { 'anthropic.vault.id': vault_id, 'anthropic.vault.credential.id': credentialID },
@@ -156,6 +168,10 @@ export class Credentials extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
+        __sensitiveProperties: [
+          ['data', 'auth', 'mcp_server_url'],
+          ['data', 'auth', 'refresh', 'token_endpoint'],
+        ],
         __span: startApiCallSpan(this._client, 'anthropic.vaults.credentials.list', options, {
           route: '/v1/vaults/{vault_id}/credentials',
           queryParams: ['include_archived', 'limit', 'page'],
@@ -228,6 +244,10 @@ export class Credentials extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['auth', 'mcp_server_url'],
+        ['auth', 'refresh', 'token_endpoint'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.vaults.credentials.archive', options, {
         route: '/v1/vaults/{vault_id}/credentials/{credential_id}/archive',
         attributes: { 'anthropic.vault.id': vault_id, 'anthropic.vault.credential.id': credentialID },

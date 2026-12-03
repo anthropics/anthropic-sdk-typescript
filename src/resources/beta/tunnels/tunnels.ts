@@ -209,6 +209,7 @@ export class Tunnels extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['tunnel_token']],
       __span: startApiCallSpan(this._client, 'anthropic.tunnels.reveal_token', options, {
         route: '/v1/tunnels/{tunnel_id}/reveal_token',
         attributes: { 'anthropic.tunnel.id': tunnelID },
@@ -249,6 +250,7 @@ export class Tunnels extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['tunnel_token']],
       __span: startApiCallSpan(this._client, 'anthropic.tunnels.rotate_token', options, {
         route: '/v1/tunnels/{tunnel_id}/rotate_token',
         attributes: { 'anthropic.tunnel.id': tunnelID },

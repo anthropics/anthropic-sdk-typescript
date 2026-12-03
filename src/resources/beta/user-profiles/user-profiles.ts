@@ -244,6 +244,7 @@ export class UserProfiles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['url']],
       __span: startApiCallSpan(this._client, 'anthropic.user_profiles.create_enrollment_url', options, {
         route: '/v1/user_profiles/{user_profile_id}/enrollment_url',
         attributes: { 'anthropic.user_profile.id': userProfileID },
