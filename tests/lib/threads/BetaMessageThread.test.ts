@@ -416,6 +416,29 @@ describe('BetaMessageThread', () => {
     },
   );
 
+  test.each([
+    ['thread_already_continued', ALREADY_CONTINUED],
+    ['thread_continue_in_flight', CONTINUE_IN_FLIGHT],
+  ])(
+    'reply whose body drops, then a retry rejected with %s, replays under a new thread',
+    async (_reason, rejection) => {
+      const droppedBody: Responder = () =>
+        new Response(
+          new ReadableStream({ pull: (controller) => controller.error(new TypeError('terminated')) }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      api.queue(message('msg_a'), droppedBody, rejection, message('msg_c'));
+      const thread = makeThread(api, {}, { maxRetries: 1 });
+      await thread.send(user('Hello'));
+
+      const second = await thread.send(user('Again'));
+
+      expect(api.threads()).toEqual([CREATE, continueFrom('msg_a'), continueFrom('msg_a'), CREATE]);
+      expect(second.id).toBe('msg_c');
+      expect(thread.previousMessageId).toBe('msg_c');
+    },
+  );
+
   test('replayed send resolves withResponse() to the response of the request that succeeded', async () => {
     api.queue(message('msg_a'), THREAD_NOT_FOUND, message('msg_c'));
     const thread = makeThread(api);

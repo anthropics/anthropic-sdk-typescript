@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.4.1",
-    "standardwebhooks": "^1.0.0",
+    "standardwebhooks": ">=1.0.0 <1.4.0",
     "json-schema-to-ts": "^3.1.1"
   },
   "peerDependencies": {

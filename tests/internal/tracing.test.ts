@@ -207,8 +207,16 @@ interface Attempt {
   activeSpanContext: SpanContext | undefined;
 }
 
-/** A client whose first attempt fails, so that a call makes two. `attempts` gets what each one sent. */
-function makeRetriedClient(openTelemetry: ClientOptions['openTelemetry']) {
+/** A response whose connection drops while its body is read, the way fetch reports it. */
+const dropped = () =>
+  new Response(new ReadableStream({ pull: (controller) => controller.error(new TypeError('terminated')) }), {
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const unavailable = () => new Response(undefined, { status: 500, headers: { 'Retry-After': '0.01' } });
+
+/** A client whose first attempt gets `failure`, so that a call makes two. `attempts` gets what each one sent. */
+function makeRetriedClient(openTelemetry: ClientOptions['openTelemetry'], failure: Handler = unavailable) {
   const attempts: Attempt[] = [];
   const fetch = async (_url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     attempts.push({
@@ -216,7 +224,7 @@ function makeRetriedClient(openTelemetry: ClientOptions['openTelemetry']) {
       activeSpanContext: trace.getActiveSpan()?.spanContext(),
     });
     if (attempts.length === 1) {
-      return new Response(undefined, { status: 500, headers: { 'Retry-After': '0.01' } });
+      return failure();
     }
     return new Response(JSON.stringify({ token: 'tok_1' }), {
       headers: { 'Content-Type': 'application/json' },
@@ -315,6 +323,11 @@ const CALLS: Record<string, (options: Partial<ClientOptions>) => Promise<unknown
       isInternalServerError: error instanceof Anthropic.InternalServerError,
       requests: requests.length,
     };
+  },
+  'a call whose response body drops before a retry': async (options) => {
+    const handlers = [dropped, json({ token: 'tok_1' })];
+    const { client, requests } = makeStubbedClient(handlers, { ...options, maxRetries: 1 });
+    return { card: await get(client), requests: requests.length };
   },
   'a call whose response does not parse': async (options) => {
     const body = () => new Response('{', { headers: { 'Content-Type': 'application/json' } });
@@ -422,6 +435,33 @@ test('tracing that does not throw sends the trace context that the propagator wr
   expect(requests[0]!.get('traceparent')).toBe('from-the-propagator');
 });
 
+test.each([
+  ['succeeds', json({ token: 'tok_1' }), { 'http.response.status_code': 200 }],
+  ['fails', json({}, 500), { 'http.response.status_code': 500, 'error.type': '500' }],
+])(
+  'the span of a call that %s after its response body dropped has the last response',
+  async (_, last, expected) => {
+    const attributes: Record<string, unknown> = {};
+    const { tracerProvider } = provider(() =>
+      Object.assign(new RecordingSpan(), {
+        setAttribute(this: Span, key: string, value: unknown) {
+          attributes[key] = value;
+          return this;
+        },
+      }),
+    );
+    const { client } = makeStubbedClient([dropped, last], {
+      logLevel: 'off',
+      maxRetries: 1,
+      openTelemetry: { tracerProvider },
+    });
+
+    await get(client).catch(() => {});
+
+    expect(attributes).toMatchObject({ ...expected, 'http.request.resend_count': 1 });
+  },
+);
+
 describe('propagation', () => {
   let propagator: CountingPropagator;
 
@@ -459,6 +499,17 @@ describe('propagation', () => {
       ]);
       expect(propagator.injected).toBe(0);
     });
+  });
+
+  test('an attempt made because the response body dropped is inside the span too', async () => {
+    const { tracerProvider, spans } = provider(() => new RecordingSpan());
+    const { client, attempts } = makeRetriedClient({ tracerProvider }, dropped);
+
+    await get(client);
+
+    const attempt = { traceparent: traceparent(SAMPLED_CONTEXT), activeSpanContext: SAMPLED_CONTEXT };
+    expect(attempts).toEqual([attempt, attempt]);
+    expect(spans.map((span) => span.ended)).toEqual([true]);
   });
 
   test('with propagation off and no tracer provider a call has no span, and the propagator is never called', async () => {
@@ -575,6 +626,28 @@ describe('the environment variables, all set', () => {
     expect(makeClient().withOptions({ openTelemetry }).openTelemetry).toEqual(settled);
   });
 });
+
+test('a promise that is kept does not keep the request it sent', async () => {
+  v8.setFlagsFromString('--expose-gc');
+  const gc: () => void = vm.runInNewContext('gc');
+
+  const { tracerProvider } = provider(() => new RecordingSpan());
+  let headers!: WeakRef<object>;
+  const { client } = makeStubbedClient([], {
+    openTelemetry: { tracerProvider },
+    maxRetries: 1,
+    fetch: async (_url, init) => {
+      headers = new WeakRef(init!.headers as Headers);
+      return json({ token: 'tok_1' })();
+    },
+  });
+
+  const promise = get(client);
+  await promise;
+  await expect.poll(() => (gc(), headers.deref() === undefined), { timeout: 20_000 }).toBe(true);
+
+  expect(await promise).toEqual({ token: 'tok_1' });
+}, 30_000);
 
 test('garbage collection closes an unread stream that was dropped, not one that is held', async () => {
   v8.setFlagsFromString('--expose-gc');

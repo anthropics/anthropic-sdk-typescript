@@ -8,7 +8,10 @@ const client = new Anthropic({
 
 describe('resource agents', () => {
   test('create: only required params', async () => {
-    const responsePromise = client.beta.agents.create({ model: 'claude-opus-5-5', name: 'My First Agent' });
+    const responsePromise = client.beta.agents.create({
+      model: { id: 'claude-opus-5-5' },
+      name: 'My First Agent',
+    });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
     const response = await responsePromise;
@@ -20,7 +23,12 @@ describe('resource agents', () => {
 
   test('create: required and optional params', async () => {
     const response = await client.beta.agents.create({
-      model: 'claude-opus-5-5',
+      model: {
+        id: 'claude-opus-5-5',
+        effort: 'high',
+        inference_geo: 'inference_geo',
+        speed: 'standard',
+      },
       name: 'My First Agent',
       description: 'A general-purpose starter agent.',
       execution_identity: { role_arn: 'arn:aws:iam::228601553692:role/T', type: 'aws_role' },

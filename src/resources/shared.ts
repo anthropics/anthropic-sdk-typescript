@@ -104,6 +104,18 @@ export class OrganizationTypeNotSupportedError extends BadRequestError {
 }
 
 /**
+ * Anthropic has turned off URL image and document sources, the `web_fetch` tool
+ * and `mcp_servers` for the organization, so the request cannot use them.
+ */
+export class OrganizationURLFetchDisabledError extends BadRequestError {
+  declare readonly errorCode: 'organization_url_fetch_disabled';
+  declare readonly details: OrganizationURLFetchDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'OrganizationURLFetchDisabledError';
+}
+
+/**
  * The endpoint serves only organizations that belong to a parent organization, and
  * this organization belongs to none.
  */
@@ -260,7 +272,7 @@ export class CMEKKeyUnreachableError extends ServiceUnavailableError {
 
 /**
  * This workspace isn't ready yet: it's still being connected to its storage. Try
- * again in a few minutes.
+ * again in a minute.
  */
 export class StorageNotReadyError extends ServiceUnavailableError {
   declare readonly errorCode: 'storage_not_ready';
@@ -388,6 +400,7 @@ export type ErrorDetails =
   | MessagesAPI.CompactionToolChangesMismatchErrorDetails
   | MessagesAPI.ImageDimensionsTooLargeErrorDetails
   | OrganizationOnHoldErrorDetails
+  | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
   | RequestBodyEncodingUnsupportedErrorDetails
   | MessagesAPI.ThreadAlreadyContinuedErrorDetails
@@ -621,6 +634,14 @@ export interface OrganizationTypeNotSupportedErrorDetails {
   error_code: 'organization_type_not_supported';
 }
 
+/**
+ * Anthropic has turned off URL image and document sources, the `web_fetch` tool
+ * and `mcp_servers` for the organization, so the request cannot use them.
+ */
+export interface OrganizationURLFetchDisabledErrorDetails {
+  error_code: 'organization_url_fetch_disabled';
+}
+
 export interface OverloadedErrorObject {
   /**
    * A human-readable explanation of the error. Its wording can change, so don't
@@ -708,7 +729,7 @@ export interface SandboxEgressRestrictedErrorDetails {
 
 /**
  * This workspace isn't ready yet: it's still being connected to its storage. Try
- * again in a few minutes.
+ * again in a minute.
  */
 export interface StorageNotReadyErrorDetails {
   error_code: 'storage_not_ready';

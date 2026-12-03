@@ -32,7 +32,9 @@ export class Tunnels extends APIResource {
    *
    * @example
    * ```ts
-   * const betaTunnel = await client.beta.tunnels.create({});
+   * const betaTunnel = await client.beta.tunnels.create({
+   *   display_name: 'Internal MCP servers',
+   * });
    * ```
    */
   create(params: TunnelCreateParams, options?: RequestOptions): APIPromise<BetaTunnel> {

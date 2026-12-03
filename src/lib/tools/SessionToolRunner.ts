@@ -5,6 +5,7 @@ import type {
   BetaManagedAgentsAgentCustomToolUseEvent,
   BetaManagedAgentsAgentToolUseEvent,
   BetaManagedAgentsSessionEvent,
+  BetaManagedAgentsSessionEventType,
   BetaManagedAgentsSessionEventsPageCursor,
   BetaManagedAgentsSessionStatusIdleEvent,
   BetaManagedAgentsSessionThreadStatusIdleEvent,
@@ -54,6 +55,23 @@ const SEND_BACKOFF_CAP_MS = 30_000;
 const SEND_RETRY_WINDOW_MS = 5 * 60_000;
 /** How long a post may delay a runner that the application stopped. */
 const DRAIN_TIMEOUT_MS = 30_000;
+/** The events that `SessionView.apply` names, except `session.deleted`: a deleted session has no history to read. */
+const HISTORY_EVENT_TYPES: BetaManagedAgentsSessionEventType[] = [
+  'agent.tool_use',
+  'agent.custom_tool_use',
+  'agent.tool_result',
+  'user.tool_result',
+  'user.custom_tool_result',
+  'user.tool_confirmation',
+  'session.status_idle',
+  'session.status_running',
+  'session.status_rescheduled',
+  'session.status_terminated',
+  'session.thread_status_running',
+  'session.thread_status_rescheduled',
+  'session.thread_status_idle',
+  'session.thread_status_terminated',
+];
 
 /** Block type accepted in a `user.tool_result` event's content — codegen'd, stays in sync with the API. */
 type SessionContentBlock = NonNullable<BetaManagedAgentsUserToolResultEventParams['content']>[number];
@@ -362,7 +380,7 @@ class SessionRun {
       const session = checkJSON(await inTime(sessions.retrieve(sessionId, {}, options)));
       const view = this.#view.withoutEvents();
       let page: BetaManagedAgentsSessionEventsPageCursor | undefined = await inTime(
-        sessions.events.list(sessionId, { limit: 1000 }, options),
+        sessions.events.list(sessionId, { limit: 1000, types: HISTORY_EVENT_TYPES }, options),
       );
       while (page) {
         checkJSON(page['body']);
@@ -963,8 +981,7 @@ class ResultPoster {
 
     // The call stays open after a refusal, so it needs a result.
     if (failure instanceof APIError && (failure.status === 400 || failure.status === 413)) {
-      const reason = failure.apiMessage ? `${failure.status} ${failure.apiMessage}` : failure.message;
-      const text = `The API refused the result of tool '${call.name}': ${reason}`;
+      const text = `The API refused the result of tool '${call.name}': ${failure.message}`;
       const errorResult = buildResultEvent(call, [{ type: 'text', text }], true);
       if (!(await this.#send(errorResult))) return { result: errorResult, posted: true };
     }

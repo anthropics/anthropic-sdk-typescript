@@ -190,6 +190,8 @@ export class Connection {
   listedAt = Infinity;
   closedAt = Infinity;
   listed: Event[] = [];
+  /** The events that `types` left out of the history. */
+  filteredOut = new Set<string>();
   pagedAt = new Map<string, number>();
   inOrder = true;
   streamed = false;
@@ -250,6 +252,9 @@ export class Connection {
 
       this.streamed = true;
       this.delivered.add(item['id']);
+      // The history can have shown a later status than this one, which it left out.
+      if (this.filteredOut.has(item['id']) && item['type'].startsWith('session.status_'))
+        this.inOrder = false;
       if (!session.firstSeen.has(item['id'])) session.firstSeen.set(item['id'], session.now());
       session.recordMustStop(['session.status_terminated', 'session.deleted'].includes(item['type']));
       chunk += sse(item['type'], item);
@@ -673,8 +678,12 @@ export class FakeSession {
     }
     const start = Number(url.searchParams.get('page') ?? 0);
     const end = start + Math.min(Number(url.searchParams.get('limit') ?? 20), this.pageSize);
-    const last = end >= this.log.length;
-    const page = [...this.log.slice(start, end), ...(last && this.listsPending ? this.pending : [])];
+    const types = url.searchParams.getAll('types[]');
+    const asked = (event: Event) => !types.length || types.includes(event['type']);
+    const log = this.log.filter(asked);
+    for (const event of this.log) if (!asked(event)) newest.filteredOut.add(event['id']);
+    const last = end >= log.length;
+    const page = [...log.slice(start, end), ...(last && this.listsPending ? this.pending.filter(asked) : [])];
     newest.listed = [...(start ? newest.listed : []), ...page];
     return { status: 200, body: { data: page, next_page: last ? null : String(end) } };
   }

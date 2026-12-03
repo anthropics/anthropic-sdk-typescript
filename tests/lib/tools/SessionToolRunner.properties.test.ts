@@ -433,10 +433,13 @@ class Oracle implements Observer {
         `posted the result of ${id} again at ${after.at} instead of ${due}`,
       );
     }
-    const inTime = posts.every((post) => post.at <= abandonedAt(session, id));
+    // The drain begins at the first post, which can be up to 10ms after `firstPostDue`.
+    const drainFrom = Math.min(posts[0]?.at ?? Infinity, firstPostDue(session, id) + 10);
+    const abandoned = Math.max(session.trace.aborted ?? Infinity, drainFrom) + DRAIN_MS;
+    const inTime = posts.every((post) => post.at <= abandoned);
     this.#check(session, inTime, `posted the result of ${id} too long after an abort`);
     const next = (posts.length && this.#nextAttempt(session, posts)) || Infinity;
-    const done = next + session.latency / 2 >= abandonedAt(session, id);
+    const done = next + session.latency / 2 >= abandoned;
     this.#check(session, done, `stopped retrying the result of ${id}`);
   }
 
@@ -513,7 +516,7 @@ function resolved(session: FakeSession, id: string): boolean {
 }
 
 function upToDate({ view, log }: FakeSession): boolean {
-  return !!view?.inOrder && log.every((event) => view.delivered.has(event['id']));
+  return !!view?.inOrder && log.every(({ id }) => view.delivered.has(id) || view.filteredOut.has(id));
 }
 
 function permissionOf(session: FakeSession, state: CallState): string {

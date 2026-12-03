@@ -19,6 +19,8 @@ import * as CostReportAPI from './cost-report';
 import { CostReport, CostReportListParams } from './cost-report';
 import * as PluginsAPI from './plugins';
 import { PluginListParams, Plugins } from './plugins';
+import * as ProjectsAPI from './projects';
+import { ProjectListParams, Projects } from './projects';
 import * as SkillsAPI from './skills';
 import { SkillListParams, Skills } from './skills';
 import * as SummariesAPI from './summaries';
@@ -50,6 +52,7 @@ export class Analytics extends APIResource {
   summaries: SummariesAPI.Summaries = new SummariesAPI.Summaries(this._client);
   users: UsersAPI.Users = new UsersAPI.Users(this._client);
   apps: AppsAPI.Apps = new AppsAPI.Apps(this._client);
+  projects: ProjectsAPI.Projects = new ProjectsAPI.Projects(this._client);
   connectors: ConnectorsAPI.Connectors = new ConnectorsAPI.Connectors(this._client);
   plugins: PluginsAPI.Plugins = new PluginsAPI.Plugins(this._client);
   skills: SkillsAPI.Skills = new SkillsAPI.Skills(this._client);
@@ -68,6 +71,8 @@ export type BetaAnalyticsSingleDayActivitySummariesPageCursor =
 export type BetaAnalyticsUserActivitiesPageCursor = PageCursor<BetaAnalyticsUserActivity>;
 
 export type BetaAnalyticsProjectActivitiesPageCursor = PageCursor<BetaAnalyticsProjectActivity>;
+
+export type BetaAnalyticsSessionProjectActivitiesPageCursor = PageCursor<BetaAnalyticsSessionProjectActivity>;
 
 export type BetaAnalyticsConnectorActivitiesPageCursor = PageCursor<BetaAnalyticsConnectorActivity>;
 
@@ -1681,6 +1686,26 @@ export interface BetaAnalyticsProjectActivity {
 }
 
 /**
+ * The user who created the project, identified by user ID and email address.
+ */
+export interface BetaAnalyticsProjectCreatorActor {
+  /**
+   * Email address of the user
+   */
+  email_address: string;
+
+  /**
+   * Actor type. Always `user_actor`.
+   */
+  type: 'user_actor';
+
+  /**
+   * Tagged user identifier (e.g. `user_...`)
+   */
+  user_id: string;
+}
+
+/**
  * A dimension to group chat project activity by.
  */
 export type BetaAnalyticsProjectGroupBy = 'rbac_group_id' | 'user_id';
@@ -1777,6 +1802,124 @@ export type BetaAnalyticsServiceTier =
   | 'priority'
   | 'priority_on_demand'
   | 'standard';
+
+/**
+ * Per-project activity data for a given day, for projects in the new projects
+ * experience.
+ */
+export interface BetaAnalyticsSessionProjectActivity {
+  /**
+   * List-price (rate-card) value of the requests sessions made in this project, as a
+   * decimal string in the minor unit of `currency`. Undiscounted, and it does not
+   * tie to billed spend. Null under the same conditions as
+   * `estimated_overage_spend`.
+   */
+  attributed_list_price: string | null;
+
+  /**
+   * Project creation timestamp in RFC 3339 format. Null if no creation was recorded.
+   */
+  created_at: string | null;
+
+  /**
+   * User who created the project. Null if no creation was recorded, or if the
+   * creator's account no longer exists.
+   */
+  created_by: BetaAnalyticsProjectCreatorActor | null;
+
+  /**
+   * Currency for this row's monetary fields (`estimated_overage_spend` and
+   * `attributed_list_price`), as an uppercase ISO-4217 code. Always "USD" when
+   * either amount is populated; null whenever both amounts are null.
+   */
+  currency: string | null;
+
+  /**
+   * Number of sessions (the project chat or a thread) that made at least one request
+   * to Claude. A failed or cancelled request counts only if its list price is above
+   * zero. Null on aggregated rows where a distinct count cannot be computed.
+   */
+  distinct_session_count: number | null;
+
+  /**
+   * Number of distinct users with activity in the project on the requested day, or,
+   * in date-range mode, over the requested window — recomputed as an exact distinct
+   * count over the window's per-member daily rows, never a sum of per-day values. A
+   * user has activity if they sent a message, or if a session or routine they
+   * started made a request to Claude. A failed or cancelled request counts only if
+   * its list price is above zero.
+   */
+  distinct_user_count: number;
+
+  /**
+   * Estimated overage spend attributed to this project, as a decimal string in the
+   * minor unit of `currency` (cents for USD): an allocation of each member's daily
+   * post-discount, pre-credit metered overage spend on each product these sessions
+   * billed under, across that member's projects, in proportion to the list price of
+   * the requests their sessions made in each. Usage outside a project is not
+   * represented. An estimate, not a billing number. Null when spend reporting is not
+   * enabled for this organization or spend data is temporarily unavailable.
+   * Date-range rollup mode returns the window's sum.
+   */
+  estimated_overage_spend: string | null;
+
+  /**
+   * Number of messages users sent in the project on the requested day
+   */
+  message_count: number;
+
+  /**
+   * Tagged project identifier (e.g. `chan_...`)
+   */
+  project_id: string;
+
+  /**
+   * Name a member gave the project. Null when there is no name to show: the project
+   * has no name, is private, is deleted, or cannot be resolved.
+   */
+  project_name: string | null;
+
+  /**
+   * State of the project now, not on the requested day. `active` or `archived`, or
+   * null when the project is deleted or cannot be resolved. More values may be
+   * added.
+   */
+  project_status: BetaAnalyticsSessionProjectStatus | null;
+
+  /**
+   * Product the project's usage bills under for its whole life, set when the project
+   * is created: `claude_code` or `chat_cowork_unified` (Chat and Cowork unified).
+   * Omitted when the product is not known. More values may be added. Not a
+   * `group_by[]` or `filter[]` dimension here.
+   */
+  product?: string | null;
+
+  /**
+   * Tagged RBAC group identifier (`rbac_group_...`), matching the spend-limits API
+   * spelling. Present only when the request grouped by `rbac_group_id`.
+   */
+  rbac_group_id?: string | null;
+
+  /**
+   * Resolved RBAC group display name, alongside `rbac_group_id` when name resolution
+   * is available. Null if the group has been deleted or its name could not be
+   * resolved; `rbac_group_id` remains the stable key.
+   */
+  rbac_group_name?: string | null;
+
+  /**
+   * Tagged user identifier (e.g. `user_...`). Present only when the request grouped
+   * by `user_id`.
+   */
+  user_id?: string | null;
+}
+
+/**
+ * A dimension to group project activity by.
+ */
+export type BetaAnalyticsSessionProjectGroupBy = 'rbac_group_id' | 'user_id';
+
+export type BetaAnalyticsSessionProjectStatus = 'active' | 'archived';
 
 /**
  * Per-day entry in the /summaries response.
@@ -2890,6 +3033,7 @@ export type BetaAnalyticsUserGroupBy = 'rbac_group_id';
 Analytics.Summaries = Summaries;
 Analytics.Users = Users;
 Analytics.Apps = Apps;
+Analytics.Projects = Projects;
 Analytics.Connectors = Connectors;
 Analytics.Plugins = Plugins;
 Analytics.Skills = Skills;
@@ -2952,12 +3096,16 @@ export declare namespace Analytics {
     type BetaAnalyticsPluginGroupBy as BetaAnalyticsPluginGroupBy,
     type BetaAnalyticsProductFilter as BetaAnalyticsProductFilter,
     type BetaAnalyticsProjectActivity as BetaAnalyticsProjectActivity,
+    type BetaAnalyticsProjectCreatorActor as BetaAnalyticsProjectCreatorActor,
     type BetaAnalyticsProjectGroupBy as BetaAnalyticsProjectGroupBy,
     type BetaAnalyticsReportUserActor as BetaAnalyticsReportUserActor,
     type BetaAnalyticsScienceMetrics as BetaAnalyticsScienceMetrics,
     type BetaAnalyticsServerToolUse as BetaAnalyticsServerToolUse,
     type BetaAnalyticsServiceAccountActor as BetaAnalyticsServiceAccountActor,
     type BetaAnalyticsServiceTier as BetaAnalyticsServiceTier,
+    type BetaAnalyticsSessionProjectActivity as BetaAnalyticsSessionProjectActivity,
+    type BetaAnalyticsSessionProjectGroupBy as BetaAnalyticsSessionProjectGroupBy,
+    type BetaAnalyticsSessionProjectStatus as BetaAnalyticsSessionProjectStatus,
     type BetaAnalyticsSingleDayActivitySummary as BetaAnalyticsSingleDayActivitySummary,
     type BetaAnalyticsSkillActivity as BetaAnalyticsSkillActivity,
     type BetaAnalyticsSkillChatCoworkUnifiedChatMetrics as BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,
@@ -2991,6 +3139,8 @@ export declare namespace Analytics {
   export { Users as Users, type UserListParams as UserListParams };
 
   export { Apps as Apps };
+
+  export { Projects as Projects, type ProjectListParams as ProjectListParams };
 
   export { Connectors as Connectors, type ConnectorListParams as ConnectorListParams };
 

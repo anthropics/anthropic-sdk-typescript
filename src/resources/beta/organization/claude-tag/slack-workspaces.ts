@@ -76,7 +76,12 @@ export class SlackWorkspaces extends APIResource {
    * const betaClaudeTagSlackWorkspace =
    *   await client.beta.organization.claudeTag.slackWorkspaces.update(
    *     'slws_01Hq8TzW5mKc2YbX7vNd4RfJ',
-   *     { settings: {} },
+   *     {
+   *       settings: {
+   *         enabled: true,
+   *         instructions: 'Keep replies short.',
+   *       },
+   *     },
    *   );
    * ```
    */

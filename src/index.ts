@@ -12,6 +12,7 @@ export {
 export { PagePromise } from './core/pagination';
 export {
   AnthropicError,
+  CredentialsError,
   APIError,
   APIConnectionError,
   APIConnectionTimeoutError,

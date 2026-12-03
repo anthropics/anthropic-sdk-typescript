@@ -3,7 +3,7 @@ import type { HTTPMethod, PromiseOrValue, MergedRequestInit, FinalizedRequestIni
 import { validatePositiveInteger, isAbsoluteURL, safeJSON } from './internal/utils/values';
 import { sleep } from './internal/utils/sleep';
 export type { Logger, LogLevel } from './internal/utils/log';
-import { castToError, isAbortError } from './internal/errors';
+import { castToError, describeFetchFailure, isAbortError } from './internal/errors';
 import type { APIResponseProps } from './internal/parse';
 import { getPlatformHeaders } from './internal/detect-platform';
 import {
@@ -115,6 +115,7 @@ import {
   LinkedOrganizationSpendLimitReachedError,
   OrganizationOnHoldError,
   OrganizationTypeNotSupportedError,
+  OrganizationURLFetchDisabledError,
   ParentOrganizationRequiredError,
   RampLimitExceededError,
   RequestBodyEncodingInvalidError,
@@ -1387,7 +1388,7 @@ export class BaseAnthropic {
       return;
     }
 
-    throw new Error(
+    throw new Errors.CredentialsError(
       'Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set. Or for the "Authorization" header to be explicitly omitted',
     );
   }
@@ -1463,16 +1464,17 @@ export class BaseAnthropic {
     error: Object,
     message: string | undefined,
     headers: Headers,
+    options?: Errors.APIErrorOptions,
   ): Errors.APIError {
     const body = (error ?? {}) as any;
     const errorCode = body.error?.details?.error_code;
     const errorClass =
       typeof errorCode === 'string' ? ERROR_CODE_CLASSES.get(`${status} ${errorCode}`) : undefined;
     if (errorClass) {
-      return new errorClass(status, error, message, headers);
+      return new errorClass(status, error, message, headers, undefined, options);
     }
 
-    return Errors.APIError.generate(status, error, message, headers);
+    return Errors.APIError.generate(status, error, message, headers, options);
   }
 
   buildURL(
@@ -1644,10 +1646,22 @@ export class BaseAnthropic {
     if (!span) {
       return this.makeRequest(options, retriesRemaining, undefined);
     }
+    return this.insideCallSpan(span, options, () =>
+      this.makeRequest(options, retriesRemaining, undefined, span),
+    );
+  }
+
+  /**
+   * Runs `request`, which sends the API call made with `options`, inside `span`, its call span,
+   * and ends the span when `request` fails.
+   */
+  private async insideCallSpan(
+    span: Span,
+    options: FinalRequestOptions,
+    request: () => Promise<APIResponseProps>,
+  ): Promise<APIResponseProps> {
     try {
-      return await context.with(trace.setSpan(context.active(), span), () =>
-        this.makeRequest(options, retriesRemaining, undefined, span),
-      );
+      return await context.with(trace.setSpan(context.active(), span), request);
     } catch (error) {
       const result: ApiCallResult = { status: 'error', options, error };
       guardTracing(this, () => endApiCallSpan(span, result));
@@ -1683,7 +1697,8 @@ export class BaseAnthropic {
     const requestLogID = 'log_' + ((Math.random() * (1 << 24)) | 0).toString(16).padStart(6, '0');
     const retryLogStr = retryOfRequestLogID === undefined ? '' : `, retryOf: ${retryOfRequestLogID}`;
     if (span && this.openTelemetry.propagation) {
-      req.headers = guardTracing(this, () => injectTraceHeaders(span, req.headers)) ?? req.headers;
+      const { headers } = req;
+      req.headers = guardTracing(this, () => injectTraceHeaders(span, headers)) ?? headers;
     }
     const startTime = Date.now();
 
@@ -1758,15 +1773,21 @@ export class BaseAnthropic {
           message: response.message,
         },
       );
+      const host = new URL(url).host;
       if (isTimeout) {
-        throw new Errors.APIConnectionTimeoutError();
+        // a timeout that the runtime reports says nothing about how long this client waited
+        const waited = controller.signal.aborted ? ` after ${timeout / 1000}s` : '';
+        throw new Errors.APIConnectionTimeoutError({ message: `Request to ${host} timed out${waited}` });
       }
       // a retryable middleware-origin error is still the caller's error: once retries are
       // exhausted it propagates as-is rather than wrapped in APIConnectionError
       if (hasMiddleware && !isFetchOriginError(response)) {
         throw response;
       }
-      throw new Errors.APIConnectionError({ cause: response });
+      throw new Errors.APIConnectionError({
+        message: `Connection to ${host} failed: ${describeFetchFailure(response)}`,
+        cause: response,
+      });
     }
 
     const specialHeaders = [...response.headers.entries()]
@@ -1776,6 +1797,11 @@ export class BaseAnthropic {
     const responseInfo = `[${requestLogID}${retryLogStr}${specialHeaders}] ${req.method} ${url} ${
       response.ok ? 'succeeded' : 'failed'
     } with status ${response.status} in ${headersTime - startTime}ms`;
+    // Not the query of `response.url`, where a custom `fetch` or a redirect can put a secret.
+    const { origin, pathname } = new URL(response.url || url, url);
+    const errorOptions = {
+      request: { method: options.method, url: origin + pathname + new URL(url).search },
+    };
 
     if (!response.ok) {
       const shouldRetry = await this.shouldRetry(response, options);
@@ -1820,7 +1846,7 @@ export class BaseAnthropic {
       });
 
       releaseRequestSignal(controller);
-      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers);
+      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers, errorOptions);
       throw err;
     }
 
@@ -1833,8 +1859,34 @@ export class BaseAnthropic {
       durationMs: headersTime - startTime,
     });
 
+    const retries = retriesRemaining;
+    let resend!: () => void;
+    // `.then` is called here, not in `retry`, so that the resend runs in the `AsyncLocalStorage` context of the call.
+    const resent = new Promise<void>((resolve) => (resend = resolve)).then(() => {
+      loggerFor(this).info(
+        `[${requestLogID}] connection failed while reading the response - retrying, ${retries} attempts remaining`,
+      );
+      const request = () => this.retryRequest(options, retries, retryOfRequestLogID ?? requestLogID, span);
+      return span ? this.insideCallSpan(span, options, request) : request();
+    });
+    const retry =
+      retries && response.headers.get('x-should-retry') !== 'false' ?
+        () => {
+          resend();
+          return resent;
+        }
+      : undefined;
     armAbandonmentBackstop(response.body ?? response, controller);
-    return { response, options, controller, requestLogID, retryOfRequestLogID, startTime };
+    return {
+      response,
+      options,
+      controller,
+      requestLogID,
+      retryOfRequestLogID,
+      startTime,
+      errorOptions,
+      retry,
+    };
   }
 
   getAPIList<Item, PageClass extends Pagination.AbstractPage<Item> = Pagination.AbstractPage<Item>>(
@@ -2234,6 +2286,7 @@ export class BaseAnthropic {
   static DEFAULT_TIMEOUT = 600000; // 10 minutes
 
   static AnthropicError = Errors.AnthropicError;
+  static CredentialsError = Errors.CredentialsError;
   static APIError = Errors.APIError;
   static APIConnectionError = Errors.APIConnectionError;
   static APIConnectionTimeoutError = Errors.APIConnectionTimeoutError;
@@ -2335,6 +2388,7 @@ Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
+Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
 Anthropic.ParentOrganizationRequiredError = ParentOrganizationRequiredError;
 Anthropic.RequestBodyEncodingInvalidError = RequestBodyEncodingInvalidError;
 Anthropic.RequestBodyEncodingUnsupportedError = RequestBodyEncodingUnsupportedError;
@@ -3012,6 +3066,7 @@ export declare namespace Anthropic {
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
+    OrganizationURLFetchDisabledError as OrganizationURLFetchDisabledError,
     ParentOrganizationRequiredError as ParentOrganizationRequiredError,
     RequestBodyEncodingInvalidError as RequestBodyEncodingInvalidError,
     RequestBodyEncodingUnsupportedError as RequestBodyEncodingUnsupportedError,
@@ -3052,6 +3107,7 @@ export declare namespace Anthropic {
   export type NotFoundErrorObject = API.NotFoundErrorObject;
   export type OrganizationOnHoldErrorDetails = API.OrganizationOnHoldErrorDetails;
   export type OrganizationTypeNotSupportedErrorDetails = API.OrganizationTypeNotSupportedErrorDetails;
+  export type OrganizationURLFetchDisabledErrorDetails = API.OrganizationURLFetchDisabledErrorDetails;
   export type OverloadedErrorObject = API.OverloadedErrorObject;
   export type ParentOrganizationRequiredErrorDetails = API.ParentOrganizationRequiredErrorDetails;
   export type PermissionErrorObject = API.PermissionErrorObject;

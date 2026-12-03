@@ -7,6 +7,8 @@
 
 import type { Fetch } from './builtin-types';
 import type { ReadableStream as ReadableStreamType } from './shim-types';
+import { APIConnectionError } from '../core/error';
+import { castToError } from './errors';
 
 export function getDefaultFetch(): Fetch {
   if (typeof fetch !== 'undefined') {
@@ -106,6 +108,24 @@ export async function* ReadableStreamToAsyncIterable<T>(stream: any): AsyncItera
     for await (const chunk of { [Symbol.asyncIterator]: () => iter }) yield chunk;
   } finally {
     droppedReaders?.unregister(reader);
+  }
+}
+
+/**
+ * Iterates over a response body. fetch fails a body read with a `TypeError`
+ * when the connection drops, which is raised as an `APIConnectionError`; any
+ * other failure, an abort included, is raised as it is.
+ */
+export async function* iterBody<T>(body: ReadableStreamType): AsyncIterableIterator<T> {
+  // A body that is locked fails with a `TypeError` of its own.
+  const locked = body.locked;
+  try {
+    yield* ReadableStreamToAsyncIterable<T>(body);
+  } catch (err) {
+    // By name, because an error from another realm is not an instance of this realm's `TypeError`.
+    const error = castToError(err);
+    if (!locked && error.name === 'TypeError') throw new APIConnectionError({ cause: error });
+    throw err;
   }
 }
 

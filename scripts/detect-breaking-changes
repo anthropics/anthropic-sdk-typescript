@@ -114,6 +114,7 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/analytics/apps/apps.test.ts
 	tests/api-resources/beta/organization/analytics/apps/chat/chat.test.ts
 	tests/api-resources/beta/organization/analytics/apps/chat/projects.test.ts
+	tests/api-resources/beta/organization/analytics/projects.test.ts
 	tests/api-resources/beta/organization/analytics/connectors.test.ts
 	tests/api-resources/beta/organization/analytics/plugins.test.ts
 	tests/api-resources/beta/organization/analytics/skills.test.ts
