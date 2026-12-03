@@ -1697,7 +1697,8 @@ export class BaseAnthropic {
     const requestLogID = 'log_' + ((Math.random() * (1 << 24)) | 0).toString(16).padStart(6, '0');
     const retryLogStr = retryOfRequestLogID === undefined ? '' : `, retryOf: ${retryOfRequestLogID}`;
     if (span && this.openTelemetry.propagation) {
-      req.headers = guardTracing(this, () => injectTraceHeaders(span, req.headers)) ?? req.headers;
+      const { headers } = req;
+      req.headers = guardTracing(this, () => injectTraceHeaders(span, headers)) ?? headers;
     }
     const startTime = Date.now();
 

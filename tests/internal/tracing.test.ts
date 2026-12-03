@@ -627,6 +627,28 @@ describe('the environment variables, all set', () => {
   });
 });
 
+test('a promise that is kept does not keep the request it sent', async () => {
+  v8.setFlagsFromString('--expose-gc');
+  const gc: () => void = vm.runInNewContext('gc');
+
+  const { tracerProvider } = provider(() => new RecordingSpan());
+  let headers!: WeakRef<object>;
+  const { client } = makeStubbedClient([], {
+    openTelemetry: { tracerProvider },
+    maxRetries: 1,
+    fetch: async (_url, init) => {
+      headers = new WeakRef(init!.headers as Headers);
+      return json({ token: 'tok_1' })();
+    },
+  });
+
+  const promise = get(client);
+  await promise;
+  await expect.poll(() => (gc(), headers.deref() === undefined), { timeout: 20_000 }).toBe(true);
+
+  expect(await promise).toEqual({ token: 'tok_1' });
+}, 30_000);
+
 test('garbage collection closes an unread stream that was dropped, not one that is held', async () => {
   v8.setFlagsFromString('--expose-gc');
   const gc: () => void = vm.runInNewContext('gc');
