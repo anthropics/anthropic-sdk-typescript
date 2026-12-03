@@ -10,7 +10,7 @@ import { buildHeaders } from '../../internal/headers';
 import { guardTracing } from '../../internal/tracing';
 import type { BetaRunnableTool } from '../tools/BetaRunnableTool';
 import type { BetaToolRunnerRequestOptions } from '../tools/BetaToolRunner';
-import { SessionToolRunner } from '../tools/SessionToolRunner';
+import { checkToolTimeoutMs, SessionToolRunner } from '../tools/SessionToolRunner';
 import { WorkPoller } from './poller';
 import { copyClientForHelper } from '../helper-client';
 import { checkJSON } from '../internal/check-json';
@@ -80,6 +80,14 @@ export interface EnvironmentWorkerOptions {
    * @default 1
    */
   maxConcurrentCalls?: number | null;
+  /**
+   * Forwarded to {@link SessionToolRunner} (`toolTimeoutMs`) and to the
+   * per-session {@link AgentToolContext} (`maxBashTimeoutMs`). Passing a
+   * positive finite number raises or lowers the per-call tool timeout ceiling;
+   * `null` disables both the runner timeout and bash's 295-second cap so
+   * explicit `timeout_ms` inputs of any positive length are honored.
+   */
+  toolTimeoutMs?: number | null;
   /**
    * How often (milliseconds) to sync the session's attached memory stores back
    * while it runs — checked after each dispatched tool call, plus one final
@@ -207,6 +215,7 @@ export class EnvironmentWorker {
   readonly unrestrictedPaths: boolean | undefined;
   readonly maxFileBytes: number | null | undefined;
   readonly maxIdleMs: number | undefined;
+  readonly toolTimeoutMs: number | null | undefined;
   readonly memorySyncIntervalMs: number | null | undefined;
   readonly memorySyncDeletions: MemoryDeleteMode;
   readonly workerId: string | undefined;
@@ -237,6 +246,8 @@ export class EnvironmentWorker {
     this.maxIdleMs = opts.maxIdleMs;
     checkMaxConcurrentCalls(opts.maxConcurrentCalls);
     this.#maxConcurrentCalls = opts.maxConcurrentCalls;
+    checkToolTimeoutMs(opts.toolTimeoutMs);
+    this.toolTimeoutMs = opts.toolTimeoutMs;
     if (opts.memorySyncIntervalMs != null) {
       checkMemorySyncInterval(opts.memorySyncIntervalMs, 'memorySyncIntervalMs');
     }
@@ -462,6 +473,7 @@ class WorkItemRun {
         client: this.#client,
         session,
         ...(worker.maxFileBytes !== undefined ? { maxFileBytes: worker.maxFileBytes } : {}),
+        ...(worker.toolTimeoutMs !== undefined ? { maxBashTimeoutMs: worker.toolTimeoutMs } : {}),
       };
       memory = this.#memoryStoresFor(session, toolset);
       if (memory) {
@@ -546,6 +558,7 @@ class WorkItemRun {
       tools: typeof tools === 'function' ? tools(ctx) : tools,
       ...(worker.maxIdleMs !== undefined ? { maxIdleMs: worker.maxIdleMs } : {}),
       ...(maxConcurrentCalls !== undefined ? { maxConcurrentCalls } : {}),
+      ...(worker.toolTimeoutMs !== undefined ? { toolTimeoutMs: worker.toolTimeoutMs } : {}),
       ...(worker.requestOptions !== undefined ? { requestOptions: worker.requestOptions } : {}),
       signal: stopSignal,
     });
