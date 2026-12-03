@@ -14,6 +14,7 @@ import {
 import * as Shims from './internal/shims';
 import * as Opts from './internal/request-options';
 import {
+  contextManager,
   endApiCallSpan,
   getTracer,
   guardTracing,
@@ -23,6 +24,7 @@ import {
   type ApiCallResult,
   type OpenTelemetryOptions,
   type ResolvedOpenTelemetryOptions,
+  type Tracer,
 } from './internal/tracing';
 export type {
   OpenTelemetryOptions,
@@ -31,7 +33,7 @@ export type {
   ResolvedOpenTelemetryOptions,
 } from './internal/tracing';
 import { stringifyQuery } from './internal/utils/query';
-import { context, trace, type Span, type Tracer } from '@opentelemetry/api';
+import { trace, type Span } from '@opentelemetry/api';
 import { VERSION } from './version';
 import { ERROR_CODE_CLASSES } from './core/error-classes';
 import * as Errors from './core/error';
@@ -1661,7 +1663,7 @@ export class BaseAnthropic {
     request: () => Promise<APIResponseProps>,
   ): Promise<APIResponseProps> {
     try {
-      return await context.with(trace.setSpan(context.active(), span), request);
+      return await contextManager().with(trace.setSpan(contextManager().active(), span), request);
     } catch (error) {
       const result: ApiCallResult = { status: 'error', options, error };
       guardTracing(this, () => endApiCallSpan(span, result));

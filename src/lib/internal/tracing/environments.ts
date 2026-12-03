@@ -1,6 +1,6 @@
-import { context, trace, SpanKind, SpanStatusCode, type Context, type Span } from '@opentelemetry/api';
+import { trace, SpanKind, SpanStatusCode, type Context, type Span } from '@opentelemetry/api';
 import type { BaseAnthropic } from '../../../client';
-import { guardTracing, setErrorStatus } from '../../../internal/tracing';
+import { contextManager, guardTracing, setErrorStatus } from '../../../internal/tracing';
 import type { BetaSelfHostedWork } from '../../../resources/beta/environments/work';
 import { ATTR_GEN_AI_PROVIDER_NAME } from './attributes';
 
@@ -57,7 +57,7 @@ export function failEnvironmentWorkSpan(span: Span | undefined, signal: AbortSig
 }
 
 export function inEnvironmentWorkSpan<T>(span: Span | undefined, run: () => T): T {
-  return span ? context.with(trace.setSpan(context.active(), span), run) : run();
+  return span ? contextManager().with(trace.setSpan(contextManager().active(), span), run) : run();
 }
 
 /**

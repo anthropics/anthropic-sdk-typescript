@@ -21,14 +21,17 @@
 
 import {
   context,
+  defaultTextMapSetter,
   propagation,
   trace,
   SpanKind,
   SpanStatusCode,
   type Attributes,
   type AttributeValue,
+  type ContextManager,
   type Span,
-  type Tracer,
+  type TextMapPropagator,
+  type Tracer as OpenTelemetryTracer,
   type TracerProvider,
 } from '@opentelemetry/api';
 import { APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from '../core/error';
@@ -211,6 +214,8 @@ function optionFromEnv(): OpenTelemetryOptions {
   };
 }
 
+export type Tracer = Pick<OpenTelemetryTracer, 'startSpan'>;
+
 /**
  * The tracer for a client with the settled `openTelemetry` option `option`, or `undefined` when
  * the client's spans are disabled.
@@ -227,7 +232,34 @@ export function getTracer(
     return undefined;
   }
   const scope = platform !== undefined ? `${INSTRUMENTATION_SCOPE}.${platform}` : INSTRUMENTATION_SCOPE;
-  return (option.tracerProvider ?? trace.getTracerProvider()).getTracer(scope, version);
+  if (option.tracerProvider) {
+    return option.tracerProvider.getTracer(scope, version);
+  }
+  // For each span: a tracer taken earlier never sees a provider that another API copy registers.
+  return {
+    startSpan: (name, options, parent = contextManager().active()) =>
+      (registered()?.trace ?? trace).getTracer(scope, version).startSpan(name, options, parent),
+  };
+}
+
+/** Use in place of the API's `context`, for the reason that {@link registered} gives. */
+export function contextManager(): Pick<ContextManager, 'active' | 'with'> {
+  return registered()?.context ?? context;
+}
+
+/** Use in place of the API's `propagation`, for the reason that {@link registered} gives. */
+export function propagator(): Pick<TextMapPropagator, 'inject' | 'fields'> {
+  return registered()?.propagation ?? propagation;
+}
+
+/**
+ * Every installed copy of OpenTelemetry API 1.x registers in this undocumented global. The SDK reads
+ * it directly because the API ignores a registration made by an older minor version.
+ */
+function registered():
+  | { trace?: TracerProvider; context?: ContextManager; propagation?: TextMapPropagator }
+  | undefined {
+  return Reflect.get(globalThis, Symbol.for('opentelemetry.js.api.1'));
 }
 
 /**
@@ -933,7 +965,7 @@ export function setErrorStatus(span: Span, error: unknown, type?: string): void 
  */
 function injectContext(span: Span): Record<string, string> {
   const carrier: Record<string, string> = {};
-  propagation.inject(trace.setSpan(context.active(), span), carrier);
+  propagator().inject(trace.setSpan(contextManager().active(), span), carrier, defaultTextMapSetter);
   return carrier;
 }
 

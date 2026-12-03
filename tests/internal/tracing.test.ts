@@ -543,6 +543,61 @@ describe('propagation', () => {
   });
 });
 
+describe.each([
+  ['older than', '1.0.0'],
+  ['newer than', '1.999.0'],
+])("with OpenTelemetry registered through a copy of its API %s the SDK's", (_name, version) => {
+  const REGISTRY = Symbol.for('opentelemetry.js.api.1');
+  const contextManager = new AsyncContextManager();
+
+  /** Registers as that copy does: in the object that the copies share, with the copy's version. */
+  function register(tracerProvider?: TracerProvider) {
+    const registry: unknown = Reflect.get(globalThis, REGISTRY);
+    onTestFinished(() => void Reflect.set(globalThis, REGISTRY, registry));
+    Reflect.set(globalThis, REGISTRY, {
+      version,
+      trace: tracerProvider,
+      context: contextManager,
+      propagation: writingPropagator((context, carrier, setter) => {
+        setter.set(carrier, 'traceparent', traceparent(trace.getSpanContext(context)!));
+        setter.set(carrier, 'baggage', 'user=' + propagation.getBaggage(context)?.getEntry('user')?.value);
+      }),
+    });
+  }
+
+  test.each(['before', 'after'])(
+    'a client made %s the registration has a span, makes it active and sends the trace context',
+    async (order) => {
+      let activeSpan: Span | undefined;
+      const handler = () => {
+        activeSpan = trace.getSpan(contextManager.active());
+        return json({ token: 'tok_1' })();
+      };
+      const { tracerProvider, spans } = provider(() => new RecordingSpan());
+      if (order === 'after') register(tracerProvider);
+      const { client, requests } = makeStubbedClient([handler], {});
+      if (order === 'before') register(tracerProvider);
+      const baggage = propagation.createBaggage({ user: { value: 'alice' } });
+
+      await contextManager.with(propagation.setBaggage(ROOT_CONTEXT, baggage), () => get(client));
+
+      expect(spans.map((span) => span.ended)).toEqual([true]);
+      expect(activeSpan).toBe(spans[0]);
+      expect(requests[0]!.get('traceparent')).toBe(traceparent(SAMPLED_CONTEXT));
+      expect(requests[0]!.get('baggage')).toBe('user=alice');
+    },
+  );
+
+  test('without a tracer provider a request carries the current trace context', async () => {
+    register();
+    const { client, requests } = makeStubbedClient([json({ token: 'tok_1' })], {});
+
+    await contextManager.with(trace.setSpanContext(ROOT_CONTEXT, SAMPLED_CONTEXT), () => get(client));
+
+    expect(requests[0]!.get('traceparent')).toBe(traceparent(SAMPLED_CONTEXT));
+  });
+});
+
 describe('the environment variable', () => {
   test.each([
     ['false', false],

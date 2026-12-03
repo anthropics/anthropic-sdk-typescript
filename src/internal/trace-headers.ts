@@ -1,4 +1,4 @@
-import { propagation } from '@opentelemetry/api';
+import { propagator } from './tracing';
 import { defaultLogger } from './utils/log';
 
 /**
@@ -10,7 +10,7 @@ import { defaultLogger } from './utils/log';
 export function traceHeaderNames(): Set<string> {
   const names = new Set(['traceparent', 'tracestate', 'baggage']);
   try {
-    for (const name of propagation.fields()) {
+    for (const name of propagator().fields()) {
       names.add(name.toLowerCase());
     }
   } catch (problem) {
