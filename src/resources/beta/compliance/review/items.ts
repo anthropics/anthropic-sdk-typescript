@@ -59,7 +59,7 @@ export class Items extends APIResource {
 }
 
 /**
- * Who sent a message.
+ * Who a message is attributed to.
  */
 export type BetaComplianceReviewActor =
   | BetaComplianceReviewUserActor
@@ -67,7 +67,7 @@ export type BetaComplianceReviewActor =
   | BetaComplianceReviewServiceAccountActor;
 
 /**
- * An API key.
+ * An API key, when the message is attributed to no user or service account.
  */
 export interface BetaComplianceReviewAPIActor {
   /**
@@ -122,8 +122,8 @@ export interface BetaComplianceReviewItem {
   id: string;
 
   /**
-   * For a message, who sent it. Null when no sender was recorded. New types can
-   * appear, so accept a type that you don't know.
+   * For a message, who it is attributed to. Null when no sender was recorded. New
+   * types can appear, so accept a type that you don't know.
    */
   actor: BetaComplianceReviewActor | null;
 
@@ -225,7 +225,8 @@ export interface BetaComplianceReviewStoredCopyUnavailable {
 }
 
 /**
- * A signed-in user.
+ * A user: the signed-in user who sent the message, the user that the sending API
+ * key is linked to, or the creator of a key in a Claude Code Workspace.
  */
 export interface BetaComplianceReviewUserActor {
   /**
