@@ -273,8 +273,8 @@ export interface BetaClaudeCodeRBACGroupManagedSettings {
   rbac_group_status: BetaClaudeCodeRBACGroupStatus;
 
   /**
-   * The group's settings document, or `null` if the stored document is damaged and
-   * can no longer be read. Replacing it fixes this.
+   * The group's settings document, or `null` if it can no longer be read. Replacing
+   * it fixes this.
    */
   settings: { [key: string]: unknown } | null;
 
@@ -390,8 +390,8 @@ export interface RBACGroupDeleteParams {
 export interface RBACGroupSetParams {
   /**
    * Body param: The whole settings document, a JSON object of Claude Code managed
-   * settings. It replaces any stored document. At most 1 MiB as the server stores
-   * it, which can be larger than the request body.
+   * settings. It replaces any stored document. At most 1 MiB, measured as compact
+   * JSON with non-ASCII characters written as Unicode escapes.
    */
   settings: { [key: string]: unknown };
 
