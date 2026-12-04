@@ -257,7 +257,15 @@ export class Workspaces extends APIResource {
       __qualifiers: { beta: 'true' },
       __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
         route: '/v1/organizations/workspaces',
-        queryParams: ['after_id', 'before_id', 'ids', 'include_archived', 'include_default', 'limit'],
+        queryParams: [
+          'after_id',
+          'before_id',
+          'ids',
+          'include_archived',
+          'include_default',
+          'limit',
+          'user_profile_ids',
+        ],
       }),
     });
   }
@@ -835,6 +843,13 @@ export interface WorkspaceListParams extends PageParams {
    * response
    */
   include_default?: boolean;
+
+  /**
+   * Query param: Only the Workspaces with one of these user profiles (`uprof_...`)
+   * attached. At most 10 IDs. `before_id` isn't accepted with this filter; page
+   * forward with `after_id`.
+   */
+  user_profile_ids?: Array<string>;
 
   /**
    * Header param: Optional. Send `efs-2026-10-01` in this header to use this

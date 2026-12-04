@@ -238,7 +238,15 @@ export class Workspaces extends APIResource {
       ...options,
       __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
         route: '/v1/organizations/workspaces',
-        queryParams: ['after_id', 'before_id', 'ids', 'include_archived', 'include_default', 'limit'],
+        queryParams: [
+          'after_id',
+          'before_id',
+          'ids',
+          'include_archived',
+          'include_default',
+          'limit',
+          'user_profile_ids',
+        ],
       }),
     });
   }
@@ -641,6 +649,13 @@ export interface WorkspaceListParams extends PageParams {
    * Whether to include the organization's default Workspace in the response
    */
   include_default?: boolean;
+
+  /**
+   * Only the Workspaces with one of these user profiles (`uprof_...`) attached. At
+   * most 10 IDs. `before_id` isn't accepted with this filter; page forward with
+   * `after_id`.
+   */
+  user_profile_ids?: Array<string>;
 }
 
 Workspaces.KeyProfileMismatchError = KeyProfileMismatchError;
