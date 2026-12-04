@@ -385,11 +385,12 @@ class SessionRun {
       while (page) {
         checkJSON(page['body']);
         for (const ev of page.data) view.apply(ev);
+        if (view.ended) return this.#stop('session terminated');
         page = page.hasNextPage() ? await inTime(page.getNextPage()) : undefined;
       }
       this.#readAttempts = 0;
 
-      if (view.ended || session.status === 'terminated') return this.#stop('session terminated');
+      if (session.status === 'terminated') return this.#stop('session terminated');
       // API ISSUE: the newest status event can be an idle while a subagent is still running.
       if (session.status !== 'idle') this.#countdown.recordActivity();
 

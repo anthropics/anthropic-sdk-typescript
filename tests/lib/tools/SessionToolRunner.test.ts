@@ -1695,6 +1695,52 @@ describe('the end of the session', () => {
     expect(trace).toMatchObject({ kinds: requests, started: [], yielded: [] });
   });
 
+  test('termination in a history page ends iteration before fetching its continuation', async () => {
+    let addedContinuation = false;
+    const addContinuation: Middleware = async (request, next) => {
+      const response = await next(request);
+      const url = new URL(request.url);
+      if (
+        addedContinuation ||
+        request.method !== 'GET' ||
+        !url.pathname.endsWith('/events') ||
+        !response.ok
+      ) {
+        return response;
+      }
+      const page = (await response.clone().json()) as { data: BetaManagedAgentsStreamSessionEvents[] };
+      if (page.data.some((event) => event.type === 'session.status_terminated')) {
+        addedContinuation = true;
+        return Response.json({ ...page, next_page: '1000' });
+      }
+      return response;
+    };
+    const execute = vi.fn(async () => 'result');
+    const close = vi.fn();
+    const trace = await run(
+      [
+        ...requiringAction([A]),
+        [0, 'fail', 'list', null],
+        [0, 'fail', 'list', 503],
+        [4_000, 'lose', 2],
+        [4_000, 'terminate'],
+      ],
+      {
+        latency: 2_000,
+        tools: [tool('bash', execute, close)],
+        clientOptions: { middleware: [addContinuation] },
+      },
+    );
+
+    expect(trace.kinds).toEqual(['stream', 'get', 'list']);
+    expect(roughly(trace.ended)).toBe(6_000);
+    expect(trace.error).toBeUndefined();
+    expect(trace.yielded).toEqual([]);
+    expect(trace.posts).toEqual([]);
+    expect(execute).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   test('nothing runs when the session ends between the reads of a connection', async () => {
     const steps: Step[] = [...requiringAction([A]), [4_000, 'lose', 2], [4_000, 'terminate']];
 
