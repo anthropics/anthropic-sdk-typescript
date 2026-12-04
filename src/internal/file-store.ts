@@ -293,7 +293,8 @@ export class FileStore {
     }
   }
 
-  private resolveUnderRoot(relPath: string): string {
+  /** Where `relPath` is on disk. Refused with {@link FileStoreError} when it escapes the root. */
+  resolveUnderRoot(relPath: string): string {
     const parts = partsOf(relPath);
     if (parts.includes('..')) {
       throw new FileStoreError(FileStoreError.ESCAPES_ROOT, relPath);

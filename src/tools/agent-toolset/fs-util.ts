@@ -6,11 +6,9 @@
  */
 
 import type { FileHandle } from 'node:fs/promises';
-import { crypto, fs as nodefs, path } from '../../internal/node';
+import { crypto, fs, path } from '../../internal/node';
 import { readEnv } from '../../internal/utils/env';
 import { ToolError } from '../../lib/tools/ToolError';
-
-const fs = nodefs.promises;
 
 /** Mode for directories the file tools create: owner-only under any umask, like the memory tool. */
 export const DIR_CREATE_MODE = 0o700;
@@ -36,9 +34,22 @@ export function isWithinAnyCase(root: string, p: string): boolean {
   return rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel));
 }
 
-/** {@link isWithin} with letter case and Unicode form ignored on every platform, for checks that refuse. */
-function isWithinFolded(root: string, p: string): boolean {
-  return isWithin(root.toLowerCase().normalize('NFC'), p.toLowerCase().normalize('NFC'));
+/**
+ * {@link isWithin}, also true where only the folded names match, for checks that refuse.
+ * A name that folds to `..` could lead anywhere, so it counts as inside.
+ * @internal
+ */
+export function isWithinFolded(root: string, p: string): boolean {
+  const names = (dir: string) =>
+    path
+      .resolve(dir)
+      .split(path.sep)
+      .map(fold)
+      .filter((name) => name !== '' && name !== '.');
+  const [outer, inner] = [names(root), names(p)];
+  return (
+    isWithin(root, p) || [...outer, ...inner].includes('..') || outer.every((name, i) => name === inner[i])
+  );
 }
 
 /** Characters that HFS+, an older macOS file system, ignores in a name. */
@@ -47,6 +58,56 @@ const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
 /** @internal — equal for most names that a disk which ignores letter case treats as the same */
 export function fold(name: string): string {
   return name.replace(IGNORED_BY_HFS, '').toLowerCase().toUpperCase().normalize('NFC');
+}
+
+/**
+ * Whether the disk puts `p` in `root`, however the two are spelled, for checks that refuse.
+ * Both are resolved. Throws when the disk does not say, and the error names `configuredRoot`.
+ * @internal
+ */
+export async function isInside(root: string, p: string, configuredRoot = root): Promise<boolean> {
+  if (isWithinAnyCase(root, p)) return true;
+
+  try {
+    for (let folder = p; ; folder = path.dirname(folder)) {
+      if (await isSameFile(folder, root)) return true;
+      if (folder === path.dirname(folder)) return false;
+    }
+  } catch (e) {
+    throw new ToolError(fsErrorMessage(e, `cannot check ${configuredRoot}`));
+  }
+}
+
+/** @internal — whether the disk has one file for both; where it cannot tell, their names decide */
+export async function isSameFile(a: string, b: string): Promise<boolean> {
+  const [idA, idB] = [await fileID(a), await fileID(b)];
+  if (idA === 'unknown' || idB === 'unknown' || (idA === 'missing' && idB === 'missing')) {
+    return fold(a) === fold(b);
+  }
+  if (idA === idB) return true;
+  if (idA === 'missing' || idB === 'missing' || fold(a) !== fold(b)) return false;
+
+  // A network mount can make up an ID for each spelling of a name, but it lists only one of them.
+  for (; a !== path.dirname(a); a = path.dirname(a), b = path.dirname(b)) {
+    const [nameA, nameB] = [path.basename(a), path.basename(b)];
+    if (nameA === nameB) continue;
+    const listed = await fs.promises.readdir(path.dirname(a));
+    if (listed.includes(nameA) && listed.includes(nameB)) return false;
+  }
+  return true;
+}
+
+/** @internal */
+export async function fileID(p: string): Promise<`${bigint}:${bigint}` | 'missing' | 'unknown'> {
+  try {
+    // Follows no link: a command can replace a protected folder with a link to the workdir.
+    const { dev, ino } = await fs.promises.lstat(p, { bigint: true });
+    // Windows reports 0 or -1 where the file system has no ID for a file.
+    return ino === 0n || BigInt.asIntN(64, ino) === -1n ? 'unknown' : `${dev}:${ino}`;
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR'].includes(errnoCode(e) ?? '')) return 'missing';
+    throw e;
+  }
 }
 
 /**
@@ -60,10 +121,10 @@ export function fold(name: string): string {
 export async function containingRoot(
   roots: readonly string[],
   target: string,
-  contains = isWithin,
+  contains: (root: string, p: string, configuredRoot: string) => boolean | Promise<boolean> = isWithin,
 ): Promise<string | undefined> {
   for (const root of roots) {
-    if (contains(await canonicalize(path.resolve(root)), target)) return root;
+    if (await contains(await canonicalize(path.resolve(root)), target, root)) return root;
   }
   return undefined;
 }
@@ -97,11 +158,11 @@ export async function canonicalize(abs: string): Promise<string> {
   for (;;) {
     let real: string;
     try {
-      real = await fs.realpath(prefix);
+      real = await fs.promises.realpath(prefix);
     } catch (realpathErr) {
       let isLink: boolean;
       try {
-        isLink = (await fs.lstat(prefix)).isSymbolicLink();
+        isLink = (await fs.promises.lstat(prefix)).isSymbolicLink();
       } catch (lstatErr) {
         const code = errnoCode(lstatErr);
         if (code !== 'ENOENT' && code !== 'ENOTDIR') throw lstatErr;
@@ -115,8 +176,8 @@ export async function canonicalize(abs: string): Promise<string> {
       if (++hops > MAX_SYMLINK_HOPS) {
         throw Object.assign(new Error('too many levels of symbolic links'), { code: 'ELOOP' });
       }
-      const parent = await fs.realpath(path.dirname(prefix));
-      prefix = path.resolve(parent, await fs.readlink(prefix), ...tail.splice(0).reverse());
+      const parent = await fs.promises.realpath(path.dirname(prefix));
+      prefix = path.resolve(parent, await fs.promises.readlink(prefix), ...tail.splice(0).reverse());
       continue;
     }
     return tail.length ? path.join(real, ...tail.reverse()) : real;
@@ -178,22 +239,22 @@ export async function confineToRoot(
 export async function atomicWriteFile(targetPath: string, content: string): Promise<void> {
   const dir = path.dirname(targetPath);
   const tempPath = path.join(dir, `.tmp-${process.pid}-${crypto.randomUUID()}`);
-  const existingMode = await fs.stat(targetPath).then(
+  const existingMode = await fs.promises.stat(targetPath).then(
     (st) => st.mode & 0o777,
     () => undefined,
   );
   let handle: FileHandle | undefined;
   try {
-    handle = await fs.open(tempPath, 'wx', FILE_CREATE_MODE);
+    handle = await fs.promises.open(tempPath, 'wx', FILE_CREATE_MODE);
     if (existingMode !== undefined) await handle.chmod(existingMode);
     await handle.writeFile(content, 'utf-8');
     await handle.sync();
     await handle.close();
     handle = undefined;
-    await fs.rename(tempPath, targetPath);
+    await fs.promises.rename(tempPath, targetPath);
   } catch (err) {
     if (handle) await handle.close().catch(() => {});
-    await fs.unlink(tempPath).catch(() => {});
+    await fs.promises.unlink(tempPath).catch(() => {});
     throw err;
   }
 }
@@ -246,10 +307,10 @@ export async function findExecutable(
   for (const dir of absolutePathEntries(searchPath)) {
     const candidate = path.join(dir, name);
     try {
-      await fs.access(candidate, nodefs.constants.X_OK);
-      if (!(await fs.stat(candidate)).isFile()) continue;
+      await fs.promises.access(candidate, fs.constants.X_OK);
+      if (!(await fs.promises.stat(candidate)).isFile()) continue;
       if (notInside.length === 0) return candidate;
-      const real = await fs.realpath(candidate);
+      const real = await fs.promises.realpath(candidate);
       if ((await containingRoot(notInside, real, isWithinFolded)) === undefined) return real;
     } catch {
       // not here, or no telling where it is
@@ -268,16 +329,17 @@ export async function searchPathOutside(
   notInside: readonly string[],
   helpers: readonly string[],
 ): Promise<string | null> {
-  const resolve = (p: string) => fs.realpath(p).catch(() => undefined);
-  const isInside = async (real: string) =>
-    (await containingRoot(notInside, real, isWithinFolded)) !== undefined;
+  const resolve = (p: string) => fs.promises.realpath(p).catch(() => undefined);
+  const isInside = async (real: string, contains = isWithinFolded) =>
+    (await containingRoot(notInside, real, contains)) !== undefined;
   let outside: string[] | null = null;
   nextEntry: for (const dir of absolutePathEntries(readEnv('PATH') ?? '')) {
     const real = await resolve(dir);
     // An entry that isn't there supplies nothing, but one outside still means `PATH` reaches outside.
-    if (await isInside(real ?? (await canonicalize(dir).catch(() => dir)))) continue;
+    // Folded names can put an entry inside that isn't, so they don't decide this.
+    if (await isInside(real ?? (await canonicalize(dir).catch(() => dir)), isWithin)) continue;
     outside ??= [];
-    if (real === undefined || real.includes(path.delimiter)) continue;
+    if (real === undefined || real.includes(path.delimiter) || (await isInside(real))) continue;
     for (const name of helpers) {
       const helper = await resolve(path.join(real, name));
       if (helper !== undefined && (await isInside(helper))) continue nextEntry;

@@ -8,6 +8,7 @@
  * `internal/node`, which browser builds stub, so importing this module there is harmless and using it throws.
  */
 import { fs, path } from '../../../internal/node';
+import { isWithinFolded } from '../../../tools/agent-toolset/fs-util';
 
 import { ToolError } from '../../tools/ToolError';
 import { NO_UPLOAD_ROOTS, ToolsetConfigError, UploadRefusedError } from './errors';
@@ -197,9 +198,7 @@ function conflicts(downloadDir: string, uploadRoots: readonly string[]): boolean
   // file_upload. Compared on the anchored paths as written: the constructor cannot wait for a promise, and following
   // symlinks here would need a second, synchronous copy of the resolver. Letter case and the Unicode form of a name
   // are ignored on every platform, since a macOS disk ignores both by default.
-  const nests = (a: string, b: string) => sameOrUnder(a, b) || sameOrUnder(b, a);
-  const literal = downloadDir.toLowerCase().normalize('NFC');
-  return uploadRoots.some((root) => nests(literal, root.toLowerCase().normalize('NFC')));
+  return uploadRoots.some((root) => isWithinFolded(root, downloadDir) || isWithinFolded(downloadDir, root));
 }
 
 /**

@@ -34,7 +34,7 @@ import type {
   BetaManagedAgentsMemory,
   BetaManagedAgentsMemoryView,
 } from '../../resources/beta/memory-stores/memories';
-import { canonicalize, fold, isWithin } from './fs-util';
+import { canonicalize, fileID, fold, isInside, isSameFile, isWithin } from './fs-util';
 import { DEFAULT_MEMORY_SYNC_INTERVAL_MS, checkMemorySyncInterval } from './sync-interval';
 
 export { DEFAULT_MEMORY_SYNC_INTERVAL_MS, MIN_MEMORY_SYNC_INTERVAL_MS } from './sync-interval';
@@ -551,7 +551,16 @@ export class SessionMemoryStores {
     },
   ): Promise<boolean> {
     const store = this.#stores.find(({ folder }) => isWithin(folder, file));
-    if (!store) return false;
+    if (!store) {
+      for (const { folder, files } of this.#stores) {
+        const root = files.root().path;
+        if (!(await isInside(folder, file, root))) continue;
+        throw new ToolError(`${NOT_SAVED}: the path of this memory folder is ${root}.`);
+      }
+      return false;
+    }
+    // The tools check `readOnlyRoots`, but a command can change a link in the path of one.
+    if (store.readOnly) throw new ToolError(`${NOT_SAVED}: this memory store is read-only.`);
 
     const rel = path.relative(store.folder, file).split(path.sep).join('/');
     const save = async (stop: AbortSignal, deadline: AbortSignal) => {
@@ -596,6 +605,7 @@ export class SessionMemoryStores {
     signal: AbortSignal,
     deadline: AbortSignal,
   ): Promise<void> {
+    if (!store.baseline.has(rel)) rel = await pathOnDisk(store.folder, rel);
     if (isMarker(rel)) {
       throw new ToolError(`${NOT_SAVED}: this file marks the folder as a memory store.`);
     }
@@ -971,7 +981,11 @@ export class SessionMemoryStores {
     opts?: { executable: boolean },
   ): Promise<boolean> {
     try {
-      await store.files.put(rel, content, opts);
+      const { files } = store;
+      if (await isSameFile(files.resolveUnderRoot(rel), files.resolveUnderRoot(MARKER_PATH))) {
+        throw new FileStoreError('is the file that marks the folder as a memory store', rel);
+      }
+      await files.put(rel, content, opts);
     } catch (e) {
       if (!(e instanceof FileStoreError) && !isErrno(e)) throw e;
       this.#log.warn('failed to write memory', {
@@ -1271,6 +1285,31 @@ export class SessionMemoryStores {
 
 function sha256(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf-8').digest('hex');
+}
+
+/** `rel` as the folder lists it. A disk can find a file under other spellings too. */
+async function pathOnDisk(root: string, rel: string): Promise<string> {
+  const names = rel.split('/');
+  for (const [depth, name] of names.entries()) {
+    const dir = path.join(root, ...names.slice(0, depth));
+    if (name === '' || (await fileID(path.join(dir, name))) === 'missing') break;
+
+    const listed = await fs.promises.readdir(dir);
+    if (listed.includes(name)) continue;
+
+    // Hard links are the same file, so the names that look the same go first.
+    const candidates = [...listed.filter((other) => fold(other) === fold(name)), ...listed];
+    let same: string | undefined;
+    for (const other of candidates) {
+      if (await isSameFile(path.join(dir, other), path.join(dir, name))) {
+        same = other;
+        break;
+      }
+    }
+    if (same === undefined) throw new ToolError(`${NOT_SAVED}: the folder does not list this file.`);
+    names[depth] = same;
+  }
+  return names.join('/');
 }
 
 function reasonOf(e: unknown): string {

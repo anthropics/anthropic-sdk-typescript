@@ -26,6 +26,7 @@ import {
   type Step,
 } from '../../environments/schedules';
 import { CHILD, call, roughly, tool } from '../fake-sessions-api';
+import { denyLookup, makeDiskLenient } from './clock';
 import { created, deleted, updated } from './fake-anthropic';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-memory-')));
@@ -62,6 +63,12 @@ function written(at: number, name: string, text: string): Step {
 
 function removed(at: number, name: string): Step {
   return [at, 'removeFile', path.join(notes, name)];
+}
+
+/** Another path of `folder`, through a link. */
+function linkTo(folder: string): string {
+  fs.symlinkSync('.', path.join(path.dirname(folder), 'link'));
+  return path.join(path.dirname(folder), 'link', path.basename(folder));
 }
 
 function turnWithCall(id: string, at: number): Step[] {
@@ -542,9 +549,166 @@ test('an edit of a file that is not UTF-8 says so', async () => {
   expect(textsSent(trace)[0]![0]).toMatch(/: not valid UTF-8 text \(cannot edit binary files\)$/);
 });
 
+test.each<[string, Record<string, string>]>([
+  ['NOTE.md', { 'note.md': 'v2' }],
+  ['note.md\u2060', { 'note.md': 'v2' }],
+  ['DIR/A.md', { 'dir/a.md': 'v2' }],
+  ['DIR/b.md', { 'dir/b.md': 'v2' }],
+])('a write to %j uses the name that the folder lists', async (name, changed) => {
+  makeDiskLenient(tmp);
+  const files = { 'note.md': 'v1', 'dir/a.md': 'v1' };
+  const calls = requiringAction([writing(name, 'v2')], 2_000);
+
+  const trace = await run([[0, 'attachMemory', files, notes], ...calls], {
+    until: 5_000,
+    ...TOOLSET,
+  });
+
+  expect(errorsSent(trace)).toEqual([false]);
+  expect(trace.api.memory.files).toEqual({ ...files, ...changed });
+});
+
+test.skipIf(process.platform === 'darwin').each<Record<string, string>>([{}, { 'note.md\u200c': 'v1' }])(
+  'names that differ only in an ignored character stay two memories (%j)',
+  async (other) => {
+    const calls = requiringAction([writing('note.md\u200c', 'v2')], 2_000);
+
+    const trace = await run([[0, 'attachMemory', { 'note.md': 'v1', ...other }, notes], ...calls], {
+      until: 5_000,
+      ...TOOLSET,
+    });
+
+    expect(trace.api.memory.files).toEqual({ 'note.md': 'v1', 'note.md\u200c': 'v2' });
+  },
+);
+
+test('a write to another spelling of a file with a hard link uses the name that looks the same', async () => {
+  makeDiskLenient(tmp);
+  const link: Step = [1_000, () => (fs.linkSync(path.join(notes, 'note.md'), path.join(notes, 'a.md')), [])];
+
+  const trace = await run([ATTACHED, link, ...requiringAction([writing('NOTE.md', 'v2')], 2_000)], {
+    until: 5_000,
+    ...TOOLSET,
+  });
+
+  expect(trace.api.memory.received[0]).toEqual(updated('note.md', 'v2', 'v1'));
+});
+
+test('a write to a file that the folder does not list fails', async () => {
+  const { lstat } = fs.promises;
+  const fake = (file: string, opts?: fs.StatOptions) =>
+    lstat(opts?.bigint && file.endsWith('ghost.md') ? tmp : file, opts);
+  const spy = vi.spyOn(fs.promises, 'lstat').mockImplementation(fake as typeof lstat);
+  onTestFinished(() => spy.mockRestore());
+
+  const trace = await run([ATTACHED, ...requiringAction([writing('ghost.md', 'v2')], 2_000)], {
+    until: 5_000,
+    ...TOOLSET,
+  });
+
+  expect(textsSent(trace)).toEqual([[expect.stringContaining('the folder does not list this file')]]);
+  expect(trace.of('memory_write')).toEqual([]);
+});
+
+describe.each(['read_write', 'read_only'])('a write to another spelling of a %s folder', (access) => {
+  const attached: Step = [0, 'attachMemory', { 'note.md': 'v1' }, notes, access];
+
+  test.each<[string, Step[]]>([
+    ['NOTES', []],
+    ['notes\u2060', []],
+    ['NOTES', [removed(1_000, '.')]],
+    ['notes\u200c', [removed(1_000, '.')]],
+  ])('fails (%j, %j)', async (folder, steps) => {
+    makeDiskLenient(tmp);
+    const mount = linkTo(notes);
+    const attachedByLink: Step = [0, 'attachMemory', { 'note.md': 'v1' }, mount, access];
+    const calls = requiringAction([writing(path.join(tmp, folder, 'note.md'), 'v2')], 2_000);
+
+    const trace = await run([attachedByLink, ...steps, ...calls], {
+      until: 5_000,
+      workdir: tmp,
+      ...TOOLSET,
+    });
+
+    expect(errorsSent(trace)).toEqual([true]);
+    expect(textsSent(trace)[0]![0]).toContain(mount);
+    expect(trace.of('memory_write')).toEqual([]);
+  });
+
+  test.skipIf(process.platform === 'darwin').each([
+    ['exists', true],
+    ['is new', false],
+  ])('succeeds where the disk tells the two apart and it %s', async (_, exists) => {
+    if (exists) fs.mkdirSync(path.join(tmp, 'NOTES'));
+    const calls = requiringAction([writing(path.join(tmp, 'NOTES', 'note.md'), 'v2')], 2_000);
+
+    const trace = await run([attached, ...calls], { until: 5_000, workdir: tmp, ...TOOLSET });
+
+    expect(errorsSent(trace)).toEqual([false]);
+    expect(trace.of('memory_write')).toEqual([]);
+  });
+});
+
+test.each([
+  ['write', writing('note.md', 'v2')],
+  ['edit', editing('note.md', 'v1', 'v2')],
+])('%s: a read-only folder stays read-only after the link to it changes', async (_, input) => {
+  const mount = linkTo(notes);
+  const attached: Step = [0, 'attachMemory', { 'note.md': 'v1' }, mount, 'read_only'];
+  const relink = () => {
+    const elsewhere = path.join(tmp, 'elsewhere', 'notes');
+    fs.mkdirSync(elsewhere, { recursive: true });
+    fs.copyFileSync(path.join(notes, MARKER_PATH), path.join(elsewhere, MARKER_PATH));
+    fs.copyFileSync(path.join(notes, 'note.md'), path.join(elsewhere, 'note.md'));
+    fs.rmSync(path.dirname(mount));
+    fs.symlinkSync('elsewhere', path.dirname(mount));
+    return [];
+  };
+
+  const trace = await run([attached, [1_000, relink], ...requiringAction([input], 2_000)], {
+    until: 5_000,
+    workdir: tmp,
+    ...TOOLSET,
+  });
+
+  expect(textsSent(trace)).toEqual([
+    [expect.stringContaining(`${NOT_SAVED}: this memory store is read-only`)],
+  ]);
+  expect(trace.of('memory_write')).toEqual([]);
+  expect(fs.readFileSync(path.join(notes, 'note.md'), 'utf8')).toBe('v1');
+});
+
+test.each(['.', 'notes'])(
+  'a memory folder that became a link to %j does not stop other writes',
+  async (target) => {
+    const linked: Step = [
+      1_000,
+      () => (fs.rmSync(notes, { recursive: true }), fs.symlinkSync(target, notes), []),
+    ];
+    const calls = requiringAction([writing(path.join(tmp, 'other.md'), 'v1')], 2_000);
+
+    const trace = await run([ATTACHED, linked, ...calls], { until: 5_000, workdir: tmp, ...TOOLSET });
+
+    expect(errorsSent(trace)).toEqual([false]);
+  },
+);
+
+test('no write succeeds while a memory folder cannot be looked up', async () => {
+  denyLookup(notes);
+  const mount = linkTo(notes);
+  const attached: Step = [0, 'attachMemory', { 'note.md': 'v1' }, mount];
+  const calls = requiringAction([writing(path.join(tmp, 'other.md'), 'v1')], 2_000);
+
+  const trace = await run([attached, ...calls], { until: 5_000, workdir: tmp, ...TOOLSET });
+
+  expect(textsSent(trace)).toEqual([[expect.stringContaining(`cannot check ${mount}: permission denied`)]]);
+  expect(fs.existsSync(path.join(tmp, 'other.md'))).toBe(false);
+});
+
 test.each<[string, Step[]]>([
   ['to the marker', requiringAction([writing(MARKER_PATH, 'v2')])],
   ['to the marker in another letter case', requiringAction([writing(MARKER_PATH.toUpperCase(), 'v2')])],
+  ['to another spelling of the marker', requiringAction([writing(`${MARKER_PATH}\u2060`, 'v2')], 2_000)],
   ['to a path with a backslash', requiringAction([writing('a\\b.md', 'v2')])],
   ['to a directory', requiringAction([writing('.', 'v2')])],
   [
@@ -552,6 +716,7 @@ test.each<[string, Step[]]>([
     [removed(1_000, MARKER_PATH), ...requiringAction([writing('note.md', 'v2')], 2_000)],
   ],
 ])('a write %s fails and uploads nothing', async (_, steps) => {
+  makeDiskLenient(tmp);
   const trace = await run([ATTACHED, ...steps], { until: 5_000, ...TOOLSET });
 
   expect(textsSent(trace)).toEqual([[expect.stringContaining(NOT_SAVED)]]);

@@ -65,7 +65,7 @@ import {
   findExecutable,
   fsErrorMessage,
   isWithin,
-  isWithinAnyCase,
+  isInside,
   scrubbedShellEnv,
 } from './fs-util';
 
@@ -319,8 +319,8 @@ export async function resolvePath(ctx: AgentToolContext, p: string): Promise<str
  * match the resolved write target.
  */
 async function readOnlyRootFor(ctx: AgentToolContext, target: string): Promise<string | undefined> {
-  const savedOutputDir = [...savedOutputDirs(ctx)].find((dir) => isWithinAnyCase(dir, target));
-  return savedOutputDir ?? containingRoot(ctx.readOnlyRoots ?? [], target, isWithinAnyCase);
+  for (const dir of savedOutputDirs(ctx)) if (await isInside(dir, target)) return dir;
+  return containingRoot(ctx.readOnlyRoots ?? [], target, isInside);
 }
 
 async function resolveReadablePath(ctx: AgentToolContext, p: string): Promise<string> {
@@ -329,7 +329,7 @@ async function resolveReadablePath(ctx: AgentToolContext, p: string): Promise<st
   return resolvePath(ctx, p);
 }
 
-function refusedBy(tool: string, resolved: Promise<string>): Promise<string> {
+function refusedBy<T>(tool: string, resolved: Promise<T>): Promise<T> {
   return resolved.catch((e: unknown) => {
     throw e instanceof ToolError ? new ToolError(`${tool}: ${e.message}`) : e;
   });
@@ -1030,7 +1030,7 @@ export function betaWriteTool(ctx: AgentToolContext): BetaRunnableTool {
     run: async ({ file_path, content }, context) => {
       if (!file_path) throw new ToolError('write: file_path is required');
       const abs = await refusedBy('write', resolvePath(ctx, file_path));
-      const ro = await readOnlyRootFor(ctx, abs);
+      const ro = await refusedBy('write', readOnlyRootFor(ctx, abs));
       if (ro !== undefined) {
         throw new ToolError(`write: ${file_path} is inside read-only directory ${ro}`);
       }
@@ -1068,7 +1068,7 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       if (!file_path) throw new ToolError('edit: file_path is required');
       if (!old_string) throw new ToolError('edit: old_string is required');
       const abs = await refusedBy('edit', resolvePath(ctx, file_path));
-      const ro = await readOnlyRootFor(ctx, abs);
+      const ro = await refusedBy('edit', readOnlyRootFor(ctx, abs));
       if (ro !== undefined) {
         throw new ToolError(`edit: ${file_path} is inside read-only directory ${ro}`);
       }

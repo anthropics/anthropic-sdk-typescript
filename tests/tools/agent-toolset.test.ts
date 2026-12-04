@@ -20,6 +20,7 @@ import {
 import { AnthropicError } from '@anthropic-ai/sdk';
 import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
 import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError';
+import { denyLookup } from '../lib/tools/memory-sync/clock';
 
 // Real workers, whose program a test can replace, or whose construction it can make fail.
 const workers = vi.hoisted(() => ({
@@ -860,6 +861,18 @@ describe('fs tools (read/write/edit)', () => {
     }
     expect(fs.existsSync(path.join(real, 'store', 'note.md'))).toBe(false);
     expect(fs.existsSync(path.join(real, 'newstore'))).toBe(false);
+  });
+
+  testPosix('no write succeeds while a read-only root cannot be looked up', async () => {
+    const root = path.join(dir, 'link');
+    fs.mkdirSync(path.join(dir, 'root'));
+    fs.symlinkSync('root', root);
+    denyLookup(fs.realpathSync(root));
+    const write = betaWriteTool({ workdir: dir, readOnlyRoots: [root] });
+    await expect(write.run({ file_path: 'a.txt', content: 'x' })).rejects.toThrow(
+      `write: cannot check ${root}: permission denied`,
+    );
+    expect(fs.existsSync(path.join(dir, 'a.txt'))).toBe(false);
   });
 
   testPosix('a symlink inside the workdir into a read-only root is refused for writes', async () => {

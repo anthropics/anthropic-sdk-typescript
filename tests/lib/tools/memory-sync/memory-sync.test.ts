@@ -21,7 +21,7 @@ import {
 } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 import { DELETE_CORROBORATION_MS } from '@anthropic-ai/sdk/tools/agent-toolset/memories';
 import { FileStore, LocalFileStore } from '@anthropic-ai/sdk/internal/file-store';
-import { Clock, runSync } from './clock';
+import { Clock, makeDiskLenient, runSync } from './clock';
 import {
   MemoryServer,
   created,
@@ -175,9 +175,13 @@ test('read-only stores are never written', async () => {
 });
 
 test('paths that escape the store are refused', async () => {
+  const lookup = vi.spyOn(fs.promises, 'lstat');
+  onTestFinished(() => lookup.mockRestore());
   const { local, server, stores, logs } = await downloaded({ '../evil.md': 'boom', 'ok.md': 'fine' });
 
   await runSync(stores);
+
+  expect(lookup.mock.calls.filter(([file]) => String(file).includes('evil'))).toEqual([]);
 
   expect(read(local, 'ok.md')).toBe('fine');
   expect(fs.existsSync(path.join(tmp, 'memory', 'evil.md'))).toBe(false);
@@ -236,10 +240,37 @@ test('a sync interval under the minimum is refused at construction', () => {
   ).not.toThrow();
 });
 
+test.each([
+  ['lists one spelling', undefined, /inside read-only directory/],
+  ['cannot be listed', 'EACCES', /cannot check/],
+])('a disk that makes up an ID for each spelling and %s protects read-only roots', async (_, code, error) => {
+  const { betaWriteTool } = await import('@anthropic-ai/sdk/tools/agent-toolset/node');
+  const ro = path.join(fs.realpathSync(tmp), 'memory', 'notes');
+  fs.mkdirSync(ro, { recursive: true });
+  makeDiskLenient(fs.realpathSync(tmp));
+  const lookup = vi.mocked(fs.promises.lstat);
+  const lstat = lookup.getMockImplementation()!;
+  const ids: unknown[] = [];
+  lookup.mockImplementation((async (file: string, opts?: fs.StatOptions) => {
+    const found = await lstat(file, opts);
+    if (!ids.includes(file)) ids.push(file);
+    return opts?.bigint ? Object.assign(found, { ino: BigInt(ids.indexOf(file) + 1) }) : found;
+  }) as typeof lstat);
+  if (code) vi.mocked(fs.promises.readdir).mockRejectedValue(Object.assign(new Error(), { code }));
+  const write = betaWriteTool({ workdir: tmp, readOnlyRoots: [ro] });
+
+  for (const folder of ['memory/NOTES', 'MEMORY/notes', 'MEMORY/NOTES']) {
+    await expect(write.run({ file_path: `${folder}/new.md`, content: 'new' })).rejects.toThrow(error);
+  }
+  await write.run({ file_path: 'scratch.txt', content: 'ok' });
+  expect(read(tmp, 'scratch.txt')).toBe('ok');
+});
+
 test('write and edit tools refuse read-only roots', async () => {
   const { betaEditTool, betaWriteTool } = await import('@anthropic-ai/sdk/tools/agent-toolset/node');
   const { ToolError } = await import('@anthropic-ai/sdk/lib/tools/ToolError');
 
+  makeDiskLenient(tmp);
   const ro = path.join(tmp, 'memory', 'notes');
   fs.mkdirSync(ro, { recursive: true });
   write(ro, 'facts.md', 'immutable');
@@ -257,6 +288,9 @@ test('write and edit tools refuse read-only roots', async () => {
   ).rejects.toThrow(/read-only/);
   await expect(writeTool.run({ file_path: path.join(ro, 'new.md'), content: 'new' })).rejects.toThrow(
     ToolError,
+  );
+  await expect(writeTool.run({ file_path: 'MEMORY/notes/new.md', content: 'new' })).rejects.toThrow(
+    /read-only/,
   );
   await expect(
     editTool.run({ file_path: path.join(ro, 'facts.md'), old_string: 'immutable', new_string: 'x' }),
