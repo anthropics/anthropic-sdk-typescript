@@ -1,3 +1,3 @@
-fix(tools): stop the session tool runner on terminal history events
+fix(tools): stop reading session history after a terminal event
 
-Avoid executing unanswered tool calls after a session has already terminated or been deleted, even when the terminal event appears only during history reconciliation. Stop paginating as soon as history contains a terminal event.
+Once the session tool runner reads a terminal event, it stops without requesting a continuation page. A failed continuation can no longer trigger an unnecessary reconnect.

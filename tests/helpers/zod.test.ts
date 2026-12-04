@@ -537,3 +537,25 @@ describe('GA zod helpers', () => {
     });
   });
 });
+
+describe('a description that zod writes beside a $ref', () => {
+  const Color = z.enum(['red', 'green']);
+  const schema = z.object({
+    first: Color.describe('The first color'),
+    second: Color.describe('The second color'),
+    note: z.string().optional().describe('An optional note'),
+    size: z.number().default(1).describe('A size with a default'),
+  });
+
+  it.each([
+    ['zodOutputFormat', zodOutputFormat(schema)],
+    ['betaZodOutputFormat', betaZodOutputFormat(schema)],
+  ])('is kept by %s', (_, format) => {
+    expect(format.schema['properties']).toEqual({
+      first: { $ref: '#/$defs/__schema0', description: 'The first color' },
+      second: { $ref: '#/$defs/__schema0', description: 'The second color' },
+      note: { $ref: '#/$defs/__schema1', description: 'An optional note' },
+      size: { $ref: '#/$defs/__schema2', description: 'A size with a default' },
+    });
+  });
+});

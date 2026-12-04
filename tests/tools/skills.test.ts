@@ -8,7 +8,13 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaWriteTool, extractSkillArchive, setupSkills } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 import { assertOnlyPlainEntries, classifyArchiveListing } from '@anthropic-ai/sdk/tools/agent-toolset/skills';
 import { promiseWithResolvers } from '@anthropic-ai/sdk/internal/utils/promise';
-import type { BetaManagedAgentsSession } from '@anthropic-ai/sdk/resources/beta/sessions/sessions';
+import type {
+  BetaManagedAgentsSession,
+  BetaManagedAgentsSessionMultiagent as Multiagent,
+  BetaManagedAgentsSessionMultiagent20261001 as Multiagent20261001,
+  BetaManagedAgentsSessionMultiagentCoordinator as Coordinator,
+} from '@anthropic-ai/sdk/resources/beta/sessions/sessions';
+import { compareType } from '../utils/typing';
 
 const testPosix = process.platform === 'win32' ? test.skip : test;
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
@@ -785,6 +791,85 @@ describe('setupSkills session resolution', () => {
     expect(retrieves).toEqual([]);
     expect(logs.join('\n')).not.toContain('deprecated');
   });
+});
+
+// If this does not compile, update `skillsWithSubagents` in `skills.ts`.
+test('setupSkills knows every place of `multiagent` that can have skills', () => {
+  compareType<Multiagent['type'], 'coordinator' | 'multiagent_20261001'>(true);
+  compareType<keyof Coordinator, 'type' | 'agents'>(true);
+  compareType<Coordinator['agents'][number]['type'], 'agent' | 'advisor'>(true);
+  compareType<keyof Multiagent20261001, 'type' | 'advisor' | 'subagents' | 'workflows'>(true);
+  compareType<Multiagent20261001['subagents' | 'workflows']['type'], 'enabled' | 'disabled'>(true);
+});
+
+test.each<{ broken: string[]; kept: string; warned: string[]; left: string[]; removed?: string }>([
+  { broken: [], kept: 'skill_1', warned: ['skill_2'], left: [] },
+  { broken: [], kept: 'skill_1', warned: ['skill_2'], left: [], removed: 'other' },
+  { broken: ['skill_1'], kept: 'skill_2', warned: ['skill_1'], left: [] },
+  { broken: ['skill_1', 'skill_2'], kept: 'earlier', warned: ['skill_1', 'skill_2'], left: ['pdf'] },
+])(
+  'of a folder and two skills with its name, $kept is kept when $broken cannot be extracted (removed: $removed)',
+  async ({ broken, kept, warned, left, removed }) => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'skilltest-'));
+    const skills = path.join(workdir, 'skills');
+    fs.mkdirSync(path.join(skills, 'pdf', 'earlier'), { recursive: true });
+    const warn = vi.fn();
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      logger: { ...console, warn },
+      fetch: async (url) => {
+        const { pathname } = new URL(String(url));
+        const id = pathname.split('/')[3]!;
+        const name = id === 'skill_0' ? 'other' : 'pdf';
+        if (removed && id === 'skill_2') {
+          fs.rmSync(path.join(skills, removed), { recursive: true, force: true });
+        }
+        if (!pathname.endsWith('/content')) return Response.json({ id: 'skillver_123', name });
+        return new Response(broken.includes(id) ? 'broken' : makeTar([{ name: id, type: '0', body: '' }]));
+      },
+    });
+    const agent = { skills: [0, 1, 2].map((n) => ({ skill_id: `skill_${n}`, version: 'latest' })) };
+
+    try {
+      const cleanup = await setupSkills({ workdir, client, session: { agent } as BetaManagedAgentsSession });
+
+      expect(fs.readdirSync(skills)).toEqual(removed ? ['pdf'] : ['other', 'pdf']);
+      expect(fs.readdirSync(path.join(skills, 'pdf'))).toEqual([kept]);
+      expect(warn.mock.calls.map(([, fields]) => fields.skill_id)).toEqual(warned);
+      await cleanup();
+      expect(fs.readdirSync(skills)).toEqual(left);
+    } finally {
+      fs.rmSync(workdir, { recursive: true, force: true });
+    }
+  },
+);
+
+test('setupSkills replaces a folder that cannot be renamed', async () => {
+  const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'skilltest-'));
+  const pdf = path.join(workdir, 'skills', 'pdf');
+  fs.mkdirSync(path.join(pdf, 'earlier'), { recursive: true });
+  const client = new Anthropic({
+    apiKey: 'my-anthropic-api-key',
+    fetch: async (url) =>
+      String(url).includes('/content') ?
+        new Response(makeTar([{ name: 'SKILL.md', type: '0', body: '' }]))
+      : Response.json({ id: 'skillver_123', name: 'pdf' }),
+  });
+  const agent = { skills: [{ skill_id: 'skill_1', version: 'latest' }] };
+  const { rename } = fs.promises;
+  const spy = vi.spyOn(fs.promises, 'rename').mockImplementation(async (from, to) => {
+    if (from === pdf) throw Object.assign(new Error('cross-device link not permitted'), { code: 'EXDEV' });
+    return rename(from, to);
+  });
+
+  try {
+    await setupSkills({ workdir, client, session: { agent } as BetaManagedAgentsSession });
+
+    expect(fs.readdirSync(pdf)).toEqual(['SKILL.md']);
+  } finally {
+    spy.mockRestore();
+    fs.rmSync(workdir, { recursive: true, force: true });
+  }
 });
 
 describe('setupSkills version resolution', () => {

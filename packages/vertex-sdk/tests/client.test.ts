@@ -1,6 +1,7 @@
 // File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
 import type { Mock } from 'vitest';
+import { Stream } from '@anthropic-ai/sdk/streaming';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { copyClientForHelper } from '@anthropic-ai/sdk/lib/helper-client';
 import { AnthropicVertex } from '../src/client';
@@ -230,6 +231,51 @@ describe('AnthropicVertex', () => {
         `https://us-east5-aiplatform.googleapis.com/v1/projects/test-project/locations/us-east5/publishers/anthropic/models/${createParams.model}:streamRawPredict`,
       );
       expect(JSON.parse(wireInit.body).stream).toBe(true);
+    });
+
+    test.each([
+      {
+        name: 'a failed response',
+        stream: false,
+        respond: () =>
+          new Response('{"type":"error","error":{"type":"invalid_request_error","message":"Bad request"}}', {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          }),
+        endpoint: 'rawPredict',
+      },
+      {
+        name: "a stream's error event",
+        stream: true,
+        respond: () =>
+          new Response(
+            'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+            { status: 200, headers: { 'content-type': 'text/event-stream' } },
+          ),
+        endpoint: 'streamRawPredict',
+      },
+    ])('$name names the URL that was requested', async ({ stream, respond, endpoint }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        // `fetch` records the URL it requested in `Response.url`, which `new Response()` leaves empty.
+        fetch: async (url) => Object.defineProperty(respond(), 'url', { value: String(url) }),
+      });
+
+      const send = async () => {
+        const result = await client.messages.create({ ...createParams, stream });
+        if (result instanceof Stream) {
+          for await (const _ of result) {
+            // consume
+          }
+        }
+      };
+
+      const path = `/v1/projects/test-project/locations/us-east5/publishers/anthropic/models/${createParams.model}:${endpoint}`;
+      await expect(send()).rejects.toMatchObject({
+        message: expect.stringContaining(`path: ${path}`),
+        request: { method: 'post', url: `https://us-east5-aiplatform.googleapis.com${path}` },
+      });
     });
 
     test.each(
@@ -464,6 +510,14 @@ describe('AnthropicVertex', () => {
     test('beta.userProfiles throws an explanatory error', () => {
       expect(() => (newClient().beta as any).userProfiles).toThrow(unavailable);
     });
+  });
+
+  test('beta.organization throws an explanatory error', () => {
+    const client = new AnthropicVertex({ region: 'us-east5', projectId: 'test-project' });
+
+    expect(() => (client.beta as any).organization).toThrow(
+      'The Admin API is not available on `AnthropicVertex`',
+    );
   });
 
   describe('ambient first-party credentials never reach Vertex', () => {

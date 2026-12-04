@@ -1,5 +1,6 @@
 import { type BaseAnthropic } from '../client';
 
+import { APIConnectionError } from './error';
 import { type PromiseOrValue } from '../internal/types';
 import {
   type APIResponseProps,
@@ -60,6 +61,8 @@ export class APIPromise<T> extends Promise<WithRequestID<T>> {
    */
   asResponse(): Promise<Response> {
     return this.responsePromise.then((props) => {
+      // The caller holds this response, so the request is not sent again behind it.
+      props.retry = undefined;
       // A traced API call's span ends with the body. A response read this way, before any parse
       // of its body has begun, may never be parsed, so its span ends now, without the body.
       const span = props.options.__span?.span;
@@ -89,7 +92,8 @@ export class APIPromise<T> extends Promise<WithRequestID<T>> {
     request_id: string | null | undefined;
     workspace_id: string | null | undefined;
   }> {
-    const [data, response] = await Promise.all([this.parse(), this.asResponse()]);
+    const data = await this.parse();
+    const response = await this.asResponse();
     return {
       data,
       response,
@@ -106,18 +110,41 @@ export class APIPromise<T> extends Promise<WithRequestID<T>> {
   }
 
   /**
+   * Parses the response, and sends the request again when its body fails to read on the transport.
+   *
+   * This is the only retry that happens here and not in the request loop. The request is sent when
+   * the method is called, but its body is read only once the caller awaits the promise, and
+   * `.asResponse()` has to return at the headers without reading it. The request loop has ended by
+   * then and cannot know which of the two the caller will pick. The request is never sent again from
+   * here once the caller has taken `.asResponse()`, for a stream or a binary response, whose bodies
+   * the caller reads, or when the response said `x-should-retry: false`. Every other retry, for a
+   * status or for a connection that fails before the headers, stays in the request loop.
+   */
+  private async parseResponseRetrying(props: APIResponseProps): Promise<WithRequestID<T>> {
+    for (;;) {
+      try {
+        return await this.parseResponse(this.#client, props);
+      } catch (err) {
+        if (!(err instanceof APIConnectionError) || !props.retry) throw err;
+        // In place, because every promise for this request holds `props`.
+        Object.assign(props, await props.retry());
+      }
+    }
+  }
+
+  /**
    * Parses the body of an API call. When the call has a span, the span ends with the parse, or,
    * when the parse returns a streamed body, when the application has read that stream.
    */
   private async parseResponseTraced(props: APIResponseProps): Promise<WithRequestID<T>> {
     const call = props.options.__span;
     if (!call) {
-      return this.parseResponse(this.#client, props);
+      return this.parseResponseRetrying(props);
     }
     const { span } = call;
     let data: WithRequestID<T>;
     try {
-      data = await this.parseResponse(this.#client, props);
+      data = await this.parseResponseRetrying(props);
     } catch (error) {
       const result: ApiCallResult = { status: 'error', ...props, error };
       guardTracing(this.#client, () => endApiCallSpan(span, result));

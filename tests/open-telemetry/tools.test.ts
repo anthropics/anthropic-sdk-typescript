@@ -1,7 +1,7 @@
 import { context, trace, SpanKind, SpanStatusCode, type Attributes } from '@opentelemetry/api';
 import { BasicTracerProvider, SamplingDecision, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import Anthropic, { type OpenTelemetryOptions } from '@anthropic-ai/sdk';
-import { SessionToolRunner } from '@anthropic-ai/sdk/lib/tools/SessionToolRunner';
+import type { SessionToolRunner } from '@anthropic-ai/sdk/lib/tools/SessionToolRunner';
 import { setContentAttributes } from '@anthropic-ai/sdk/lib/internal/tracing/content';
 import { mcpTool } from '@anthropic-ai/sdk/helpers/beta/mcp';
 import type { BetaRunnableToolset } from '@anthropic-ai/sdk/lib/tools/BetaRunnableToolset';
@@ -9,7 +9,6 @@ import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError';
 import {
   exporter,
   pathID,
-  provider,
   tracer,
   makeClient,
   json,
@@ -22,6 +21,22 @@ import {
   parentId,
   setUpTracing,
 } from './utils';
+import {
+  CHILD,
+  IMAGE,
+  PRIMARY,
+  call,
+  eachNamed,
+  requiringAction,
+  run,
+  running,
+  timed,
+  tool,
+  type Action,
+  type Call,
+  type RunOptions,
+  type Step,
+} from '../lib/tools/fake-sessions-api';
 import TOOL_SIZE_LIMIT_CASES from './tool-size-limit-cases.json';
 
 setUpTracing();
@@ -1565,576 +1580,186 @@ describe('OpenTelemetry spans', () => {
     });
   });
 
-  test('the Sessions tool runner emits a span for each tool execution', async () => {
-    const events = [
-      { type: 'agent.custom_tool_use', id: 'sevt_1', name: 'get_weather', input: {} },
-      { type: 'agent.custom_tool_use', id: 'sevt_2', name: 'fail', input: {}, session_thread_id: 'sthr_1' },
-      {
-        type: 'agent.tool_use',
-        id: 'sevt_3',
-        name: 'read',
-        toolset_name: 'files',
-        input: {},
-        evaluated_permission: 'allow',
-      },
-      { type: 'agent.custom_tool_use', id: 'sevt_4', name: 'plain', input: {} },
-      { type: 'agent.custom_tool_use', id: 'sevt_6', name: 'picture', input: {} },
-      { type: 'session.status_terminated', id: 'sevt_5' },
-    ];
-    const { client } = makeClient([json({}), json({}), json({}), json({}), json({})]);
-    const fake = {
-      openTelemetry: { traces: { enabled: true, contentMode: 'content', maxContentBytes: 750_000 } },
-      _tracer: provider.getTracer('test'),
-      beta: {
-        sessions: {
-          events: {
-            list: async function* () {},
-            send: client.beta.sessions.events.send.bind(client.beta.sessions.events),
-            stream: async () =>
-              (async function* () {
-                yield* events;
-              })(),
-          },
-        },
-      },
-    };
-    const plainTool = (
-      name: string,
-      run: () => Promise<NonNullable<Anthropic.Beta.BetaToolResultBlockParam['content']>>,
-    ) => ({
-      type: 'custom' as const,
-      name,
-      input_schema: { type: 'object' as const, properties: {} },
-      parse: (input: unknown) => input,
-      run,
-    });
-    const tool = (name: string, run: () => Promise<string>) => ({
-      ...plainTool(name, run),
-      description: `describes ${name}`,
-    });
-
-    let toolSpanId: string | undefined;
-    const runner = new SessionToolRunner('sesn_1', {
-      client: fake as never,
-      maxIdleMs: 0,
-      requestOptions: { openTelemetry: { conversationId: 'conv-3' } },
-      tools: [
-        tool('get_weather', async () => {
-          toolSpanId = trace.getActiveSpan()?.spanContext().spanId;
-          return 'sunny';
-        }),
-        tool('fail', async () => {
-          throw new Error('no');
-        }),
-        tool('read', async () => 'contents'),
-        plainTool('plain', async () => ''),
-        plainTool('picture', async () => [
-          { type: 'text', text: 'a cat' },
-          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aGVsbG8=' } },
-          { type: 'search_result', source: 'https://example.com/cats', title: 'Cats', content: [] },
-        ]),
-      ],
-    });
-    for await (const _ of runner) {
-    }
-
-    // An application-defined tool runs in an anthropic.custom_tool_use span, an agent-toolset
-    // tool in an anthropic.tool_use span.
-    const ok = onlySpan('anthropic.custom_tool_use get_weather');
-    const failed = onlySpan('anthropic.custom_tool_use fail');
-    const agentTool = onlySpan('anthropic.tool_use read');
-    expect(agentTool.attributes).toMatchObject({
-      'gen_ai.tool.name': 'read',
-      'anthropic.toolset.name': 'files',
-      'gen_ai.tool.description': 'describes read',
-      'gen_ai.tool.call.id': 'sevt_3',
-    });
-    // Only an event that has a `toolset_name` gives its span one.
-    expect(ok.attributes).not.toHaveProperty('anthropic.toolset.name');
-    expect(agentTool.status.code).toBe(SpanStatusCode.OK);
-    expect(ok.attributes).toMatchObject({
-      'gen_ai.tool.name': 'get_weather',
-      'gen_ai.tool.description': 'describes get_weather',
-      'gen_ai.tool.call.id': 'sevt_1',
-    });
-    expect(ok.status.code).toBe(SpanStatusCode.OK);
-    // A tool whose definition has no description has none on its span.
-    expect(onlySpan('anthropic.custom_tool_use plain').attributes).not.toHaveProperty(
-      'gen_ai.tool.description',
-    );
-    // The runner calls the tool, so the tool's span is current while it runs.
-    expect(toolSpanId).toBe(ok.spanContext().spanId);
-    expect(failed.status.code).toBe(SpanStatusCode.ERROR);
-    expect(failed.attributes['error.type']).toBe('tool_error');
-    // A tool span has the content of the result event that the runner sends, also of an error
-    // result. The event has a placeholder for an empty result.
-    expect(ok.attributes['anthropic.tool_result.content']).toBe('[{"type":"text","text":"sunny"}]');
-    expect(failed.attributes['anthropic.tool_result.content']).toBe('[{"type":"text","text":"Error: no"}]');
-    expect(agentTool.attributes['anthropic.tool_result.content']).toBe('[{"type":"text","text":"contents"}]');
-    expect(onlySpan('anthropic.custom_tool_use plain').attributes['anthropic.tool_result.content']).toBe(
-      '[{"type":"text","text":"(no output)"}]',
-    );
-    expect(onlySpan('anthropic.custom_tool_use picture').attributes['anthropic.tool_result.content']).toBe(
-      '[{"type":"text","text":"a cat"},{"type":"image"},{"type":"search_result","source":"https://example.com/cats","title":"Cats","content":[],"citations":{"enabled":false}}]',
-    );
-    for (const span of [ok, failed, agentTool]) {
-      expect(span.attributes).not.toHaveProperty('gen_ai.tool.call.result');
-    }
-    // Every tool span has the Session and the conversation ID that the application set, which
-    // wins over the thread ID that only a child thread's call has.
-    const sessionID = pathID('beta.sessions.retrieve', 'session_id');
-    const threadID = pathID('beta.sessions.threads.retrieve', 'thread_id');
-    for (const span of [ok, failed, agentTool]) {
-      expect(span.attributes[sessionID]).toBe('sesn_1');
-      expect(span.attributes['gen_ai.conversation.id']).toBe('conv-3');
-    }
-    // So does the span of each request that sends a tool's result.
-    expect(spans('anthropic.sessions.events.send')).toHaveLength(5);
-    for (const send of spans('anthropic.sessions.events.send')) {
-      expect(send.attributes['gen_ai.conversation.id']).toBe('conv-3');
-    }
-    expect(failed.attributes[threadID]).toBe('sthr_1');
-    expect(ok.attributes).not.toHaveProperty(threadID);
-    expect(agentTool.attributes).not.toHaveProperty(threadID);
-    expect(spans('anthropic.messages.tool_runner')).toHaveLength(0);
-  });
-
-  test('the Sessions tool runner of a client whose spans are disabled does not read the current context', async () => {
-    const events = [
-      { type: 'session.thread_status_running', id: 'sevt_0', session_thread_id: 'sthr_primary' },
-      { type: 'agent.custom_tool_use', id: 'sevt_1', name: 'get_weather', input: {} },
-      { type: 'session.status_terminated', id: 'sevt_2' },
-    ];
-    const sent: unknown[] = [];
-    const fake = {
-      _options: {},
-      beta: {
-        sessions: {
-          events: {
-            list: async function* () {},
-            send: async (_id: string, body: unknown, options: unknown) => void sent.push([body, options]),
-            stream: async () =>
-              (async function* () {
-                yield* events;
-              })(),
-          },
-        },
-      },
-    };
-    const active = vi.spyOn(context, 'active');
-
-    try {
-      const runner = new SessionToolRunner('sesn_1', {
-        client: fake as never,
-        maxIdleMs: 0,
-        tools: [
-          {
-            type: 'custom' as const,
-            name: 'get_weather',
-            input_schema: { type: 'object' as const, properties: {} },
-            parse: (input: unknown) => input,
-            run: async () => 'sunny',
-          },
-        ],
-      });
-      for await (const _ of runner) {
-      }
-
-      expect(active).not.toHaveBeenCalled();
-    } finally {
-      active.mockRestore();
-    }
-    // The result is sent all the same, with no conversation ID worked out for a span.
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject([
-      { events: [{ type: 'user.custom_tool_result', custom_tool_use_id: 'sevt_1' }] },
-      { openTelemetry: { conversationId: undefined } },
-    ]);
-  });
-
-  test("without a conversation ID from the application, a Sessions tool span and the span of the request that sends its result have the event's Session thread ID as their conversation ID", async () => {
-    const { client, requests } = makeClient([json({}), json({})]);
-    const fake = {
-      openTelemetry: client.openTelemetry,
-      _tracer: provider.getTracer('test'),
-      beta: {
-        sessions: {
-          events: {
-            list: async function* () {},
-            send: client.beta.sessions.events.send.bind(client.beta.sessions.events),
-            stream: async () =>
-              (async function* () {
-                yield {
-                  type: 'agent.custom_tool_use',
-                  id: 'sevt_1',
-                  name: 'child',
-                  input: {},
-                  session_thread_id: 'sthr_1',
-                };
-                yield { type: 'agent.custom_tool_use', id: 'sevt_2', name: 'primary', input: {} };
-                yield { type: 'session.status_terminated', id: 'sevt_3' };
-              })(),
-          },
-        },
-      },
-    };
-    const tool = (name: string) => ({
-      type: 'custom' as const,
-      name,
-      input_schema: { type: 'object' as const, properties: {} },
-      parse: (input: unknown) => input,
-      run: async () => 'done',
-    });
-    const runner = new SessionToolRunner('sesn_1', {
-      client: fake as never,
-      maxIdleMs: 0,
-      tools: [tool('child'), tool('primary')],
-    });
-    for await (const _ of runner) {
-    }
-
-    const child = onlySpan('anthropic.custom_tool_use child');
-    expect(child.attributes['gen_ai.conversation.id']).toBe('sthr_1');
-    expect(child.attributes[pathID('beta.sessions.threads.retrieve', 'thread_id')]).toBe('sthr_1');
-    // The event of a call of the primary thread has no thread ID, and the runner has read no status
-    // event of the primary thread, which has it. The Session ID is no substitute.
-    expect(onlySpan('anthropic.custom_tool_use primary').attributes).not.toHaveProperty(
-      'gen_ai.conversation.id',
-    );
-    // The span of the request that sends a tool's result has what the tool's span has.
-    const sends = spans('anthropic.sessions.events.send');
-    expect(requests.map((request) => request.body.events[0].custom_tool_use_id)).toEqual([
-      'sevt_1',
-      'sevt_2',
-    ]);
-    expect(sends.map((send) => send.attributes['gen_ai.conversation.id'])).toEqual(['sthr_1', undefined]);
-  });
-
-  describe("the Sessions tool runner's conversation ID for a tool call of the primary thread", () => {
-    const at = '2026-01-01T00:00:00.000000Z';
+  describe('the Sessions tool runner', () => {
     const THREAD_ID = pathID('beta.sessions.threads.retrieve', 'thread_id');
-    const RUNNING = { type: 'session.status_running', id: 'sevt_running', processed_at: at };
-    const USER_MESSAGE = {
-      type: 'user.message',
-      id: 'sevt_message',
-      content: [{ type: 'text', text: 'hi' }],
-      processed_at: at,
-    };
-    const TERMINATED = { type: 'session.status_terminated', id: 'sevt_terminated', processed_at: at };
-    const threadStatus = (
-      status: 'running' | 'idle',
-      thread: string,
-      more: Record<string, unknown> = {},
-    ) => ({
-      type: `session.thread_status_${status}`,
-      id: `sevt_${status}_${thread}`,
-      agent_name: thread === 'sthr_primary' ? 'coordinator' : 'researcher',
-      processed_at: at,
-      session_thread_id: thread,
-      ...more,
-    });
-    const THREAD_CREATED = {
-      type: 'session.thread_created',
-      id: 'sevt_created',
-      agent_name: 'researcher',
-      processed_at: at,
-      session_thread_id: 'sthr_child',
-    };
-    // Only the event of a child thread's call has a thread ID.
-    const toolUse = (id: string, name: string, thread?: string) => ({
-      type: 'agent.custom_tool_use',
-      id,
-      name,
-      input: {},
-      processed_at: at,
-      ...(thread ? { session_thread_id: thread } : undefined),
-    });
-    const requiresAction = (...ids: string[]) => ({ type: 'requires_action', event_ids: ids });
-    const history = (events: Array<Record<string, unknown>>) => json({ data: events, next_page: null });
-    const tool = (name: string) => ({
-      type: 'custom' as const,
-      name,
-      input_schema: { type: 'object' as const, properties: {} },
-      parse: (input: unknown) => input,
-      run: async () => 'done',
-    });
-    const EVENTS_URL = 'http://localhost:4010/v1/sessions/sesn_1/events';
-    const result = (id: string) => ({
-      events: [
-        {
-          type: 'user.custom_tool_result',
-          custom_tool_use_id: id,
-          is_error: false,
-          content: [{ type: 'text', text: 'done' }],
-        },
-      ],
-    });
+    const recordingContent = { openTelemetry: { traces: { contentMode: 'content' } } } as const;
+    const runSession = (steps: Step[], options: RunOptions<SessionToolRunner> = {}) =>
+      run(steps, { until: 10_000, ...options });
     const conversationIDs = (name: string) =>
       spans(name).map((span) => span.attributes['gen_ai.conversation.id']);
 
-    // The primary thread's own status event, which has its ID, is in the Session's events before the
-    // primary thread's first tool call: in the history, or on the stream of a Session that just began.
-    const beforeTheCall = [RUNNING, threadStatus('running', 'sthr_primary'), USER_MESSAGE];
-    const theCall = [
-      toolUse('sevt_1', 'primary'),
-      threadStatus('idle', 'sthr_primary', { stop_reason: requiresAction('sevt_1') }),
-      {
-        type: 'session.status_idle',
-        id: 'sevt_idle',
-        processed_at: at,
-        stop_reason: requiresAction('sevt_1'),
-      },
-    ];
     test.each([
-      [
-        'the history has the status event of the primary thread',
-        {
-          stream: [TERMINATED],
-          listed: [...beforeTheCall, ...theCall],
-          application: undefined,
-          expected: 'sthr_primary',
-        },
-      ],
-      [
-        'the stream of a Session that just began has the status event of the primary thread',
-        {
-          stream: [...beforeTheCall, ...theCall, TERMINATED],
-          listed: [],
-          application: undefined,
-          expected: 'sthr_primary',
-        },
-      ],
-      [
-        "the application's conversation ID wins over the primary thread's ID",
-        {
-          stream: [TERMINATED],
-          listed: [...beforeTheCall, ...theCall],
-          application: 'conv-app',
-          expected: 'conv-app',
-        },
-      ],
-    ])('%s', async (_name, { stream, listed, application, expected }) => {
-      const { client, requests } = makeClient([sse(stream), history(listed), json({})]);
+      { custom: false, name: 'anthropic.tool_use bash' },
+      { custom: true, name: 'anthropic.custom_tool_use bash' },
+    ])('runs a call in a current span named $name', async ({ custom, name }) => {
+      let current: string | undefined;
+      const bash = tool('bash', async () => (current = trace.getActiveSpan()?.spanContext().spanId) ?? '');
 
-      const runner = client.beta.sessions.events.toolRunner('sesn_1', {
-        maxIdleMs: 0,
-        tools: [tool('primary')],
-        ...(application ? { requestOptions: { openTelemetry: { conversationId: application } } } : undefined),
+      await runSession(requiringAction([call('a', { custom })]), {
+        tools: [{ ...bash, description: 'describes bash' }],
       });
-      for await (const _ of runner) {
-      }
 
-      const span = onlySpan('anthropic.custom_tool_use primary');
-      expect(span.attributes['gen_ai.conversation.id']).toBe(expected);
-      // The event of a call of the primary thread has no thread ID, so neither has the span.
-      expect(span.attributes).not.toHaveProperty(THREAD_ID);
-      expect(conversationIDs('anthropic.sessions.events.send')).toEqual([expected]);
-      // The runner learns the ID from the events that it reads anyway: it opens the stream, reads the
-      // history and sends the result, and makes no other request.
-      expect(requests.map((request) => [request.url, request.body])).toEqual([
-        [`${EVENTS_URL}/stream`, undefined],
-        [`${EVENTS_URL}?limit=1000`, undefined],
-        [EVENTS_URL, result('sevt_1')],
-      ]);
+      const span = onlySpan(name);
+      expect(current).toBe(span.spanContext().spanId);
+      expect(span.status.code).toBe(SpanStatusCode.OK);
+      expect(span.attributes).toMatchObject({
+        'gen_ai.tool.name': 'bash',
+        'gen_ai.tool.description': 'describes bash',
+        'gen_ai.tool.call.id': 'a',
+        [pathID('beta.sessions.retrieve', 'session_id')]: 'sesn_1',
+      });
+      expect(spans('anthropic.messages.tool_runner')).toHaveLength(0);
     });
 
-    test("a child thread's events do not replace the primary thread's ID, and a child thread's call keeps its own", async () => {
-      const { client } = makeClient([
-        sse([
-          threadStatus('idle', 'sthr_child', { stop_reason: { type: 'end_turn' } }),
-          toolUse('sevt_3', 'later'),
-          TERMINATED,
-        ]),
-        history([
-          ...beforeTheCall,
-          THREAD_CREATED,
-          threadStatus('running', 'sthr_child'),
-          toolUse('sevt_1', 'child', 'sthr_child'),
-          toolUse('sevt_2', 'primary'),
-        ]),
-        json({}),
-        json({}),
-        json({}),
-      ]);
+    test.each<[attribute: string, recorded: string | undefined, fields: Partial<Call>]>([
+      ['gen_ai.tool.description', undefined, {}],
+      ['anthropic.toolset.name', undefined, {}],
+      ['anthropic.toolset.name', 'files', { extra: { toolset_name: 'files' } }],
+      [THREAD_ID, undefined, {}],
+      [THREAD_ID, CHILD, { thread: CHILD }],
+    ])('records %s as %s for a call with the fields %j', async (attribute, recorded, fields) => {
+      await runSession(requiringAction([call('a', fields)]));
 
-      const runner = client.beta.sessions.events.toolRunner('sesn_1', {
-        maxIdleMs: 0,
-        tools: [tool('child'), tool('primary'), tool('later')],
-      });
-      for await (const _ of runner) {
-      }
-
-      const child = onlySpan('anthropic.custom_tool_use child');
-      expect(child.attributes['gen_ai.conversation.id']).toBe('sthr_child');
-      expect(child.attributes[THREAD_ID]).toBe('sthr_child');
-      for (const name of ['primary', 'later']) {
-        const span = onlySpan(`anthropic.custom_tool_use ${name}`);
-        expect(span.attributes['gen_ai.conversation.id']).toBe('sthr_primary');
-        expect(span.attributes).not.toHaveProperty(THREAD_ID);
-      }
-      expect(conversationIDs('anthropic.sessions.events.send')).toEqual([
-        'sthr_child',
-        'sthr_primary',
-        'sthr_primary',
-      ]);
+      expect(onlySpan('anthropic.tool_use bash').attributes[attribute]).toBe(recorded);
     });
 
-    test('a runner that could not read the history does not take the primary thread from the stream', async () => {
-      const { client, requests } = makeClient(
-        [
-          // The runner joins a Session whose primary thread is running already, so the first status
-          // event of the stream is a child thread's. The stream then drops.
-          sse([threadStatus('running', 'sthr_child'), toolUse('sevt_1', 'primary')]),
-          json({ type: 'error', error: { type: 'api_error', message: 'no' } }, 500),
-          json({}),
-          // The runner opens the stream again, and now reads the history.
-          sse([toolUse('sevt_2', 'later'), TERMINATED]),
-          history([
-            ...beforeTheCall,
-            THREAD_CREATED,
-            threadStatus('running', 'sthr_child'),
-            toolUse('sevt_1', 'primary'),
-            {
-              type: 'user.custom_tool_result',
-              id: 'sevt_result',
-              custom_tool_use_id: 'sevt_1',
-              processed_at: at,
-            },
-          ]),
-          json({}),
+    test('fails the span of a tool that throws', async () => {
+      await runSession(requiringAction([call('a', { output: 'throw' })]));
+
+      const span = onlySpan('anthropic.tool_use bash');
+      expect(span.status.code).toBe(SpanStatusCode.ERROR);
+      expect(span.attributes['error.type']).toBe('tool_error');
+    });
+
+    test('fails the span of a tool that times out', async () => {
+      await runSession(requiringAction([call('a', { ms: 400_000, abortable: true })]), { until: 335_000 });
+
+      expect(onlySpan('anthropic.tool_use bash').status.code).toBe(SpanStatusCode.ERROR);
+    });
+
+    test.each([
+      { stop: 'abort', status: SpanStatusCode.UNSET },
+      { stop: 'terminate', status: SpanStatusCode.UNSET },
+      { stop: 'interrupt', status: SpanStatusCode.UNSET },
+      { stop: 'closeStream', status: SpanStatusCode.ERROR },
+    ] as const)('gives a tool that fails after $stop the status $status', async ({ stop, status }) => {
+      await runSession([...requiringAction([call('a', { ms: 2_000, output: 'throw' })]), [1_000, stop]]);
+
+      expect(onlySpan('anthropic.tool_use bash').status.code).toBe(status);
+    });
+
+    test.each([
+      { output: async () => 'sunny', recorded: [{ type: 'text', text: 'sunny' }] },
+      { output: async () => '', recorded: [{ type: 'text', text: '(no output)' }] },
+      { output: async () => {}, recorded: [{ type: 'text', text: '(no output)' }] },
+      {
+        output: async () => Promise.reject(new Error('no')),
+        recorded: [{ type: 'text', text: 'Error: no' }],
+      },
+      {
+        output: async () => [IMAGE, { type: 'search_result', source: 'cats', title: 'Cats', content: [] }],
+        recorded: [
+          { type: 'image' },
+          {
+            type: 'search_result',
+            source: 'cats',
+            title: 'Cats',
+            content: [],
+            citations: { enabled: false },
+          },
         ],
-        { logLevel: 'off' },
-      );
-
-      const runner = client.beta.sessions.events.toolRunner('sesn_1', {
-        maxIdleMs: 0,
-        tools: [tool('primary'), tool('later')],
+      },
+      {
+        // The result event has these blocks as the text of their JSON, which a span would keep whole.
+        output: async () => [
+          { type: 'text', text: 'Opened the page.' },
+          { type: 'browser_state', encrypted_content: 'encrypted_0' },
+          { type: 'tool_reference', tool_name: 'get_weather' },
+        ],
+        recorded: [
+          { type: 'text', text: 'Opened the page.' },
+          { type: 'browser_state' },
+          { type: 'tool_reference' },
+        ],
+      },
+    ])('with contentMode: content, records the result $recorded', async ({ output, recorded }) => {
+      await runSession(requiringAction([call('a')]), {
+        clientOptions: recordingContent,
+        tools: [tool('bash', output as never)],
       });
-      for await (const _ of runner) {
-      }
 
-      expect(conversationIDs('anthropic.custom_tool_use primary')).toEqual([undefined]);
-      expect(conversationIDs('anthropic.custom_tool_use later')).toEqual(['sthr_primary']);
-      expect(conversationIDs('anthropic.sessions.events.send')).toEqual([undefined, 'sthr_primary']);
-      expect(requests.map((request) => request.body)).toEqual([
-        undefined,
-        undefined,
-        result('sevt_1'),
-        undefined,
-        undefined,
-        result('sevt_2'),
-      ]);
+      const { attributes } = onlySpan('anthropic.tool_use bash');
+      expect(attributes['anthropic.tool_result.content']).toBe(JSON.stringify(recorded));
+      expect(attributes).not.toHaveProperty('gen_ai.tool.call.result');
     });
-  });
 
-  test('with contentMode: content, a block that the Sessions tool runner sends as its JSON is its type only', async () => {
-    const browserState = {
-      type: 'browser_state',
-      screenshot: { type: 'base64', media_type: 'image/png', data: 'aGVsbG8=' },
-      encrypted_content: 'encrypted_0',
-    };
-    const toolReference = { type: 'tool_reference', tool_name: 'get_weather' };
-    const { client, requests } = makeClient([json({})]);
-    const fake = {
-      openTelemetry: { traces: { enabled: true, contentMode: 'content', maxContentBytes: 750_000 } },
-      _tracer: provider.getTracer('test'),
-      beta: {
-        sessions: {
-          events: {
-            list: async function* () {},
-            send: client.beta.sessions.events.send.bind(client.beta.sessions.events),
-            stream: async () =>
-              (async function* () {
-                yield { type: 'agent.custom_tool_use', id: 'sevt_1', name: 'browse', input: {} };
-                yield { type: 'session.status_terminated', id: 'sevt_2' };
-              })(),
-          },
-        },
-      },
-    };
-    const runner = new SessionToolRunner('sesn_1', {
-      client: fake as never,
-      maxIdleMs: 0,
-      tools: [
-        {
-          type: 'custom' as const,
-          name: 'browse',
-          input_schema: { type: 'object' as const, properties: {} },
-          parse: (input: unknown) => input,
-          run: async () => [{ type: 'text', text: 'Opened the page.' }, browserState, toolReference] as never,
-        },
-      ],
+    test('does not fail a run whose arguments JSON cannot hold', async () => {
+      const addBigInt = async (input: { nested: Record<string, unknown> }) => {
+        input.nested['count'] = 10n;
+        return 'ok';
+      };
+
+      const { calls } = await runSession(requiringAction([call('a', { extra: { input: { nested: {} } } })]), {
+        clientOptions: recordingContent,
+        tools: [tool('bash', addBigInt)],
+      });
+
+      expect(calls).toMatchObject([{ isError: false, posted: true }]);
+      const span = onlySpan('anthropic.tool_use bash');
+      expect(span.status.code).toBe(SpanStatusCode.OK);
+      expect(span.attributes).not.toHaveProperty('gen_ai.tool.call.arguments');
     });
-    const calls = [];
-    for await (const call of runner) {
-      calls.push(call);
-    }
 
-    // The result event cannot hold these blocks, so it has each as the text of its JSON.
-    const result = {
-      type: 'user.custom_tool_result',
-      custom_tool_use_id: 'sevt_1',
-      is_error: false,
-      content: [
-        { type: 'text', text: 'Opened the page.' },
-        { type: 'text', text: JSON.stringify(browserState) },
-        { type: 'text', text: JSON.stringify(toolReference) },
-      ],
-    };
-    expect(requests.map((request) => request.body.events)).toEqual([[result]]);
-    expect(calls.map((call) => call.result)).toEqual([result]);
-    // A span keeps a text block whole, so it has these blocks by their own types, not as their JSON.
-    expect(onlySpan('anthropic.custom_tool_use browse').attributes['anthropic.tool_result.content']).toBe(
-      '[{"type":"text","text":"Opened the page."},{"type":"browser_state"},{"type":"tool_reference"}]',
-    );
-  });
+    test('does not read the current context when the client has spans disabled', async () => {
+      const active = vi.spyOn(context, 'active');
+      onTestFinished(() => active.mockRestore());
 
-  test('tool content that JSON cannot hold is not recorded and does not fail the run', async () => {
-    const debug = vi.fn();
-    const fake = {
-      openTelemetry: { traces: { enabled: true, contentMode: 'content', maxContentBytes: 750_000 } },
-      _tracer: provider.getTracer('test'),
-      logger: { debug, info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-      logLevel: 'debug',
-      beta: {
-        sessions: {
-          events: {
-            list: async function* () {},
-            send: async () => ({}),
-            stream: async () =>
-              (async function* () {
-                yield { type: 'agent.custom_tool_use', id: 'sevt_1', name: 'count', input: {} };
-                yield { type: 'session.status_terminated', id: 'sevt_2' };
-              })(),
-          },
-        },
-      },
-    };
-    const runner = new SessionToolRunner('sesn_1', {
-      client: fake as never,
-      maxIdleMs: 0,
-      tools: [
-        {
-          type: 'custom' as const,
-          name: 'count',
-          description: 'count',
-          input_schema: { type: 'object' as const, properties: {} },
-          parse: (input: unknown) => input,
-          // A BigInt has no JSON form.
-          run: async () => [{ type: 'text', text: 10n }] as never,
-        },
-      ],
+      const { calls } = await runSession(requiringAction([call('a')]), {
+        clientOptions: { openTelemetry: false },
+      });
+
+      expect(calls).toMatchObject([{ posted: true }]);
+      expect(active).not.toHaveBeenCalled();
     });
-    const calls = [];
-    for await (const call of runner) {
-      calls.push(call);
-    }
 
-    expect(calls.map((call) => call.isError)).toEqual([false]);
-    const span = onlySpan('anthropic.custom_tool_use count');
-    expect(span.status.code).toBe(SpanStatusCode.OK);
-    expect(span.attributes).not.toHaveProperty('anthropic.tool_result.content');
-    expect(span.attributes).not.toHaveProperty('gen_ai.conversation.id');
-    expect(debug).toHaveBeenCalledWith('could not record the tool run on its span', expect.any(TypeError));
+    test.each([
+      'anthropic.sessions.events.stream',
+      'anthropic.sessions.retrieve',
+      'anthropic.sessions.events.list',
+    ])('gives the span %s the conversation ID that the application set', async (name) => {
+      await runSession([], { requestOptions: { openTelemetry: { conversationId: 'conv-app' } } });
+
+      expect(conversationIDs(name)).toEqual(['conv-app']);
+    });
+
+    const [A, CHILD_A] = [call('a'), call('a', { thread: CHILD })];
+    const afterLostStart = (...then: Action[]) => timed(1_000, [['lose'], ['startTurn'], ...then]);
+    const confirmedCall: Action[] = [
+      ['emitCalls', call('a', { permission: 'ask' })],
+      ['requireAction'],
+      ['confirm', 'a', 'allow'],
+      ['processInput'],
+    ];
+
+    eachNamed<[Step[], recorded: string | undefined, setByTheApplication?: string]>({
+      'the primary thread, for a call in the history': [requiringAction([A]), PRIMARY],
+      'the primary thread, for a call on the stream': [requiringAction([A], 1_000), PRIMARY],
+      'a subagent, for a call in the history': [requiringAction([CHILD_A]), CHILD],
+      'a subagent, for a call on the stream': [requiringAction([CHILD_A], 1_000), CHILD],
+      'the application, for a call of the primary thread': [requiringAction([A]), 'conv-app', 'conv-app'],
+      'the application, for a call of a subagent': [requiringAction([CHILD_A]), 'conv-app', 'conv-app'],
+      'the first thread with a status event': [[...running(CHILD), [0, 'emitCalls', A]], PRIMARY],
+      'the primary thread when only an idle names it': [afterLostStart(...confirmedCall), PRIMARY],
+      'the primary thread when only a reschedule names it': [
+        afterLostStart(['reschedule'], ['lose'], ['resume'], ['emitCalls', A]),
+        PRIMARY,
+      ],
+      'no thread before the primary thread is known': [afterLostStart(['emitCalls', A]), undefined],
+    })('gives the tool and send spans the conversation ID of %s', async (_, steps, id, conversationId) => {
+      await runSession(steps, { requestOptions: { openTelemetry: { conversationId } } });
+
+      expect(conversationIDs('anthropic.tool_use bash')).toEqual([id]);
+      expect(conversationIDs('anthropic.sessions.events.send')).toEqual([id]);
+    });
   });
 });

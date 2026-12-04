@@ -104,6 +104,18 @@ export class OrganizationTypeNotSupportedError extends BadRequestError {
 }
 
 /**
+ * Anthropic has turned off URL image and document sources, the `web_fetch` tool
+ * and `mcp_servers` for the organization, so the request cannot use them.
+ */
+export class OrganizationURLFetchDisabledError extends BadRequestError {
+  declare readonly errorCode: 'organization_url_fetch_disabled';
+  declare readonly details: OrganizationURLFetchDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'OrganizationURLFetchDisabledError';
+}
+
+/**
  * The endpoint serves only organizations that belong to a parent organization, and
  * this organization belongs to none.
  */
@@ -258,6 +270,18 @@ export class CMEKKeyUnreachableError extends ServiceUnavailableError {
   static override readonly _errorName: string = 'CMEKKeyUnreachableError';
 }
 
+/**
+ * This workspace isn't ready yet: it's still being connected to its storage. Try
+ * again in a minute.
+ */
+export class StorageNotReadyError extends ServiceUnavailableError {
+  declare readonly errorCode: 'storage_not_ready';
+  declare readonly details: StorageNotReadyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'StorageNotReadyError';
+}
+
 export interface APIErrorObject {
   /**
    * A human-readable explanation of the error. Its wording can change, so don't
@@ -376,6 +400,7 @@ export type ErrorDetails =
   | MessagesAPI.CompactionToolChangesMismatchErrorDetails
   | MessagesAPI.ImageDimensionsTooLargeErrorDetails
   | OrganizationOnHoldErrorDetails
+  | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
   | RequestBodyEncodingUnsupportedErrorDetails
   | MessagesAPI.ThreadAlreadyContinuedErrorDetails
@@ -396,6 +421,7 @@ export type ErrorDetails =
   | EnforcedSpendLimitReachedErrorDetails
   | RampLimitExceededErrorDetails
   | CMEKKeyUnreachableErrorDetails
+  | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails
   | WorkspaceHumanReviewDisabledErrorDetails
   | FilesAPI.StorageQuotaExceededErrorDetails
@@ -404,6 +430,7 @@ export type ErrorDetails =
   | CMEKContextUnavailableErrorDetails
   | APIKeysAPI.OrgAPIKeyLimitExceededErrorDetails
   | APIKeysAPI.WorkspaceAPIKeyLimitExceededErrorDetails
+  | OrganizationAPI.APIKeyRequesterUnconfirmedErrorDetails
   | SandboxEgressRestrictedErrorDetails
   | UserProfilesAPI.UserProfileNotFoundErrorDetails
   | ExternalKeysAPI.ExternalKeyInWorkspacePolicyErrorDetails
@@ -423,6 +450,7 @@ export type ErrorDetails =
   | ExternalKeysAPI.ExternalKeyChangedErrorDetails
   | WorkspacesAPI.WorkspaceCreatedIncompleteErrorDetails
   | WorkspacesAPI.StorageProfileMismatchErrorDetails
+  | WorkspacesAPI.UserProfileClearedErrorDetails
   | OrganizationAPI.ChangeOutcomeUnknownErrorDetails
   | WorkspacesAPI.StorageAttachedDuringArchiveErrorDetails
   | WorkspacesAPI.WorkspaceMemberLimitExceededErrorDetails
@@ -445,6 +473,14 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaExternalStorageInUseErrorDetails
   | ExternalStorageAPI.BetaExternalStorageInWorkspacePolicyErrorDetails
   | ExternalStorageAPI.BetaStorageVerificationFailedErrorDetails
+  | BetaAPI.BetaCMEKNotApprovedErrorDetails
+  | BetaAPI.BetaExternalKeyNotFoundErrorDetails
+  | BetaAPI.BetaExternalKeyProviderMismatchErrorDetails
+  | BetaAPI.BetaGCPProjectNotVerifiedErrorDetails
+  | BetaAPI.BetaRegionNotSupportedErrorDetails
+  | BetaAPI.BetaStorageNotApprovedErrorDetails
+  | BetaAPI.BetaGCPProjectControlledByAnotherOrganizationErrorDetails
+  | BetaAPI.BetaStorageInUseErrorDetails
   | OrganizationUsersAPI.BetaCannotSignOutPrimaryOwnerErrorDetails
   | OrganizationUsersAPI.BetaCannotSignOutSelfErrorDetails
   | BetaAPI.BetaOrganizationNotEnrolledInBetaErrorDetails
@@ -462,6 +498,8 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaStorageProfileStillRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageChangedConcurrentlyErrorDetails
   | OrganizationWorkspacesAPI.BetaWorkspaceChangedConcurrentlyErrorDetails
+  | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
+  | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails
   | BetaAPI.BetaUnsupportedCharsetErrorDetails
   | PluginsAPI.BetaPluginNameTakenErrorDetails
@@ -596,6 +634,14 @@ export interface OrganizationTypeNotSupportedErrorDetails {
   error_code: 'organization_type_not_supported';
 }
 
+/**
+ * Anthropic has turned off URL image and document sources, the `web_fetch` tool
+ * and `mcp_servers` for the organization, so the request cannot use them.
+ */
+export interface OrganizationURLFetchDisabledErrorDetails {
+  error_code: 'organization_url_fetch_disabled';
+}
+
 export interface OverloadedErrorObject {
   /**
    * A human-readable explanation of the error. Its wording can change, so don't
@@ -679,6 +725,14 @@ export interface RequestBodyTooLargeAfterDecodingErrorDetails {
  */
 export interface SandboxEgressRestrictedErrorDetails {
   error_code: 'sandbox_egress_restricted';
+}
+
+/**
+ * This workspace isn't ready yet: it's still being connected to its storage. Try
+ * again in a minute.
+ */
+export interface StorageNotReadyErrorDetails {
+  error_code: 'storage_not_ready';
 }
 
 /**

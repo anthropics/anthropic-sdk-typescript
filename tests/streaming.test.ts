@@ -1,6 +1,10 @@
 import assert from 'assert';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import vm from 'node:vm';
+import Anthropic from '@anthropic-ai/sdk';
 import { Stream, _iterSSEMessages, type ServerSentEvent } from '@anthropic-ai/sdk/core/streaming';
-import { APIError } from '@anthropic-ai/sdk/core/error';
+import { APIConnectionError, APIError } from '@anthropic-ai/sdk/core/error';
 import { ReadableStreamFrom } from '@anthropic-ai/sdk/internal/shims';
 
 async function decode(body: AsyncGenerator<Buffer>): Promise<ServerSentEvent[]> {
@@ -360,6 +364,218 @@ describe('streaming decoding', () => {
   });
 });
 
+describe('streaming decoding of split and invalid input', () => {
+  // Chunks are latin1, so each character is one byte: '\xd0' is the byte 0xd0.
+  test.each<{ name: string; chunks: string[]; events: ServerSentEvent[] }>([
+    {
+      name: 'invalid bytes before a line end',
+      chunks: ['data: a\xffb\xff\n\n'],
+      events: [{ event: null, data: 'a\ufffdb\ufffd', raw: ['data: a\ufffdb\ufffd'] }],
+    },
+    {
+      name: 'truncated character before a line end',
+      chunks: ['data: a\xe2\x80\ndata: b\n\n'],
+      events: [{ event: null, data: 'a\ufffd\nb', raw: ['data: a\ufffd', 'data: b'] }],
+    },
+    {
+      name: 'truncated character at a chunk end',
+      chunks: ['data: a\xe2\x80', '\ndata: b\n\n'],
+      events: [{ event: null, data: 'a\ufffd\nb', raw: ['data: a\ufffd', 'data: b'] }],
+    },
+    {
+      name: 'truncated character before a carriage return',
+      chunks: ['data: a\xe2\x80', '\rdata: b\n\n'],
+      events: [{ event: null, data: 'a\ufffd\nb', raw: ['data: a\ufffd', 'data: b'] }],
+    },
+    {
+      name: 'truncated character in an unfinished event',
+      chunks: ['data: 1\n\n', 'data: 2\xe2\x80'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'truncated character after the last event',
+      chunks: ['data: 1\r\r', '\xe2\x80'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'byte order mark and truncated character are not a blank line',
+      chunks: ['data: 1\n', '\xef\xbb\xbf\xe2\x80'],
+      events: [],
+    },
+    {
+      name: 'byte order mark across chunks',
+      chunks: ['\xef', '\xbb', '\xbfdata: 1\n\n'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      // The server-sent events spec drops a byte order mark only at the start of the stream, but this
+      // decoder drops one at the start of any line.
+      name: 'later byte order mark across chunks',
+      chunks: ['data: 1\n\xef\xbb', '\xbfdata: 2\n\n'],
+      events: [{ event: null, data: '1\n2', raw: ['data: 1', 'data: 2'] }],
+    },
+    {
+      name: 'empty chunks around line ends',
+      chunks: ['', 'data: 1', '', '\n', '', '\n', ''],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'empty chunk inside a character',
+      chunks: ['data: \xd0', '', '\xb8\n\n'],
+      events: [{ event: null, data: 'и', raw: ['data: и'] }],
+    },
+    {
+      name: 'empty chunk inside a two-byte line end',
+      chunks: ['data: 1\r', '', '\ndata: 2\n\n'],
+      events: [{ event: null, data: '1\n2', raw: ['data: 1', 'data: 2'] }],
+    },
+    {
+      name: 'carriage returns around a chunk end',
+      chunks: ['data: 1\r', '\rdata: 2\n\n'],
+      events: [
+        { event: null, data: '1', raw: ['data: 1'] },
+        { event: null, data: '2', raw: ['data: 2'] },
+      ],
+    },
+    {
+      name: 'last chunk is only a carriage return',
+      chunks: ['data: 1\r', '\r'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+    {
+      name: 'last line ended by a carriage return',
+      chunks: ['data: 1\n\n', 'data: 2\r'],
+      events: [{ event: null, data: '1', raw: ['data: 1'] }],
+    },
+  ])('$name', async ({ chunks, events }) => {
+    async function* body(): AsyncGenerator<Buffer> {
+      for (const chunk of chunks) yield Buffer.from(chunk, 'latin1');
+    }
+
+    expect(await decode(body())).toEqual(events);
+  });
+
+  test('a long line over many chunks', async () => {
+    const line = 'data: ' + 'известни '.repeat(1000);
+    const bytes = Buffer.from(line + '\n\n');
+
+    async function* body(): AsyncGenerator<Buffer> {
+      for (let i = 0; i < bytes.length; i += 7) yield bytes.subarray(i, i + 7);
+    }
+
+    expect(await decode(body())).toEqual([{ event: null, data: line.slice(6), raw: [line] }]);
+  });
+});
+
+// A \r at the end of a chunk may be half of a \r\n, so an event ending that way is held until
+// more input or the end of the stream. No case here ends that way.
+test.each<{ name: string; chunk: string; events: ServerSentEvent[] }>([
+  {
+    name: 'line feeds',
+    chunk: 'data: 1\n\ndata: 2\n\n',
+    events: [
+      { event: null, data: '1', raw: ['data: 1'] },
+      { event: null, data: '2', raw: ['data: 2'] },
+    ],
+  },
+  {
+    name: 'carriage return line feeds',
+    chunk: 'data: 1\r\n\r\ndata: 2\r\n\r\n',
+    events: [
+      { event: null, data: '1', raw: ['data: 1'] },
+      { event: null, data: '2', raw: ['data: 2'] },
+    ],
+  },
+  {
+    name: 'a carriage return inside the event',
+    chunk: 'event: a\rdata: 1\n\n',
+    events: [{ event: 'a', data: '1', raw: ['event: a', 'data: 1'] }],
+  },
+  {
+    name: 'part of a character after the event',
+    chunk: 'data: 1\n\n\xd0',
+    events: [{ event: null, data: '1', raw: ['data: 1'] }],
+  },
+])('events are yielded before the next chunk arrives: $name', async ({ chunk, events }) => {
+  async function* body(): AsyncGenerator<Buffer> {
+    yield Buffer.from(chunk, 'latin1');
+    await new Promise(() => {});
+  }
+
+  const stream = _iterSSEMessages(new Response(ReadableStreamFrom(body())), new AbortController())[
+    Symbol.asyncIterator
+  ]();
+
+  // The next chunk never arrives, so a decoder that waits for it fails this test by timing out.
+  for (const event of events) {
+    expect((await stream.next()).value).toEqual(event);
+  }
+});
+
+describe('a stream whose connection is cut', () => {
+  let server: http.Server;
+  let url: string;
+  let open: http.ServerResponse;
+
+  beforeEach(async () => {
+    server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('event: completion\ndata: {"foo":true}\n\n');
+      open = res;
+    });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    url = `http://localhost:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterEach(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+
+  test('raises an APIConnectionError when the server drops it', async () => {
+    const events = _iterSSEMessages(await fetch(url), new AbortController());
+    expect((await events.next()).value).toMatchObject({ event: 'completion' });
+
+    open.destroy();
+
+    const error = await events.next().catch((err) => err);
+    expect(error).toBeInstanceOf(APIConnectionError);
+    expect(error.cause).toBeInstanceOf(TypeError);
+  });
+
+  test('raises the abort as it is when the caller aborts it', async () => {
+    const controller = new AbortController();
+    const events = _iterSSEMessages(await fetch(url, { signal: controller.signal }), controller);
+    expect((await events.next()).value).toMatchObject({ event: 'completion' });
+
+    controller.abort();
+
+    const error = await events.next().catch((err) => err);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(error).not.toBeInstanceOf(APIConnectionError);
+  });
+
+  test('raises an APIConnectionError when the error comes from another realm', async () => {
+    const error = vm.runInNewContext('new TypeError("terminated")');
+    const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+    const events = _iterSSEMessages(new Response(body), new AbortController());
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(APIConnectionError);
+    expect(raised.cause).toMatchObject({ name: 'TypeError' });
+  });
+
+  test('a body that is already locked fails with its own error', async () => {
+    const response = new Response('event: completion\ndata: {"foo":true}\n\n');
+    response.body!.getReader();
+    const events = _iterSSEMessages(response, new AbortController());
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(TypeError);
+    expect(raised).not.toBeInstanceOf(APIConnectionError);
+  });
+});
+
 test('skips events without data', async () => {
   async function* body(): AsyncGenerator<Buffer> {
     yield Buffer.from('event: foo\n');
@@ -388,15 +604,67 @@ test('skips events without data', async () => {
   expect(events).toEqual([{ foo: true }, { bar: false }]);
 });
 
+test.each([
+  [
+    '',
+    'http://localhost:5000/foo?bar=baz',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, path: /foo, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
+  ],
+  [
+    'https://example.com:8443/qux?token=my-fake-token',
+    'https://example.com:8443/qux?bar=baz',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, path: /qux, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
+  ],
+  [
+    '/qux?token=my-fake-token',
+    'http://localhost:5000/qux?bar=baz',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, path: /qux, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
+  ],
+])('error handling for a request whose response has the URL %j', async (responseURL, requestURL, message) => {
+  async function* body(): AsyncGenerator<Buffer> {
+    yield Buffer.from('event: error\n');
+    yield Buffer.from(
+      'data: {"error":{"message":"Something went wrong.","details":{"error_code":"example_error_code_in_body","retry_after":3},"type":"example_type_in_body"},"request_id":"example_request_id_in_body"}',
+    );
+    yield Buffer.from('\n\n');
+  }
+
+  const response = new Response(await ReadableStreamFrom(body()), {
+    headers: { 'request-id': 'example_request_id_in_header' },
+  });
+  Object.defineProperty(response, 'url', { value: responseURL });
+  const client = new Anthropic({
+    baseURL: 'http://localhost:5000/',
+    apiKey: 'my-anthropic-api-key',
+    maxRetries: 0,
+    fetch: async () => response,
+  });
+  const stream = await client.post<Stream<unknown>>('/foo', { query: { bar: 'baz' }, stream: true });
+
+  const err = expect(
+    (async () => {
+      for await (const _event of stream) {
+      }
+    })(),
+  ).rejects;
+
+  await err.toHaveProperty('message', message);
+  await err.toHaveProperty('request', { method: 'post', url: requestURL });
+});
+
 test('error handling', async () => {
   async function* body(): AsyncGenerator<Buffer> {
     yield Buffer.from('event: error\n');
-    yield Buffer.from('data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}');
+    yield Buffer.from(
+      'data: {"error":{"message":"Something went wrong.","details":{"error_code":"example_error_code_in_body","retry_after":3},"type":"example_type_in_body"},"request_id":"example_request_id_in_body"}',
+    );
     yield Buffer.from('\n\n');
   }
 
   const stream = Stream.fromSSEResponse(
-    new Response(await ReadableStreamFrom(body())),
+    new Response(await ReadableStreamFrom(body()), {
+      headers: { 'request-id': 'example_request_id_in_header' },
+    }),
     new AbortController(),
   );
 
@@ -407,8 +675,9 @@ test('error handling', async () => {
     })(),
   ).rejects;
 
-  await err.toMatchInlineSnapshot(
-    `[APIError: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}]`,
+  await err.toHaveProperty(
+    'message',
+    'Something went wrong. (error_code: example_error_code_in_body, request_id: example_request_id_in_header, type: example_type_in_body)\n\n{\n  "error_code": "example_error_code_in_body",\n  "retry_after": 3\n}',
   );
   await err.toBeInstanceOf(APIError);
 });

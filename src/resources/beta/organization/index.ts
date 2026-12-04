@@ -61,12 +61,16 @@ export {
   type BetaAnalyticsPluginGroupBy,
   type BetaAnalyticsProductFilter,
   type BetaAnalyticsProjectActivity,
+  type BetaAnalyticsProjectCreatorActor,
   type BetaAnalyticsProjectGroupBy,
   type BetaAnalyticsReportUserActor,
   type BetaAnalyticsScienceMetrics,
   type BetaAnalyticsServerToolUse,
   type BetaAnalyticsServiceAccountActor,
   type BetaAnalyticsServiceTier,
+  type BetaAnalyticsSessionProjectActivity,
+  type BetaAnalyticsSessionProjectGroupBy,
+  type BetaAnalyticsSessionProjectStatus,
   type BetaAnalyticsSingleDayActivitySummary,
   type BetaAnalyticsSkillActivity,
   type BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,
@@ -96,6 +100,7 @@ export {
   type BetaAnalyticsSingleDayActivitySummariesPageCursor,
   type BetaAnalyticsUserActivitiesPageCursor,
   type BetaAnalyticsProjectActivitiesPageCursor,
+  type BetaAnalyticsSessionProjectActivitiesPageCursor,
   type BetaAnalyticsConnectorActivitiesPageCursor,
   type BetaAnalyticsPluginActivitiesPageCursor,
   type BetaAnalyticsSkillActivitiesPageCursor,
@@ -109,6 +114,8 @@ export {
   BetaApprovalRequiredError,
   BetaHumanReviewNotAvailableError,
   BetaOrganizationNotEligibleError,
+  BetaReportPageTooLargeError,
+  BetaTooManyReportGroupsError,
   BetaAuthorizationCheckUnavailableError,
   Organization,
   type BetaApprovalRequiredErrorDetails,
@@ -117,6 +124,8 @@ export {
   type BetaOrganization,
   type BetaOrganizationNotEligibleErrorDetails,
   type BetaOrganizationRole,
+  type BetaReportPageTooLargeErrorDetails,
+  type BetaTooManyReportGroupsErrorDetails,
 } from './organization';
 export {
   BetaBundleAttachmentNotSupportedError,
@@ -382,6 +391,7 @@ export {
   type PluginMarketplaceValidateRepositoryParams,
   type BetaPluginMarketplacesPageCursor,
 } from './plugin-marketplaces';
+export { Providers } from './providers/index';
 export {
   RBACRoles,
   type BetaRBACRole,

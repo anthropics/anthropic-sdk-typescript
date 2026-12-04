@@ -28,7 +28,7 @@ export class Invites extends APIResource {
    * ```ts
    * const betaOrganizationInvite =
    *   await client.beta.organization.invites.create({
-   *     email: 'user@emaildomain.com',
+   *     email: 'user@example.com',
    *     role: 'user',
    *   });
    * ```

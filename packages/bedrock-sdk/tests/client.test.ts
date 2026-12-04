@@ -1,5 +1,6 @@
 import type { Mock } from 'vitest';
 import { getAuthHeaders } from '@anthropic-ai/bedrock-sdk/core/auth';
+import { Bedrock } from '@anthropic-ai/sdk/resources/beta/bedrock/bedrock';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { copyClientForHelper } from '@anthropic-ai/sdk/lib/helper-client';
 import AnthropicBedrock from '../src';
@@ -747,6 +748,132 @@ describe('AnthropicBedrock user profiles', () => {
     expect(() => clone.userProfiles).toThrow(unavailable);
     expect(() => (clone.beta as any).userProfiles).toThrow(unavailable);
   });
+});
+
+describe('AnthropicBedrock resources that only Amazon Bedrock has', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    async () => new Response('{}', { headers: { 'content-type': 'application/json' } }),
+  );
+  const agentParams = {
+    model: 'global.anthropic.claude-sonnet-5-5',
+    name: 'My First Agent',
+    execution_identity: {
+      type: 'aws_role' as const,
+      role_arn: 'arn:aws:iam::111122223333:role/ExampleAgentRole',
+    },
+  };
+  const messageParams = {
+    model: 'global.anthropic.claude-sonnet-5-5',
+    max_tokens: 1,
+    messages: [{ role: 'user' as const, content: 'Hello' }],
+  };
+  const gateway = 'https://gateway.example.com';
+
+  beforeEach(() => {
+    fetch.mockClear();
+    (getAuthHeaders as Mock).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test.each(Object.entries(new Bedrock(new AnthropicBedrock({ apiKey: 'test-key' }))))(
+    'beta.%s is that of the generated class',
+    (name, value) => {
+      const client = new AnthropicBedrock({ apiKey: 'test-key' });
+
+      expect(client.beta).toHaveProperty(name, expect.any(value.constructor));
+    },
+  );
+
+  test.each([
+    {
+      name: 'derived from the region',
+      bedrock: 'https://bedrock.eu-west-1.amazonaws.com/anthropic',
+      runtime: 'https://bedrock-runtime.eu-west-1.amazonaws.com',
+    },
+    { name: 'from the baseURL option', baseURL: gateway, bedrock: gateway, runtime: gateway },
+    {
+      name: 'from a baseURL option that ends in /anthropic',
+      baseURL: `${gateway}/anthropic`,
+      bedrock: `${gateway}/anthropic`,
+      runtime: `${gateway}/anthropic`,
+    },
+    { name: 'from ANTHROPIC_BEDROCK_BASE_URL', env: gateway, bedrock: gateway, runtime: gateway },
+  ])('a client and its copy send to a base URL $name', async ({ env, baseURL, bedrock, runtime }) => {
+    vi.stubEnv('ANTHROPIC_BEDROCK_BASE_URL', env);
+    const client = new AnthropicBedrock({ awsRegion: 'eu-west-1', apiKey: 'test-key', fetch, baseURL });
+    vi.unstubAllEnvs();
+    const copy = client.withOptions({});
+
+    await client.beta.agents.list({ limit: 1 });
+    await client.beta.files.list({ limit: 1 });
+    await copy.beta.agents.list({ limit: 1 });
+    await copy.beta.files.list({ limit: 1 });
+    await client.messages.create(messageParams);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${bedrock}/v1/agents?limit=1`,
+      `${runtime}/v1/files?limit=1`,
+      `${bedrock}/v1/agents?limit=1`,
+      `${runtime}/v1/files?limit=1`,
+      `${runtime}/model/${messageParams.model}/invoke`,
+    ]);
+  });
+
+  test('a copy given a base URL sends to it', async () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
+
+    await client.withOptions({ baseURL: gateway }).beta.agents.list();
+
+    expect(fetch.mock.calls[0]![0]).toBe(`${gateway}/v1/agents`);
+  });
+
+  test('the version and the betas stay in the headers, and the body is as given', async () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
+
+    await client.beta.agents.create(agentParams);
+
+    const init = fetch.mock.calls[0]![1]!;
+    const headers = new Headers(init.headers);
+    expect(init.body).toBe(JSON.stringify(agentParams));
+    expect(headers.has('anthropic-version')).toBe(true);
+    expect(headers.get('anthropic-beta')).toBe('managed-agents-2026-04-01');
+    expect(headers.get('authorization')).toBe('Bearer test-key');
+  });
+
+  test('SigV4 signing covers the URL that is sent', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'eu-west-1',
+      apiKey: null,
+      awsAccessKey: 'access-key',
+      awsSecretKey: 'secret-key',
+      fetch,
+    });
+
+    await client.beta.agents.create(agentParams);
+
+    expect(getAuthHeaders).toHaveBeenCalledWith(
+      expect.objectContaining({ body: JSON.stringify(agentParams) }),
+      expect.objectContaining({
+        url: 'https://bedrock.eu-west-1.amazonaws.com/anthropic/v1/agents',
+        regionName: 'eu-west-1',
+      }),
+    );
+  });
+});
+
+test('beta.organization throws an explanatory error', () => {
+  const client = new AnthropicBedrock({
+    awsAccessKey: 'access-key',
+    awsSecretKey: 'secret-key',
+    awsRegion: 'us-east-1',
+  });
+
+  expect(() => (client.beta as any).organization).toThrow(
+    'The Admin API is not available on `AnthropicBedrock`',
+  );
 });
 
 describe('AnthropicBedrock user agent', () => {

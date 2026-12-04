@@ -1,6 +1,6 @@
 {
   "name": "@anthropic-ai/sdk",
-  "version": "1.13.0",
+  "version": "1.17.0",
   "description": "The official TypeScript library for the Anthropic API",
   "author": "Anthropic <support@anthropic.com>",
   "types": "dist/index.d.ts",
@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.4.1",
-    "standardwebhooks": "^1.0.0",
+    "standardwebhooks": ">=1.0.0 <1.4.0",
     "json-schema-to-ts": "^3.1.1"
   },
   "peerDependencies": {

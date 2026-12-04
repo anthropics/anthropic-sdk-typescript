@@ -12,6 +12,14 @@ export class AnthropicError extends Error {
   }
 }
 
+/**
+ * Thrown when the client can't resolve credentials for a request.
+ */
+export class CredentialsError extends AnthropicError {
+  /** @internal */
+  static override readonly _errorName: string = 'CredentialsError';
+}
+
 export class APIError<
   TStatus extends number | undefined = number | undefined,
   THeaders extends Headers | undefined = Headers | undefined,
@@ -58,19 +66,24 @@ export class APIError<
    */
   readonly details: Shared.ErrorDetails | null;
 
+  #request: APIErrorOptions['request'];
+
   constructor(
     status: TStatus,
     error: TError,
     message: string | undefined,
     headers: THeaders,
     type?: Shared.ErrorType | null,
+    options?: APIErrorOptions,
   ) {
-    super(`${APIError.makeMessage(status, error, message)}`);
+    const request = withoutCredentials(options?.request);
+    super(`${APIError.makeMessage(status, error, message, headers, request)}`);
     this.status = status;
     this.headers = headers;
     this.requestID = headers?.get('request-id');
     this.workspaceID = headers?.get('anthropic-workspace-id');
     this.error = error;
+    this.#request = request;
     const body = (error ?? {}) as any;
     this.apiMessage = body.error?.message ?? null;
     this.type = type ?? body.error?.type ?? null;
@@ -80,25 +93,63 @@ export class APIError<
     this.details = body.error?.details ?? null;
   }
 
-  private static makeMessage(status: number | undefined, error: any, message: string | undefined) {
+  /**
+   * The method and URL of the request that caused the error. The client built
+   * them, except that the URL's origin and path come from `Response.url` if it is
+   * set, which shows where a redirect or a rewritten URL led. The URL has no
+   * username or password. `undefined` if the error was given no request, or one
+   * whose URL isn't absolute.
+   */
+  get request(): APIErrorOptions['request'] {
+    return this.#request;
+  }
+
+  private static makeMessage(
+    status: number | undefined,
+    error: any,
+    message: string | undefined,
+    headers: Headers | undefined,
+    request: APIErrorOptions['request'],
+  ) {
+    const body = (error ?? {}) as any;
+    const apiMessage = body.error?.message;
+
     const msg =
-      error?.message ?
+      typeof apiMessage === 'string' && apiMessage ? apiMessage
+      : error?.message ?
         typeof error.message === 'string' ?
           error.message
         : JSON.stringify(error.message)
       : error ? JSON.stringify(error)
       : message;
 
+    const values = [
+      ['error_code', body.error?.details?.error_code],
+      ['request_id', headers?.get('request-id') || body.request_id],
+      ['path', request && new URL(request.url).pathname],
+      ['type', body.error?.type],
+    ].flatMap(([label, value]) => (typeof value === 'string' && value ? [`${label}: ${value}`] : []));
+    const brackets = values.length ? ` (${values.join(', ')})` : '';
+    const details = body.error?.details;
+    const hasMoreThanCode =
+      details != null &&
+      (typeof details !== 'object' ||
+        Array.isArray(details) ||
+        Object.keys(details).some((key) => key !== 'error_code'));
+    // A body that stands in for the message already shows the details.
+    const suffix =
+      msg === apiMessage && hasMoreThanCode ? `${brackets}\n\n${JSON.stringify(details, null, 2)}` : brackets;
+
     if (status && msg) {
-      return `${status} ${msg}`;
+      return `${status} ${msg}${suffix}`;
     }
     if (status) {
-      return `${status} status code (no body)`;
+      return `${status} status code (no body)${suffix}`;
     }
     if (msg) {
-      return msg;
+      return `${msg}${suffix}`;
     }
-    return '(no status code or body)';
+    return `(no status code or body)${suffix}`;
   }
 
   static generate(
@@ -106,6 +157,7 @@ export class APIError<
     errorResponse: Object | undefined,
     message: string | undefined,
     headers: Headers | undefined,
+    options?: APIErrorOptions,
   ): APIError {
     if (!status || !headers) {
       return new APIConnectionError({ message, cause: castToError(errorResponse) });
@@ -115,18 +167,32 @@ export class APIError<
 
     const errorClass = STATUS_ERROR_CLASSES.get(status);
     if (errorClass) {
-      return new errorClass(status, error, message, headers);
+      return new errorClass(status, error, message, headers, undefined, options);
     }
 
     if (status >= 500) {
-      return new InternalServerError(status, error, message, headers);
+      return new InternalServerError(status, error, message, headers, undefined, options);
     }
 
-    return new APIError(status, error, message, headers);
+    return new APIError(status, error, message, headers, undefined, options);
   }
 
   /** @internal */
   static override readonly _errorName: string = 'APIError';
+}
+
+/** Context that an `APIError` takes besides the response. */
+export interface APIErrorOptions {
+  /** The request that caused the error. */
+  request?:
+    | {
+        /** The HTTP method, as the client has it, such as `post`. */
+        method: string;
+
+        /** The absolute URL. Only its path goes in the error's message. */
+        url: string;
+      }
+    | undefined;
 }
 
 export class APIUserAbortError extends APIError<undefined, undefined, undefined> {
@@ -294,3 +360,15 @@ const STATUS_ERROR_CLASSES = /* @__PURE__ */ new Map<number, typeof APIError<num
   [504, GatewayTimeoutError],
   [529, OverloadedError],
 ]);
+
+function withoutCredentials(request: APIErrorOptions['request']): APIErrorOptions['request'] {
+  if (!request) return undefined;
+  try {
+    const url = new URL(request.url);
+    url.username = '';
+    url.password = '';
+    return { method: request.method, url: url.href };
+  } catch {
+    return undefined;
+  }
+}

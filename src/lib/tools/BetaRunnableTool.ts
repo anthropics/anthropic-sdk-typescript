@@ -31,11 +31,17 @@ export type BetaToolRunContext = {
   /** @deprecated Use `toolUse`. */
   toolUseBlock: BetaToolUse;
   /**
-   * Aborted when the runner is aborted or, in the session runner, when the
-   * per-tool timeout fires. The runner still waits for `run` to return, so
-   * check it in long-running work.
+   * Aborted when the runner is aborted or, in the session runner, when it stops,
+   * when the session no longer accepts the result, or when the per-tool timeout
+   * fires. Nothing else stops `run`, so check it in long-running work.
    */
   signal?: AbortSignal | null | undefined;
+  /**
+   * @internal
+   * `key` names the session and its thread. `signal` is aborted when the thread has terminated and none
+   * of its calls runs, or when the runner has stopped. A thread that runs again gets a new one.
+   */
+  _sessionThread?: { key: string; signal: AbortSignal };
 };
 
 /** A tool definition plus the `run` and `parse` the tool runners call. */

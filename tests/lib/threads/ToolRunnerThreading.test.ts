@@ -149,6 +149,22 @@ describe('client.beta.messages.toolRunner() threading', () => {
     ]);
   });
 
+  test('runner with thread false reads `system` once per request', async () => {
+    api.queue(message('msg_a', '', { toolUseId: 'toolu_a' }), message('msg_b', 'Sunny.'));
+    let reads = 0;
+    const instructions = {
+      type: 'text' as const,
+      get text() {
+        reads++;
+        return 'Be brief.';
+      },
+    };
+
+    await makeRunner(api, { thread: false, system: [instructions] }).runUntilDone();
+
+    expect(reads).toBe(2);
+  });
+
   test('runner with thread false keeps a refused reply in its history', async () => {
     api.queue(
       message('msg_a', '', { toolUseId: 'toolu_a' }),

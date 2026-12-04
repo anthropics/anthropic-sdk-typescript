@@ -277,7 +277,10 @@ export class BetaMessageThread<ParsedT = null> {
       const { params, options } = this._state.buildCreateArguments(turn, turnOptions, { stream });
       const request = this._client.beta.messages.create({ ...params, stream }, options);
       try {
-        return { request, props: await request._responseProps() };
+        const props = await request._responseProps();
+        // Reading the body can send the request again, and the server can reject that one too.
+        if (!stream) await request;
+        return { request, props };
       } catch (error) {
         if (!this._state.recoversFrom(error)) throw error;
       }

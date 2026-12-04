@@ -350,8 +350,8 @@ export class Work extends APIResource {
 
   /**
    * Continuously claim work from a self-hosted environment, ack each item,
-   * and yield it. Posts `stop` automatically when the consumer's loop body
-   * returns or when iteration ends.
+   * and yield it. Force-stops the item when the consumer's loop body returns
+   * or when iteration ends.
    *
    * @example
    * ```ts
@@ -381,7 +381,7 @@ export class Work extends APIResource {
    *   .run();
    *
    * // Or service one already-claimed work item (e.g. inside a sandbox spawned
-   * // by `ant worker poll --on-work`) — handleItem() reads the ANTHROPIC_* env vars:
+   * // by `ant beta:worker poll --on-work`) — handleItem() reads the ANTHROPIC_* env vars:
    * await client.beta.environments.work.worker({ workdir: '/workspace' }).handleItem();
    * ```
    */

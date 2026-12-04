@@ -26,6 +26,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">NotFoundErrorObject</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OverloadedErrorObject</a></code>
 - <code><a href="./src/resources/shared.ts">ParentOrganizationRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">PermissionErrorObject</a></code>
@@ -35,6 +36,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">StorageNotReadyErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">AuthenticationError</a></code>
 - <code><a href="./src/resources/shared.ts">InvalidRequestError</a></code>
@@ -50,6 +52,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">CMEKKeyNetworkBlockedError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedError</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">ParentOrganizationRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedError</a></code>
@@ -63,6 +66,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">RampLimitExceededError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKContextUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyUnreachableError</a></code>
+- <code><a href="./src/resources/shared.ts">StorageNotReadyError</a></code>
 
 # Messages
 
@@ -690,6 +694,7 @@ Methods:
 
 Types:
 
+- <code><a href="./src/resources/organization/organization.ts">APIKeyRequesterUnconfirmedErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ChangeOutcomeUnknownErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ConcurrentMembershipChangeErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">OrgMemberLimitExceededErrorDetails</a></code>
@@ -697,6 +702,7 @@ Types:
 - <code><a href="./src/resources/organization/organization.ts">OrganizationRole</a></code>
 - <code><a href="./src/resources/organization/organization.ts">RBACRoleNotFoundErrorDetails</a></code>
 - <code><a href="./src/resources/organization/organization.ts">OrgMemberLimitExceededError</a></code>
+- <code><a href="./src/resources/organization/organization.ts">APIKeyRequesterUnconfirmedError</a></code>
 - <code><a href="./src/resources/organization/organization.ts">RBACRoleNotFoundError</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ConcurrentMembershipChangeError</a></code>
 - <code><a href="./src/resources/organization/organization.ts">ChangeOutcomeUnknownError</a></code>
@@ -883,6 +889,7 @@ Types:
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">NoBillingWorkspaceRole</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageAttachedDuringArchiveErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageProfileMismatchErrorDetails</a></code>
+- <code><a href="./src/resources/organization/workspaces/workspaces.ts">UserProfileClearedErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">Workspace</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceCreatedIncompleteErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceMember</a></code>
@@ -892,6 +899,7 @@ Types:
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceRole</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">KeyProfileMismatchError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageProfileMismatchError</a></code>
+- <code><a href="./src/resources/organization/workspaces/workspaces.ts">UserProfileClearedError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceMemberLimitExceededError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspacePolicyViolationError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageAttachedDuringArchiveError</a></code>
@@ -1192,10 +1200,15 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaAPIErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaAuthenticationErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaBillingErrorObject</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCurrency</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorResponse</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyNotFoundErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyProviderMismatchErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGatewayTimeoutErrorObject</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaInvalidRequestErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaMonetaryAmount</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaNotFoundErrorObject</a></code>
@@ -1203,7 +1216,10 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaOverloadedErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitErrorObject</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaRegionNotSupportedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaAPIError</a></code>
@@ -1215,9 +1231,17 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaOverloadedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyNotFoundError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyProviderMismatchError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOrganizationNotEnrolledInBetaError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaRegionNotSupportedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>
 
 ## Models
 
@@ -2596,6 +2620,50 @@ Methods:
 
 - <code title="post /v1/user_profiles/{user_profile_id}/action_urls">client.beta.userProfiles.actionURLs.<a href="./src/resources/beta/user-profiles/action-urls.ts">create</a>(userProfileID, { ...params }) -> BetaUserProfileActionURL</code>
 
+### Providers
+
+#### Google
+
+##### DataControls
+
+Types:
+
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedBucketReference</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKControl</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKControlParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKDisabled</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKDisabledParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKEnabled</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKEnabledParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKRegionActive</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKRegionFailed</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKRegionNotConfigured</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKRegionPending</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKRegionStatus</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedCMEKRegionSuspended</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedDataControls</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedRetiredBucket</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedRetiredKey</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageBucket</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageControl</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageControlParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageDisabled</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageDisabledParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageEnabled</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageEnabledParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageFailedCheck</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageRegionActive</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageRegionFailed</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageRegionNotConfigured</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageRegionPending</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageRegionStatus</a></code>
+- <code><a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">BetaGoogleManagedStorageRegionSuspended</a></code>
+
+Methods:
+
+- <code title="get /v1/user_profiles/{user_profile_id}/providers/google/data_controls">client.beta.userProfiles.providers.google.dataControls.<a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">retrieve</a>(userProfileID, { ...params }) -> BetaGoogleManagedDataControls</code>
+- <code title="post /v1/user_profiles/{user_profile_id}/providers/google/data_controls">client.beta.userProfiles.providers.google.dataControls.<a href="./src/resources/beta/user-profiles/providers/google/data-controls.ts">update</a>(userProfileID, { ...params }) -> BetaGoogleManagedDataControls</code>
+
 ## Dreams
 
 Types:
@@ -2657,6 +2725,69 @@ Methods:
 - <code title="get /v1/tunnels/{tunnel_id}/certificates">client.beta.tunnels.certificates.<a href="./src/resources/beta/tunnels/certificates.ts">list</a>(tunnelID, { ...params }) -> BetaTunnelCertificatesPageCursor</code>
 - <code title="post /v1/tunnels/{tunnel_id}/certificates/{certificate_id}/archive">client.beta.tunnels.certificates.<a href="./src/resources/beta/tunnels/certificates.ts">archive</a>(certificateID, { ...params }) -> BetaTunnelCertificate</code>
 
+## Compliance
+
+### Review
+
+Types:
+
+- <code><a href="./src/resources/beta/compliance/review/review.ts">BetaComplianceReviewOrder</a></code>
+
+#### Cases
+
+Types:
+
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCase</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseCloseReason</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseClosed</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseOpen</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseOrderBy</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseStatus</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseStatusFilter</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewDetermination</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewEnforcementAction</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewPolicyCategory</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewTranscript</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewVerdictParam</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewViolatedPolicyCategory</a></code>
+
+Methods:
+
+- <code title="get /v1/compliance/review/cases/{case_id}">client.beta.compliance.review.cases.<a href="./src/resources/beta/compliance/review/cases.ts">retrieve</a>(caseID, { ...params }) -> BetaComplianceReviewCase</code>
+- <code title="get /v1/compliance/review/cases">client.beta.compliance.review.cases.<a href="./src/resources/beta/compliance/review/cases.ts">list</a>({ ...params }) -> BetaComplianceReviewCasesPageCursor</code>
+- <code title="post /v1/compliance/review/cases/{case_id}/respond">client.beta.compliance.review.cases.<a href="./src/resources/beta/compliance/review/cases.ts">respond</a>(caseID, { ...params }) -> BetaComplianceReviewCase</code>
+
+#### Notices
+
+Types:
+
+- <code><a href="./src/resources/beta/compliance/review/notices.ts">BetaComplianceReviewNotice</a></code>
+- <code><a href="./src/resources/beta/compliance/review/notices.ts">BetaComplianceReviewNoticeKind</a></code>
+
+Methods:
+
+- <code title="get /v1/compliance/review/notices">client.beta.compliance.review.notices.<a href="./src/resources/beta/compliance/review/notices.ts">list</a>({ ...params }) -> BetaComplianceReviewNoticesPageCursor</code>
+
+#### Items
+
+Types:
+
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewActor</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewAPIActor</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewContentNotCaptured</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewContentUnavailableReason</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewCreateMessageContent</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewItem</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewMessageDetails</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewSafeguardsReason</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewServiceAccountActor</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewStoredCopyUnavailable</a></code>
+- <code><a href="./src/resources/beta/compliance/review/items.ts">BetaComplianceReviewUserActor</a></code>
+
+Methods:
+
+- <code title="get /v1/compliance/review/items/{item_id}">client.beta.compliance.review.items.<a href="./src/resources/beta/compliance/review/items.ts">retrieve</a>(itemID, { ...params }) -> BetaComplianceReviewItem</code>
+
 ## Organization
 
 Types:
@@ -2667,9 +2798,13 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganization</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationRole</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaAuthorizationCheckUnavailableError</a></code>
 
 Methods:
@@ -2856,6 +2991,53 @@ Methods:
 - <code title="get /v1/organizations/external_storage">client.beta.organization.externalStorage.<a href="./src/resources/beta/organization/external-storage.ts">list</a>({ ...params }) -> BetaExternalStoragesPageCursor</code>
 - <code title="delete /v1/organizations/external_storage/{external_storage_id}">client.beta.organization.externalStorage.<a href="./src/resources/beta/organization/external-storage.ts">delete</a>(externalStorageID, { ...params }) -> BetaDeletedExternalStorage</code>
 - <code title="post /v1/organizations/external_storage/{external_storage_id}/activate">client.beta.organization.externalStorage.<a href="./src/resources/beta/organization/external-storage.ts">activate</a>(externalStorageID, { ...params }) -> BetaExternalStorage</code>
+
+### Providers
+
+#### Google
+
+##### Projects
+
+###### DataControls
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectBucketReference</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKControl</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKControlParams</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKDisabled</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKDisabledParams</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKEnabled</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKEnabledParams</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKRegionActive</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKRegionFailed</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKRegionNotConfigured</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKRegionPending</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKRegionStatus</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectCMEKRegionSuspended</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectDataControls</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectEffectiveBucket</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectRetiredBucket</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectRetiredKey</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageBucket</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageControl</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageControlParams</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageDisabled</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageDisabledParams</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageEnabled</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageEnabledParams</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageFailedCheck</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageRegionActive</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageRegionFailed</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageRegionNotConfigured</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageRegionPending</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageRegionStatus</a></code>
+- <code><a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">BetaGoogleManagedProjectStorageRegionSuspended</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/providers/google/projects/{project_number}/data_controls">client.beta.organization.providers.google.projects.dataControls.<a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">retrieve</a>(projectNumber, { ...params }) -> BetaGoogleManagedProjectDataControls</code>
+- <code title="post /v1/organizations/providers/google/projects/{project_number}/data_controls">client.beta.organization.providers.google.projects.dataControls.<a href="./src/resources/beta/organization/providers/google/projects/data-controls.ts">update</a>(projectNumber, { ...params }) -> BetaGoogleManagedProjectDataControls</code>
 
 ### Users
 
@@ -3055,12 +3237,16 @@ Types:
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsPluginGroupBy</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsProductFilter</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsProjectActivity</a></code>
+- <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsProjectCreatorActor</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsProjectGroupBy</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsReportUserActor</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsScienceMetrics</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsServerToolUse</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsServiceAccountActor</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsServiceTier</a></code>
+- <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsSessionProjectActivity</a></code>
+- <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsSessionProjectGroupBy</a></code>
+- <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsSessionProjectStatus</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsSingleDayActivitySummary</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsSkillActivity</a></code>
 - <code><a href="./src/resources/beta/organization/analytics/analytics.ts">BetaAnalyticsSkillChatCoworkUnifiedChatMetrics</a></code>
@@ -3109,6 +3295,12 @@ Methods:
 Methods:
 
 - <code title="get /v1/organizations/analytics/apps/chat/projects">client.beta.organization.analytics.apps.chat.projects.<a href="./src/resources/beta/organization/analytics/apps/chat/projects.ts">list</a>({ ...params }) -> BetaAnalyticsProjectActivitiesPageCursor</code>
+
+#### Projects
+
+Methods:
+
+- <code title="get /v1/organizations/analytics/projects">client.beta.organization.analytics.projects.<a href="./src/resources/beta/organization/analytics/projects.ts">list</a>({ ...params }) -> BetaAnalyticsSessionProjectActivitiesPageCursor</code>
 
 #### Connectors
 

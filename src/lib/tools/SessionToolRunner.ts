@@ -1,25 +1,38 @@
 import { context, type Context } from '@opentelemetry/api';
-import { AnthropicError } from '../../core/error';
+import { AnthropicError, APIError } from '../../core/error';
 import type { Anthropic } from '../../client';
 import type {
   BetaManagedAgentsAgentCustomToolUseEvent,
   BetaManagedAgentsAgentToolUseEvent,
   BetaManagedAgentsSessionEvent,
+  BetaManagedAgentsSessionEventType,
+  BetaManagedAgentsSessionEventsPageCursor,
+  BetaManagedAgentsSessionStatusIdleEvent,
+  BetaManagedAgentsSessionThreadStatusIdleEvent,
+  BetaManagedAgentsSessionThreadStatusTerminatedEvent,
   BetaManagedAgentsStreamSessionEvents,
   BetaManagedAgentsUserCustomToolResultEventParams,
   BetaManagedAgentsUserToolResultEventParams,
 } from '../../resources/beta/sessions/events';
 import type { BetaToolResultContentBlockParam } from '../../resources/beta';
-import { loggerFor, type Logger } from '../../internal/utils/log';
+import { castToError } from '../../internal/errors';
+import { loggerFor } from '../../internal/utils/log';
 import { sleep } from '../../internal/utils/sleep';
-import { applyJitter, backoff, isFatal4xx } from '../../internal/utils/backoff';
-import { linkAbort } from '../../internal/utils/abort';
+import { backoff, isFatal4xx, jitter } from '../../internal/utils/backoff';
+import { linkAbort, withDeadline } from '../../internal/utils/abort';
 import { AsyncQueue } from '../../internal/utils/async-queue';
 import { buildHeaders } from '../../internal/headers';
 import { helperHeader } from '../../internal/stainless-helper-header';
 import type { RequestOptions } from '../../internal/request-options';
-import { runRunnableTool, toolName, type BetaRunnableTool } from './BetaRunnableTool';
+import {
+  runRunnableTool,
+  toolName,
+  type BetaRunnableTool,
+  type RunnableToolOutcome,
+} from './BetaRunnableTool';
 import type { BetaToolRunnerRequestOptions } from './BetaToolRunner';
+import { checkJSON } from '../internal/check-json';
+import { checkMaxConcurrentCalls } from '../internal/max-concurrent-calls';
 import { withToolUseSpan } from '../internal/tracing';
 
 /** Beta header for the managed-agents API. */
@@ -27,18 +40,38 @@ export const MANAGED_AGENTS_BETA = 'managed-agents-2026-04-01';
 
 const STREAM_BACKOFF_START_MS = 500;
 const STREAM_BACKOFF_CAP_MS = 10_000;
-const TOOL_TIMEOUT_MS = 120_000;
-const DRAIN_TIMEOUT_MS = 30_000;
+/** Longer than the timeout of the `bash` tool, so that `bash` reports its own timeout. */
+const TOOL_TIMEOUT_MS = 325_000;
+/** A tool that has not returned this long after its timeout is left running. */
+const TOOL_RETURN_TIMEOUT_MS = 5_000;
+/** Keeps a stopping worker within the time that its item's token has left. */
+const STOPPED_TOOL_TIMEOUT_MS = 150_000;
+/** Each attempt gets twice as long as the one before, so that a large body can pass a slow link. */
+const REQUEST_TIMEOUT_MS = 15_000;
+const REQUEST_TIMEOUT_CAP_MS = 240_000;
 const SEND_BACKOFF_START_MS = 1_000;
 const SEND_BACKOFF_CAP_MS = 30_000;
-/**
- * How long a transiently failing tool-result send keeps retrying when the
- * runner is used on its own: the server's default work-item lease TTL.
- * `EnvironmentWorker` overrides it with the live TTL from each lease heartbeat
- * (`_setSendRetryWindow`), so a send is only abandoned once the lease can no
- * longer be ours.
- */
+/** How long, from its first attempt, a failing send may delay a runner that is stopping, without a worker. */
 const SEND_RETRY_WINDOW_MS = 5 * 60_000;
+/** How long a post may delay a runner that the application stopped. */
+const DRAIN_TIMEOUT_MS = 30_000;
+/** The events that `SessionView.apply` names, except `session.deleted`: a deleted session has no history to read. */
+const HISTORY_EVENT_TYPES: BetaManagedAgentsSessionEventType[] = [
+  'agent.tool_use',
+  'agent.custom_tool_use',
+  'agent.tool_result',
+  'user.tool_result',
+  'user.custom_tool_result',
+  'user.tool_confirmation',
+  'session.status_idle',
+  'session.status_running',
+  'session.status_rescheduled',
+  'session.status_terminated',
+  'session.thread_status_running',
+  'session.thread_status_rescheduled',
+  'session.thread_status_idle',
+  'session.thread_status_terminated',
+];
 
 /** Block type accepted in a `user.tool_result` event's content — codegen'd, stays in sync with the API. */
 type SessionContentBlock = NonNullable<BetaManagedAgentsUserToolResultEventParams['content']>[number];
@@ -48,7 +81,7 @@ type SessionContentBlock = NonNullable<BetaManagedAgentsUserToolResultEventParam
  * builtin `agent.tool_use` (answered with `user.tool_result`) or a custom
  * `agent.custom_tool_use` (answered with `user.custom_tool_result`). Server-side
  * `agent.mcp_tool_use` calls are intentionally excluded — the runner does not
- * handle them.
+ * run them.
  */
 type DispatchedToolUseEvent = BetaManagedAgentsAgentToolUseEvent | BetaManagedAgentsAgentCustomToolUseEvent;
 
@@ -72,29 +105,25 @@ export interface SessionToolRunnerOptions {
    */
   tools: Array<BetaRunnableTool>;
   /**
-   * Once the session goes idle with any `stop_reason.type` but
-   * `"requires_action"`, the runner keeps running for this many milliseconds before
-   * stopping; any new event but a tool confirmation or a session thread's
-   * termination cancels the countdown, and it re-arms on the next such idle.
-   * If the runner fails to read the session's event history after a reconnect, a
-   * termination that then arrives on the event stream cancels the countdown too,
-   * until the next idle or successful read.
-   * The countdown is deferred while a confirmation-gated call is held or
-   * still dispatching, and starts fresh once the last one resolves.
-   * Defaults to {@link DEFAULT_MAX_IDLE_MS} (60s). `0` (or negative) disables
-   * it — the runner then only stops on session termination or the consumer
-   * breaking out / aborting.
+   * How many milliseconds to keep running after the session goes idle with any
+   * `stop_reason.type` but `"requires_action"`, with no call left to run.
+   * Defaults to {@link DEFAULT_MAX_IDLE_MS} (60s). `0` (or negative) disables it.
    */
   maxIdleMs?: number;
-  /** External abort signal. Aborting it ends the iteration. */
+  /**
+   * How many calls may run at once. The calls of one session thread always run
+   * one at a time. `null` sets no limit, and a value below 1 throws a `RangeError`.
+   *
+   * @default 1
+   */
+  maxConcurrentCalls?: number | null;
+  /** External abort signal. Aborting it has the effect of {@link SessionToolRunner.abort}. */
   signal?: AbortSignal;
   /**
-   * Extra per-request options merged into every call this runner issues
-   * (event stream / list / send). Mirrors what `client.beta.messages.toolRunner`
-   * accepts: custom `headers` (e.g. a proxy's auth/routing headers) reach the
-   * poll/heartbeat/stop/stream/list/send calls. The runner always owns the abort
-   * signal, so a `signal` here is ignored — pass {@link SessionToolRunnerOptions.signal}
-   * to abort externally.
+   * Extra per-request options merged into every call this runner issues.
+   * Mirrors what `client.beta.messages.toolRunner` accepts, such as custom
+   * `headers` for a proxy. A `signal` here is ignored — pass
+   * {@link SessionToolRunnerOptions.signal} to abort externally.
    */
   requestOptions?: BetaToolRunnerRequestOptions;
 }
@@ -103,10 +132,7 @@ export interface SessionToolRunnerOptions {
 export const DEFAULT_MAX_IDLE_MS = 60_000;
 
 /**
- * Outcome of a single tool execution dispatched by {@link SessionToolRunner}.
- *
- * Yielded after the tool ran (or failed) and after the result was posted back
- * to the session as a `user.tool_result` event. Consumers can read either the
+ * One tool call observed by {@link SessionToolRunner}. Consumers can read either the
  * embedded {@link DispatchedToolCall.event} / {@link DispatchedToolCall.result}
  * blocks or the flat top-level convenience fields.
  */
@@ -118,14 +144,16 @@ export interface DispatchedToolCall {
    */
   readonly event: DispatchedToolUseEvent;
   /**
-   * The result event posted (or attempted) back to the session for this call: a
-   * `user.tool_result` for an `agent.tool_use`, a `user.custom_tool_result` for
-   * an `agent.custom_tool_use`. Read `result.content` for the tool's output
-   * blocks and `result.is_error` for the error flag.
+   * The result event for this call: a `user.tool_result` for an `agent.tool_use`,
+   * a `user.custom_tool_result` for an `agent.custom_tool_use`. Read
+   * `result.content` for the tool's output blocks and `result.is_error` for the
+   * error flag.
    *
-   * `undefined` when no result event was ever built — i.e. the tool name is
-   * not one this runner owns and, under the split-client behavior, it
-   * deliberately posted nothing and left the id pending for its owner.
+   * If the API refused the tool's result, the runner posts a short error result
+   * in its place. This is that error result when the API accepted it.
+   *
+   * `undefined` when the tool did not run: the runner does not own the tool name,
+   * or the call was denied (see `confirmation`).
    */
   readonly result?: DispatchedToolResultParams;
   /**
@@ -135,26 +163,16 @@ export interface DispatchedToolCall {
   readonly toolUseId: string;
   /** Flat convenience for `event.name` — the dispatched tool's name. */
   readonly name: string;
-  /**
-   * Flat convenience for `result.is_error` — `true` when the tool threw,
-   * `false` on success and for a skipped unowned call.
-   */
+  /** Flat convenience for `result.is_error`, or `false` when there is no `result`. */
   readonly isError: boolean;
-  /**
-   * Whether a result event for this call reached the session. `false` when the
-   * post itself failed (typically a permanent 4xx or send-retry exhaustion)
-   * and also `false` — with no `result` event ever built — for a tool name
-   * this runner does not own when it deliberately posts nothing and leaves the
-   * id pending for its owner (the split-client behavior), or when the call
-   * was denied and never executed (see `confirmation`).
-   */
+  /** Whether the API accepted `result`. `false` when there is no `result`. */
   readonly posted: boolean;
   /**
-   * The confirmation verdict that gated this call, if any.
+   * The decision on this call, if it needed one.
    *
    * `'allow'` — the call required user confirmation (the server evaluated
-   * its permission to `ask`, e.g. under an `always_ask` policy) and the
-   * matching `user.tool_confirmation` approved it before the tool ran.
+   * its permission to `ask`, e.g. under an `always_ask` policy) and the first
+   * `user.tool_confirmation` for it approved it.
    * `'deny'` — the user denied it, or the server itself evaluated the
    * permission to `deny`; the tool was never executed and nothing was posted
    * (`result=undefined`, `posted=false`, `isError=false`).
@@ -164,170 +182,30 @@ export interface DispatchedToolCall {
 }
 
 /**
- * Whether `ev` is a `session.status_idle` whose turn is over. Only
- * `requires_action` leaves the turn open: the session resumes once a client
- * resolves the events it names. Every other stop reason ends the turn, including
- * one newer than this SDK's types.
- */
-function endsTurn(ev: { type?: string; stop_reason?: { type?: string } }): boolean {
-  if (ev.type !== 'session.status_idle') return false;
-  return ev.stop_reason?.type !== 'requires_action';
-}
-
-/**
- * Whether `ev` leaves the idle countdown as it is, with one exception in {@link IdleClock.noteEvent}.
- * A tool confirmation acts through {@link IdleClock.unblock}, and a disarm would discard the pending arm.
- * A session thread can terminate after the last idle, and no idle would then restart a disarmed countdown.
- */
-function isIdleNeutral(ev: { type: string }): boolean {
-  return ev.type === 'user.tool_confirmation' || ev.type === 'session.thread_status_terminated';
-}
-
-/**
- * The `maxIdleMs` stop-countdown, including its deferral. {@link noteEvent}
- * arms on an idle that ends the turn and disarms on any other event that is not
- * {@link isIdleNeutral}, with one exception described on {@link noteEvent}.
- * Gated tool work registered via {@link block} — a call
- * held for user confirmation, or a user-approved call still dispatching — keeps
- * {@link arm} pending until {@link unblock} retires the last blocker, at which
- * point the countdown starts. Event-driven — there is no polling watchdog.
- */
-class IdleClock {
-  readonly #maxIdleMs: number;
-  readonly #onExpire: () => void;
-  readonly #blockers = new Set<string>();
-  // Set when arm() found blockers outstanding; the unblock that retires the
-  // last blocker applies it. Cleared by any disarm.
-  #armPending = false;
-  // True from a failed history read until a read succeeds or an event that is not idle-neutral arrives.
-  // While true, the countdown may come from an idle that the session has since left.
-  #idleMayBeStale = false;
-  #timer: ReturnType<typeof setTimeout> | undefined;
-
-  constructor(maxIdleMs: number, onExpire: () => void) {
-    this.#maxIdleMs = maxIdleMs;
-    this.#onExpire = onExpire;
-  }
-
-  /**
-   * Arm on an idle that ends the turn; disarm on any other event that is not {@link isIdleNeutral},
-   * and on a session thread's termination while `#idleMayBeStale` is true.
-   */
-  noteEvent(ev: { type: string; stop_reason?: { type?: string } }): void {
-    if (this.#idleMayBeStale && ev.type === 'session.thread_status_terminated') this.disarm();
-    if (isIdleNeutral(ev)) return;
-    this.#idleMayBeStale = false;
-    if (endsTurn(ev)) this.arm();
-    else this.disarm();
-  }
-
-  noteHistoryRead(succeeded: boolean): void {
-    this.#idleMayBeStale = !succeeded;
-  }
-
-  /** Register gated work that must resolve before an idle countdown starts. */
-  block(toolUseId: string): void {
-    this.#blockers.add(toolUseId);
-    if (this.#timer !== undefined) {
-      // Defensive: every caller disarms first (any event that routes a tool
-      // call is itself a disarming event), but a countdown running when gated
-      // work appears is stale evidence — the session is not idly waiting to
-      // stop. Convert it into a pending arm rather than let it fire over the
-      // gated call.
-      this.#armPending = true;
-      clearTimeout(this.#timer);
-      this.#timer = undefined;
-    }
-  }
-
-  /**
-   * Retire gated work (a no-op for ids never blocked); applies a pending arm —
-   * with a fresh full `maxIdleMs` window — once the last blocker retires.
-   */
-  unblock(toolUseId: string): void {
-    this.#blockers.delete(toolUseId);
-    if (this.#blockers.size === 0 && this.#armPending) this.arm();
-  }
-
-  /** Retire gated work that can no longer resolve, and drop a pending arm that may be stale rather than apply it. */
-  abandon(toolUseId: string): void {
-    if (this.#idleMayBeStale) this.disarm();
-    this.unblock(toolUseId);
-  }
-
-  /**
-   * (Re)start the idle countdown — or, while blockers are outstanding, hold
-   * the arm pending instead. Stopping then would drop a held call when its
-   * verdict later arrives, or cut the runner off before a released call's
-   * result can drive the next turn.
-   */
-  arm(): void {
-    if (this.#maxIdleMs <= 0) return;
-    if (this.#blockers.size > 0) {
-      this.#armPending = true;
-      return;
-    }
-    this.#armPending = false;
-    if (this.#timer !== undefined) clearTimeout(this.#timer);
-    this.#timer = setTimeout(this.#onExpire, this.#maxIdleMs);
-  }
-
-  /**
-   * Cancel the idle countdown and any pending arm. Blockers persist — they
-   * track real outstanding work, retired only by {@link unblock}.
-   */
-  disarm(): void {
-    this.#armPending = false;
-    if (this.#timer !== undefined) {
-      clearTimeout(this.#timer);
-      this.#timer = undefined;
-    }
-  }
-}
-
-/**
  * The sessions-side counterpart to `client.beta.messages.toolRunner`: an
- * async-iterable that attaches to a managed-agents session, executes every
- * incoming `agent.tool_use` and `agent.custom_tool_use` event against a local
- * tool registry, posts the matching result back (`user.tool_result` for the
+ * async-iterable that attaches to a managed-agents session, executes the matching
+ * tool from `tools` for each `agent.tool_use` or `agent.custom_tool_use` call the
+ * session is waiting on, posts the matching result back (`user.tool_result` for the
  * former, `user.custom_tool_result` for the latter), and yields one
- * {@link DispatchedToolCall} per completed call. Server-side `agent.mcp_tool_use`
- * calls are not dispatched. Internally drives event-stream reconnect and result
- * posting.
+ * {@link DispatchedToolCall} per call. It reconnects to the event stream with capped
+ * backoff. It does *not* touch the work-item lease — wrap it in an `EnvironmentWorker`
+ * if you need heartbeating / force-stop.
  *
- * A call the server gated with `evaluated_permission: "ask"` (the `always_ask`
- * policy — or any value this SDK doesn't recognize, which fails closed) is held
- * until its `user.tool_confirmation` arrives: only an explicit `allow` runs it;
- * `deny` — or any verdict this SDK doesn't recognize, failing closed — is never
- * executed and posts nothing (the denial resolves the call server-side), but is
- * still yielded (`confirmation="deny"`, `posted=false`, `result=undefined`) so
- * the consumer can observe it. A held call — and a user-approved one still
- * dispatching — defers the `maxIdleMs` countdown, so an idle observed in the
- * meantime cannot stop the runner: it waits until the verdict arrives, the call's
- * session thread or the session terminates, or the abort signal fires — pass
- * `AbortSignal.timeout(...)` for a wall-clock bound.
+ * A call whose `evaluated_permission` is `"ask"` or unrecognized runs only once a
+ * `user.tool_confirmation` allows it. A denied call, and a call whose name is not in
+ * `tools`, is yielded with `posted=false` and not executed.
  *
- * A session thread that has terminated accepts no further input, so its open
- * tool calls can never get a result. A workflow run's threads terminate when the
- * run ends, for example. Once the runner has read a thread's
- * `session.thread_status_terminated` event, it does not execute or hold that
- * thread's calls, and it neither posts nor yields anything for them. A call that
- * it started before it read that event runs to the end, and the runner yields it
- * with `posted=false` if the API refuses the result.
+ * Calls run one at a time by default. With a higher `maxConcurrentCalls`, calls of
+ * different session threads run concurrently, so every tool must be safe to call
+ * concurrently.
  *
- * Iteration ends when the session terminates (`session.status_terminated` /
- * `session.deleted`), when the consumer `break`s out of the loop or aborts the
- * supplied signal, or — once the session has gone idle with any `stop_reason.type`
- * but `"requires_action"` — when `maxIdleMs` elapses with no new event (any
- * new event but a tool confirmation or a session thread's termination cancels
- * that countdown; it re-arms on the next such idle;
- * `maxIdleMs <= 0` disables it). If the runner fails to read the session's event
- * history after a reconnect, a termination that then arrives on the event stream
- * cancels the countdown too, until the next idle or successful read.
- * The `finally` branch drains any in-flight
- * tool calls and runs each tool's `close()` cleanup hook. It does *not* touch
- * the work-item lease — wrap it in an `EnvironmentWorker` if you need
- * heartbeating / force-stop.
+ * The `signal` of a running tool is aborted when the session no longer accepts its
+ * result, when the runner stops, and after 325 seconds.
+ *
+ * Iteration ends when the session terminates or is archived or deleted, when the
+ * consumer `break`s out of the loop or aborts the runner, or when the session has been
+ * idle for `maxIdleMs` after its turn, and each tool's `close()` hook is then called.
+ * It throws the `APIError` when the API permanently refuses a read of the session.
  *
  * @example
  * ```ts
@@ -347,75 +225,42 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
   readonly maxIdleMs: number;
 
   #consumed = false;
-  readonly #controller: AbortController;
+  readonly #maxConcurrentCalls: number;
+  readonly #controller = new AbortController();
   readonly #detachExternal: () => void;
-  readonly #requestOpts: BetaToolRunnerRequestOptions | undefined;
-  readonly #toolByName: Map<string, BetaRunnableTool>;
-  readonly #logger: Logger;
-  readonly #seen = new Set<string>();
-  readonly #answered = new Set<string>();
-  // Confirmation gating (`always_ask` tools): `#confirmationVerdicts` records
-  // every `user.tool_confirmation` verdict by `tool_use_id`;
-  // `#awaitingConfirmation` holds the tool-call events whose
-  // `evaluated_permission` is `ask` and whose verdict has not arrived —
-  // released (or resolved as denied) by `#noteConfirmation` / the next
-  // reconcile pass. Like `#seen` and `#answered`, `#confirmationVerdicts` is
-  // per-session O(tool calls): recorded verdicts persist for the life of the run.
-  readonly #confirmationVerdicts = new Map<string, 'allow' | 'deny'>();
-  readonly #awaitingConfirmation = new Map<string, DispatchedToolUseEvent>();
-  readonly #terminatedThreads = new Set<string>();
-  readonly #results = new AsyncQueue<DispatchedToolCall>();
-  #inFlightCount = 0;
-  #sendRetryWindowMs = SEND_RETRY_WINDOW_MS;
-  #onIdle: (() => void) | null = null;
-  readonly #idleClock: IdleClock;
-  /** The OpenTelemetry `Context` that was active where the loop started, the parent of each tool span. */
-  #otelContext: Context | undefined;
-  /**
-   * The ID of the Session's primary thread, whose tool call events have no thread ID. It is the thread
-   * of the Session's first thread status event: a child thread starts after the primary thread has.
-   */
-  #primaryThreadId: string | undefined;
-  /** Whether the last read of the history succeeded, so that the stream's events continue it. */
-  #historyRead = false;
+  readonly #requestOptions: BetaToolRunnerRequestOptions | undefined;
+
+  /** @internal */
+  _worker?: {
+    sendRetryWindowMs: () => number;
+    leaseLost: AbortSignal;
+    onIdle: () => void;
+    onCallStopped: () => Promise<void>;
+  };
 
   constructor(sessionId: string, opts: SessionToolRunnerOptions) {
+    const { maxConcurrentCalls = 1 } = opts;
+    checkMaxConcurrentCalls(maxConcurrentCalls);
     this.client = opts.client;
     this.sessionId = sessionId;
     this.tools = opts.tools;
     this.maxIdleMs = opts.maxIdleMs ?? DEFAULT_MAX_IDLE_MS;
-    this.#logger = loggerFor(opts.client);
-    this.#toolByName = new Map(opts.tools.map((t) => [toolName(t), t]));
-    this.#controller = new AbortController();
+    this.#maxConcurrentCalls = maxConcurrentCalls ?? Infinity;
     this.#detachExternal = linkAbort(opts.signal, this.#controller);
-    this.#requestOpts = opts.requestOptions;
-    this.#idleClock = new IdleClock(this.maxIdleMs, () => {
-      this.#logger.info('session idle after its turn ended; stopping', {
-        component: 'session-tool-runner',
-        session_id: this.sessionId,
-        max_idle_ms: this.maxIdleMs,
-      });
-      this.#controller.abort();
-    });
+    this.#requestOptions = opts.requestOptions;
   }
 
-  /** Read-only view of this runner's abort signal. */
+  /** Read-only view of this runner's abort signal. It is also aborted when iteration ends. */
   get signal(): AbortSignal {
     return this.#controller.signal;
   }
 
-  /** Abort the runner. Background tasks will wind down and `for await` will exit cleanly. */
+  /**
+   * Stop the runner, and abort the `signal` of running tools. `for await` waits up to 150 seconds for them,
+   * then exits cleanly.
+   */
   abort(): void {
     this.#controller.abort();
-  }
-
-  /**
-   * @internal
-   * `EnvironmentWorker` keeps this equal to the lease TTL each heartbeat
-   * reports; applies to a send already retrying.
-   */
-  _setSendRetryWindow(ms: number): void {
-    this.#sendRetryWindowMs = ms;
   }
 
   async *[Symbol.asyncIterator](): AsyncIterator<DispatchedToolCall> {
@@ -423,584 +268,758 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
       throw new AnthropicError('Cannot iterate over a consumed SessionToolRunner');
     }
     this.#consumed = true;
-    this.#otelContext = this.client._tracer ? context.active() : undefined;
-    this.#logger.info('session tool runner starting', {
-      component: 'session-tool-runner',
-      session_id: this.sessionId,
-    });
 
-    // The one background promise: drives the event stream and dispatches tools.
-    // Its `.catch` aborts the controller so the main loop unwinds.
-    const streamPromise = this.#streamLoop().catch((e) => {
-      if (!this.#controller.signal.aborted) {
-        this.#logger.error('stream loop failed', { error: String(e) });
-      }
-      this.#controller.abort();
+    // Unbounded, so that a slow consumer never delays a tool.
+    const results = new AsyncQueue<DispatchedToolCall>();
+    const run = new SessionRun({
+      runner: this,
+      maxConcurrentCalls: this.#maxConcurrentCalls,
+      requestOptions: this.#requestOptions,
+      results,
     });
+    const finished = run.readUntilStop().finally(() => results.close());
+    // A failure is thrown below, which the consumer can reach much later.
+    finished.catch(() => {});
 
     try {
-      // Phase 1: yield results as they arrive. `next(signal)` resolves
-      // `done: true` when the controller aborts — cancellation is handled in
-      // the queue read, no outer `Promise.race` needed.
-      while (true) {
-        const next = await this.#results.next(this.#controller.signal);
-        if (next.done) break;
+      for (let next = await results.next(); !next.done && !this.signal.aborted; next = await results.next()) {
         yield next.value;
       }
-
-      // Phase 2: let the stream loop settle (and push any final results), then
-      // drain whatever is still queued before closing.
-      await streamPromise;
-      let pending: DispatchedToolCall | undefined;
-      while ((pending = this.#results.tryShift()) !== undefined) {
-        yield pending;
-      }
+      if (run.refusal && !this.signal.aborted) throw run.refusal;
     } finally {
       this.#controller.abort();
-      this.#idleClock.disarm();
-      // Re-await defensively in case the consumer broke out of phase 1 before
-      // phase 2 ran — a no-op if it already settled.
-      await streamPromise;
-      try {
-        await this.#drain();
-      } catch (e) {
-        this.#logger.warn('drain failed', { error: String(e) });
-      }
-      this.#results.close();
-      for (const t of this.tools) {
-        try {
-          // `close` is typed `() => Promisable<void>`, so a single `await`
-          // covers both the sync and async return.
-          await t.close?.();
-        } catch (e) {
-          this.#logger.warn('tool.close failed', { tool: toolName(t), error: String(e) });
-        }
-      }
-      // Detach from the external signal so the consumer can drop their signal
-      // reference without leaking this iterator instance.
       this.#detachExternal();
+      await finished.finally(() => this.#closeTools());
     }
   }
 
-  // ===== request options =====
+  async #closeTools(): Promise<void> {
+    for (const tool of this.tools) {
+      try {
+        await tool.close?.();
+      } catch (e) {
+        sessionLog(this)('warn', 'tool.close failed', { tool: toolName(tool), error: String(e) });
+      }
+    }
+  }
+}
 
-  /**
-   * Request options for every helper-issued call: the caller's `requestOptions`
-   * (custom proxy headers etc.) with the helper telemetry header stamped on and
-   * the runner's own abort signal forced last so it always owns cancellation.
-   */
-  #requestOptions(): RequestOptions {
-    return {
-      ...this.#requestOpts,
-      headers: buildHeaders([helperHeader('session-tool-runner'), this.#requestOpts?.headers]),
-      signal: this.#controller.signal,
-    };
+interface SessionRunOptions {
+  runner: SessionToolRunner;
+  maxConcurrentCalls: number;
+  requestOptions: BetaToolRunnerRequestOptions | undefined;
+  results: AsyncQueue<DispatchedToolCall>;
+}
+
+class SessionRun {
+  /** The error of a read that the API refused permanently. */
+  refusal: unknown;
+
+  readonly #options: SessionRunOptions;
+  readonly #log: Log;
+  readonly #tools: Map<string, BetaRunnableTool>;
+  readonly #running: RunningCalls;
+  readonly #countdown: IdleCountdown;
+  readonly #threadSignals = new ThreadSignals();
+  readonly #stopping = new AbortController();
+  #view = new SessionView();
+  #connected = false;
+  #reconnectDelayMs = STREAM_BACKOFF_START_MS;
+  /** The connections since the last one that read the whole history. */
+  #readAttempts = 0;
+  readonly #handled = new Set<string>();
+  readonly #held = new Set<string>();
+  /** The OpenTelemetry `Context` that was active where the loop started, the parent of each tool span. */
+  readonly #otelContext: Context | undefined;
+
+  constructor(options: SessionRunOptions) {
+    const { runner } = options;
+    this.#options = options;
+    this.#log = sessionLog(runner);
+    this.#tools = new Map(runner.tools.map((tool) => [toolName(tool), tool]));
+    this.#running = new RunningCalls(options.maxConcurrentCalls, this.#stopping.signal, {
+      afterEach: () => this.#actOnView(),
+      onCrash: () => this.#stopping.abort(),
+    });
+    this.#countdown = new IdleCountdown(runner.maxIdleMs);
+    this.#otelContext = runner.client._tracer ? context.active() : undefined;
   }
 
-  // ===== event stream =====
+  async readUntilStop(): Promise<void> {
+    this.#log('info', 'session tool runner starting');
+    linkAbort(this.#options.runner.signal, this.#stopping);
+    try {
+      while (!this.#stopping.signal.aborted) {
+        await this.#readConnection();
+        await sleep(jitter(this.#reconnectDelayMs / 2, this.#reconnectDelayMs), this.#stopping.signal);
+        this.#reconnectDelayMs = Math.min(this.#reconnectDelayMs * 2, STREAM_BACKOFF_CAP_MS);
+      }
+    } finally {
+      this.#countdown.countFrom(undefined);
+      await this.#running.waitForAll().finally(() => this.#threadSignals.abortIf(() => true));
+    }
+  }
 
-  async #streamLoop(): Promise<void> {
-    const ctrl = this.#controller;
-    let backoff = STREAM_BACKOFF_START_MS;
-    while (!ctrl.signal.aborted) {
-      try {
-        // Establish the event stream *before* reconciling history, so an event
-        // emitted in the gap between listing and attaching is buffered on the
-        // stream rather than lost. `seen`/`answered` dedup any event that shows
-        // up both in the reconcile pass and on the live stream.
-        const stream = await this.client.beta.sessions.events.stream(
-          this.sessionId,
-          {},
-          this.#requestOptions(),
-        );
-        if (await this.#reconcile()) return;
-        for await (const ev of stream) {
-          backoff = STREAM_BACKOFF_START_MS;
-          if (await this.#handleStreamEvent(ev)) return;
-        }
-      } catch (e) {
-        // An abort throws to unwind the caller (the iterator's `streamPromise`
-        // `.catch`) rather than returning early and letting it carry on.
-        ctrl.signal.throwIfAborted();
-        if (isFatal4xx(e)) {
-          this.#logger.error('permanent stream failure, shutting down', { error: String(e) });
-          ctrl.abort();
-          throw e;
-        }
-        this.#logger.warn('stream disconnected, reconnecting', {
+  async #readConnection(): Promise<void> {
+    const { client, sessionId } = this.#options.runner;
+    const { sessions } = client.beta;
+    const connection = new AbortController();
+    const detach = linkAbort(this.#stopping.signal, connection);
+    const options = this.#requestOptions(connection.signal);
+    const timeoutMs = backoff(this.#readAttempts++, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_CAP_MS);
+    const inTime = <T>(read: Promise<T>): Promise<T> => {
+      const timer = setTimeout(() => connection.abort(), timeoutMs);
+      return read.finally(() => clearTimeout(timer));
+    };
+    try {
+      // The stream opens first, so an event that is too new for the history arrives on the stream.
+      const stream = await inTime(sessions.events.stream(sessionId, {}, options));
+      const readsBegan = performance.now();
+      // API ISSUE: archiving a session adds no event to its history, so only the status shows it.
+      // The status comes first: a thread that was running then may have made a call by the time it is idle.
+      const session = checkJSON(await inTime(sessions.retrieve(sessionId, {}, options)));
+      const view = this.#view.withoutEvents();
+      let page: BetaManagedAgentsSessionEventsPageCursor | undefined = await inTime(
+        sessions.events.list(sessionId, { limit: 1000, types: HISTORY_EVENT_TYPES }, options),
+      );
+      while (page) {
+        checkJSON(page['body']);
+        for (const ev of page.data) view.apply(ev);
+        if (view.ended) return this.#stop('session terminated');
+        page = page.hasNextPage() ? await inTime(page.getNextPage()) : undefined;
+      }
+      this.#readAttempts = 0;
+
+      if (session.status === 'terminated') return this.#stop('session terminated');
+      // API ISSUE: the newest status event can be an idle while a subagent is still running.
+      if (session.status !== 'idle') this.#countdown.recordActivity();
+
+      this.#view = view;
+      this.#connected = true;
+      this.#countdown.abortAtEnd(connection);
+      await this.#readStream(stream, readsBegan, session.status === 'idle');
+    } catch (e) {
+      if (isFatal4xx(e)) {
+        this.#log('error', 'reading the session failed permanently', { error: String(e) });
+        this.refusal = e;
+        this.#stopping.abort();
+      } else if (!this.#stopping.signal.aborted) {
+        this.#log('warn', 'reading the session failed, reconnecting', {
           error: String(e),
-          backoff_ms: backoff,
+          backoff_ms: this.#reconnectDelayMs,
         });
       }
-      ctrl.signal.throwIfAborted();
-      await sleep(backoff, ctrl.signal);
-      backoff = Math.min(backoff * 2, STREAM_BACKOFF_CAP_MS);
+    } finally {
+      this.#connected = false;
+      detach();
+      connection.abort();
     }
   }
 
-  /**
-   * Read full history before dispatching so a `tool_use` whose result appears
-   * later in the same history is not re-executed. Runs after the live stream is
-   * already attached (see {@link SessionToolRunner.#streamLoop}).
-   */
-  async #reconcile(): Promise<boolean> {
-    const ctrl = this.#controller;
-    const pending: DispatchedToolUseEvent[] = [];
-    let lastEndedTurn = false;
-    let terminated = false;
-    this.#historyRead = false;
-    try {
-      for await (const ev of this.client.beta.sessions.events.list(
-        this.sessionId,
-        { limit: 1000 },
-        this.#requestOptions(),
-      )) {
-        this.#ingestHistory(ev, pending);
-        if (ev.type === 'session.status_terminated' || ev.type === 'session.deleted') {
-          // A later page is irrelevant once history proves the session has ended.
-          terminated = true;
-          break;
-        }
-        if (!isIdleNeutral(ev)) lastEndedTurn = endsTurn(ev);
+  async #readStream(
+    stream: AsyncIterable<BetaManagedAgentsStreamSessionEvents>,
+    readsBegan: number,
+    idleWhenRead: boolean,
+  ): Promise<void> {
+    this.#actOnView();
+    // Only reads that began after the countdown ended can confirm that the session is still idle.
+    if (this.#countdown.endedBy(readsBegan)) {
+      const fields = { max_idle_ms: this.#options.runner.maxIdleMs };
+      return this.#stop('session idle after its turn ended; stopping', fields);
+    }
+
+    if (idleWhenRead) this.#reportIdle();
+    for await (const ev of stream) {
+      this.#reconnectDelayMs = STREAM_BACKOFF_START_MS;
+      this.#view.apply(ev);
+      if (this.#view.ended) return this.#stop('session terminated');
+      this.#actOnView();
+      if (ev.type === 'session.status_idle') this.#reportIdle();
+    }
+  }
+
+  #reportIdle(): void {
+    if (this.#running.size === 0) this.#options.runner._worker?.onIdle();
+  }
+
+  #stop(reason: string, fields?: Record<string, unknown>): void {
+    this.#log('info', reason, fields);
+    this.#stopping.abort();
+  }
+
+  #actOnView(): void {
+    if (this.#stopping.signal.aborted) return;
+
+    for (const { id, name } of this.#view.unconfirmedCalls()) {
+      if (this.#held.has(id)) continue;
+      this.#held.add(id);
+      this.#log('info', 'tool call awaiting confirmation; holding', { tool: name, tool_use_id: id });
+    }
+
+    for (const { event, confirmation } of this.#view.allowedOrDeniedCalls()) {
+      if (this.#handled.has(event.id)) continue;
+      const tool = this.#tools.get(event.name);
+      if (confirmation === 'deny' || !tool) {
+        this.#log('info', 'not executing tool', { tool: event.name, tool_use_id: event.id, confirmation });
+        this.#handled.add(event.id);
+        this.#yield(event, confirmation, undefined);
+      } else if (this.#connected && !this.#view.isBehindUnansweredCall(event, this.#tools)) {
+        this.#running.tryStart(event, (signal) => this.#runCall(event, tool, confirmation, signal));
       }
-    } catch (e) {
-      // An abort throws to unwind the caller; a real list failure is
-      // non-fatal — undo the speculative `seen` entries and let `#streamLoop`
-      // carry on with the live stream.
-      ctrl.signal.throwIfAborted();
-      this.#logger.warn('reconcile list failed', { error: String(e) });
-      // If list itself failed, undo the speculative `seen` entries so the next
-      // reconcile pass (or the live stream) can pick them up. The history we
-      // read may be incomplete, so a running countdown keeps running, and the
-      // release of a terminated thread's held call drops a pending one.
-      for (const ev of pending) this.#seen.delete(ev.id);
-      this.#idleClock.noteHistoryRead(false);
-      this.#releaseTerminatedHolds();
-      return false;
     }
-    if (terminated) {
-      this.#idleClock.disarm();
-      this.#logger.info('session terminated in history', {
-        component: 'session-tool-runner',
-        session_id: this.sessionId,
-      });
-      ctrl.abort();
-      return true;
+
+    this.#running.abortToolsIf((callId) => this.#view.isResolved(callId));
+    this.#threadSignals.abortIf((thread) => this.#view.hasTerminated(thread) && !this.#running.has(thread));
+    this.#countdown.countFrom(this.#running.size === 0 ? this.#view.idleSince : undefined);
+  }
+
+  async #runCall(
+    call: DispatchedToolUseEvent,
+    tool: BetaRunnableTool,
+    confirmation: 'allow' | undefined,
+    signal: AbortSignal,
+  ): Promise<void> {
+    // Lets the events read together with the call resolve or deny it, and a consumer's `break` stop the run.
+    await sleep(0);
+    if (this.#stopping.signal.aborted || signal.aborted) return;
+    if (this.#handled.has(call.id) || !this.#view.isWaitingOn(call.id)) return;
+
+    this.#handled.add(call.id);
+    // An event of the primary thread names no thread.
+    const conversationId =
+      this.#options.requestOptions?.openTelemetry?.conversationId ??
+      threadOf(call) ??
+      this.#view.primaryThreadId;
+    const result = await this.#execute(call, tool, conversationId, signal);
+    if (this.#view.hasTerminated(threadOf(call))) {
+      this.#log('info', 'thread terminated; not posting the result', { tool_use_id: call.id });
+      this.#yield(call, confirmation, { result, posted: false });
+    } else {
+      this.#yield(call, confirmation, await this.#post(call, result, conversationId));
     }
-    this.#historyRead = true;
-    this.#idleClock.noteHistoryRead(true);
-    this.#releaseTerminatedHolds();
-    const unanswered = pending.filter((ev) => !this.#answered.has(ev.id));
-    // Disarm before routing: `#execute` runs inline here, so a timer left armed
-    // from before the reconnect could fire over an in-flight tool.
-    this.#idleClock.disarm();
-    for (const ev of unanswered) await this.#routeToolEvent(ev);
-    // A held call's verdict is normally applied by the routing pass above; if
-    // its tool_use fell outside the listed window the pass never saw it, so
-    // apply the verdict to the held copy here.
-    for (const held of [...this.#awaitingConfirmation.values()]) {
-      const verdict = this.#confirmationVerdicts.get(held.id);
-      if (verdict !== undefined) await this.#applyVerdict(held, verdict);
+    this.#countdown.recordActivity();
+  }
+
+  async #execute(
+    call: DispatchedToolUseEvent,
+    tool: BetaRunnableTool,
+    conversationId: string | undefined,
+    signal: AbortSignal,
+  ): Promise<DispatchedToolResultParams> {
+    const { runner } = this.#options;
+    this.#log('info', 'executing tool', { tool: call.name, tool_use_id: call.id });
+    const spanOptions = {
+      signal,
+      conversationId,
+      sessionID: runner.sessionId,
+      parentContext: this.#otelContext,
+    };
+    const { sent, isError } = await withToolUseSpan(runner.client, tool, call, spanOptions, async () => {
+      const { content, sent, isError } = toSendable(call, await this.#callTool(tool, call, signal));
+      // A span keeps a text block whole, so it gets a block that is sent as its JSON as the block itself.
+      const recorded =
+        !runner.client._tracer ?
+          sent
+        : sent.map((block, i) => {
+            const original = typeof content === 'string' ? undefined : content[i];
+            return original && original.type !== 'text' && block.type === 'text' ? original : block;
+          });
+      return { sent, content: recorded, isError };
+    });
+    return buildResultEvent(call, sent, isError);
+  }
+
+  async #callTool(
+    tool: BetaRunnableTool,
+    call: DispatchedToolUseEvent,
+    signal: AbortSignal,
+  ): Promise<RunnableToolOutcome> {
+    const toolCtrl = new AbortController();
+    const waiting = new AbortController();
+    const unlink = [
+      linkAbort(signal, toolCtrl),
+      linkAbort(this.#stopping.signal, waiting, STOPPED_TOOL_TIMEOUT_MS),
+    ];
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = !signal.aborted;
+      toolCtrl.abort();
+    }, TOOL_TIMEOUT_MS);
+    const { sessionId, _worker: worker } = this.#options.runner;
+    const thread = threadOf(call);
+    try {
+      const runContext = {
+        toolUse: call,
+        toolUseBlock: call,
+        signal: toolCtrl.signal,
+        _sessionThread: { key: `${sessionId}/${thread ?? ''}`, signal: this.#threadSignals.of(thread) },
+      };
+      const outcome = await Promise.race([
+        runRunnableTool(tool, { ...call.input }, runContext),
+        sleep(TOOL_TIMEOUT_MS + TOOL_RETURN_TIMEOUT_MS, waiting.signal).then(() => undefined),
+      ]);
+      if (!timedOut && outcome && !(outcome.isError && toolCtrl.signal.aborted)) return outcome;
+      await worker?.onCallStopped();
+      if (timedOut) return { content: `tool '${call.name}' timed out`, isError: true };
+      const content = `tool '${call.name}' was stopped, and may have already done some or all of its work`;
+      return { content, isError: true };
+    } finally {
+      clearTimeout(timer);
+      waiting.abort();
+      unlink.forEach((cleanup) => cleanup());
     }
-    // Routing resolves denied calls in place (marking them answered) and holds
-    // ask-gated calls for their `user.tool_confirmation`. If the most recent
-    // event in history ends the turn and no tool work is outstanding,
-    // the session is done — arm the idle clock so the runner stops even if that
-    // idle arrived during a disconnect. A held call is not outstanding
-    // here: it blocks the clock, so this arm stays pending until the verdict
-    // (and, for an allow, the dispatch it releases) resolves it.
-    const outstanding = unanswered.filter(
-      (ev) =>
-        !this.#answered.has(ev.id) && !this.#inTerminatedThread(ev) && !this.#awaitingConfirmation.has(ev.id),
-    );
-    if (lastEndedTurn && outstanding.length === 0) this.#idleClock.arm();
-    else this.#idleClock.disarm();
+  }
+
+  #post(
+    call: DispatchedToolUseEvent,
+    result: DispatchedToolResultParams,
+    conversationId: string | undefined,
+  ): Promise<SentResult> {
+    const { runner } = this.#options;
+    const abandoned = new AbortController();
+    const unlink = [
+      linkAbort(runner.signal, abandoned, DRAIN_TIMEOUT_MS),
+      linkAbort(runner._worker?.leaseLost, abandoned),
+    ];
+    const poster = new ResultPoster({
+      call,
+      send: (event, signal) => {
+        const options = { ...this.#requestOptions(signal), openTelemetry: { conversationId } };
+        return runner.client.beta.sessions.events.send(runner.sessionId, { events: [event] }, options);
+      },
+      retryWindowMs: () => runner._worker?.sendRetryWindowMs() ?? SEND_RETRY_WINDOW_MS,
+      stopping: this.#stopping.signal,
+      abandoned: abandoned.signal,
+      log: this.#log,
+    });
+    return poster.post(result).finally(() => unlink.forEach((cleanup) => cleanup()));
+  }
+
+  #yield(
+    event: DispatchedToolUseEvent,
+    confirmation: 'allow' | 'deny' | undefined,
+    sent: SentResult | undefined,
+  ): void {
+    this.#options.results.push({
+      event,
+      toolUseId: event.id,
+      name: event.name,
+      isError: sent?.result.is_error === true,
+      posted: false,
+      confirmation,
+      ...sent,
+    });
+  }
+
+  #requestOptions(signal: AbortSignal): RequestOptions {
+    const { requestOptions } = this.#options;
+    return {
+      ...requestOptions,
+      headers: buildHeaders([helperHeader('session-tool-runner'), requestOptions?.headers]),
+      signal,
+    };
+  }
+}
+
+class SessionView {
+  /** Only the primary thread exists at the history's first thread status event. */
+  primaryThreadId: string | undefined;
+  /**
+   * When the idle that ended the turn, or a later idle or termination of a thread, was first read.
+   * `undefined` unless the newest session status is an idle that ends the turn.
+   */
+  idleSince: number | undefined;
+  ended = false;
+
+  /** For each thread with a status, whether its newest one is a termination. */
+  readonly #terminated = new Map<string | undefined, boolean>();
+  readonly #seenBefore: ReadonlyMap<string, number>;
+  /** When each event was first read, for this view or the ones before it. */
+  readonly #seenAt = new Map<string, number>();
+  readonly #calls = new Map<string, TrackedCall>();
+
+  constructor(seenBefore: ReadonlyMap<string, number> = new Map()) {
+    this.#seenBefore = seenBefore;
+  }
+
+  withoutEvents(): SessionView {
+    return new SessionView(this.#seenAt);
+  }
+
+  isWaitingOn(callId: string): boolean {
+    return this.#calls.get(callId)?.isWaitedOn() === true;
+  }
+
+  /** Whether the session no longer accepts a result for a call that was read. */
+  isResolved(callId: string): boolean {
+    const call = this.#calls.get(callId);
+    return !call || (!!call.threadStopReason && call.threadStopReason !== 'retries_exhausted');
+  }
+
+  /** Late input can make a terminated thread run again. */
+  hasTerminated(thread: string | undefined): boolean {
+    return this.#terminated.get(thread) ?? false;
+  }
+
+  isBehindUnansweredCall(event: DispatchedToolUseEvent, tools: ReadonlyMap<string, unknown>): boolean {
+    const thread = threadOf(event);
+    // A thread that sends no status events never shows that the earlier call stopped waiting.
+    if (thread && !this.#terminated.has(thread)) return false;
+    const call = this.#calls.get(event.id)!;
+    for (const earlier of this.#calls.values()) {
+      if (earlier === call) break;
+      // The earlier call may never get a result, so an idle that lists only the later one ends the wait.
+      if (earlier.isUnanswered(thread, tools) && earlier.listedAt >= call.listedAt) return true;
+    }
     return false;
   }
 
-  #ingestHistory(ev: BetaManagedAgentsSessionEvent, pending: DispatchedToolUseEvent[]): void {
-    // The history starts with the Session's first event.
-    this.#notePrimaryThread(ev);
-    if (ev.type === 'agent.tool_use' || ev.type === 'agent.custom_tool_use') {
-      // Mark the event seen so a replay on the live stream is not dispatched
-      // twice, but decide whether it still needs executing from `answered`, not
-      // `seen`: a call whose result post failed is seen-but-unanswered, and must
-      // be retried on the next reconcile pass rather than silently dropped.
-      this.#seen.add(ev.id);
-      if (!this.#answered.has(ev.id)) pending.push(ev);
-    } else if (ev.type === 'user.tool_result') {
-      this.#answered.add(ev.tool_use_id);
-    } else if (ev.type === 'user.custom_tool_result') {
-      this.#answered.add(ev.custom_tool_use_id);
-    } else if (ev.type === 'user.tool_confirmation') {
-      // Record the verdict only, before the pending pass, so a call whose
-      // confirmation appears later in the same history routes with its verdict
-      // already known. Releasing a held call here as well would dispatch it a
-      // second time when the routing pass reaches its tool_use event.
-      if (!this.#answered.has(ev.tool_use_id)) this.#confirmationVerdicts.set(ev.tool_use_id, ev.result);
-    } else if (ev.type === 'session.thread_status_terminated') {
-      this.#terminatedThreads.add(ev.session_thread_id);
+  /** Oldest first. */
+  *allowedOrDeniedCalls(): Generator<{
+    event: DispatchedToolUseEvent;
+    confirmation: 'allow' | 'deny' | undefined;
+  }> {
+    for (const call of this.#calls.values()) {
+      const { event, confirmation } = call;
+      if (!event || this.hasTerminated(threadOf(event))) continue;
+      if (call.isDenied()) {
+        yield { event, confirmation: 'deny' };
+      } else if (call.isWaitedOn() && !call.isUnconfirmed()) {
+        yield { event, confirmation };
+      }
     }
   }
 
-  /** Takes the primary thread's ID from `ev` when it is the Session's first thread status event. */
-  #notePrimaryThread(ev: BetaManagedAgentsSessionEvent | BetaManagedAgentsStreamSessionEvents): void {
-    // Only the spans have a use for it.
-    if (!this.client._tracer || this.#primaryThreadId !== undefined) return;
-    switch (ev.type) {
-      case 'session.thread_status_running':
-      case 'session.thread_status_idle':
-      case 'session.thread_status_rescheduled':
-      case 'session.thread_status_terminated':
-        this.#primaryThreadId = ev.session_thread_id;
+  *unconfirmedCalls(): Generator<DispatchedToolUseEvent> {
+    for (const call of this.#calls.values()) {
+      if (call.event && call.isWaitedOn() && call.isUnconfirmed()) yield call.event;
     }
   }
 
-  /** Returns true when the runner should exit. */
-  async #handleStreamEvent(ev: BetaManagedAgentsStreamSessionEvents): Promise<boolean> {
-    this.#idleClock.noteEvent(ev);
-    // Without the history, the stream may have begun after the Session's first thread status event.
-    if (this.#historyRead) this.#notePrimaryThread(ev);
+  apply(ev: BetaManagedAgentsSessionEvent | BetaManagedAgentsStreamSessionEvents): void {
+    if (ev.type === 'event_start' || ev.type === 'event_delta' || this.#seenAt.has(ev.id)) return;
+    const seenAt = this.#seenBefore.get(ev.id) ?? performance.now();
+    this.#seenAt.set(ev.id, seenAt);
+
     switch (ev.type) {
       case 'agent.tool_use':
       case 'agent.custom_tool_use':
-        if (!this.#seen.has(ev.id)) {
-          this.#seen.add(ev.id);
-          await this.#routeToolEvent(ev);
-        }
-        return false;
-      case 'user.tool_confirmation':
-        await this.#noteConfirmation(ev);
-        return false;
+        return this.#applyCall(ev);
       case 'user.tool_result':
-        this.#answered.add(ev.tool_use_id);
-        return false;
+      case 'agent.tool_result':
+        return this.#applyResult(ev.tool_use_id);
       case 'user.custom_tool_result':
-        this.#answered.add(ev.custom_tool_use_id);
-        return false;
-      case 'session.thread_status_terminated':
-        this.#terminatedThreads.add(ev.session_thread_id);
-        this.#releaseTerminatedHolds();
-        return false;
+        return this.#applyResult(ev.custom_tool_use_id);
+      case 'user.tool_confirmation':
+        for (const call of this.#callsAmong([ev.tool_use_id])) {
+          call.confirmation ??= ev.result === 'allow' ? 'allow' : 'deny';
+        }
+        return;
       case 'session.status_terminated':
       case 'session.deleted':
-        this.#logger.info('session terminated', {
-          component: 'session-tool-runner',
-          session_id: this.sessionId,
-        });
-        this.#controller.abort();
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  // ===== terminated session threads =====
-
-  #inTerminatedThread(ev: DispatchedToolUseEvent): boolean {
-    return !!ev.session_thread_id && this.#terminatedThreads.has(ev.session_thread_id);
-  }
-
-  /** Drop the held calls of terminated session threads, and their idle-clock blockers. */
-  #releaseTerminatedHolds(): void {
-    for (const held of this.#awaitingConfirmation.values()) {
-      if (!this.#inTerminatedThread(held)) continue;
-      this.#logger.info('session thread terminated; not executing', {
-        component: 'session-tool-runner',
-        session_id: this.sessionId,
-        session_thread_id: held.session_thread_id,
-        tool: held.name,
-        tool_use_id: held.id,
-      });
-      this.#awaitingConfirmation.delete(held.id);
-      this.#idleClock.abandon(held.id);
-    }
-  }
-
-  // ===== confirmation gating (always_ask tools) =====
-
-  /**
-   * Dispatch `ev`, honoring its evaluated permission. A call the server gated
-   * (`evaluated_permission == "ask"`) is held until its `user.tool_confirmation`
-   * arrives. Fails closed: only an explicit `allow` verdict releases a gated
-   * call; a server-side `deny` overrides any recorded verdict; an unrecognized
-   * permission is held like `ask` and an unrecognized verdict is denied. A call
-   * of a terminated session thread is dropped.
-   */
-  async #routeToolEvent(ev: DispatchedToolUseEvent): Promise<void> {
-    if (this.#inTerminatedThread(ev)) {
-      this.#logger.debug('session thread terminated; not executing', {
-        component: 'session-tool-runner',
-        session_id: this.sessionId,
-        session_thread_id: ev.session_thread_id,
-        tool: ev.name,
-        tool_use_id: ev.id,
-      });
-      return;
-    }
-    // `getattr`-style read: today only `agent.tool_use` carries
-    // `evaluated_permission`, but if it ever lands on `agent.custom_tool_use`
-    // the gate must keep failing closed rather than dispatch by event type.
-    const permission = (ev as { evaluated_permission?: 'allow' | 'ask' | 'deny' }).evaluated_permission;
-    // A server-side `deny` overrides any (stray) recorded verdict.
-    const verdict = permission === 'deny' ? 'deny' : this.#confirmationVerdicts.get(ev.id);
-    if (verdict === undefined) {
-      if (permission === undefined || permission === 'allow') {
-        await this.#execute(ev, undefined);
-      } else if (!this.#awaitingConfirmation.has(ev.id)) {
-        // "ask" — or a permission this SDK does not recognize, which must not
-        // dispatch unconfirmed — waits for the user's verdict. (Already-held: a
-        // reconcile after reconnect re-routes the call; keep the existing hold.)
-        this.#logger.info('tool call awaiting confirmation; holding', {
-          component: 'session-tool-runner',
-          session_id: this.sessionId,
-          tool: ev.name,
-          tool_use_id: ev.id,
-        });
-        this.#awaitingConfirmation.set(ev.id, ev);
-        this.#idleClock.block(ev.id);
-      }
-      return;
-    }
-    await this.#applyVerdict(ev, verdict);
-  }
-
-  /** Record an allow/deny verdict and release the held call it gates, if any. */
-  async #noteConfirmation(ev: { tool_use_id: string; result: 'allow' | 'deny' }): Promise<void> {
-    this.#confirmationVerdicts.set(ev.tool_use_id, ev.result);
-    const held = this.#awaitingConfirmation.get(ev.tool_use_id);
-    // Nothing held: the verdict gates a call this runner has not seen yet (or
-    // one it never gates, e.g. an `agent.mcp_tool_use`). Keeping it in
-    // `#confirmationVerdicts` lets a later route of that call resolve instantly.
-    if (held === undefined) return;
-    await this.#applyVerdict(held, ev.result);
-  }
-
-  /**
-   * Dispatch or resolve a gated call according to its verdict.
-   *
-   * The idle-clock blocker accounting lives here: a denial retires the held
-   * call's blocker, while an allow keeps one on the call — taking it now if the
-   * verdict was already known when the call was routed, so it was never held —
-   * until `#execute` has finished with it. The countdown must not run over
-   * gated work that is still in flight.
-   */
-  async #applyVerdict(ev: DispatchedToolUseEvent, verdict: 'allow' | 'deny'): Promise<void> {
-    const wasHeld = this.#awaitingConfirmation.delete(ev.id);
-    if (verdict === 'allow') {
-      this.#logger.info('tool call confirmed', {
-        component: 'session-tool-runner',
-        session_id: this.sessionId,
-        tool: ev.name,
-        tool_use_id: ev.id,
-      });
-      if (!wasHeld) this.#idleClock.block(ev.id);
-      try {
-        await this.#execute(ev, 'allow');
-      } finally {
-        // The approved call is fully disposed of (executed, or moot because it
-        // was answered elsewhere) — the sole place an allow's blocker retires.
-        this.#idleClock.unblock(ev.id);
-      }
-      return;
-    }
-    // "deny" — or any value other than an explicit "allow" (fail closed). The
-    // denial resolves the call server-side, so mark it answered and yield it
-    // (nothing ran, nothing posted).
-    if (wasHeld) this.#idleClock.unblock(ev.id);
-    this.#answered.add(ev.id);
-    this.#logger.info('tool call denied; not executing', {
-      component: 'session-tool-runner',
-      session_id: this.sessionId,
-      tool: ev.name,
-      tool_use_id: ev.id,
-    });
-    this.#surfaceCall({
-      event: ev,
-      toolUseId: ev.id,
-      name: ev.name,
-      isError: false,
-      posted: false,
-      confirmation: 'deny',
-    });
-  }
-
-  /**
-   * Yield `call` to the consumer. A closed queue — the consumer broke out of
-   * the iterator — makes `push` a no-op returning false; the underlying work
-   * already happened, so only the observability event is lost.
-   */
-  #surfaceCall(call: DispatchedToolCall): void {
-    this.#results.push(call);
-  }
-
-  // ===== tool execution =====
-
-  async #execute(ev: DispatchedToolUseEvent, confirmation: 'allow' | undefined): Promise<void> {
-    if (this.#answered.has(ev.id)) return;
-    this.#logger.info('executing tool', {
-      component: 'session-tool-runner',
-      session_id: this.sessionId,
-      tool: ev.name,
-      tool_use_id: ev.id,
-    });
-    this.#inFlightCount++;
-    try {
-      const tool = this.#toolByName.get(ev.name);
-      if (!tool) {
-        // Skip (split-client partial fulfilment): a name this runner
-        // is not registered for belongs to the other client servicing this
-        // session (typically the customer's app backend handling custom tools).
-        // Post NO result, do not mark it answered, and leave the tool_use_id
-        // pending for its owner — claiming it would corrupt the conversation.
-        // Still yield the call so the consumer can observe the unowned
-        // dispatch; nothing was sent, so `posted`/`isError` stay false and no
-        // `result` event is populated. The id stays unanswered, so reconcile
-        // keeps it out of the idle/end-turn accounting and re-surfaces it after
-        // a reconnect until its owner answers it.
-        this.#logger.info('tool not owned by this runner; leaving the tool_use_id pending for its owner', {
-          component: 'session-tool-runner',
-          session_id: this.sessionId,
-          tool: ev.name,
-          tool_use_id: ev.id,
-        });
-        // The approval kept the idle countdown pending on this call. Drop it
-        // instead of starting it: the owner still has to answer.
-        if (confirmation === 'allow') this.#idleClock.disarm();
-        this.#surfaceCall({
-          event: ev,
-          toolUseId: ev.id,
-          name: ev.name,
-          isError: false,
-          posted: false,
-          confirmation,
-        });
+        this.ended = true;
         return;
-      }
-      let content: SessionContentBlock[];
-      let isError: boolean;
-      // The default is the Session thread ID, which is the conversation ID of the platform's spans.
-      // Only a child thread's call event has it, so a call without one is the primary thread's.
-      const conversationId =
-        this.#requestOpts?.openTelemetry?.conversationId ?? (ev.session_thread_id || this.#primaryThreadId);
-      // Per-tool controller: aborts on the runner's own signal *or* the
-      // per-tool timeout, so an in-flight tool stops promptly when the runner
-      // is aborted instead of running until the timeout.
-      const toolCtrl = new AbortController();
-      const detachTool = linkAbort(this.#controller.signal, toolCtrl);
-      const timer = setTimeout(() => toolCtrl.abort(), TOOL_TIMEOUT_MS);
-      try {
-        // Pass the source `agent.tool_use` / `agent.custom_tool_use` event
-        // straight through as the run context's `toolUse` — it is a union
-        // member of `BetaToolUse`, no Messages-block adapter needed.
-        const spanOptions = {
-          signal: this.#controller.signal,
-          conversationId,
-          sessionID: this.sessionId,
-          parentContext: this.#otelContext,
-        };
-        const outcome = await withToolUseSpan(this.client, tool, ev, spanOptions, async () => {
-          const toolOutcome = await runRunnableTool(tool, ev.input, {
-            toolUse: ev,
-            toolUseBlock: ev,
-            signal: toolCtrl.signal,
-          });
-          const sent = toSessionContent(toolOutcome.content);
-          // A span keeps a text block whole, so it gets a block that is sent as its JSON as the block itself.
-          const recorded =
-            !this.client._tracer ?
-              sent
-            : sent.map((block, i) => {
-                const original = typeof toolOutcome.content === 'string' ? undefined : toolOutcome.content[i];
-                return original && original.type !== 'text' && block.type === 'text' ? original : block;
-              });
-          return { sent, content: recorded, isError: toolOutcome.isError };
-        });
-        content = outcome.sent;
-        isError = outcome.isError;
-      } finally {
-        clearTimeout(timer);
-        detachTool();
-      }
-      // Answer with the result event that matches the call kind: a
-      // `user.tool_result` for an `agent.tool_use`, a `user.custom_tool_result`
-      // for an `agent.custom_tool_use`. Posting the wrong one leaves the call
-      // unanswered and the session stuck.
-      const result = buildResultEvent(ev, isError, content);
-      const posted = await this.#sendResult(result, ev.id, conversationId);
-      this.#surfaceCall({
-        event: ev,
-        result,
-        toolUseId: ev.id,
-        name: ev.name,
-        isError,
-        posted,
-        confirmation,
-      });
-    } finally {
-      this.#inFlightCount--;
-      if (this.#inFlightCount === 0) this.#onIdle?.();
+      case 'session.status_idle':
+        return this.#applySessionIdle(ev, seenAt);
+      case 'session.thread_status_running':
+      case 'session.thread_status_rescheduled':
+        return this.#applyThreadStatus(ev.session_thread_id, false);
+      case 'session.thread_status_idle':
+      case 'session.thread_status_terminated':
+        this.#applyThreadStatus(ev.session_thread_id, ev.type === 'session.thread_status_terminated');
+        return this.#applyThreadIdleOrTerminated(ev, seenAt);
+      default:
+        if (ev.type.startsWith('session.status_')) this.idleSince = undefined;
     }
   }
 
-  async #sendResult(
-    result: DispatchedToolResultParams,
-    toolUseId: string,
-    conversationId: string | undefined,
-  ): Promise<boolean> {
-    const ctrl = this.#controller;
-    const start = Date.now();
-    let lastErr: unknown;
-    let attempt = 0;
-    while (true) {
-      attempt++;
-      // An abort throws to unwind the caller rather than returning a
-      // `posted: false` result the iterator would carry on past.
-      ctrl.signal.throwIfAborted();
-      try {
-        await this.client.beta.sessions.events.send(
-          this.sessionId,
-          { events: [result] },
-          { ...this.#requestOptions(), openTelemetry: { conversationId } },
-        );
-        this.#answered.add(toolUseId);
-        return true;
-      } catch (e) {
-        lastErr = e;
-        // Only short-circuit on a permanent 4xx; 408/409/429 deserve the
-        // remaining retries (aligned with the core client's retry policy).
-        if (isFatal4xx(e)) break;
-        const remainingMs = this.#sendRetryWindowMs - (Date.now() - start);
-        if (remainingMs <= 0) break;
-        const waitMs = Math.min(
-          applyJitter(backoff(attempt - 1, SEND_BACKOFF_START_MS, SEND_BACKOFF_CAP_MS)),
-          remainingMs,
-        );
-        this.#logger.warn('tool result send failed; retrying', {
-          tool_use_id: toolUseId,
-          attempt,
-          backoff_ms: waitMs,
-          error: String(e),
-        });
-        await sleep(waitMs, ctrl.signal);
-      }
+  #applyCall(ev: DispatchedToolUseEvent): void {
+    const call = this.#calls.get(ev.id) ?? new TrackedCall();
+    // Moved to the end, so that the calls stay in the order of their events.
+    this.#calls.delete(ev.id);
+    this.#calls.set(ev.id, call);
+    call.event = ev;
+    // A custom call runs only once an idle lists it: the server never lists one it refused.
+    if (threadOf(ev) || evaluatedPermission(ev)) call.sessionWaits = true;
+  }
+
+  #applyResult(callId: string): void {
+    // A denied call is kept, because it is yielded even when its result is read together with the denial.
+    if (!this.#calls.get(callId)?.isDenied()) this.#calls.delete(callId);
+  }
+
+  #applySessionIdle(ev: BetaManagedAgentsSessionStatusIdleEvent, seenAt: number): void {
+    if (ev.stop_reason.type === 'requires_action') {
+      this.idleSince = undefined;
+      this.#applyListed(ev.stop_reason.event_ids);
+      return;
     }
-    this.#logger.error('failed to send tool result', {
-      tool_use_id: toolUseId,
-      attempts: attempt,
-      error: String(lastErr),
+
+    this.idleSince = seenAt;
+    // After `retries_exhausted` the session still accepts the results of the calls it was waiting on.
+    for (const call of this.#calls.values()) {
+      call.sessionWaits = ev.stop_reason.type === 'retries_exhausted' && call.sessionWaits === true;
+    }
+  }
+
+  #applyThreadStatus(thread: string, terminated: boolean): void {
+    this.primaryThreadId ??= thread;
+    this.#terminated.set(thread, terminated);
+  }
+
+  #applyThreadIdleOrTerminated(
+    ev: BetaManagedAgentsSessionThreadStatusIdleEvent | BetaManagedAgentsSessionThreadStatusTerminatedEvent,
+    seenAt: number,
+  ): void {
+    // This can make the primary thread run again, so the countdown starts over.
+    if (this.idleSince !== undefined) this.idleSince = Math.max(this.idleSince, seenAt);
+
+    // A subagent's results stay on its own thread, so its idle is the sign, even over a later session idle.
+    const stopReason = ev.type === 'session.thread_status_idle' ? ev.stop_reason.type : ev.type;
+    for (const call of this.#calls.values()) {
+      if (call.event?.session_thread_id === ev.session_thread_id) call.threadStopReason = stopReason;
+    }
+    if (ev.type === 'session.thread_status_idle' && ev.stop_reason.type === 'requires_action') {
+      for (const call of this.#applyListed(ev.stop_reason.event_ids)) call.threadStopReason = undefined;
+    }
+  }
+
+  #applyListed(ids: string[]): TrackedCall[] {
+    const calls = [...this.#callsAmong(ids)];
+    for (const call of calls) {
+      call.sessionWaits = true;
+      call.listedAt = this.#seenAt.size;
+    }
+    return calls;
+  }
+
+  /** A new ID can be that of a later call. */
+  *#callsAmong(ids: string[]): Generator<TrackedCall> {
+    for (const id of ids) {
+      let call = this.#calls.get(id);
+      if (!call && !this.#seenAt.has(id)) this.#calls.set(id, (call = new TrackedCall()));
+      if (call) yield call;
+    }
+  }
+}
+
+class TrackedCall {
+  /** The stream can deliver the events that refer to a call before the call. */
+  event: DispatchedToolUseEvent | undefined;
+  /**
+   * Whether the call was made or listed by an idle since the session last ended a turn.
+   * `undefined` until that shows.
+   */
+  sessionWaits: boolean | undefined;
+  /** How many events were read when an idle last listed the call. */
+  listedAt = 0;
+  /**
+   * `undefined` unless the call is a subagent's, and the latest idle or termination of its thread does not
+   * list it.
+   */
+  threadStopReason: string | undefined;
+  /** The result of the first confirmation. An unknown result counts as `deny`. */
+  confirmation: 'allow' | 'deny' | undefined;
+
+  isWaitedOn(): boolean {
+    return this.sessionWaits === true && !this.threadStopReason;
+  }
+
+  isDenied(): boolean {
+    return !!this.event && (evaluatedPermission(this.event) === 'deny' || this.confirmation === 'deny');
+  }
+
+  isUnconfirmed(): boolean {
+    const permission = (this.event && evaluatedPermission(this.event)) ?? 'allow';
+    return !this.confirmation && permission !== 'allow' && permission !== 'deny';
+  }
+
+  /** The session can hold back the result of any other call until the later calls have theirs. */
+  isUnanswered(thread: string | undefined, tools: ReadonlyMap<string, unknown>): boolean {
+    if (!this.event || threadOf(this.event) !== thread || !tools.has(this.event.name)) return false;
+    return (
+      !this.isDenied() && (this.sessionWaits === undefined || (this.isWaitedOn() && this.isUnconfirmed()))
+    );
+  }
+}
+
+/** `undefined` for the primary thread, whose events have no thread ID. */
+function threadOf(call: DispatchedToolUseEvent): string | undefined {
+  return call.session_thread_id || undefined;
+}
+
+function evaluatedPermission(call: DispatchedToolUseEvent) {
+  // `agent.custom_tool_use` does not declare the field. It is enforced if it ever has it.
+  return 'evaluated_permission' in call ? call.evaluated_permission : undefined;
+}
+
+/** One call for each session thread. */
+class RunningCalls {
+  readonly #limit: number;
+  readonly #hooks: { afterEach: () => void; onCrash: () => void };
+  readonly #byThread = new Map<
+    string | undefined,
+    { callId: string; controller: AbortController; finished: Promise<void> }
+  >();
+
+  constructor(limit: number, abortAll: AbortSignal, hooks: { afterEach: () => void; onCrash: () => void }) {
+    this.#limit = limit;
+    this.#hooks = hooks;
+    abortAll.addEventListener('abort', () => this.abortToolsIf(() => true), { once: true });
+  }
+
+  get size(): number {
+    return this.#byThread.size;
+  }
+
+  has(thread: string | undefined): boolean {
+    return this.#byThread.has(thread);
+  }
+
+  tryStart(call: DispatchedToolUseEvent, run: (signal: AbortSignal) => Promise<void>): void {
+    const thread = threadOf(call);
+    if (this.size >= this.#limit || this.has(thread)) return;
+    const controller = new AbortController();
+    const finished = run(controller.signal).then(() => {
+      this.#byThread.delete(thread);
+      this.#hooks.afterEach();
     });
-    return false;
+    finished.catch(this.#hooks.onCrash);
+    this.#byThread.set(thread, { callId: call.id, controller, finished });
   }
 
-  /** Wait (bounded) for in-flight tool executions to finish during teardown. */
-  async #drain(): Promise<void> {
-    if (this.#inFlightCount === 0) return;
-    await Promise.race([new Promise<void>((r) => (this.#onIdle = r)), sleep(DRAIN_TIMEOUT_MS)]);
-    this.#onIdle = null;
-    if (this.#inFlightCount > 0) {
-      this.#logger.warn('drain timeout exceeded');
+  abortToolsIf(condition: (callId: string) => boolean): void {
+    for (const { callId, controller } of this.#byThread.values()) {
+      if (condition(callId)) controller.abort();
     }
+  }
+
+  /** Rejects with the error of a call that crashed, once no call is running. */
+  async waitForAll(): Promise<void> {
+    const running = [...this.#byThread.values()].map(({ finished }) => finished);
+    await Promise.allSettled(running);
+    await Promise.all(running);
+  }
+}
+
+class ThreadSignals {
+  readonly #byThread = new Map<string | undefined, AbortController>();
+
+  of(thread: string | undefined): AbortSignal {
+    let controller = this.#byThread.get(thread);
+    if (!controller) this.#byThread.set(thread, (controller = new AbortController()));
+    return controller.signal;
+  }
+
+  abortIf(condition: (thread: string | undefined) => boolean): void {
+    for (const [thread, controller] of this.#byThread) {
+      if (!condition(thread)) continue;
+      controller.abort();
+      this.#byThread.delete(thread);
+    }
+  }
+}
+
+class IdleCountdown {
+  readonly #maxIdleMs: number;
+  #activeAt = performance.now();
+  #endsAt = Infinity;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #connection: AbortController | undefined;
+
+  constructor(maxIdleMs: number) {
+    this.#maxIdleMs = maxIdleMs > 0 ? maxIdleMs : Infinity;
+  }
+
+  abortAtEnd(connection: AbortController): void {
+    this.#connection = connection;
+  }
+
+  recordActivity(): void {
+    this.#activeAt = performance.now();
+  }
+
+  countFrom(idleSince: number | undefined): void {
+    clearTimeout(this.#timer);
+    this.#endsAt = Math.max(idleSince ?? Infinity, this.#activeAt) + this.#maxIdleMs;
+    if (this.#endsAt === Infinity) return;
+    this.#timer = setTimeout(() => this.#connection?.abort(), Math.max(0, this.#endsAt - performance.now()));
+  }
+
+  endedBy(time: number): boolean {
+    return this.#endsAt <= time;
+  }
+}
+
+interface SentResult {
+  result: DispatchedToolResultParams;
+  posted: boolean;
+}
+
+interface ResultPosterOptions {
+  call: DispatchedToolUseEvent;
+  send: (result: DispatchedToolResultParams, signal: AbortSignal) => PromiseLike<unknown>;
+  retryWindowMs: () => number;
+  stopping: AbortSignal;
+  abandoned: AbortSignal;
+  log: Log;
+}
+
+/** All its sends share one backoff and one retry window. */
+class ResultPoster {
+  readonly #options: ResultPosterOptions;
+  readonly #beganAt = performance.now();
+  #attempts = 0;
+
+  constructor(options: ResultPosterOptions) {
+    this.#options = options;
+  }
+
+  async post(result: DispatchedToolResultParams): Promise<SentResult> {
+    const { call, log } = this.#options;
+    const failure = await this.#send(result);
+    if (!failure) return { result, posted: true };
+
+    // The call stays open after a refusal, so it needs a result.
+    if (failure instanceof APIError && (failure.status === 400 || failure.status === 413)) {
+      const text = `The API refused the result of tool '${call.name}': ${failure.message}`;
+      const errorResult = buildResultEvent(call, [{ type: 'text', text }], true);
+      if (!(await this.#send(errorResult))) return { result: errorResult, posted: true };
+    }
+
+    log('error', 'failed to send tool result', { tool_use_id: call.id });
+    return { result, posted: false };
+  }
+
+  async #send(result: DispatchedToolResultParams): Promise<Error | undefined> {
+    const { call, send, abandoned, log } = this.#options;
+    while (true) {
+      const attempt = this.#attempts++;
+      try {
+        // The `timeout` request option would start again with each retry of the client.
+        const timeoutMs = backoff(attempt, REQUEST_TIMEOUT_MS, REQUEST_TIMEOUT_CAP_MS);
+        checkJSON(await withDeadline(timeoutMs, (signal) => send(result, signal), abandoned));
+        return undefined;
+      } catch (e) {
+        log('warn', 'tool result send failed', { tool_use_id: call.id, error: String(e) });
+        if (isFatal4xx(e) || !(await this.#waitToRetry(attempt))) return castToError(e);
+      }
+    }
+  }
+
+  async #waitToRetry(attempt: number): Promise<boolean> {
+    const { retryWindowMs, stopping, abandoned } = this.#options;
+    const backoffMs = backoff(attempt, SEND_BACKOFF_START_MS, SEND_BACKOFF_CAP_MS);
+    const delayMs = jitter(backoffMs / 2, backoffMs);
+    const retryAt = performance.now() + delayMs;
+    await sleep(delayMs, stopping);
+    if (!stopping.aborted) return true;
+
+    // Only a stopping run stops retrying, after a last attempt at the end of the window.
+    const windowEnd = this.#beganAt + retryWindowMs();
+    if (performance.now() >= windowEnd) return false;
+    await sleep(Math.max(0, Math.min(retryAt, windowEnd) - performance.now()), abandoned);
+    return !abandoned.aborted;
   }
 }
 
@@ -1013,8 +1032,8 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
  */
 function buildResultEvent(
   ev: DispatchedToolUseEvent,
-  isError: boolean,
   content: SessionContentBlock[],
+  isError: boolean,
 ): DispatchedToolResultParams {
   if (ev.type === 'agent.custom_tool_use') {
     return { type: 'user.custom_tool_result', custom_tool_use_id: ev.id, is_error: isError, content };
@@ -1022,21 +1041,30 @@ function buildResultEvent(
   return { type: 'user.tool_result', tool_use_id: ev.id, is_error: isError, content };
 }
 
-// The Messages-API tool-result block union is wider than the Sessions-API
-// tool_result content union; pass through text/image/document and stringify
-// anything else so a BetaRunnableTool authored for toolRunner still works here.
+function toSendable(
+  call: DispatchedToolUseEvent,
+  outcome: RunnableToolOutcome,
+): RunnableToolOutcome & { sent: SessionContentBlock[] } {
+  // A tool written in JavaScript can return anything, whatever the type says.
+  const content = outcome.content ?? '';
+  try {
+    const sent = toSessionContent(content);
+    JSON.stringify(sent); // Content that JSON cannot encode would fail every attempt to post it.
+    return { ...outcome, content, sent };
+  } catch {
+    const text = `tool '${call.name}' returned neither a string nor content blocks`;
+    return { content: text, isError: true, sent: toSessionContent(text) };
+  }
+}
+
+// A Messages tool result has more block types than a Sessions one.
 function toSessionContent(content: string | Array<BetaToolResultContentBlockParam>): SessionContentBlock[] {
   if (typeof content === 'string') return [{ type: 'text', text: content || '(no output)' }];
   const out = content.map((b): SessionContentBlock => {
     if (b.type === 'text') return { type: 'text', text: b.text || '(no output)' };
     if (b.type === 'image' || b.type === 'document') return b as SessionContentBlock;
     if (b.type === 'search_result') {
-      // The Messages `search_result` block param maps field-for-field onto the
-      // Sessions `BetaManagedAgentsSearchResultBlock`; map it explicitly rather
-      // than letting it fall through to the JSON.stringify branch (which would
-      // bury a structured result inside a text block). `citations` is required
-      // on the Sessions side and optional on the Messages side — default the
-      // flag to `false` when the producer left it unset.
+      // `citations` is required here and optional in Messages.
       return {
         type: 'search_result',
         source: b.source,
@@ -1048,4 +1076,12 @@ function toSessionContent(content: string | Array<BetaToolResultContentBlockPara
     return { type: 'text', text: JSON.stringify(b) };
   });
   return out.length > 0 ? out : [{ type: 'text', text: '(no output)' }];
+}
+
+type Log = (level: 'info' | 'warn' | 'error', message: string, fields?: Record<string, unknown>) => void;
+
+function sessionLog({ client, sessionId }: SessionToolRunner): Log {
+  const logger = loggerFor(client);
+  return (level, message, fields) =>
+    logger[level](message, { component: 'session-tool-runner', session_id: sessionId, ...fields });
 }

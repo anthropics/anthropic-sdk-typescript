@@ -20,7 +20,11 @@ export class Agents extends APIResource {
    * ```ts
    * const betaManagedAgentsAgent =
    *   await client.beta.agents.create({
-   *     model: 'claude-opus-5-5',
+   *     model: {
+   *       id: 'claude-opus-5-5',
+   *       effort: 'high',
+   *       speed: 'standard',
+   *     },
    *     name: 'My First Agent',
    *   });
    * ```
@@ -1030,8 +1034,6 @@ export type BetaManagedAgentsModel =
   | 'claude-haiku-4-5-20251001'
   | 'claude-opus-4-5'
   | 'claude-opus-4-5-20251101'
-  | 'claude-sonnet-4-5'
-  | 'claude-sonnet-4-5-20250929'
   | (string & {});
 
 /**

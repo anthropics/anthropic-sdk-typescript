@@ -1,4 +1,5 @@
 import type { Worker, WorkerOptions } from 'node:worker_threads';
+import { spawn, spawnSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -48,6 +49,23 @@ function tmpdir(): string {
 const testPosix = process.platform === 'win32' ? test.skip : test;
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
+async function withNoFilesLeft(run: () => Promise<void>): Promise<void> {
+  const limit = (...args: string[]) =>
+    spawnSync('prlimit', [`--pid=${process.pid}`, ...args], { encoding: 'utf8' }).stdout.trim();
+  const before = limit('--nofile', '--output=SOFT', '--noheadings');
+  limit('--nofile=1024:');
+  const files: number[] = [];
+  try {
+    expect(() => {
+      while (true) files.push(fs.openSync('/dev/null', 'r'));
+    }).toThrow(/EMFILE/);
+    await run();
+  } finally {
+    files.forEach((file) => fs.closeSync(file));
+    limit(`--nofile=${before}:`);
+  }
+}
+
 // A cycle of symlinks (which `realpath` cannot resolve) must be
 // rejected at resolve time — never spin, never fall back to the unresolved
 // path, and never let a lexical `..` after the loop reach an outside file.
@@ -94,7 +112,7 @@ describePosix('canonicalize symlink-loop bound', () => {
   test('read of a looping path reports the loop and never returns outside content', async () => {
     const read = betaReadTool({ workdir: dir });
     await expect(read.run({ file_path: 'loop_a' })).rejects.toThrow(
-      new ToolError('path "loop_a": too many levels of symbolic links'),
+      new ToolError('read: path "loop_a": too many levels of symbolic links'),
     );
     for (const p of ['loop_a/../evil_link', 'L']) {
       const err = await Promise.resolve(read.run({ file_path: p })).then(
@@ -214,7 +232,7 @@ describePosix('resolvePath symlink regressions', () => {
         (e: unknown) => e,
       );
       expect(err).toBeInstanceOf(ToolError);
-      expect((err as Error).message).toBe('path "noperm/x": permission denied');
+      expect((err as Error).message).toBe('read: path "noperm/x": permission denied');
     } finally {
       fs.chmodSync(path.join(dir, 'noperm'), 0o755);
     }
@@ -568,7 +586,7 @@ describe('fs tools (read/write/edit)', () => {
   });
 
   test('read refuses a file over the size cap so a huge file cannot OOM the runner', async () => {
-    fs.writeFileSync(path.join(dir, 'big.txt'), Buffer.alloc(257 * 1024, 'a'));
+    fs.writeFileSync(path.join(dir, 'big.txt'), Buffer.alloc(110_001, 'a'));
     const err = await Promise.resolve(betaReadTool(env).run({ file_path: 'big.txt' })).catch(
       (e: unknown) => e,
     );
@@ -598,6 +616,12 @@ describe('fs tools (read/write/edit)', () => {
     await expect(
       betaEditTool(env).run({ file_path: 'sub', old_string: 'a', new_string: 'b' }),
     ).rejects.toThrow(/not a regular file/);
+  });
+
+  test('edit accepts a file that is over the default cap of read', async () => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), 'OLD' + 'a'.repeat(200_000));
+    await betaEditTool(env).run({ file_path: 'f.txt', old_string: 'OLD', new_string: 'NEW' });
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8').startsWith('NEW')).toBe(true);
   });
 
   test('edit still works on a normal file under the size cap', async () => {
@@ -640,6 +664,55 @@ describe('fs tools (read/write/edit)', () => {
     expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8').startsWith('NEW')).toBe(true);
   });
 
+  test.each([
+    [
+      'one byte over a custom cap',
+      { maxFileBytes: 11 },
+      'é-é-',
+      'ééb',
+      'edit: 2 replacements would make f.txt 12 bytes, exceeds 11-byte limit.',
+    ],
+    ['over the default cap', {}, 'é'.repeat(512), 'b'.repeat(513), 'exceeds 262144-byte limit'],
+    [
+      'too long to build as a string',
+      {},
+      'é'.repeat(2 ** 17),
+      'b'.repeat(2 ** 13),
+      'exceeds 262144-byte limit',
+    ],
+  ])('edit with replace_all refuses a result %s', async (_, cap, seed, new_string, message) => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), seed);
+
+    await expect(
+      betaEditTool({ workdir: dir, ...cap }).run({
+        file_path: 'f.txt',
+        old_string: 'é',
+        new_string,
+        replace_all: true,
+      }),
+    ).rejects.toThrow(message);
+
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe(seed);
+  });
+
+  test.each([
+    ['at the cap', 12, 'é-é-', 'ééb', true, 'ééb-ééb-'],
+    ['of any size when uncapped', null, 'é'.repeat(512), 'b'.repeat(513), true, 'b'.repeat(512 * 513)],
+    ['over the cap for a single match', 4, 'é-', 'bbbb', true, 'bbbb-'],
+    ['over the cap without replace_all', 4, 'é-', 'bbbb', false, 'bbbb-'],
+  ])('edit writes a result %s', async (_, maxFileBytes, seed, new_string, replace_all, want) => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), seed);
+
+    await betaEditTool({ workdir: dir, maxFileBytes }).run({
+      file_path: 'f.txt',
+      old_string: 'é',
+      new_string,
+      replace_all,
+    });
+
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe(want);
+  });
+
   test('edit still refuses a directory even when maxFileBytes is null', async () => {
     fs.mkdirSync(path.join(dir, 'sub'));
     await expect(
@@ -674,6 +747,19 @@ describe('fs tools (read/write/edit)', () => {
     await expect(
       betaReadTool({ workdir: dir, maxFileBytes: null }).run({ file_path: 'sub' }),
     ).rejects.toThrow(/not a regular file/);
+  });
+
+  test.each([
+    { tool: betaReadTool, input: { file_path: '../x' } },
+    { tool: betaWriteTool, input: { file_path: '../x', content: '' } },
+    { tool: betaEditTool, input: { file_path: '../x', old_string: 'a', new_string: 'b' } },
+    { tool: betaGlobTool, input: { pattern: '*', path: '../x' } },
+    { tool: betaGrepTool, input: { pattern: 'a', path: '../x' } },
+  ])('$tool.name names itself when it refuses a path', async ({ tool, input }) => {
+    const { name, run } = tool(env);
+    await expect(run(input)).rejects.toThrow(
+      new ToolError(`${name}: path "../x" is outside the session's working directory`),
+    );
   });
 
   test('write outside workdir via dot-dot is rejected by the path jail', async () => {
@@ -974,6 +1060,15 @@ describe('search tools (glob/grep)', () => {
       await expect(betaGrepTool(env).run({ pattern: 'beta' })).rejects.toThrow(/^grep: rg failed: rg: /);
     });
 
+    test.skipIf(process.platform !== 'linux')('fails the call when too many files are open', async () => {
+      process.env['PATH'] = [writeRg('system', 'echo "$0"'), process.env['PATH']].join(path.delimiter);
+      await withNoFilesLeft(async () => {
+        await expect(betaGrepTool(env).run({ pattern: 'beta' })).rejects.toThrow(
+          /^grep: rg failed: .*EMFILE/,
+        );
+      });
+    });
+
     test('is not used when a directory the file tools can write cannot be resolved', async () => {
       fs.symlinkSync('loop', path.join(host, 'loop'));
       process.env['PATH'] = writeRg('system', 'echo "$0"');
@@ -1087,13 +1182,13 @@ describe('grep without ripgrep', () => {
     controller = new AbortController();
     workers.spawned = [];
     workers.messages = 0;
-    workers.onSpawn = undefined;
     vi.stubEnv('PATH', dir);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   });
 
   afterEach(async () => {
     const timers = vi.getTimerCount();
+    workers.onSpawn = undefined;
     vi.useRealTimers();
     vi.unstubAllEnvs();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1300,8 +1395,8 @@ describeBash('betaBashTool', () => {
     dir = tmpdir();
     tool = betaBashTool({ workdir: dir });
   });
-  afterEach(() => {
-    tool.close?.();
+  afterEach(async () => {
+    await tool.close?.();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -1310,18 +1405,511 @@ describeBash('betaBashTool', () => {
     expect(await tool.run({ command: 'echo $FOO' })).toBe('bar');
   });
 
-  test('a non-zero exit throws ToolError carrying the captured output', async () => {
-    await expect(tool.run({ command: 'echo oops; (exit 7)' })).rejects.toThrow(/oops/);
-  });
-
   test('restart drops state so a previously exported variable is no longer set', async () => {
     await tool.run({ command: 'export FOO=bar' });
     expect(await tool.run({ command: 'echo $FOO', restart: true })).toBe('');
   });
 
-  test('a timed-out call discards the corrupted session so the next call starts a fresh shell instead of seeing the stale sentinel', async () => {
-    await expect(tool.run({ command: 'sleep 2', timeout_ms: 200 })).rejects.toThrow(/timed out/);
-    expect(await tool.run({ command: 'echo recovered' })).toBe('recovered');
+  const failure = async (result: unknown): Promise<unknown> => {
+    const err = await Promise.resolve(result).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    return (err as ToolError).content;
+  };
+  const resultOf = (result: unknown) =>
+    Promise.resolve(result).then(
+      (output) => [output, false],
+      (e: ToolError) => [e.content, true],
+    );
+  const isRunning = (pid: unknown): boolean => {
+    const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+    return state !== '' && !state.startsWith('Z');
+  };
+  const STATE = 'echo $$ $PWD $FOO';
+  const HOW_TO_RESTART =
+    'Call bash with restart set to true to start a new one. It starts in the original working directory, ' +
+    "without the old shell's variables, activated environments and background jobs.";
+  const SHELL_GONE = `[The shell is gone. ${HOW_TO_RESTART}]`;
+  const COMMAND_NOT_RUN = `[This command did not run, because the shell is gone. ${HOW_TO_RESTART}]`;
+  const withSignal = (signal: AbortSignal) => {
+    const toolUse = { type: 'tool_use', id: 'toolu_1', name: 'bash', input: {} } as const;
+    return { toolUse, toolUseBlock: toolUse, signal };
+  };
+  const abort = async (command: string) =>
+    expect(await failure(tool.run({ command }, withSignal(AbortSignal.timeout(300))))).toMatch(/^bash: /);
+
+  test.each([
+    'sleep 30; touch after',
+    'while :; do :; done; touch after',
+    'sleep 30 | cat; touch after',
+    'x=$(sleep 30); touch after',
+    'f() { sleep 30; touch after; }; g() { f; touch after; }; g || touch after',
+    'set -e; sleep 30; touch after',
+    "(trap '' INT; sleep 30; touch after)",
+    'exec sleep 30',
+  ])('a timeout kills `%s` and its shell, and keeps its output', async (command) => {
+    const job = await tool.run({ command: 'mkdir sub; cd sub; export FOO=bar; sleep 30 & echo $!' });
+
+    expect(
+      await failure(tool.run({ command: `echo before; echo err >&2; ${command}`, timeout_ms: 300 })),
+    ).toBe(`err\n\ncommand timed out after 0.3s\n\nbefore\n${SHELL_GONE}`);
+
+    await expect.poll(() => isRunning(job)).toBe(false);
+    expect(await tool.run({ command: 'echo "$PWD[$FOO]"', restart: true })).toBe(`${fs.realpathSync(dir)}[]`);
+    expect(fs.readdirSync(path.join(dir, 'sub'))).toEqual([]);
+  });
+
+  test('an abort kills the command', async () => {
+    await abort("sh -c 'echo $$ > child; exec sleep 30'; echo stale");
+
+    await expect.poll(() => isRunning(fs.readFileSync(path.join(dir, 'child'), 'utf8').trim())).toBe(false);
+  });
+
+  test('a job that survives the kill can still print', async () => {
+    const command = 'set -m; : >"made_$(sleep 1; echo log >&2; echo all)" & wait';
+
+    await failure(tool.run({ command, timeout_ms: 300 }));
+    await tool.close?.();
+
+    await expect.poll(() => fs.readdirSync(dir), { timeout: 3_000 }).toEqual(['made_all']);
+  });
+
+  describe.each<[string, () => Promise<unknown>]>([
+    ['a timeout', () => failure(tool.run({ command: 'sleep 30', timeout_ms: 300 }))],
+    ['an abort', () => abort('sleep 30')],
+    ['an exit', async () => tool.run({ command: 'exit 0' })],
+    [
+      'a kill between calls',
+      async () => {
+        process.kill(Number(await tool.run({ command: 'echo $$' })), 'SIGKILL');
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      },
+    ],
+  ])('after %s', (_name, end) => {
+    test.each([
+      [{ command: 'echo out', restart: true }, 'out'],
+      [{ restart: true }, 'bash session restarted'],
+    ])('every command is refused until %j', async (restart, output) => {
+      await tool.run({ command: 'export FOO=bar' });
+      await end();
+
+      expect(await failure(tool.run({ command: 'touch ran' }))).toBe(COMMAND_NOT_RUN);
+      expect(await failure(tool.run({}))).toBe('bash: command is required');
+      expect(await failure(tool.run({ command: 'touch ran' }))).toBe(COMMAND_NOT_RUN);
+      expect(await tool.run(restart)).toBe(output);
+      expect(await tool.run({ command: 'echo "[$FOO]"; ls' })).toBe('[]');
+    });
+  });
+
+  describe.each([
+    ['a timeout', (command: string) => failure(tool.run({ command, timeout_ms: 300 }))],
+    ['an abort', abort],
+  ])('after %s', (_name, stop) => {
+    test.each([
+      'rm -rf "data/$(sleep 30)"',
+      ': > "data/file$(sleep 30)"',
+      `(bash -c 'trap "exit 1" INT; while :; do sleep 0.01; done'; rm data/file)`,
+      'trap : INT; sleep 30; rm data/file',
+    ])('nothing more of `%s` runs', async (command) => {
+      fs.mkdirSync(path.join(dir, 'data'));
+      fs.writeFileSync(path.join(dir, 'data', 'file'), 'kept');
+
+      await stop(command);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      expect(fs.readFileSync(path.join(dir, 'data', 'file'), 'utf8')).toBe('kept');
+    });
+  });
+
+  test.each([
+    ['already aborted', 'true', () => AbortSignal.abort(), false],
+    ['waiting its turn', 'sleep 0.5', () => AbortSignal.timeout(100), false],
+    ['waiting to restart', 'sleep 0.5', () => AbortSignal.timeout(100), true],
+  ])('an abort before the command is sent keeps the shell: %s', async (_name, running, signal, restart) => {
+    const state = await tool.run({ command: `export FOO=bar; ${STATE}` });
+
+    const earlier = tool.run({ command: running });
+    expect(await failure(tool.run({ command: 'touch ran', restart }, withSignal(signal())))).toMatch(
+      /^bash: /,
+    );
+    await earlier;
+
+    expect(await tool.run({ command: `${STATE}; ls` })).toBe(state);
+  });
+
+  test('a command that ended before its timeout was noticed keeps the shell', async () => {
+    const state = await tool.run({ command: STATE });
+
+    const result = tool.run({ command: 'echo out', timeout_ms: 100 });
+    await new Promise((resolve) => setImmediate(resolve));
+    spawnSync('sleep', ['0.5']);
+
+    expect(await result).toBe('out');
+    expect(await tool.run({ command: STATE })).toBe(state);
+  });
+
+  test.each([
+    { timeout_ms: undefined, after: 295_000 },
+    { timeout_ms: 0, after: 295_000 },
+    { timeout_ms: -5, after: 295_000 },
+    { timeout_ms: 600_000, after: 295_000 },
+    { timeout_ms: 200_000, after: 200_000 },
+  ])('timeout_ms $timeout_ms times out after $after ms', async ({ timeout_ms, after }) => {
+    const realSetTimeout = setTimeout;
+    const spy = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((fn: () => void, ms: number) =>
+        realSetTimeout(fn, ms === after ? 200 : ms)) as typeof setTimeout);
+    try {
+      expect(
+        await failure(tool.run({ command: 'sleep 30', ...(timeout_ms === undefined ? {} : { timeout_ms }) })),
+      ).toBe(`\ncommand timed out after ${after / 1000}s\n${SHELL_GONE}`);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test.each([
+    ['echo out; echo err >&2; echo out', 'out\nout\n\nerr', false, true],
+    ['echo out; echo err >&2; echo out; (exit 7)', 'err\n\nout\nout', true, true],
+    ['echo err >&2', '\nerr', false, true],
+    ['echo err >&2; false', 'err', true, true],
+    ['false', '(no output)', true, true],
+    ['return 1 2>/dev/null; echo out', 'out', false, true],
+    ['sleep 0.1 & wait; jobs', '', false, true],
+    ['set -e; false && echo unreached', '(no output)', true, true],
+    ['IFS=1; (exit 10)', '(no output)', true, true],
+    ['echo out \\', 'out', false, true],
+    ['exec >/dev/null 2>&1 31>&1; echo hidden', '', false, true],
+    ["sh -c '[ -e /dev/fd/30 ] || [ -e /dev/fd/31 ]' || echo out", 'out', false, true],
+    ['ulimit -n 20; echo out; false', 'out', true, true],
+    ['echo out; exec 2>/dev/null; for fd in {3..40}; do eval "exec $fd>&-"; done; false', 'out', true, false],
+    ['[ -t 0 ] || [ -t 1 ] || [ -t 2 ] || read line 2>/dev/null </dev/tty || echo out', 'out', false, true],
+    ["printf '😀%.0s' {1..15000}", '😀'.repeat(15_000), false, true],
+    ['echo out; exit 0', 'out', false, false],
+    ['exit 0', '(no output)', false, false],
+    ['echo out; echo err >&2; exit 3', 'err\n\nout', true, false],
+    ['echo out; set -e; false', 'out', true, false],
+    ["set -e; trap 'echo why' EXIT; false", 'why', true, false],
+    ['echo out; kill -9 $$', 'out', true, false],
+    ['echo out; sleep 30 & exit 3', 'out', true, false],
+  ])('`%s` returns its output, and keeps or ends the shell', async (command, output, isError, kept) => {
+    await tool.run({ command: 'KEPT=true' });
+
+    expect(await resultOf(tool.run({ command, timeout_ms: 3_000 }))).toEqual([
+      kept ? output : `${output}\n${SHELL_GONE}`,
+      isError,
+    ]);
+    expect(await resultOf(tool.run({ command: 'echo $KEPT; echo err >&2' }))).toEqual(
+      kept ? ['true\n\nerr', false] : [COMMAND_NOT_RUN, true],
+    );
+  });
+
+  test.each(['if then', "echo 'a"])('the syntax error in `%s` keeps the shell', async (command) => {
+    const state = await tool.run({ command: STATE });
+    expect(await failure(tool.run({ command, timeout_ms: 3_000 }))).toMatch(/syntax error|unexpected EOF/);
+    expect(await tool.run({ command: STATE })).toBe(state);
+  });
+
+  test.each([
+    'touch ran &&',
+    'touch ran |',
+    'touch ran\necho )',
+    "touch ran\necho 'a",
+    'touch ran\necho $(',
+    'touch ran\na=(1',
+    'touch ran\nf() { a+=(1',
+    'cat > ran <<EOF\ntext',
+  ])('nothing of the malformed command %j runs', async (command) => {
+    expect(await failure(tool.run({ command, timeout_ms: 3_000 }))).toMatch(/syntax error|unexpected EOF/);
+
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect([
+      ['1', false],
+      [COMMAND_NOT_RUN, true],
+    ]).toContainEqual(await resultOf(tool.run({ command: 'x=1; echo $x' })));
+  });
+
+  test.each(['echo ${a.b}', 'echo $((1 / 0))'])('nothing runs after the failed `%s`', async (command) => {
+    await failure(tool.run({ command: `${command}\ntouch ran` }));
+
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test('a RETURN trap fires once', async () => {
+    expect(await tool.run({ command: "f() { trap 'echo fired' RETURN; }; f" })).toBe('fired');
+  });
+
+  test('`set -a` does not export the command', async () => {
+    await tool.run({ command: 'set -a' });
+
+    expect(await tool.run({ command: 'env | grep -c the-command; true' })).toBe('0');
+  });
+
+  test.each([
+    ['declare a=1', 'echo $a', '1'],
+    ['set -- a', 'echo $1', 'a'],
+    ["trap 'echo caught' ERR", 'false; true', 'caught'],
+    ["trap 'n=$((n + 1))' DEBUG", 'n=0; echo $n', '1'],
+  ])('`%s` lasts beyond its call', async (setup, command, output) => {
+    await tool.run({ command: setup });
+
+    expect(await tool.run({ command })).toBe(output);
+  });
+
+  describe.each(['eval', 'command', 'unset', 'printf'])('with `%s`', (name) => {
+    test.each([`${name}() { true; }`, `shopt -s expand_aliases; alias ${name}=true`])(
+      'replaced by `%s`, commands still run',
+      async (setup) => {
+        await tool.run({ command: setup, timeout_ms: 3_000 });
+
+        expect(await failure(tool.run({ command: 'echo out; false', timeout_ms: 3_000 }))).toBe('out');
+        expect(await failure(tool.run({ command: 'echo )', timeout_ms: 3_000 }))).toMatch(/syntax error/);
+      },
+    );
+  });
+
+  test('close does not run the EXIT trap', async () => {
+    await tool.run({ command: "trap 'touch ran' EXIT" });
+    const { kill } = process;
+    const slowKill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      spawnSync('sleep', ['0.2']);
+      return kill(pid, signal);
+    });
+
+    await tool.close?.();
+
+    slowKill.mockRestore();
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  test('the shell does not pass on HISTFILE', async () => {
+    tool = betaBashTool({ workdir: dir, env: { HISTFILE: path.join(dir, 'history') } });
+
+    expect(await tool.run({ command: `/bin/bash -c 'echo "[\${HISTFILE-unset}]"'` })).toBe('[]');
+  });
+
+  test.each<[string, () => unknown]>([
+    ['close', () => tool.close?.()],
+    ['a restart', () => tool.run({ restart: true })],
+    ['an exit', () => tool.run({ command: 'exit 0' })],
+    ['a kill', () => failure(tool.run({ command: 'kill -9 $$' }))],
+  ])('%s kills the background jobs', async (_name, end) => {
+    const job = await tool.run({ command: 'sleep 30 & echo $!' });
+    expect(isRunning(job)).toBe(true);
+
+    await end();
+
+    await expect.poll(() => isRunning(job)).toBe(false);
+  });
+
+  test('close does not signal the group of a shell that has exited again', async () => {
+    await tool.run({ command: 'sleep 30 & exit 0' });
+    const kill = vi.spyOn(process, 'kill');
+
+    await tool.close?.();
+
+    expect(kill).not.toHaveBeenCalled();
+    kill.mockRestore();
+  });
+
+  test.each([
+    ['true', {}],
+    ['trap : TERM INT HUP QUIT; for s in TERM INT HUP QUIT; do kill -$s 0; done', {}],
+    ['sleep 1.5', { TMOUT: '1', SHELLOPTS: 'errexit' }],
+  ])(
+    'the command dies with the process that runs the tool, after `%s` with %j',
+    async (first, env) => {
+      const program = `
+        const ts = require('typescript');
+        require.extensions['.ts'] = (module, file) => {
+          const source = require('fs').readFileSync(file, 'utf8');
+          module._compile(ts.transpile(source, { module: 'commonjs', target: 'es2022' }), file);
+        };
+        const { betaBashTool } = require('./src/tools/agent-toolset/node.ts');
+        betaBashTool({ workdir: process.argv[1] }).run({ command: process.argv[2] });`;
+      const command = `${first}; sleep 30 & echo $$ $! > pids.tmp; mv pids.tmp pids; wait`;
+      const worker = spawn(process.execPath, ['-e', program, dir, command], {
+        cwd: path.join(__dirname, '..', '..'),
+        env: { ...process.env, ...env },
+        stdio: 'ignore',
+      });
+      await expect.poll(() => fs.existsSync(path.join(dir, 'pids')), { timeout: 20_000 }).toBe(true);
+      const pids = fs.readFileSync(path.join(dir, 'pids'), 'utf8').trim().split(' ');
+      expect(pids.map(isRunning)).toEqual([true, true]);
+
+      worker.kill('SIGKILL');
+
+      await expect.poll(() => pids.map(isRunning)).toEqual([false, false]);
+    },
+    30_000,
+  );
+
+  test('close leaves no child process', async () => {
+    const shells = () =>
+      spawnSync('pgrep', ['-P', String(process.pid), 'bash'], { encoding: 'utf8' }).stdout.trim();
+    await tool.run({ command: 'true' });
+    expect(shells()).not.toBe('');
+
+    await tool.close?.();
+
+    await expect.poll(shells).toBe('');
+  });
+
+  test('the first command sees no background job', async () => {
+    expect(await tool.run({ command: 'jobs; wait; echo "[$!]"', timeout_ms: 3_000 })).toBe('[]');
+  });
+
+  test.each(['set -xv', "trap 'echo $BASH_COMMAND' DEBUG"])(
+    'the exit code is read after `%s`',
+    async (setup) => {
+      await tool.run({ command: setup });
+      expect(await failure(tool.run({ command: '(exit 10)', timeout_ms: 3_000 }))).not.toMatch(
+        /timed out|__ANT_CMD_/,
+      );
+      await tool.run({ command: 'true', timeout_ms: 3_000 });
+    },
+  );
+
+  test('what the shell prints to stderr at its start and around a command is left out', async () => {
+    fs.writeFileSync(path.join(dir, 'env'), 'echo starting >&2');
+    await tool.close?.();
+    tool = betaBashTool({ workdir: dir, env: { BASH_ENV: path.join(dir, 'env') } });
+
+    expect(await tool.run({ command: 'echo out' })).toBe('out');
+    await tool.run({ command: 'set -xv' });
+    expect(await tool.run({ command: 'true' })).not.toContain('printf');
+  });
+
+  test('a missing workdir is an error result', async () => {
+    const bash = betaBashTool({ workdir: path.join(dir, 'missing') });
+    expect(await failure(bash.run({ command: 'pwd' }))).toMatch(/^bash: could not start/);
+    fs.mkdirSync(path.join(dir, 'missing'));
+    expect(await bash.run({ command: 'echo ok' })).toBe('ok');
+    await bash.close?.();
+  });
+
+  test.skipIf(process.platform !== 'linux')('too many open files is an error result', async () => {
+    await withNoFilesLeft(async () => {
+      expect(await failure(tool.run({ command: 'echo ok' }))).toMatch(/^bash: could not start/);
+    });
+    expect(await tool.run({ command: 'echo ok' })).toBe('ok');
+  });
+
+  describe('long output', () => {
+    const LONG = 'seq 20000';
+    const full = Array.from({ length: 20_000 }, (_, i) => `${i + 1}\n`).join('');
+    const savedFile = (output: unknown) => / saved to: (\S+) — /.exec(String(output))![1]!;
+    let ctx: AgentToolContext;
+
+    beforeEach(() => {
+      ctx = { workdir: dir };
+      tool = betaBashTool(ctx);
+      vi.stubEnv('TMPDIR', dir);
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    test.each([
+      [`${LONG}; echo err >&2`, `${full}\nerr\n`, 30_000],
+      [`${LONG}; echo err >&2; false`, `err\n\n${full}`, 30_000],
+      [`${LONG} >&2; echo out`, `out\n\n${full}`, 30_000],
+      [`${LONG} >&2; echo out; exit 1`, `${full}\nout\n`, 30_000],
+      [`${LONG} >&2; ${LONG} | tr 1 x; false`, `${full}\n${full.replace(/1/g, 'x')}`, 30_000],
+      [`${LONG}; echo err >&2; sleep 30`, `err\n\ncommand timed out after 1s\n\n${full}`, 30_000],
+      ["printf 'x%.0s' {1..29999}; printf y >&2", `${'x'.repeat(29_999)}\ny`, 30_000],
+      ["printf 'x%.0s' {1..29990}; yes '' | head -200", 'x'.repeat(29_990) + '\n'.repeat(200), 30_000],
+      ["printf '😀%.0s' {1..15001}", '😀'.repeat(15_001), 30_000],
+      ["printf x; printf '😀%.0s' {1..15000}", `x${'😀'.repeat(15_000)}`, 29_999],
+    ])('of `%s` is cut, and saved to a private file', async (command, whole, kept) => {
+      const [output] = await resultOf(tool.run({ command, timeout_ms: 1_000 }));
+
+      const file = savedFile(output);
+      expect(String(output).replace(`\n${SHELL_GONE}`, '')).toBe(
+        `${whole.slice(0, kept)}\n\n... [${whole.slice(kept).split('\n').length} lines truncated] ` +
+          `Full output saved to: ${file} — use read with view_range to read specific portions. ...`,
+      );
+      expect(fs.readFileSync(file, 'utf8')).toBe(whole);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    });
+
+    test.each(['printf x; yes é | head -c 39999999', 'yes é | head -c 39999999 >&2'])(
+      'of `%s` is saved up to 32 MiB, without part of a character',
+      async (command) => {
+        const output = await tool.run({ command });
+
+        expect(output).toContain('... [13318335 lines truncated] First 32 MiB of output saved to: ');
+        expect(fs.statSync(savedFile(output)).size).toBe(32 * 1024 * 1024 - 1);
+      },
+    );
+
+    test('names no file when none can be written', async () => {
+      vi.stubEnv('TMPDIR', path.join(dir, 'missing'));
+      expect(await tool.run({ command: LONG })).toBe(
+        `${full.slice(0, 30_000)}\n\n... [13780 lines truncated] ...`,
+      );
+    });
+
+    test('leaves no file that could not be completed', async () => {
+      const late = path.join(dir, 'late');
+      vi.stubEnv('TMPDIR', late);
+
+      const output = await tool.run({ command: `seq 50000; sleep 0.3; mkdir '${late}'` });
+
+      expect(output).toMatch(/ lines truncated\] \.\.\.$/);
+      expect(fs.readdirSync(late)).toEqual([]);
+    });
+
+    test('read and grep of the same context reach the file outside the workdir', async () => {
+      ctx.workdir = fs.mkdtempSync(path.join(dir, 'work-'));
+      const file = savedFile(await tool.run({ command: `${LONG}; exit 0` }));
+      const input = { file_path: file, view_range: [20_000, 20_000] };
+
+      expect(await betaReadTool(ctx).run(input)).toBe('20000');
+      const relative = path.relative(ctx.workdir, file);
+      expect(await betaReadTool(ctx).run({ ...input, file_path: relative })).toBe('20000');
+      expect(await betaGrepTool(ctx).run({ pattern: '^19999$', path: file })).toContain('19999');
+      await expect(betaReadTool({ ...ctx }).run(input)).rejects.toThrow(/outside/);
+      await expect(betaReadTool(ctx).run({ file_path: dir })).rejects.toThrow(/outside/);
+      await expect(betaWriteTool(ctx).run({ file_path: file, content: '' })).rejects.toThrow(/outside/);
+    });
+
+    test('replacing the directory of the file with a symlink gives no access to its target', async () => {
+      ctx.workdir = fs.mkdtempSync(path.join(dir, 'work-'));
+      fs.writeFileSync(path.join(dir, 'secret'), 'secret');
+      const saved = path.dirname(savedFile(await tool.run({ command: LONG })));
+
+      await tool.run({ command: `rm -r ${saved} && ln -s / ${saved}` });
+
+      for (const file of [path.join(dir, 'secret'), path.join(saved, dir, 'secret')]) {
+        await expect(betaReadTool(ctx).run({ file_path: file })).rejects.toThrow(/outside/);
+        await expect(betaGrepTool(ctx).run({ pattern: 's', path: file })).rejects.toThrow(/outside/);
+      }
+      expect(await betaWriteTool(ctx).run({ file_path: 'a', content: '' })).toMatch(/^wrote/);
+    });
+
+    test('write and edit refuse the file inside the workdir', async () => {
+      const file_path = savedFile(await tool.run({ command: "printf 'a%.0s' {1..30000}; echo b" }));
+
+      await expect(betaWriteTool(ctx).run({ file_path, content: '' })).rejects.toThrow(/read-only/);
+      await expect(betaEditTool(ctx).run({ file_path, old_string: 'b', new_string: '' })).rejects.toThrow(
+        /read-only/,
+      );
+    });
+
+    test.each([
+      { after: 'the next long output', next: () => tool.run({ command: LONG }), left: 1 },
+      { after: 'a restart', next: () => tool.run({ restart: true }), left: 0 },
+      { after: 'close', next: () => tool.close?.(), left: 0 },
+    ])('the file is removed by $after', async ({ next, left }) => {
+      const file = savedFile(await tool.run({ command: LONG }));
+
+      await next();
+
+      expect(fs.existsSync(file)).toBe(false);
+      expect(fs.readdirSync(dir)).toHaveLength(left);
+    });
   });
 
   test('the spawned shell does not inherit ANTHROPIC_* credential env vars', async () => {
@@ -1365,6 +1953,14 @@ describeBash('betaBashTool', () => {
     ]);
     expect(results).toEqual(['A', 'B']);
   });
+
+  test('a restart waits for the running command', async () => {
+    const first = tool.run({ command: 'X=first; : >running; sleep 0.3; echo $X' });
+    await expect.poll(() => fs.existsSync(path.join(dir, 'running'))).toBe(true);
+    const second = tool.run({ command: 'echo ${X-second}', restart: true });
+
+    expect(await Promise.all([first, second])).toEqual(['first', 'second']);
+  });
 });
 
 describeBash('BashSession (direct)', () => {
@@ -1396,6 +1992,18 @@ describeBash('BashSession (direct)', () => {
     expect(err).toBeInstanceOf(BashTimeoutError);
     expect((err as BashTimeoutError).timeoutMs).toBe(200);
     expect((err as BashTimeoutError).message).toBe('bash command timed out after 200ms');
+    expect(session.closed).toBe(true);
+  });
+
+  test('a command that ends the shell resolves with its output, and later calls reject', async () => {
+    expect(await session.exec('echo bye; exit 3')).toEqual({ output: 'bye', exitCode: 3 });
+    expect(session.closed).toBe(true);
+    await expect(session.exec('echo unreachable')).rejects.toThrow('bash session terminated');
+  });
+
+  test('close rejects the running exec', async () => {
+    setTimeout(() => session.close(), 100);
+    await expect(session.exec('sleep 30')).rejects.toThrow('bash session terminated');
   });
 
   test("an aborted exec rejects with the signal's own reason", async () => {
@@ -1411,8 +2019,9 @@ describeBash('BashSession (direct)', () => {
   test('exec against an already-aborted signal rejects with its reason before running', async () => {
     const ctrl = new AbortController();
     ctrl.abort();
-    const err = await session.exec('echo unreachable', { signal: ctrl.signal }).catch((e: unknown) => e);
+    const err = await session.exec('touch ran', { signal: ctrl.signal }).catch((e: unknown) => e);
     expect(err).toBe(ctrl.signal.reason);
+    expect(await session.exec('ls')).toEqual({ output: '', exitCode: 0 });
   });
 
   test("a caller's own abort reason survives, so a timeout signal is not mistaken for a cancel", async () => {
@@ -1443,9 +2052,7 @@ describeBash('BashSession (direct)', () => {
 
   test('a command that streams more output than the cap is truncated rather than buffered unbounded', async () => {
     const r = await session.exec("head -c 300000 /dev/zero | tr '\\0' a; echo END");
-    expect(r.output).toMatch(/^\[output truncated\]\n/);
-    expect(r.output).toMatch(/END$/);
-    expect(r.output.length).toBeLessThanOrEqual(101 * 1024);
+    expect(r.output).toMatch(/^a{30000}\n\n\.\.\. \[2 lines truncated\] Full output saved to: /);
     expect(r.exitCode).toBe(0);
   });
 });

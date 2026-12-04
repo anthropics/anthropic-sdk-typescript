@@ -54,7 +54,7 @@ export function startToolRunnerSpan(
 
 /** What a tool runner says of itself for the spans of the tools it runs. */
 export interface ToolUseSpanOptions {
-  /** The application's abort signal: a run that it aborts is canceled, not failed. */
+  /** A run that this signal aborts is canceled, not failed. */
   signal?: AbortSignal | null | undefined;
   /**
    * The conversation ID that the application set on the tool runner. Without one, the Sessions
@@ -78,8 +78,8 @@ interface ToolUseResult {
 
 /**
  * Runs `run`, one client tool run of a tool runner, with the run's span current, and returns its
- * result. An error result fails the span with `tool_error`, unless the application has aborted
- * `signal`: a canceled run gets no status and no result.
+ * result. An error result fails the span with `tool_error`, unless `signal` is aborted: a
+ * canceled run gets no status and no result.
  */
 export async function withToolUseSpan<Result extends ToolUseResult>(
   client: BaseAnthropic,

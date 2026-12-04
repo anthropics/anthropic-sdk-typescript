@@ -31,27 +31,31 @@
 
 import * as fs from 'node:fs/promises';
 import * as fssync from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as cp from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as readline from 'node:readline';
 import { once } from 'node:events';
+import type { Socket } from 'node:net';
 import { Worker } from 'node:worker_threads';
 import type { Anthropic } from '../../client';
 import type { BetaManagedAgentsSession } from '../../resources/beta/sessions/sessions';
 import { AnthropicError } from '../../core/error';
-import type { BetaRunnableTool } from '../../lib/tools/BetaRunnableTool';
+import type { BetaRunnableTool, BetaToolRunContext } from '../../lib/tools/BetaRunnableTool';
 import { ToolError } from '../../lib/tools/ToolError';
 import { betaTool } from '../../helpers/beta/json-schema';
 import { linkAbort } from '../../internal/utils/abort';
 import { AsyncQueue } from '../../internal/utils/async-queue';
 import { promiseWithResolvers } from '../../internal/utils/promise';
+import { sleep } from '../../internal/utils/sleep';
 import {
   atomicWriteFile,
   canonicalize,
   confineToRoot,
   containingRoot,
   DIR_CREATE_MODE,
+  FILE_CREATE_MODE,
   findExecutable,
   fsErrorMessage,
   isWithin,
@@ -71,11 +75,15 @@ export {
   type SessionMemoryStoresOptions,
 } from './memories';
 
-const BASH_OUTPUT_LIMIT = 100 * 1024;
-const BASH_DEFAULT_TIMEOUT_MS = 120_000;
-// Default size cap for the read/edit tools (both load the whole file into
+const BASH_OUTPUT_LIMIT = 30_000;
+const BASH_SAVED_OUTPUT_BYTES = 32 * 1024 * 1024;
+const BASH_TIMEOUT_MS = 295_000;
+const BASH_EXIT_DRAIN_MS = 200;
+// Default size cap for the edit tool (it loads the whole file into
 // memory) when AgentToolContext.maxFileBytes is unset.
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024;
+// The API cuts a longer result without saying how to read the rest.
+const DEFAULT_MAX_READ_BYTES = 110_000;
 const READ_STREAM_CHUNK_BYTES = 64 * 1024;
 const NEWLINE = Buffer.from('\n');
 const GREP_OUTPUT_LIMIT = 100 * 1024;
@@ -116,10 +124,6 @@ type GlobFn = (
 ) => AsyncIterable<fssync.Dirent>;
 const fsGlob = (fs as unknown as { glob: GlobFn }).glob;
 
-function resolveMaxBytes(configured: number | null | undefined): number | null {
-  return configured === undefined ? DEFAULT_MAX_FILE_BYTES : configured;
-}
-
 /**
  * Throw when the deprecated {@link AgentToolContext.unrestrictedPaths} was
  * passed at all. Nothing else reads that property.
@@ -146,7 +150,9 @@ function rejectUnrestrictedPaths(value: boolean | undefined): void {
  *   *and* returns that canonical path for the operation, so a symlink inside
  *   the workdir that points outside it neither passes the check nor gets
  *   followed afterwards — this is a real boundary, not a lexical hint (modulo
- *   the residual TOCTOU noted on {@link resolvePath}).
+ *   the residual TOCTOU noted on {@link resolvePath}). `read` and `grep` also
+ *   reach the temporary files where the `bash` tool of the same context object
+ *   saves long output.
  * - {@link betaBashTool} runs an unrestricted `/bin/bash` and cannot be
  *   confined. Run it — and, for defense in depth, the whole toolset — inside a
  *   sandbox the host controls (e.g. a self-hosted environment runner).
@@ -208,9 +214,12 @@ export interface AgentToolContext {
   env?: Record<string, string | undefined>;
   /**
    * Size cap for a whole-file `read` and for `edit`, which both load the whole
-   * file into memory. A `read` with `view_range` on a larger file streams it and
+   * file into memory. A `replace_all` edit of two or more matches is also refused
+   * when its result would exceed the cap.
+   * A `read` with `view_range` on a larger file streams it and
    * applies the cap to the selected lines instead. `undefined` (default) uses the
-   * built-in 256 KiB cap; a positive number sets a custom cap; `null` disables the
+   * built-in caps, 110,000 bytes for `read` and 256 KiB for `edit`; a positive
+   * number sets a custom cap for both; `null` disables the
    * cap entirely. Disabling it reintroduces the OOM risk on a model-controlled
    * path, so pass `null` only when the sandbox can absorb arbitrarily large files.
    * The non-regular-file (FIFO/device) guard always applies regardless of this
@@ -229,9 +238,9 @@ export interface AgentToolContext {
  * const tools = betaAgentToolset20260401(ctx).filter((t) => t.name !== 'grep');
  * ```
  *
- * Concurrency note: `client.beta.sessions.events.toolRunner` dispatches a
- * session's tool calls serially (the sessions API delivers one `agent.tool_use`
- * at a time). `client.beta.messages.toolRunner` starts a turn's `tool.run` calls
+ * Concurrency note: `client.beta.sessions.events.toolRunner` runs a session's
+ * tool calls one at a time, unless `maxConcurrentCalls` lets the calls of different
+ * session threads overlap. `client.beta.messages.toolRunner` starts a turn's `tool.run` calls
  * without waiting for one another: together once the reply is complete or, when
  * streaming, each as its call arrives. The toolset below is safe under either model —
  * {@link betaBashTool} serializes its persistent shell internally and the FS
@@ -279,8 +288,30 @@ export async function resolvePath(ctx: AgentToolContext, p: string): Promise<str
  * canonicalized too — a root recorded through a symlinked workdir must still
  * match the resolved write target.
  */
-function readOnlyRootFor(ctx: AgentToolContext, target: string): Promise<string | undefined> {
-  return containingRoot(ctx.readOnlyRoots ?? [], target, isWithinAnyCase);
+async function readOnlyRootFor(ctx: AgentToolContext, target: string): Promise<string | undefined> {
+  const savedOutputDir = [...savedOutputDirs(ctx)].find((dir) => isWithinAnyCase(dir, target));
+  return savedOutputDir ?? containingRoot(ctx.readOnlyRoots ?? [], target, isWithinAnyCase);
+}
+
+async function resolveReadablePath(ctx: AgentToolContext, p: string): Promise<string> {
+  const real = await canonicalize(path.resolve(ctx.workdir, p)).catch(() => undefined);
+  if (real !== undefined && [...savedOutputDirs(ctx)].some((dir) => isWithin(dir, real))) return real;
+  return resolvePath(ctx, p);
+}
+
+function refusedBy(tool: string, resolved: Promise<string>): Promise<string> {
+  return resolved.catch((e: unknown) => {
+    throw e instanceof ToolError ? new ToolError(`${tool}: ${e.message}`) : e;
+  });
+}
+
+const savedOutputDirsByContext = new WeakMap<AgentToolContext, Set<string>>();
+
+/** Resolved once, when they are made, so that replacing one with a symlink gives no access to its target. */
+function savedOutputDirs(ctx: AgentToolContext): Set<string> {
+  let dirs = savedOutputDirsByContext.get(ctx);
+  if (!dirs) savedOutputDirsByContext.set(ctx, (dirs = new Set()));
+  return dirs;
 }
 
 // ---- bash ----------------------------------------------------------------
@@ -288,156 +319,368 @@ function readOnlyRootFor(ctx: AgentToolContext, target: string): Promise<string 
 /**
  * A persistent /bin/bash process. State (cwd, env, background jobs) survives
  * across exec() calls. Uses pipes rather than a PTY so input is never echoed.
+ * The shell and its jobs are killed when this process dies.
  */
 export class BashSession {
-  #proc: cp.ChildProcessWithoutNullStreams;
-  #buf = '';
-  #truncated = false;
-  #closed = false;
-  // While a command is in flight, the resolver to fire once its sentinel lands
-  // in `#buf` (or once the shell dies). Event-driven: no polling loop.
-  #waiting: { sentinel: string; resolve: () => void } | null = null;
+  readonly #process: BashProcess;
+  readonly #savedOutput = new SavedOutput(new Set());
+
+  constructor(dir: string, env?: Record<string, string | undefined>) {
+    this.#process = new BashProcess(dir, env);
+  }
+
+  /** Whether the underlying shell process has exited. */
+  get closed(): boolean {
+    return this.#process.closed;
+  }
+
+  /**
+   * Runs `command`, for at most 295 seconds by default. A timeout or an abort kills the shell and its
+   * background jobs. Output over 30,000 characters is cut, and ends with the path of a file that has the rest.
+   */
+  async exec(
+    command: string,
+    opts: { timeoutMs?: number; signal?: AbortSignal | null | undefined } = {},
+  ): Promise<{ output: string; exitCode: number }> {
+    const { timeoutMs = BASH_TIMEOUT_MS, signal } = opts;
+    const { output, exitCode, timedOut } = await this.#process.run(command, {
+      timeoutMs,
+      signal,
+      savedOutput: this.#savedOutput,
+    });
+    if (timedOut) throw new BashTimeoutError(timeoutMs);
+    return { output, exitCode };
+  }
+
+  /** Kills the shell and its background jobs. */
+  close(): void {
+    this.#process.close();
+    void this.#savedOutput.remove();
+  }
+}
+
+// Commands get the pipes from 30 and 31, numbers that scripts rarely use. They are copies of 10 and 11, where the shell
+// saves 1 and 2 inside the braces, so the programs that it runs do not get them. The shell's own output drops what
+// traps and `set -xv` print around a command, and the NUL ends what it printed at its start, such as a locale warning.
+const BASH_SETUP =
+  "exec 10>&- 11>&-; { exec 30>&10 31>&11; } >/dev/null 2>&1; exec >/dev/null 2>&1; command printf '\\0' >&31\n";
+
+class BashProcess {
+  readonly #proc: cp.ChildProcessWithoutNullStreams;
+  /** `undefined` once it is killed, because the number can then be reused. */
+  #group: number | undefined;
+  /** Kills the group if this process dies. A child of the shell would become a zombie if this process is PID 1. */
+  readonly #watchdog: cp.ChildProcess;
+  #state: 'live' | 'exited' | 'closed' = 'live';
+  #running: RunningCommand | undefined;
 
   constructor(dir: string, env: Record<string, string | undefined> = scrubbedShellEnv()) {
     this.#proc = cp.spawn('/bin/bash', ['--noprofile', '--norc'], {
       cwd: dir,
       // `env` is the full base environment (the scrubbed process env by
       // default, or the verbatim replacement from `AgentToolContext.env`).
-      // PS1/PS2/TERM are shell-control settings BashSession always applies so
+      // PS1/PS2/TERM are shell-control settings that are always applied so
       // the pipe-based sentinel exec parsing works — not part of the
-      // user-facing environment.
-      env: { ...env, PS1: '', PS2: '', TERM: 'dumb' },
-      stdio: ['pipe', 'pipe', 'pipe'],
+      // user-facing environment. HISTFILE keeps a nested shell off the user's history.
+      env: { ...env, PS1: '', PS2: '', TERM: 'dumb', HISTFILE: '' },
+      stdio: 'pipe',
       detached: true,
     });
-    this.#proc.stdout.setEncoding('utf8');
-    this.#proc.stderr.setEncoding('utf8');
-    this.#proc.stdout.on('data', (d: string) => this.#append(d));
-    this.#proc.stderr.on('data', (d: string) => this.#append(d));
-    this.#proc.once('close', () => {
-      this.#closed = true;
-      // Wake any in-flight exec so it fails fast instead of waiting for its deadline.
-      const w = this.#waiting;
-      this.#waiting = null;
-      w?.resolve();
+    // If it could not start, the event comes later and crashes this process unless something listens.
+    this.#proc.on('error', () => {});
+    this.#group = this.#proc.pid;
+    if (this.#group === undefined) throw new AnthropicError(`could not start /bin/bash in ${dir}`);
+    this.#watchdog = cp
+      .spawn('/bin/bash', ['--noprofile', '--norc', '-c', `read; kill -KILL -- -${this.#group}`], {
+        cwd: '/',
+        env: {},
+        stdio: ['pipe', 'ignore', 'ignore'],
+        detached: true,
+      })
+      .on('error', () => {});
+    this.#proc.stdout.setEncoding('utf8').on('data', (d: string) => this.#running?.append('stdout', d));
+    let isSetUp = false;
+    this.#proc.stderr.setEncoding('utf8').on('data', (d: string) => {
+      const start = isSetUp ? 0 : d.indexOf('\0') + 1;
+      isSetUp ||= start > 0;
+      if (isSetUp) this.#running?.append('stderr', d.slice(start));
     });
+    // The shell can die before a write.
+    this.#proc.stdin.on('error', () => {});
+    this.#proc.stdin.write(BASH_SETUP);
+    this.#proc.once('exit', () => void this.#onExit());
   }
 
-  /** Whether the underlying shell process has exited. */
   get closed(): boolean {
-    return this.#closed;
+    return this.#state !== 'live';
   }
 
-  // Cap the buffer during accumulation so a command that streams unboundedly
-  // can't OOM the runner. Keeps the tail so the sentinel stays detectable.
-  // Also resolves the in-flight exec the instant its sentinel is buffered.
-  #append(d: string): void {
-    this.#buf += d;
-    if (this.#buf.length > BASH_OUTPUT_LIMIT) {
-      this.#buf = this.#buf.slice(this.#buf.length - BASH_OUTPUT_LIMIT);
-      this.#truncated = true;
-    }
-    if (this.#waiting && this.#buf.indexOf(this.#waiting.sentinel) >= 0) {
-      const w = this.#waiting;
-      this.#waiting = null;
-      w.resolve();
-    }
+  async #onExit(): Promise<void> {
+    if (this.closed) return;
+    this.#state = 'exited';
+    // A background job can hold the pipe open.
+    await Promise.race([once(this.#proc, 'close').catch(() => {}), sleep(BASH_EXIT_DRAIN_MS)]);
+    this.#killGroup();
+    this.#running?.done.abort();
   }
 
-  async exec(
+  async run(
     command: string,
-    opts: { timeoutMs?: number; signal?: AbortSignal | null | undefined } = {},
-  ): Promise<{ output: string; exitCode: number }> {
-    if (this.#closed) {
-      throw new AnthropicError('bash session terminated');
-    }
-    const timeoutMs = opts.timeoutMs ?? BASH_DEFAULT_TIMEOUT_MS;
-    const signal = opts.signal;
+    opts: { timeoutMs: number; signal: AbortSignal | null | undefined; savedOutput: SavedOutput },
+  ): Promise<{ output: string; exitCode: number; timedOut: boolean }> {
+    const { timeoutMs, signal } = opts;
+    if (this.closed) throw new AnthropicError('bash session terminated');
     // Reject with the signal's own reason, so a caller telling a user cancel
     // apart from an `AbortSignal.timeout()` sees the platform's name intact.
     signal?.throwIfAborted();
-    this.#buf = '';
-    this.#truncated = false;
-    // Per-call nonce so a command that prints a fixed marker can't spoof the
-    // exit-code framing. The `''` split keeps the literal out of what we write
-    // to stdin — only the shell's printf reassembles it.
-    const sentinel = `__ANT_CMD_${crypto.randomUUID()}_DONE__`;
-    const sentinelSplit = `${sentinel.slice(0, 8)}''${sentinel.slice(8)}`;
-    // </dev/null: a stdin-reading command (`cat`, `read`) gets EOF instead of
-    // blocking on the shared pipe until the timeout.
-    const wrapped = `{ ${command}\n} </dev/null 2>&1; printf '\\n${sentinelSplit}%d\\n' $?\n`;
-    this.#proc.stdin.write(wrapped);
 
-    if (this.#buf.indexOf(sentinel) < 0) {
-      // Park until the sentinel lands, the deadline passes, the caller aborts,
-      // or the shell dies — whichever comes first. `#append` (and the `close`
-      // handler) resolve `sentinelSeen`; the deadline / abort reject.
-      const { promise: sentinelSeen, resolve } = promiseWithResolvers<void>();
-      this.#waiting = { sentinel, resolve };
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      let onAbort: (() => void) | undefined;
-      try {
-        await Promise.race([
-          sentinelSeen,
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new BashTimeoutError(timeoutMs)), timeoutMs);
-          }),
-          new Promise<never>((_, reject) => {
-            if (!signal) return;
-            onAbort = () => reject(signal.reason);
-            signal.addEventListener('abort', onAbort, { once: true });
-          }),
-        ]);
-      } finally {
-        if (timer) clearTimeout(timer);
-        if (onAbort && signal) signal.removeEventListener('abort', onAbort);
-        this.#waiting = null;
-      }
-    }
+    const running = (this.#running = new RunningCommand());
+    this.#proc.stdin.write(running.script(command));
+    const wake = new AbortController();
+    const unlink = [linkAbort(signal, wake), linkAbort(running.done.signal, wake)];
+    await sleep(timeoutMs, wake.signal);
+    for (const cleanup of unlink) cleanup();
+    // After a busy event loop, the timer runs before the pipes are read.
+    await new Promise((resolve) => setImmediate(resolve));
 
-    const idx = this.#buf.indexOf(sentinel);
-    if (idx < 0) {
-      // The shell closed (or was killed) before emitting the sentinel.
-      throw new AnthropicError('bash session terminated');
+    const interrupted = !running.done.signal.aborted;
+    const aborted = interrupted && wake.signal.aborted;
+    if (interrupted) {
+      // After SIGINT in `$(...)`, bash 5.1 and later still run the outer command, with that part empty.
+      this.#killGroup();
+      await sleep(BASH_EXIT_DRAIN_MS, running.done.signal);
     }
-    const tail = this.#buf.slice(idx + sentinel.length);
-    const m = tail.match(/^(-?\d+)/);
-    const exitCode = m ? parseInt(m[1]!, 10) : -1;
-    let out = this.#buf.slice(0, idx).replace(ANSI_RE, '').replace(/\n+$/, '');
-    if (this.#truncated) {
-      out = `[output truncated]\n${out}`;
+    this.#running = undefined;
+    try {
+      if (this.#state === 'closed') throw new AnthropicError('bash session terminated');
+      if (interrupted) this.close();
+      if (aborted) throw signal!.reason;
+      const exitCode = interrupted ? -1 : running.exitCode ?? this.#proc.exitCode ?? -1;
+      const stderrEnd = interrupted ? `\ncommand timed out after ${timeoutMs / 1000}s\n` : '';
+      const output = await running.output(exitCode, stderrEnd, opts.savedOutput);
+      return { output, exitCode, timedOut: interrupted };
+    } finally {
+      await running.close();
     }
-    return { output: out, exitCode };
   }
 
   close(): void {
-    if (this.#closed) return;
-    this.#closed = true;
-    const w = this.#waiting;
-    this.#waiting = null;
-    w?.resolve();
-    this.#proc.stdout.destroy();
-    this.#proc.stderr.destroy();
+    if (this.#state === 'closed') return;
+    this.#state = 'closed';
+    this.#running?.done.abort();
+    // First, because a shell that reads the end of its input runs its EXIT trap.
+    this.#killGroup();
+    // A closed pipe ends only the writer, so a script that survived the kill would go on as if that part had failed.
+    for (const output of [this.#proc.stdout, this.#proc.stderr] as Socket[]) output.unref();
     this.#proc.stdin.destroy();
-    try {
-      // Negative PID targets the process group so foreground jobs (e.g. a
-      // hung sleep) die with the shell.
-      process.kill(-this.#proc.pid!, 'SIGKILL');
-    } catch {
-      this.#proc.kill('SIGKILL');
-    }
     this.#proc.unref();
+  }
+
+  #killGroup(): void {
+    try {
+      // Negative PID targets the process group so the shell's jobs die with it.
+      if (this.#group !== undefined) process.kill(-this.#group, 'SIGKILL');
+    } catch {
+      // Nothing was left of it.
+    }
+    this.#group = undefined;
+    if (this.#watchdog.pid !== undefined) this.#watchdog.kill('SIGKILL');
   }
 }
 
+class RunningCommand {
+  readonly done = new AbortController();
+
+  // Per-call nonce so a command that prints a fixed marker can't spoof the exit-code framing.
+  readonly #sentinel = `__ANT_CMD_${crypto.randomUUID()}_DONE__`;
+  readonly #streams = {
+    stdout: new CommandStream(this.#sentinel),
+    stderr: new CommandStream(this.#sentinel),
+  };
+
+  get exitCode(): number | undefined {
+    return this.#streams.stdout.status === undefined ? undefined : this.#streams.stderr.status;
+  }
+
+  script(command: string): string {
+    // `eval` survives a syntax error. The braces make it parse the whole command before it runs any of it,
+    // and the newlines end a trailing backslash.
+    // The assignment keeps `set -e` from taking the status of `false && x` for a failure of `eval`.
+    const quoted = command.replace(/'/g, `'\\''`);
+    const evaluate = `\\builtin unset __ant_status; { \\builtin eval '{ :\n${quoted}\n\n}\n__ant_status=$?'; }`;
+    // </dev/null gives a command that reads stdin EOF. Redirecting both outputs restores them after an `exec >file`.
+    // On a group, they also reach an EXIT trap after `set -e`.
+    // The status is 1 for a shell that ends here because it could not get its input back.
+    const run = `${evaluate} </dev/null >&30 2>&31; ! \\builtin : "\${__ant_status=$?}"`;
+    // After `set -m`, an interrupt drops the rest of the line. After the syntax error in `a=(1`, bash 5.3 takes
+    // every assignment for a command, so the shell has to end.
+    const status = '__ant_status=${__ant_status-$?}';
+    // The split keeps a DEBUG trap from printing the sentinel. `\builtin` skips functions and aliases.
+    const report = `\\builtin printf '\\n%s%s%d\\n' ${this.#sentinel.slice(0, 8)} ${this.#sentinel.slice(8)}`;
+    return `${run}\n${status} && ${report} "$__ant_status" >&31 && ${report} 0 >&30 || \\builtin exit\n`;
+  }
+
+  append(stream: 'stdout' | 'stderr', chunk: string): void {
+    this.#streams[stream].append(chunk);
+    if (this.exitCode !== undefined) this.done.abort();
+  }
+
+  async output(exitCode: number, stderrEnd: string, savedOutput: SavedOutput): Promise<string> {
+    const { stdout, stderr } = this.#streams;
+    stdout.end();
+    stderr.end(stderrEnd);
+    // A long text loses its end, and the reason for a failure is usually in stderr.
+    const [first, second] = exitCode === 0 ? [stdout, stderr] : [stderr, stdout];
+    const separator = stderr.start ? '\n' : '';
+
+    const start = first.start + separator + second.start;
+    if (start.length <= BASH_OUTPUT_LIMIT) return start.replace(ANSI_RE, '').replace(/\n+$/, '');
+
+    const kept = startOf(start, BASH_OUTPUT_LIMIT);
+    const cutLines = 1 + first.lineBreaks + separator.length + second.lineBreaks - countLineBreaks(kept);
+    const saved = await savedOutput.replace([first.texts(), [separator], second.texts()]);
+    return `${kept.replace(ANSI_RE, '')}\n\n... [${cutLines} lines truncated] ${saved}...`;
+  }
+
+  async close(): Promise<void> {
+    await Promise.all([this.#streams.stdout.close(), this.#streams.stderr.close()]);
+  }
+}
+
+class CommandStream {
+  status: number | undefined;
+  /** All of the text, or more than `BASH_OUTPUT_LIMIT` characters of it. */
+  start = '';
+  lineBreaks = 0;
+
+  readonly #sentinel: string;
+  /** The end of the text so far, which can be the start of the sentinel. */
+  #held = '';
+  #rest: { file: Promise<fs.FileHandle>; written: Promise<void>; bytes: number } | undefined;
+
+  constructor(sentinel: string) {
+    this.#sentinel = sentinel;
+  }
+
+  append(chunk: string): void {
+    if (this.status !== undefined) return;
+    const text = this.#held + chunk;
+    // A background job can print between the newline and the sentinel.
+    const match = new RegExp(`\n?${this.#sentinel}(\\d+)\n`).exec(text);
+    const output = startOf(text, match?.index ?? text.length - `\n${this.#sentinel}255`.length);
+    this.#keep(output);
+    this.#held = match ? '' : text.slice(output.length);
+    if (match) this.status = Number(match[1]);
+  }
+
+  end(last = ''): void {
+    this.#keep(this.#held + last);
+  }
+
+  #keep(text: string): void {
+    this.lineBreaks += countLineBreaks(text);
+    if (this.start.length <= BASH_OUTPUT_LIMIT) {
+      this.start += text;
+      return;
+    }
+    const rest = (this.#rest ??= { file: openNamelessFile(), written: Promise.resolve(), bytes: 0 });
+    if (rest.bytes >= BASH_SAVED_OUTPUT_BYTES) return;
+    rest.bytes += Buffer.byteLength(text);
+    rest.written = rest.written.then(async () => (await rest.file).appendFile(text));
+    // `texts` reports the failure.
+    rest.written.catch(() => this.close());
+  }
+
+  async *texts(): AsyncGenerator<string> {
+    yield this.start;
+    if (!this.#rest) return;
+    await this.#rest.written;
+    yield* (await this.#rest.file).createReadStream({ start: 0, encoding: 'utf8' });
+  }
+
+  async close(): Promise<void> {
+    const rest = this.#rest;
+    await rest?.written.finally(async () => (await rest.file).close()).catch(() => {});
+  }
+}
+
+async function openNamelessFile(): Promise<fs.FileHandle> {
+  const name = path.join(os.tmpdir(), `bash-output-${crypto.randomUUID()}`);
+  const file = await fs.open(name, 'wx+', FILE_CREATE_MODE);
+  await fs.rm(name, { force: true }).catch(() => {});
+  return file;
+}
+
+function countLineBreaks(text: string): number {
+  let count = 0;
+  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) count++;
+  return count;
+}
+
+function startOf(text: string, length: number): string {
+  return text.slice(0, Math.max(0, length)).replace(/[\ud800-\udbff]$/, '');
+}
+
+class SavedOutput {
+  readonly #liveDirs: Set<string>;
+  #dir: string | undefined;
+  #pending: Promise<unknown> = Promise.resolve();
+
+  constructor(liveDirs: Set<string>) {
+    this.#liveDirs = liveDirs;
+  }
+
+  /** Resolves with the sentence that names the file, which is empty if it could not be written. */
+  replace(parts: (Iterable<string> | AsyncIterable<string>)[]): Promise<string> {
+    let bytesLeft = BASH_SAVED_OUTPUT_BYTES;
+    async function* bytesThatFit(): AsyncGenerator<Buffer> {
+      for (const part of parts) {
+        for await (const text of part) {
+          const size = Buffer.byteLength(text);
+          const room = Buffer.alloc(Math.min(size, bytesLeft));
+          // `write` leaves out a character that does not fit whole.
+          yield room.subarray(0, room.write(text));
+          if ((bytesLeft -= size) < 0) return;
+        }
+      }
+    }
+    const saved = this.remove().then(async () => {
+      this.#dir = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'bash-output-'));
+      this.#liveDirs.add(this.#dir);
+      const file = path.join(this.#dir, `${crypto.randomUUID()}.txt`);
+      await fs.writeFile(file, bytesThatFit(), { flag: 'wx', mode: FILE_CREATE_MODE });
+      const what = bytesLeft < 0 ? `First ${BASH_SAVED_OUTPUT_BYTES >> 20} MiB of output` : 'Full output';
+      return `${what} saved to: ${file} — use read with view_range to read specific portions. `;
+    });
+    this.#pending = saved.catch(() => {});
+    return saved.catch(() => this.remove().then(() => ''));
+  }
+
+  remove(): Promise<void> {
+    const removed = this.#pending.then(async () => {
+      if (this.#dir === undefined) return;
+      this.#liveDirs.delete(this.#dir);
+      await fs.rm(this.#dir, { recursive: true, force: true }).catch(() => {});
+      this.#dir = undefined;
+    });
+    return (this.#pending = removed);
+  }
+}
+
+/**
+ * Runs commands in a persistent shell, each for at most 295 seconds. Once the shell has ended, every call is
+ * refused until one passes `restart`.
+ */
 export function betaBashTool(ctx: AgentToolContext): BetaRunnableTool {
   rejectUnrestrictedPaths(ctx.unrestrictedPaths);
-  let session: BashSession | undefined;
-  // Concurrent run() callers chain onto this promise so writes to the shared
-  // shell's stdin can't interleave (which would corrupt the sentinel-match
-  // exit-code parsing in BashSession.exec). Each call replaces `tail` with a
-  // promise that resolves only after its own exec settles.
-  let tail: Promise<unknown> = Promise.resolve();
+  const shells = new Map<string | undefined, Shell>();
+  const shellOf = (thread: BetaToolRunContext['_sessionThread']): Shell => {
+    let shell = shells.get(thread?.key);
+    if (!shell) shells.set(thread?.key, (shell = new Shell(ctx)));
+    // A signal takes the same listener only once.
+    thread?.signal.addEventListener('abort', shell.kill, { once: true });
+    return shell;
+  };
   return betaTool({
     name: 'bash',
     description: 'Run a bash command in a persistent shell. State (cwd, env vars) persists across calls.',
@@ -450,9 +693,10 @@ export function betaBashTool(ctx: AgentToolContext): BetaRunnableTool {
       },
     },
     run: async ({ command, restart, timeout_ms }, context) => {
-      const prev = tail;
+      const shell = shellOf(context?._sessionThread);
+      const prev = shell.tail;
       const gate = promiseWithResolvers<void>();
-      tail = gate.promise;
+      shell.tail = gate.promise;
       // Swallow prior rejections — earlier callers got their own error path;
       // we just need to wait for the shell to be free.
       try {
@@ -461,40 +705,66 @@ export function betaBashTool(ctx: AgentToolContext): BetaRunnableTool {
         // ignore
       }
       try {
-        if (restart) {
-          session?.close();
-          session = undefined;
-        }
+        context?.signal?.throwIfAborted();
+        if (restart) await shell.restart();
         if (!command) {
           if (restart) return 'bash session restarted';
           throw new ToolError('bash: command is required');
         }
-        session ??= new BashSession(ctx.workdir, ctx.env);
-        try {
-          const { output, exitCode } = await session.exec(command, {
-            timeoutMs: timeout_ms ?? BASH_DEFAULT_TIMEOUT_MS,
-            signal: context?.signal,
-          });
-          if (exitCode !== 0) throw new ToolError(output || `exit ${exitCode}`);
-          return output;
-        } catch (e) {
-          if (e instanceof ToolError) throw e;
-          // Timeout, abort, or terminated: the still-running command will emit
-          // a stale sentinel, so discard this session and let the next call
-          // start fresh.
-          session.close();
-          session = undefined;
-          throw new ToolError(`bash: ${e instanceof Error ? e.message : String(e)}`);
-        }
+        const timeoutMs =
+          timeout_ms && timeout_ms > 0 ? Math.min(timeout_ms, BASH_TIMEOUT_MS) : BASH_TIMEOUT_MS;
+        return await shell.run(command, timeoutMs, context?.signal);
+      } catch (e) {
+        if (e instanceof ToolError) throw e;
+        throw new ToolError(`bash: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
         gate.resolve();
       }
     },
-    close: () => {
-      session?.close();
-      session = undefined;
+    close: async () => {
+      const killed = [...shells.values()].map((shell) => shell.kill());
+      shells.delete(undefined);
+      await Promise.all(killed);
     },
   });
+}
+
+const BASH_HOW_TO_RESTART =
+  "Call bash with restart set to true to start a new one. It starts in the original working directory, without the old shell's variables, activated environments and background jobs.";
+const BASH_SHELL_GONE = `[The shell is gone. ${BASH_HOW_TO_RESTART}]`;
+const BASH_COMMAND_NOT_RUN = `[This command did not run, because the shell is gone. ${BASH_HOW_TO_RESTART}]`;
+
+class Shell {
+  /** Each call waits for it, so that writes to stdin can't interleave. */
+  tail: Promise<unknown> = Promise.resolve();
+  readonly #ctx: AgentToolContext;
+  readonly #savedOutput: SavedOutput;
+  #process: BashProcess | undefined;
+
+  constructor(ctx: AgentToolContext) {
+    this.#ctx = ctx;
+    this.#savedOutput = new SavedOutput(savedOutputDirs(ctx));
+  }
+
+  async run(command: string, timeoutMs: number, signal: AbortSignal | null | undefined): Promise<string> {
+    const bash = (this.#process ??= new BashProcess(this.#ctx.workdir, this.#ctx.env));
+    if (bash.closed) throw new ToolError(BASH_COMMAND_NOT_RUN);
+    const savedOutput = this.#savedOutput;
+    const { output, exitCode } = await bash.run(command, { timeoutMs, signal, savedOutput });
+    const text = bash.closed ? `${output || '(no output)'}\n${BASH_SHELL_GONE}` : output;
+    if (exitCode !== 0) throw new ToolError(text || '(no output)');
+    return text;
+  }
+
+  readonly kill = (): Promise<void> => {
+    this.#process?.close();
+    return this.#savedOutput.remove();
+  };
+
+  async restart(): Promise<void> {
+    await this.kill();
+    this.#process = undefined;
+  }
 }
 
 // ---- fs ------------------------------------------------------------------
@@ -518,7 +788,7 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
     },
     run: async ({ file_path, view_range }) => {
       if (!file_path) throw new ToolError('read: file_path is required');
-      const abs = await resolvePath(ctx, file_path);
+      const abs = await refusedBy('read', resolveReadablePath(ctx, file_path));
       if (view_range?.length && view_range.length !== 2) {
         throw new ToolError('read: view_range must be [start_line, end_line]');
       }
@@ -531,7 +801,7 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
         if (!st.isFile()) {
           throw new ToolError(`read: ${file_path} is not a regular file`);
         }
-        const limit = resolveMaxBytes(ctx.maxFileBytes);
+        const { maxFileBytes: limit = DEFAULT_MAX_READ_BYTES } = ctx;
         if (limit !== null && st.size > limit) {
           if (!view_range?.length) {
             throw new ToolError(
@@ -664,7 +934,7 @@ export function betaWriteTool(ctx: AgentToolContext): BetaRunnableTool {
     },
     run: async ({ file_path, content }) => {
       if (!file_path) throw new ToolError('write: file_path is required');
-      const abs = await resolvePath(ctx, file_path);
+      const abs = await refusedBy('write', resolvePath(ctx, file_path));
       const ro = await readOnlyRootFor(ctx, abs);
       if (ro !== undefined) {
         throw new ToolError(`write: ${file_path} is inside read-only directory ${ro}`);
@@ -699,11 +969,12 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
     run: async ({ file_path, old_string, new_string, replace_all }) => {
       if (!file_path) throw new ToolError('edit: file_path is required');
       if (!old_string) throw new ToolError('edit: old_string is required');
-      const abs = await resolvePath(ctx, file_path);
+      const abs = await refusedBy('edit', resolvePath(ctx, file_path));
       const ro = await readOnlyRootFor(ctx, abs);
       if (ro !== undefined) {
         throw new ToolError(`edit: ${file_path} is inside read-only directory ${ro}`);
       }
+      const { maxFileBytes: limit = DEFAULT_MAX_FILE_BYTES } = ctx;
       let data: string;
       try {
         // stat() before any open() — same guard as `read`: the size cap stops a
@@ -715,7 +986,6 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
         if (!st.isFile()) {
           throw new ToolError(`edit: ${file_path} is not a regular file`);
         }
-        const limit = resolveMaxBytes(ctx.maxFileBytes);
         if (limit !== null && st.size > limit) {
           throw new ToolError(
             `edit: ${file_path} is ${st.size} bytes, exceeds ${limit}-byte limit. ` +
@@ -729,6 +999,15 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       }
       const count = data.split(old_string).length - 1;
       if (count === 0) throw new ToolError(`edit: old_string not found in ${file_path}`);
+      if (replace_all && count > 1 && limit !== null) {
+        const size =
+          Buffer.byteLength(data) + count * (Buffer.byteLength(new_string) - Buffer.byteLength(old_string));
+        if (size > limit) {
+          throw new ToolError(
+            `edit: ${count} replacements would make ${file_path} ${size} bytes, exceeds ${limit}-byte limit.`,
+          );
+        }
+      }
       let updated: string;
       if (replace_all) {
         updated = data.split(old_string).join(new_string);
@@ -784,7 +1063,8 @@ export function betaGlobTool(ctx: AgentToolContext): BetaRunnableTool {
       if (patternCanAscend(pattern)) {
         throw new ToolError('glob: ".." is not permitted in the pattern');
       }
-      const root = searchPath ? await resolvePath(ctx, searchPath) : path.resolve(ctx.workdir);
+      const root =
+        searchPath ? await refusedBy('glob', resolvePath(ctx, searchPath)) : path.resolve(ctx.workdir);
       // Compare canonical against canonical: a workdir that is itself a
       // symlink would otherwise falsely reject every realpath'd match below.
       const realRoot = searchPath ? root : await canonicalize(root);
@@ -855,7 +1135,7 @@ export function betaGrepTool(ctx: AgentToolContext): BetaRunnableTool {
     run: async ({ pattern, path: p }, context) => {
       if (!pattern) throw new ToolError('grep: pattern is required');
       let searchPath = path.resolve(ctx.workdir);
-      if (p) searchPath = await resolvePath(ctx, p);
+      if (p) searchPath = await refusedBy('grep', resolveReadablePath(ctx, p));
       const rg = await findExecutable('rg', [ctx.workdir, ...(ctx.allowedRoots ?? [])]);
       return rg ?
           runRipgrep(rg, pattern, searchPath, context?.signal)
@@ -877,6 +1157,12 @@ function runRipgrep(
       env: scrubbedShellEnv(),
       ...(signal ? { signal } : {}),
     });
+    proc.on('error', (e) => {
+      if (signal?.aborted) return reject(new ToolError('grep: aborted'));
+      reject(new ToolError(`grep: rg failed: ${e.message}`));
+    });
+    // It could not start, and may have no pipes.
+    if (proc.pid === undefined) return;
     let out = '';
     let errOut = '';
     let truncated = false;
@@ -896,10 +1182,6 @@ function runRipgrep(
       if (code === 0) return resolve(out);
       if (code === 1) return resolve('no matches');
       reject(new ToolError(`grep: rg failed: ${errOut || `exit ${code}`}`));
-    });
-    proc.on('error', (e) => {
-      if (signal?.aborted) return reject(new ToolError('grep: aborted'));
-      reject(new ToolError(`grep: rg failed: ${e.message}`));
     });
   });
 }

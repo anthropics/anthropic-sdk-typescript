@@ -160,6 +160,19 @@ test('a flush cut off part-way logs how many files it had not uploaded', async (
   expect(cutOffLines()).toHaveLength(1);
 });
 
+test('an upload that succeeds as the flush is cut off does not read as a remote edit', async () => {
+  const { local, server, stores } = await downloaded({});
+  fs.writeFileSync(path.join(local, 'a.md'), 'first');
+  const cutOff = new AbortController();
+  server.uploadHook = () => cutOff.abort();
+  await stores.flushWrites(cutOff.signal);
+
+  fs.writeFileSync(path.join(local, 'a.md'), 'second');
+  await stores.flushWrites();
+
+  expect(server.files).toEqual({ 'a.md': 'second' });
+});
+
 test('a flush cut off while still listing the store counts every changed file as not uploaded', async () => {
   const { local, server, stores, logs, memories } = await downloaded({});
   fs.writeFileSync(path.join(local, 'a.md'), 'content of a.md');

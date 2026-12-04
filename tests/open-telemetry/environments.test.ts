@@ -31,24 +31,32 @@ const work = (id: string) => ({
 });
 
 const HEARTBEAT = { last_heartbeat: 'hb_1', ttl_seconds: 60, state: 'running', lease_extended: true };
-const TOOL_USE = { type: 'agent.custom_tool_use', id: 'sevt_1', name: 'echo', input: {} };
+const TOOL_USE = {
+  type: 'agent.tool_use',
+  id: 'sevt_1',
+  name: 'echo',
+  input: {},
+  evaluated_permission: 'allow',
+};
 const TERMINATED = { type: 'session.status_terminated', id: 'sevt_2' };
 
 const errorResponse = (status: number, type: string): Handler =>
   json({ type: 'error', error: { type, message: 'no' } }, status);
 
-/** The Session's event stream, which stays open after `events` until the request is aborted. */
+type Emit = (event: Record<string, unknown>) => void;
+
+/** The Session's event stream, which starts with `TOOL_USE` and stays open until the request is aborted. */
 const eventStream =
-  (events: Array<Record<string, unknown>>, opened?: () => void): Handler =>
+  (opened: (emit: Emit) => void): Handler =>
   (_url, init) => {
     const encoder = new TextEncoder();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
-        for (const event of events) {
+        const emit: Emit = (event) =>
           controller.enqueue(encoder.encode(`event: message\ndata: ${JSON.stringify(event)}\n\n`));
-        }
+        emit(TOOL_USE);
         init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason), { once: true });
-        opened?.();
+        opened(emit);
       },
     });
     return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
@@ -74,6 +82,11 @@ function makeEnvironment(routes: Routes, options: Partial<ConstructorParameters<
     stop.abort();
     return new Response(null, { status: 204 });
   };
+  let emit: Emit | undefined;
+  const sendAndTerminate: Handler = (url, init) => {
+    emit?.(TERMINATED);
+    return json({})(url, init);
+  };
   // The first handler whose method and end of path are the request's answers it.
   const handlers: Array<[method: string, pathEnd: string, handler: Handler]> = [
     ['GET', '/work/poll', poll],
@@ -85,9 +98,9 @@ function makeEnvironment(routes: Routes, options: Partial<ConstructorParameters<
       '/sessions/sesn_1',
       routes.retrieve ?? json({ id: 'sesn_1', agent: { skills: [] }, resources: [] }),
     ],
-    ['GET', '/events/stream', routes.stream ?? eventStream([TOOL_USE, TERMINATED])],
+    ['GET', '/events/stream', routes.stream ?? eventStream((opened) => (emit = opened))],
     ['GET', '/events', json({ data: [], next_page: null })],
-    ['POST', '/events', json({})],
+    ['POST', '/events', sendAndTerminate],
   ];
   const client = new Anthropic({
     apiKey: 'test-key',
@@ -184,13 +197,15 @@ describe('OpenTelemetry spans', () => {
         expect(span.status.code).toBe(SpanStatusCode.OK);
         // Everything that the worker does for the item is under the item's span.
         expect(childrenOf(span).sort()).toEqual([
-          'anthropic.custom_tool_use echo',
+          'anthropic.environments.work.ack',
           'anthropic.environments.work.heartbeat',
           'anthropic.environments.work.stop',
           'anthropic.sessions.events.list',
           'anthropic.sessions.events.send',
           'anthropic.sessions.events.stream',
           'anthropic.sessions.retrieve',
+          'anthropic.sessions.retrieve',
+          'anthropic.tool_use echo',
         ]);
       }
       expect(seen.filter(({ name }) => name === 'anthropic.environment.work')).toEqual([
@@ -267,6 +282,7 @@ describe('OpenTelemetry spans', () => {
       const workSpan = onlySpan('anthropic.environment.work');
       expect(workSpan.status.code).toBe(SpanStatusCode.OK);
       expect(childrenOf(workSpan).sort()).toEqual([
+        'anthropic.environments.work.ack',
         'anthropic.environments.work.heartbeat',
         'anthropic.environments.work.stop',
         'anthropic.sessions.retrieve',
@@ -274,8 +290,22 @@ describe('OpenTelemetry spans', () => {
       expect(openSpans.size).toBe(0);
     });
 
+    test.each<[string, Partial<Routes>]>([
+      ['is stopping', { heartbeat: json({ ...HEARTBEAT, state: 'stopping', lease_extended: false }) }],
+      ['is stopped', { heartbeat: json({ ...HEARTBEAT, state: 'stopped', lease_extended: false }) }],
+      ['is not for a session', { items: [{ ...work('work_1'), data: { type: 'healthcheck', id: 'c_1' } }] }],
+    ])('succeeds for an item that %s', async (_, routes) => {
+      const { client, stop } = makeEnvironment({ items: [work('work_1')], ...routes });
+
+      await makeWorker(client, stop).run();
+
+      expect(onlySpan('anthropic.environment.work').status.code).toBe(SpanStatusCode.OK);
+    });
+
+    const details = { error_code: 'heartbeat_precondition_failed', current_state: {} };
+
     test.each([
-      ['loses the lease', errorResponse(412, 'invalid_request_error')],
+      ['loses the lease', json({ type: 'error', error: { details } }, 412)],
       ['has a heartbeat rejected for good', errorResponse(403, 'permission_error')],
     ])('leaves the status unset when it %s', async (_, heartbeat) => {
       const { client, stop } = makeEnvironment({ items: [work('work_1')], heartbeat });
@@ -292,7 +322,7 @@ describe('OpenTelemetry spans', () => {
       // The Session is still running when the application stops the worker.
       const { client, stop } = makeEnvironment({
         items: [work('work_1')],
-        stream: eventStream([TOOL_USE], () => setTimeout(() => stop.abort(), 10)),
+        stream: eventStream(() => setTimeout(() => stop.abort(), 10)),
       });
 
       await makeWorker(client, stop).run();
@@ -313,7 +343,7 @@ describe('OpenTelemetry spans', () => {
         sessionId: 'sesn_1',
       });
 
-      expect(spans('anthropic.sessions.retrieve')).toHaveLength(1);
+      expect(spans('anthropic.sessions.retrieve')).toHaveLength(2);
       expect(spans('anthropic.environment.work')).toHaveLength(0);
     });
 
@@ -386,8 +416,25 @@ describe('OpenTelemetry spans', () => {
           [SESSION_ID]: 'sesn_1',
         });
         expect(span.status.code).toBe(SpanStatusCode.OK);
+        expect(childrenOf(span)).toEqual([
+          'anthropic.environments.work.ack',
+          'anthropic.environments.work.stop',
+        ]);
       }
       expect(openSpans.size).toBe(0);
+    });
+
+    test('starts the span of each item under the span that is current where the application asks for it', async () => {
+      const { client, stop } = makeEnvironment({ items: [work('work_1'), work('work_2')] });
+
+      const items = makePoller(client, stop)[Symbol.asyncIterator]();
+      for (const name of ['first', 'second', 'last']) {
+        await tracer.startActiveSpan(name, (span) => items.next().finally(() => span.end()));
+      }
+
+      expect(spans('anthropic.environment.work').map(parentId)).toEqual(
+        ['first', 'second'].map((name) => onlySpan(name).spanContext().spanId),
+      );
     });
 
     test('starts a root span when no span is current where the application iterates the poller', async () => {

@@ -89,6 +89,7 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
    * @throws {OrganizationOnHoldError}
+   * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
    * @throws {ThreadAlreadyContinuedError}
@@ -109,6 +110,7 @@ export class Messages extends APIResource {
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
+   * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
    *
    * @example
@@ -254,6 +256,7 @@ export class Messages extends APIResource {
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {OrganizationOnHoldError}
+   * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
    * @throws {ToolNameConflictError}
@@ -9483,8 +9486,9 @@ export interface MessageCreateParamsBase {
   /**
    * Body param: The maximum number of tokens to generate before stopping.
    *
-   * Note that our models may stop _before_ reaching this maximum. This parameter
-   * only specifies the absolute maximum number of tokens to generate.
+   * Note that our models may stop _before_ reaching this maximum. The limit applies
+   * to each call to the requested model. A request that uses server tools can call
+   * the model more than once, so `usage.output_tokens` can exceed `max_tokens`.
    *
    * Set to `0` to populate the
    * [prompt cache](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pre-warming-the-cache)
@@ -9713,8 +9717,8 @@ export interface MessageCreateParamsBase {
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
-   * Some models require the `fast-mode-2026-02-01` beta header for any `speed`
-   * value. See
+   * Some models require the `fast-mode-2026-02-01` beta header when `speed` is
+   * `"fast"`. See
    * [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
    * which models.
    */
@@ -10060,8 +10064,8 @@ export interface MessageCountTokensParams {
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
-   * Some models require the `fast-mode-2026-02-01` beta header for any `speed`
-   * value. See
+   * Some models require the `fast-mode-2026-02-01` beta header when `speed` is
+   * `"fast"`. See
    * [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
    * which models.
    */

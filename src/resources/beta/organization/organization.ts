@@ -220,12 +220,16 @@ import {
   BetaAnalyticsPluginGroupBy,
   BetaAnalyticsProductFilter,
   BetaAnalyticsProjectActivity,
+  BetaAnalyticsProjectCreatorActor,
   BetaAnalyticsProjectGroupBy,
   BetaAnalyticsReportUserActor,
   BetaAnalyticsScienceMetrics,
   BetaAnalyticsServerToolUse,
   BetaAnalyticsServiceAccountActor,
   BetaAnalyticsServiceTier,
+  BetaAnalyticsSessionProjectActivity,
+  BetaAnalyticsSessionProjectGroupBy,
+  BetaAnalyticsSessionProjectStatus,
   BetaAnalyticsSingleDayActivitySummary,
   BetaAnalyticsSkillActivity,
   BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,
@@ -332,6 +336,8 @@ import {
   PluginUpdateParams,
   Plugins,
 } from './plugins/plugins';
+import * as ProvidersAPI from './providers/providers';
+import { Providers } from './providers/providers';
 import * as RBACGroupsAPI from './rbac-groups/rbac-groups';
 import {
   BetaDeletedRBACGroup,
@@ -507,6 +513,30 @@ export class BetaOrganizationNotEligibleError extends BadRequestError {
 }
 
 /**
+ * The requested page of the report has more usage than one page can hold. Send a
+ * lower `limit` and page through the rest.
+ */
+export class BetaReportPageTooLargeError extends BadRequestError {
+  declare readonly errorCode: 'report_page_too_large';
+  declare readonly details: BetaReportPageTooLargeErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaReportPageTooLargeError';
+}
+
+/**
+ * A day in the report has usage in more groups than the report can return. The
+ * error message names the endpoint to use instead.
+ */
+export class BetaTooManyReportGroupsError extends BadRequestError {
+  declare readonly errorCode: 'too_many_report_groups';
+  declare readonly details: BetaTooManyReportGroupsErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaTooManyReportGroupsError';
+}
+
+/**
  * One of the organization's approvals from Anthropic could not be read right now,
  * so nothing was done. Retry after the `Retry-After` delay.
  */
@@ -525,6 +555,7 @@ export class Organization extends APIResource {
   invites: InvitesAPI.Invites = new InvitesAPI.Invites(this._client);
   serviceAccounts: ServiceAccountsAPI.ServiceAccounts = new ServiceAccountsAPI.ServiceAccounts(this._client);
   externalStorage: ExternalStorageAPI.ExternalStorage = new ExternalStorageAPI.ExternalStorage(this._client);
+  providers: ProvidersAPI.Providers = new ProvidersAPI.Providers(this._client);
   users: UsersAPI.Users = new UsersAPI.Users(this._client);
   workspaces: WorkspacesAPI.Workspaces = new WorkspacesAPI.Workspaces(this._client);
   rateLimits: RateLimitsAPI.RateLimits = new RateLimitsAPI.RateLimits(this._client);
@@ -634,9 +665,27 @@ export type BetaOrganizationRole =
   | 'primary_owner'
   | 'user';
 
+/**
+ * The requested page of the report has more usage than one page can hold. Send a
+ * lower `limit` and page through the rest.
+ */
+export interface BetaReportPageTooLargeErrorDetails {
+  error_code: 'report_page_too_large';
+}
+
+/**
+ * A day in the report has usage in more groups than the report can return. The
+ * error message names the endpoint to use instead.
+ */
+export interface BetaTooManyReportGroupsErrorDetails {
+  error_code: 'too_many_report_groups';
+}
+
 Organization.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Organization.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
 Organization.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
+Organization.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
+Organization.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
 Organization.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableError;
 Organization.APIKeys = APIKeys;
 Organization.ExternalKeys = ExternalKeys;
@@ -657,6 +706,7 @@ Organization.BetaStorageVerificationFailedError = BetaStorageVerificationFailedE
 Organization.BetaUnsupportedRegionError = BetaUnsupportedRegionError;
 Organization.BetaStorageAlreadyRegisteredError = BetaStorageAlreadyRegisteredError;
 Organization.BetaStorageChangedConcurrentlyError = BetaStorageChangedConcurrentlyError;
+Organization.Providers = Providers;
 Organization.Users = Users;
 Organization.BetaCannotSignOutPrimaryOwnerError = BetaCannotSignOutPrimaryOwnerError;
 Organization.BetaCannotSignOutSelfError = BetaCannotSignOutSelfError;
@@ -702,6 +752,8 @@ export declare namespace Organization {
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
+    BetaReportPageTooLargeError as BetaReportPageTooLargeError,
+    BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
     BetaAuthorizationCheckUnavailableError as BetaAuthorizationCheckUnavailableError,
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
@@ -709,6 +761,8 @@ export declare namespace Organization {
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,
+    type BetaReportPageTooLargeErrorDetails as BetaReportPageTooLargeErrorDetails,
+    type BetaTooManyReportGroupsErrorDetails as BetaTooManyReportGroupsErrorDetails,
   };
 
   export {
@@ -811,6 +865,8 @@ export declare namespace Organization {
     type ExternalStorageDeleteParams as ExternalStorageDeleteParams,
     type ExternalStorageActivateParams as ExternalStorageActivateParams,
   };
+
+  export { Providers as Providers };
 
   export {
     Users as Users,
@@ -949,12 +1005,16 @@ export declare namespace Organization {
     type BetaAnalyticsPluginGroupBy as BetaAnalyticsPluginGroupBy,
     type BetaAnalyticsProductFilter as BetaAnalyticsProductFilter,
     type BetaAnalyticsProjectActivity as BetaAnalyticsProjectActivity,
+    type BetaAnalyticsProjectCreatorActor as BetaAnalyticsProjectCreatorActor,
     type BetaAnalyticsProjectGroupBy as BetaAnalyticsProjectGroupBy,
     type BetaAnalyticsReportUserActor as BetaAnalyticsReportUserActor,
     type BetaAnalyticsScienceMetrics as BetaAnalyticsScienceMetrics,
     type BetaAnalyticsServerToolUse as BetaAnalyticsServerToolUse,
     type BetaAnalyticsServiceAccountActor as BetaAnalyticsServiceAccountActor,
     type BetaAnalyticsServiceTier as BetaAnalyticsServiceTier,
+    type BetaAnalyticsSessionProjectActivity as BetaAnalyticsSessionProjectActivity,
+    type BetaAnalyticsSessionProjectGroupBy as BetaAnalyticsSessionProjectGroupBy,
+    type BetaAnalyticsSessionProjectStatus as BetaAnalyticsSessionProjectStatus,
     type BetaAnalyticsSingleDayActivitySummary as BetaAnalyticsSingleDayActivitySummary,
     type BetaAnalyticsSkillActivity as BetaAnalyticsSkillActivity,
     type BetaAnalyticsSkillChatCoworkUnifiedChatMetrics as BetaAnalyticsSkillChatCoworkUnifiedChatMetrics,

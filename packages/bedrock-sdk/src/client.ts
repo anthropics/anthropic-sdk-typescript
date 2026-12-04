@@ -1,5 +1,6 @@
 import { APIRequest, BaseAnthropic, ClientOptions as CoreClientOptions } from '@anthropic-ai/sdk/client';
 import * as Resources from '@anthropic-ai/sdk/resources/index';
+import { Bedrock } from '@anthropic-ai/sdk/resources/beta/bedrock/bedrock';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { VERSION as PACKAGE_VERSION } from './version';
 import { AwsCredentialIdentityProvider } from '@smithy/types';
@@ -122,7 +123,7 @@ export class AnthropicBedrock extends BaseAnthropic {
    * @param {string | undefined} [opts.awsRegion=process.env['AWS_REGION'] ?? us-east-1]
    * @param {string | null | undefined} [opts.awsSessionToken]
    * @param {(() => Promise<AwsCredentialIdentityProvider>) | null} [opts.providerChainResolver] - Custom provider chain resolver for AWS credentials. Useful for non-Node environments.
-   * @param {string} [opts.baseURL=process.env['ANTHROPIC_BEDROCK_BASE_URL'] ?? https://bedrock-runtime.${this.awsRegion}.amazonaws.com] - Override the default base URL for the API.
+   * @param {string} [opts.baseURL=process.env['ANTHROPIC_BEDROCK_BASE_URL'] ?? https://bedrock-runtime.${this.awsRegion}.amazonaws.com] - Override the default base URL for the API. Every request goes to it, including those that otherwise go to `https://bedrock.${this.awsRegion}.amazonaws.com/anthropic`.
    * @param {number} [opts.timeout=10 minutes] - The maximum amount of time (in milliseconds) the client will wait for a response before timing out.
    * @param {MergedRequestInit} [opts.fetchOptions] - Additional `RequestInit` options to be passed to `fetch` calls.
    * @param {Fetch} [opts.fetch] - Specify a custom `fetch` function implementation.
@@ -134,7 +135,7 @@ export class AnthropicBedrock extends BaseAnthropic {
    */
   constructor({
     awsRegion = readEnv('AWS_REGION') ?? 'us-east-1',
-    baseURL = readEnv('ANTHROPIC_BEDROCK_BASE_URL') ?? `https://bedrock-runtime.${awsRegion}.amazonaws.com`,
+    baseURL = readEnv('ANTHROPIC_BEDROCK_BASE_URL'),
     apiKey,
     awsSecretKey = null,
     awsAccessKey = null,
@@ -150,11 +151,15 @@ export class AnthropicBedrock extends BaseAnthropic {
       apiKey = readEnv('AWS_BEARER_TOKEN_BEDROCK');
     }
 
+    const derivesBaseURL = baseURL === undefined;
+    if (derivesBaseURL) baseURL = `https://bedrock-runtime.${awsRegion}.amazonaws.com`;
+
     // `?? null` / `null`, not `undefined`: `undefined` makes the base client
     // fall back to the ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN env vars,
     // which are not auth sources for Bedrock — the key would suppress SigV4
     // signing, and the token would be folded into the SigV4-signed request.
     super({ baseURL, ...opts, apiKey: apiKey ?? null, authToken: null });
+    if (derivesBaseURL) this._baseURLIsExplicit = false;
 
     const hasAccess = awsAccessKey != null;
     const hasSecret = awsSecretKey != null;
@@ -207,6 +212,19 @@ export class AnthropicBedrock extends BaseAnthropic {
     });
   }
 
+  override async buildRequest(
+    options: FinalRequestOptions,
+    props: { retryCount?: number } = {},
+  ): ReturnType<BaseAnthropic['buildRequest']> {
+    if (isBedrockOnly(options) && !this._baseURLIsExplicit) {
+      options = {
+        ...options,
+        path: `https://bedrock.${this.awsRegion}.amazonaws.com/anthropic${options.path}`,
+      };
+    }
+    return await super.buildRequest(options, props);
+  }
+
   protected override validateHeaders() {
     // auth validation is handled in the backend middleware since it needs to be async
   }
@@ -246,12 +264,13 @@ export class AnthropicBedrock extends BaseAnthropic {
   async #adaptRequest(request: APIRequest, options: FinalRequestOptions | undefined): Promise<APIRequest> {
     const url = new URL(request.url);
     const headers = new Headers(request.headers);
-    // Bedrock takes the API version from the body.
+    // The runtime API takes the version and the betas from the body.
+    const versionInBody = !isBedrockOnly(options);
     const version = headers.get('anthropic-version');
-    headers.delete('anthropic-version');
+    if (versionInBody) headers.delete('anthropic-version');
 
     let parsedBody: Record<string, unknown> | undefined;
-    if (typeof request.body === 'string') {
+    if (typeof request.body === 'string' && versionInBody) {
       const parsed = safeJSON(request.body);
       if (isObj(parsed)) parsedBody = parsed;
     }
@@ -370,11 +389,17 @@ function makeMessagesResource(client: AnthropicBedrock): MessagesResource {
 }
 
 /**
- * The Bedrock API does not currently support prompt caching, token counting, the Batch API or user profiles.
+ * The Bedrock API does not currently support prompt caching, token counting, the Batch API, user profiles or the Admin API.
+ *
+ * The resources of `Bedrock` replace their first-party namesakes, because Amazon Bedrock accepts and returns different fields.
  */
-type BetaResource = Omit<Resources.Beta, 'promptCaching' | 'messages' | 'userProfiles'> & {
-  messages: Omit<Resources.Beta['messages'], 'batches' | 'countTokens'>;
-};
+type BetaResource = Omit<
+  Resources.Beta,
+  'promptCaching' | 'messages' | 'userProfiles' | 'organization' | keyof Bedrock
+> &
+  Bedrock & {
+    messages: Omit<Resources.Beta['messages'], 'batches' | 'countTokens'>;
+  };
 
 function makeBetaResource(client: AnthropicBedrock): BetaResource {
   const resource = new Resources.Beta(client);
@@ -389,8 +414,20 @@ function makeBetaResource(client: AnthropicBedrock): BetaResource {
   delete resource.messages.countTokens;
 
   Object.defineProperty(resource, 'userProfiles', { enumerable: false, get: throwUserProfilesUnavailable });
+  Object.defineProperty(resource, 'organization', {
+    enumerable: false,
+    get() {
+      throw new Errors.AnthropicError(
+        'The Admin API is not available on `AnthropicBedrock`. Use `Anthropic` from `@anthropic-ai/sdk` to manage your organization.',
+      );
+    },
+  });
 
-  return resource;
+  return Object.assign(resource, new Bedrock(client));
+}
+
+function isBedrockOnly(options: FinalRequestOptions | undefined): boolean {
+  return options?.__qualifiers?.['bedrock'] === 'true';
 }
 
 function throwUserProfilesUnavailable(): never {

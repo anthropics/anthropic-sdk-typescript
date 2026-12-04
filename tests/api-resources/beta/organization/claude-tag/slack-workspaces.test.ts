@@ -53,7 +53,7 @@ describe('resource slackWorkspaces', () => {
           enabled: true,
           environment_id: 'x',
           guest_policy: { type: 'allow' },
-          instructions: 'instructions',
+          instructions: 'Keep replies short.',
           model: 'x',
           reply_mode: { type: 'automatic' },
         },

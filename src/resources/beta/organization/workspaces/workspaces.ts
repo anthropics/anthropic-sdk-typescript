@@ -189,6 +189,7 @@ export class Workspaces extends APIResource {
    * @throws {BetaStorageProfileStillRequiredError}
    * @throws {BetaStorageVerificationFailedError}
    * @throws {BetaTranscriptsStorageRequiredError}
+   * @throws {UserProfileClearedError}
    * @throws {UserProfileNotFoundError}
    * @throws {WorkspacePolicyViolationError}
    * @throws {SandboxEgressRestrictedError}

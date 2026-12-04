@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.5](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.4...vertex-sdk-v1.1.5) (2026-12-03)
+
+### Chores
+
+* **tests:** check that an API error names the URL that the Vertex client requested
+
+## [1.1.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.3...vertex-sdk-v1.1.4) (2026-11-30)
+
+### Bug Fixes
+
+* **vertex:** refuse the Admin API with a clear error
+
+  `organization` is no longer on the type of `AnthropicVertex['beta']`, and reading it throws an `AnthropicError`.
+
 ## [1.1.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.2...vertex-sdk-v1.1.3) (2026-11-10)
 
 ### Bug Fixes
