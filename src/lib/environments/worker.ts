@@ -5,7 +5,7 @@ import { loggerFor, type Logger } from '../../internal/utils/log';
 import { readEnv } from '../../internal/utils/env';
 import { sleep } from '../../internal/utils/sleep';
 import { backoff, isFatal4xx, jitter } from '../../internal/utils/backoff';
-import { linkAbort, withDeadline } from '../../internal/utils/abort';
+import { linkAbort, settledOrAborted, withDeadline } from '../../internal/utils/abort';
 import { buildHeaders } from '../../internal/headers';
 import { guardTracing } from '../../internal/tracing';
 import type { BetaRunnableTool } from '../tools/BetaRunnableTool';
@@ -86,7 +86,8 @@ export interface EnvironmentWorkerOptions {
    * sync when the session ends cleanly. Defaults to
    * `DEFAULT_MEMORY_SYNC_INTERVAL_MS` (15s); the constructor throws for
    * values below `MIN_MEMORY_SYNC_INTERVAL_MS` (5s). The worker also uploads
-   * when the session goes idle. Every teardown also runs
+   * when the session goes idle. A `write` or `edit` of a memory file fails
+   * unless the store saves it. Every teardown also runs
    * a push-only flush of changed files; that flush and the final sync are
    * each bounded by `MEMORY_FLUSH_TIMEOUT_MS`, and a warning is logged when
    * either bound cuts work off. `null` disables memory download and sync
@@ -475,9 +476,7 @@ class WorkItemRun {
       }
       if (stopSignal.aborted) return;
 
-      const tools = worker.tools ?? toolset.betaAgentToolset20260401;
-      const itemTools = typeof tools === 'function' ? tools(ctx) : tools;
-      await this.#runTools(sessionId, itemTools, memory, toolset, stopSignal);
+      await this.#runTools(sessionId, ctx, memory, toolset, stopSignal);
       cleanEnd = !stopSignal.aborted;
     } catch (e) {
       if (!stopSignal.aborted) throw e;
@@ -528,21 +527,26 @@ class WorkItemRun {
 
   async #runTools(
     sessionId: string,
-    tools: Array<BetaRunnableTool>,
+    ctx: AgentToolContext,
     memory: SessionMemoryStores | undefined,
-    { MEMORY_FLUSH_TIMEOUT_MS }: AgentToolset,
+    { MEMORY_FLUSH_TIMEOUT_MS, betaAgentToolset20260401 }: AgentToolset,
     stopSignal: AbortSignal,
   ): Promise<void> {
     const { worker, maxConcurrentCalls } = this.#options;
+    const saves = new BackgroundSaves(stopSignal);
+    if (memory) {
+      ctx._writeMemoryFile = (file, content, opts) =>
+        memory.writeFile(file, content, { ...opts, inTurn: (work, signal) => saves.inTurn(work, signal) });
+    }
+    const tools = worker.tools ?? betaAgentToolset20260401;
     const runner = new SessionToolRunner(sessionId, {
       client: this.#client,
-      tools,
+      tools: typeof tools === 'function' ? tools(ctx) : tools,
       ...(worker.maxIdleMs !== undefined ? { maxIdleMs: worker.maxIdleMs } : {}),
       ...(maxConcurrentCalls !== undefined ? { maxConcurrentCalls } : {}),
       ...(worker.requestOptions !== undefined ? { requestOptions: worker.requestOptions } : {}),
       signal: stopSignal,
     });
-    const saves = new BackgroundSaves(stopSignal);
     const sync: Save = async (serving) => memory?.syncIfDue(serving);
     const flush: Save = (serving) =>
       withDeadline(MEMORY_FLUSH_TIMEOUT_MS, async (deadline) => {
@@ -619,6 +623,17 @@ class BackgroundSaves {
       this.#waiting.delete(save);
       if (!this.#controller.signal.aborted) await save(this.#controller.signal);
     });
+  }
+
+  /** Rejects without running `work` if `signal` aborts before the earlier saves are done. */
+  inTurn(work: () => Promise<void>, signal: AbortSignal): Promise<void> {
+    const earlier = this.#last;
+    const done = settledOrAborted(earlier, signal).then(() => {
+      signal.throwIfAborted();
+      return work();
+    });
+    this.#last = earlier.then(() => done.catch(() => {}));
+    return done;
   }
 
   async interrupt(): Promise<void> {

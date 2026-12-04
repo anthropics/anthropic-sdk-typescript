@@ -185,8 +185,15 @@ test('a single local deletion with the marker intact still propagates', async ()
   clock.restore();
 });
 
-test('the marker never syncs in either direction', async () => {
+test.each([
+  MARKER_PATH,
+  MARKER_PATH.toUpperCase(),
+  `\\${MARKER_PATH}`,
+  `./${MARKER_PATH}`,
+  `${MARKER_PATH}\u200c`,
+])('%j never syncs in either direction', async (name) => {
   const { local, server, stores, logs } = await downloaded({ 'a.md': 'v1' });
+  fs.writeFileSync(path.join(local, name), markerStamp(local));
 
   // The marker sits in the folder yet is never uploaded or remote-deleted.
   await runSync(stores);
@@ -194,10 +201,11 @@ test('the marker never syncs in either direction', async () => {
 
   // A marker path the server lists is refused: skipped with a warning,
   // never written over the real marker on disk.
-  server.write(MARKER_PATH, 'not a store id');
+  server.write(name, 'not a store id');
   await runSync(stores);
   expect(server.received).toEqual([]);
   expect(markerStamp(local)).toBe(`version 1\n${STORE_ID}`);
+  expect(fs.readFileSync(path.join(local, name), 'utf-8')).toBe(markerStamp(local));
   expect(logs.join('\n')).toContain('reserved marker path');
 });
 

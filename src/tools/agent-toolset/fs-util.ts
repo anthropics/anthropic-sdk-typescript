@@ -41,6 +41,14 @@ function isWithinFolded(root: string, p: string): boolean {
   return isWithin(root.toLowerCase().normalize('NFC'), p.toLowerCase().normalize('NFC'));
 }
 
+/** Characters that HFS+, an older macOS file system, ignores in a name. */
+const IGNORED_BY_HFS = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/** @internal — equal for most names that a disk which ignores letter case treats as the same */
+export function fold(name: string): string {
+  return name.replace(IGNORED_BY_HFS, '').toLowerCase().toUpperCase().normalize('NFC');
+}
+
 /**
  * The first entry of `roots` whose canonical form contains the
  * already-canonical `target`, returned as configured; `undefined` when none

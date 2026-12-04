@@ -1,3 +1,5 @@
+import { promiseWithResolvers } from './promise';
+
 /**
  * Chain an external {@link AbortSignal} into a local {@link AbortController}:
  * the controller aborts whenever `external` aborts (synchronously if it is
@@ -40,5 +42,25 @@ export async function withDeadline<T>(
   } finally {
     clearTimeout(timer);
     detach();
+  }
+}
+
+/**
+ * Resolve when `p` settles, or as soon as `signal` aborts. A rejection from
+ * `p` before the abort propagates; one after it is dropped.
+ */
+export async function settledOrAborted(p: Promise<unknown>, signal: AbortSignal | undefined): Promise<void> {
+  if (!signal) {
+    await p;
+    return;
+  }
+  const { promise: aborted, resolve } = promiseWithResolvers<void>();
+  const onAbort = () => resolve();
+  if (signal.aborted) onAbort();
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    await Promise.race([p, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
   }
 }

@@ -250,6 +250,12 @@ export interface AgentToolContext {
    * @default 20 MiB
    */
   maxPdfBytes?: number | null;
+  /** @internal — set by the environment worker; returns `false` for a file outside the memory folders */
+  _writeMemoryFile?: (
+    file: string,
+    content: string,
+    opts: { replacing?: string; signal: AbortSignal | null | undefined },
+  ) => Promise<boolean>;
 }
 
 /**
@@ -1021,7 +1027,7 @@ export function betaWriteTool(ctx: AgentToolContext): BetaRunnableTool {
       properties: { file_path: { type: 'string' }, content: { type: 'string' } },
       required: ['file_path', 'content'],
     },
-    run: async ({ file_path, content }) => {
+    run: async ({ file_path, content }, context) => {
       if (!file_path) throw new ToolError('write: file_path is required');
       const abs = await refusedBy('write', resolvePath(ctx, file_path));
       const ro = await readOnlyRootFor(ctx, abs);
@@ -1029,9 +1035,12 @@ export function betaWriteTool(ctx: AgentToolContext): BetaRunnableTool {
         throw new ToolError(`write: ${file_path} is inside read-only directory ${ro}`);
       }
       try {
-        await fs.mkdir(path.dirname(abs), { recursive: true, mode: DIR_CREATE_MODE });
-        await atomicWriteFile(abs, content ?? '');
+        if (!(await ctx._writeMemoryFile?.(abs, content ?? '', { signal: context?.signal }))) {
+          await fs.mkdir(path.dirname(abs), { recursive: true, mode: DIR_CREATE_MODE });
+          await atomicWriteFile(abs, content ?? '');
+        }
       } catch (e) {
+        if (e instanceof ToolError) throw new ToolError(`write: ${file_path}: ${e.message}`);
         throw new ToolError(`write: ${fsErrorMessage(e, file_path)}`);
       }
       return `wrote ${Buffer.byteLength(content ?? '')} bytes to ${file_path}`;
@@ -1055,7 +1064,7 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       },
       required: ['file_path', 'old_string', 'new_string'],
     },
-    run: async ({ file_path, old_string, new_string, replace_all }) => {
+    run: async ({ file_path, old_string, new_string, replace_all }, context) => {
       if (!file_path) throw new ToolError('edit: file_path is required');
       if (!old_string) throw new ToolError('edit: old_string is required');
       const abs = await refusedBy('edit', resolvePath(ctx, file_path));
@@ -1112,8 +1121,11 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
         updated = data.replace(old_string, () => new_string);
       }
       try {
-        await atomicWriteFile(abs, updated);
+        if (!(await ctx._writeMemoryFile?.(abs, updated, { replacing: data, signal: context?.signal }))) {
+          await atomicWriteFile(abs, updated);
+        }
       } catch (e) {
+        if (e instanceof ToolError) throw new ToolError(`edit: ${file_path}: ${e.message}`);
         throw new ToolError(`edit: write: ${fsErrorMessage(e, file_path)}`);
       }
       return `edited ${file_path} (${replace_all ? count : 1} replacement(s))`;

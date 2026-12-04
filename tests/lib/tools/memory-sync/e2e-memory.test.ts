@@ -4,12 +4,19 @@ import * as path from 'node:path';
 import Anthropic, { type Middleware } from '@anthropic-ai/sdk';
 import { sleep } from '@anthropic-ai/sdk/internal/utils/sleep';
 import { EnvironmentWorker } from '@anthropic-ai/sdk/lib/environments';
-import { SessionMemoryError, type AgentToolContext } from '@anthropic-ai/sdk/tools/agent-toolset/node';
-import { secretOf, type Action, type Fault } from '../../environments/fake-work-api';
+import { FileStore } from '@anthropic-ai/sdk/internal/file-store';
+import {
+  MARKER_PATH,
+  SessionMemoryError,
+  betaAgentToolset20260401,
+  type AgentToolContext,
+} from '@anthropic-ai/sdk/tools/agent-toolset/node';
+import { secretOf, type Action, type Fault, type Trace } from '../../environments/fake-work-api';
 import {
   DISPATCHED,
   ENDED_TURN,
   IDS,
+  NO_CLIENT_RETRIES,
   capturing,
   failing,
   requeuedAndClaimed,
@@ -39,6 +46,14 @@ const NEW_FILE = written(5_000, 'new.md', 'new');
 const LAST_EDIT = written(5_000, 'note.md', 'last');
 const NOTE_REMOVED = removed(5_000, 'note.md');
 const UPLOAD_HANGS: Step = [5_000, 'fail', 'a', 'memory_write', 'hang'];
+const NOT_SAVED = 'not saved to memory, so the change was not made';
+const NOT_CONFIRMED = 'the memory store did not confirm the change, so read the file again before you retry';
+const NO_ANSWER = `${NOT_CONFIRMED}: no answer within 30 seconds`;
+const LOSES_RESPONSE: Step = [0, 'fail', 'a', 'memory_write', 'reset', 1, true];
+const SAVED_WITHOUT_RESPONSE = failing('memory_write', 'reset', { applied: true });
+const REMOVED_REMOTELY: Step = [1_000, (api) => (api.memory.delete('note.md'), [])];
+const ACCEPTING_8_BYTES: Step = [0, (api) => ((api.memory.maxContentBytes = 8), [])];
+const TOOLSET = { tools: betaAgentToolset20260401 };
 const HANDLING = { handleItem: { ...IDS, workSecret: secretOf('token_0') } };
 
 function written(at: number, name: string, text: string): Step {
@@ -51,6 +66,40 @@ function removed(at: number, name: string): Step {
 
 function turnWithCall(id: string, at: number): Step[] {
   return [...requiringAction([call(id)], at), [at + 1_000, 'processInput'], [at + 1_000, 'endTurn']];
+}
+
+function writing(file: string, content: string, id = 'a') {
+  return call(id, { name: 'write', extra: { input: { file_path: path.resolve(notes, file), content } } });
+}
+
+function editing(file: string, old_string: string, new_string: string) {
+  const input = { file_path: path.join(notes, file), old_string, new_string };
+  return call('a', { name: 'edit', extra: { input } });
+}
+
+function reading(file: string) {
+  return call('read', { name: 'read', extra: { input: { file_path: path.join(notes, file) } } });
+}
+
+function changedRemotely(at: number, name: string): Step {
+  return [at, (api) => (api.memory.write(name, 'theirs'), [])];
+}
+
+function textsSent(trace: Trace): string[][] {
+  return trace
+    .of('send')
+    .map(({ sent }) => sent.events[0].content.map((block: { text: string }) => block.text));
+}
+
+function errorsSent(trace: Trace): boolean[] {
+  return trace.of('send').map(({ sent }) => sent.events[0].is_error);
+}
+
+function kindsBetween(trace: Trace, from: number, to: number): string[] {
+  return trace
+    .of('memory_read', 'memory_write', 'send')
+    .filter(({ at }) => from < at && at < to)
+    .map(({ kind }) => kind);
 }
 
 test.each([
@@ -109,6 +158,405 @@ test.each([
     expect(trace.api.memory.files).toEqual({ 'note.md': 'last' });
   },
 );
+
+test.each(['note.md', 'new.md'])(
+  'a write of %s is saved before its result, with no listing',
+  async (name) => {
+    const trace = await run([ATTACHED, ...requiringAction([writing(name, 'v2')], 2_000)], {
+      until: 5_000,
+      ...TOOLSET,
+    });
+
+    expect(kindsBetween(trace, 1_000, 5_000)).toEqual(['memory_write', 'send']);
+    expect(trace.api.memory.files[name]).toBe('v2');
+    expect(textsSent(trace)).toEqual([[`wrote 2 bytes to ${path.join(notes, name)}`]]);
+  },
+);
+
+test.each([
+  ['755', '700'],
+  ['644', '600'],
+])('a write over a file of mode %s gives it mode %s', async (before, after) => {
+  const note = path.join(notes, 'note.md');
+  const modes: string[] = [];
+  const steps: Step[] = [
+    [1_000, () => (fs.chmodSync(note, before), [])],
+    ...requiringAction([writing('note.md', 'v2')], 2_000),
+    [3_000, () => (modes.push((fs.statSync(note).mode & 0o777).toString(8)), [])],
+  ];
+
+  await run([ATTACHED, ...steps], { until: 5_000, ...TOOLSET });
+
+  expect(modes).toEqual([after]);
+});
+
+test.each<[string, Step[], number[]]>([
+  ['the download waits for', failing('memory_read', 'hang'), [0]],
+  [
+    'a sync that rebuilds the folder retries',
+    [removed(5_000, '.'), ...failing('memory_read', 'hang', { at: 5_000 }), ...turnWithCall('a', 20_000)],
+    [0, 20_000, 50_500],
+  ],
+])('%s a listing that takes over 30 seconds', async (_, steps, listings) => {
+  const trace = await run([ATTACHED, ...steps], { until: 60_000 });
+
+  const reads = trace.of('memory_read').filter(({ at }) => at < 60_000);
+  expect(reads.map(({ at }) => roughly(at))).toEqual(listings);
+});
+
+test('a write outside the memory folders sends no memory request', async () => {
+  const other = path.join(tmp, 'other.md');
+
+  const trace = await run([ATTACHED, ...requiringAction([writing(other, 'v1')])], {
+    until: 5_000,
+    workdir: tmp,
+    ...TOOLSET,
+  });
+
+  expect(fs.readFileSync(other, 'utf-8')).toBe('v1');
+  expect(trace.of('memory_write')).toEqual([]);
+});
+
+test.each([
+  [writing('new.md', '123456789'), 'new.md', /no such file or directory$/],
+  [writing('note.md', '123456789'), 'note.md', /^v1$/],
+  [editing('note.md', 'v1', '123456789'), 'note.md', /^v1$/],
+])('a call that the store refuses fails and changes nothing (%#)', async (refused, name, read) => {
+  const calls = requiringAction([refused, reading(name)]);
+
+  const trace = await run([ATTACHED, ACCEPTING_8_BYTES, ...calls], { until: 5_000, ...TOOLSET });
+
+  expect(trace.logged).toContain('a write to a memory file failed');
+  expect(errorsSent(trace)[0]).toBe(true);
+  expect(textsSent(trace)).toEqual([
+    [`${refused.name}: ${path.join(notes, name)}: ${NOT_SAVED}: refused`],
+    [expect.stringMatching(read)],
+  ]);
+  expect(trace.api.memory.received).toHaveLength(1);
+});
+
+test.each<[string, RunOptions]>([
+  ['the tools get a copy of the context', { tools: (ctx) => betaAgentToolset20260401({ ...ctx }) }],
+  ['the worker uses its default tools', { tools: undefined }],
+])('a refused write fails when %s', async (_, options) => {
+  const calls = requiringAction([writing('note.md', '123456789')]);
+
+  const trace = await run([ATTACHED, ACCEPTING_8_BYTES, ...calls], { until: 5_000, ...options });
+
+  expect(errorsSent(trace)).toEqual([true]);
+});
+
+test('a refused write fails when the path to the memory folder has a symlink', async () => {
+  fs.mkdirSync(path.join(tmp, 'real'));
+  fs.symlinkSync('real', path.join(tmp, 'link'));
+  const linked = path.join(tmp, 'link', 'notes');
+  const calls = requiringAction([writing(path.join(linked, 'new.md'), '123456789')]);
+
+  const trace = await run([[0, 'attachMemory', {}, linked], ACCEPTING_8_BYTES, ...calls], {
+    until: 5_000,
+    ...TOOLSET,
+  });
+
+  expect(errorsSent(trace)).toEqual([true]);
+});
+
+test.each<[Fault, string]>([
+  [403, `${NOT_SAVED}: injected`],
+  [503, `${NOT_CONFIRMED}: injected`],
+  ['html', `${NOT_CONFIRMED}: the response is not JSON`],
+  ['hang', NO_ANSWER],
+])('a write fails when its upload gets %s', async (fault, error) => {
+  const calls = requiringAction([writing('note.md', 'v2'), reading('note.md')], 2_000);
+
+  const trace = await run([ATTACHED, ...failing('memory_write', fault), ...calls], {
+    until: 40_000,
+    ...TOOLSET,
+    ...NO_CLIENT_RETRIES,
+  });
+
+  expect(textsSent(trace)).toEqual([[`write: ${path.join(notes, 'note.md')}: ${error}`], ['v1']]);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'v1' });
+});
+
+test.each([
+  { name: 'note.md', errors: [true] },
+  { name: 'note.md', errors: [true, false] },
+  { name: 'new.md', errors: [true] },
+  { name: 'new.md', errors: [true, false] },
+])('a write of $name that was saved without a response stays saved ($errors)', async ({ name, errors }) => {
+  const calls = errors.map((_, n) => writing(name, 'v2', `call_${n}`));
+  const steps = [...SAVED_WITHOUT_RESPONSE, ...requiringAction(calls, 2_000)];
+
+  const trace = await run([ATTACHED, ...steps, [5_000, 'terminate']], {
+    until: 10_000,
+    ...TOOLSET,
+    ...NO_CLIENT_RETRIES,
+  });
+
+  expect(errorsSent(trace)).toEqual(errors);
+  expect(textsSent(trace)[0]![0]).toContain(NOT_CONFIRMED);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'v1', [name]: 'v2' });
+});
+
+test.each(['note.md', 'new.md'])(
+  'a later change of %s is uploaded over a write that was saved without a response',
+  async (name) => {
+    const calls = requiringAction([writing(name, 'v2')], 2_000);
+    const steps = [...SAVED_WITHOUT_RESPONSE, ...calls, written(4_000, name, 'later')];
+
+    const trace = await run([ATTACHED, ...steps, [5_000, 'terminate']], {
+      until: 10_000,
+      ...TOOLSET,
+      ...NO_CLIENT_RETRIES,
+    });
+
+    expect(errorsSent(trace)).toEqual([true]);
+    expect(trace.api.memory.files).toEqual({ 'note.md': 'v1', [name]: 'later' });
+  },
+);
+
+test.each<[string, Step[]]>([
+  ['the retry is refused', [LOSES_RESPONSE, ACCEPTING_8_BYTES]],
+  ['the retry gets a 503', [LOSES_RESPONSE, [0, 'fail', 'a', 'memory_write', 503]]],
+  ['the retry gets no response', [LOSES_RESPONSE, LOSES_RESPONSE]],
+  ['only the retry is saved', [[0, 'fail', 'a', 'memory_write', 'reset'], LOSES_RESPONSE]],
+])('a later change is uploaded after two failed writes when %s', async (_, faults) => {
+  const calls = requiringAction([writing('note.md', 'v2'), writing('note.md', '123456789', 'b')], 2_000);
+  const later: Step[] = [written(4_000, 'note.md', 'later'), [5_000, 'terminate']];
+
+  const trace = await run([ATTACHED, ...faults, ...calls, ...later], {
+    until: 10_000,
+    ...TOOLSET,
+    ...NO_CLIENT_RETRIES,
+  });
+
+  expect(errorsSent(trace)).toEqual([true, true]);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'later' });
+});
+
+test.each([
+  { failed: 'listing', after: 2 },
+  { failed: 'listing of the sync', after: 3 },
+  { failed: 'download', after: 4 },
+])('a later change is uploaded after a retry gets a conflict and the $failed fails', async ({ after }) => {
+  const calls = requiringAction([writing('note.md', 'v2'), writing('note.md', 'v3', 'b')], 2_000);
+  const later: Step[] = [written(4_000, 'note.md', 'later'), [5_000, 'terminate']];
+  const steps = [LOSES_RESPONSE, ...failing('memory_read', 503, { after }), ...calls, ...later];
+
+  const trace = await run([ATTACHED, ...steps], { until: 10_000, ...TOOLSET, ...NO_CLIENT_RETRIES });
+
+  expect(trace.statuses('memory_write').slice(0, 2)).toEqual(['reset', 409]);
+  expect(trace.statuses('memory_read')[after]).toBe(503);
+  expect(trace.of('memory_read')[after]!.at).toBeLessThan(4_000);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'later' });
+});
+
+test.each(['note.md', 'new.md'])(
+  'a write of other content to %s gets the write that was saved without a response first',
+  async (name) => {
+    const calls = [writing(name, 'v2'), writing(name, 'v3', 'b'), reading(name), writing(name, 'v3', 'c')];
+    const steps = [...SAVED_WITHOUT_RESPONSE, ...requiringAction(calls, 2_000)];
+
+    const trace = await run([ATTACHED, ...steps], { until: 5_000, ...TOOLSET, ...NO_CLIENT_RETRIES });
+
+    expect(errorsSent(trace)).toEqual([true, true, false, false]);
+    expect(textsSent(trace)[2]).toEqual(['v2']);
+    expect(trace.api.memory.files[name]).toEqual('v3');
+  },
+);
+
+test.each(['note.md', 'new.md'])(
+  'a write of %s succeeds after its upload at idle was saved without a response',
+  async (name) => {
+    const idle: Step[] = [TURN, written(1_000, name, 'first'), [2_000, 'endTurn']];
+    const steps = [...SAVED_WITHOUT_RESPONSE, ...idle, ...requiringAction([writing(name, 'second')], 4_000)];
+
+    const trace = await run([ATTACHED, ...steps], { until: 6_000, ...TOOLSET, ...NO_CLIENT_RETRIES });
+
+    expect(errorsSent(trace)).toEqual([false]);
+    expect(trace.api.memory.files[name]).toEqual('second');
+  },
+);
+
+test.each<[string, string, Step[]]>([
+  ['an update', 'note.md', SAVED_WITHOUT_RESPONSE],
+  ['a create', 'new.md', SAVED_WITHOUT_RESPONSE],
+  [
+    'a create after a 404',
+    'note.md',
+    [REMOVED_REMOTELY, ...failing('memory_write', 'reset', { after: 1, applied: true })],
+  ],
+])('a write succeeds when the client retries %s that was saved', async (_, name, steps) => {
+  const calls = requiringAction([writing(name, 'v2')], 2_000);
+
+  const trace = await run([ATTACHED, ...steps, ...calls], { until: 60_000, ...TOOLSET });
+
+  expect(trace.statuses('memory_write').slice(-2)).toEqual(['reset', 409]);
+  expect(kindsBetween(trace, 1_000, 5_000).slice(-3)).toEqual(['memory_write', 'memory_read', 'send']);
+  expect(errorsSent(trace)).toEqual([false]);
+  expect(trace.api.memory.files[name]).toBe('v2');
+});
+
+describe('when a request of a sync gets no response', () => {
+  const steps = [
+    ATTACHED,
+    ...failing('memory_read', 'hang', { at: 5_000 }),
+    ...requiringAction([reading('note.md'), writing('note.md', 'v2'), writing('note.md', 'v3', 'b')], 20_000),
+  ];
+
+  test('a write fails, and the next succeeds once the request of the sync timed out', async () => {
+    const trace = await run(steps, { until: 90_000, ...TOOLSET });
+
+    expect(errorsSent(trace)).toEqual([false, true, false]);
+    expect(textsSent(trace)[1]).toEqual([`write: ${path.join(notes, 'note.md')}: ${NO_ANSWER}`]);
+  });
+
+  test('a write that is stopped is not made', async () => {
+    const trace = await run([DISPATCHED, ...steps, [25_000, 'terminate']], { ...HANDLING, ...TOOLSET });
+
+    expect(roughly(trace.exited['a'])).toBe(25_000);
+    expect(trace.api.memory.files).toEqual({ 'note.md': 'v1' });
+  });
+});
+
+test.each([
+  ['note.md', 'mine'],
+  ['note.md', 'v1'],
+  ['new.md', 'mine'],
+])('a write to %s of %j fails and gets the version of another session', async (name, content) => {
+  const calls = requiringAction([writing(name, content), reading(name), writing(name, 'merged', 'b')], 2_000);
+
+  const trace = await run([ATTACHED, changedRemotely(1_000, name), ...calls], { until: 5_000, ...TOOLSET });
+
+  expect(errorsSent(trace)).toEqual([true, false, false]);
+  expect(textsSent(trace).slice(0, 2)).toEqual([
+    [`write: ${path.join(notes, name)}: ${NOT_SAVED}: refused. Read the file again before you retry.`],
+    ['theirs'],
+  ]);
+  expect(trace.api.memory.files[name]).toBe('merged');
+});
+
+test('the sync after a conflict ends 30 seconds after the write began', async () => {
+  const steps = [
+    changedRemotely(30_000, 'note.md'),
+    written(30_000, 'other.md', 'other'),
+    ...failing('memory_write', 'hang', { after: 1 }),
+    ...requiringAction([writing('note.md', 'mine')], 35_000),
+  ];
+
+  const trace = await run([ATTACHED, ...steps], { until: 80_000, latency: 2_000, ...TOOLSET });
+
+  const [write] = trace.timesRoughly('memory_write');
+  expect(trace.statuses('memory_write').slice(0, 2)).toEqual([409, 'hang']);
+  expect(trace.timesRoughly('send')).toEqual([write! + 30_000]);
+  expect(textsSent(trace)[0]![0]).toMatch(/Read the file again before you retry\.$/);
+});
+
+test.each(['mine', 'v1'])('a write of %j creates a memory that another session deleted', async (content) => {
+  const calls = requiringAction([writing('note.md', content)], 2_000);
+
+  const trace = await run([ATTACHED, REMOVED_REMOTELY, ...calls], { until: 5_000, ...TOOLSET });
+
+  expect(errorsSent(trace)).toEqual([false]);
+  expect(kindsBetween(trace, 1_000, 5_000)).toEqual(['memory_write', 'memory_write', 'send']);
+  expect(trace.api.memory.files).toEqual({ 'note.md': content });
+});
+
+test.each<[string, Step[]]>([
+  ['', []],
+  [' after a retry', SAVED_WITHOUT_RESPONSE],
+])('a write that fails on disk%s says that the store saved it', async (_, steps) => {
+  const put = vi.spyOn(FileStore.prototype, 'put');
+  onTestFinished(() => put.mockRestore());
+  const full = Object.assign(new Error('full'), { code: 'ENOSPC' });
+  const fullDisk: Step = [1_000, () => (put.mockRejectedValue(full), [])];
+  const calls = requiringAction([writing('note.md', 'v2')], 2_000);
+
+  const trace = await run([ATTACHED, fullDisk, ...steps, ...calls, [4_000, 'terminate']], {
+    until: 9_000,
+    ...TOOLSET,
+  });
+
+  expect(textsSent(trace)).toEqual([
+    [
+      `write: ${path.join(
+        notes,
+        'note.md',
+      )}: the memory store saved this, but the file could not be written.`,
+    ],
+  ]);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'v2' });
+});
+
+test.each(['note.md', 'new.md'])(
+  'a later change to %s is uploaded after a write failed on disk',
+  async (name) => {
+    const put = vi.spyOn(FileStore.prototype, 'put');
+    onTestFinished(() => put.mockRestore());
+    const full = Object.assign(new Error('full'), { code: 'ENOSPC' });
+    const fullDisk: Step = [1_000, () => (put.mockRejectedValueOnce(full), [])];
+    const calls = requiringAction([writing(name, 'v2')], 2_000);
+    const later: Step[] = [written(4_000, name, 'later'), [5_000, 'terminate']];
+
+    const trace = await run([ATTACHED, fullDisk, ...calls, ...later], { until: 9_000, ...TOOLSET });
+
+    expect(errorsSent(trace)).toEqual([true]);
+    expect(trace.api.memory.files).toEqual({ 'note.md': 'v1', [name]: 'later' });
+  },
+);
+
+test('a write that is stopped during its upload is saved and written', async () => {
+  const slowWrites: Middleware = async (request, next) => {
+    if (request.url.includes('memor') && request.method === 'POST') await sleep(2_000);
+    return next(request);
+  };
+  const steps: Step[] = [...requiringAction([writing('note.md', 'v2')], 2_000), [3_000, 'terminate']];
+
+  const trace = await run([ATTACHED, ...steps], { clientOptions: { middleware: [slowWrites] }, ...TOOLSET });
+
+  expect(trace.timesRoughly('memory_write')).toEqual([4_000]);
+  expect(trace.api.memory.received).toEqual([updated('note.md', 'v2', 'v1')]);
+  expect(trace.statuses('memory_read')).toHaveLength(2);
+});
+
+test('an edit fails when a sync replaces the file while it waits', async () => {
+  const calls = requiringAction([reading('note.md'), editing('note.md', 'v1', 'mine')], 20_000);
+
+  const trace = await run([ATTACHED, changedRemotely(10_000, 'note.md'), ...calls], {
+    until: 40_000,
+    latency: 1_000,
+    ...TOOLSET,
+  });
+
+  expect(textsSent(trace)[1]![0]).toMatch(/the file changed in the meantime/);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'theirs' });
+});
+
+test('an edit of a file that is not UTF-8 says so', async () => {
+  const binary = Buffer.from([0x76, 0x31, 0xff]);
+  const notUTF8: Step = [1_000, () => (fs.writeFileSync(path.join(notes, 'note.md'), binary), [])];
+  const calls = requiringAction([editing('note.md', 'v1', 'v2')], 2_000);
+
+  const trace = await run([ATTACHED, notUTF8, ...calls], { until: 5_000, ...TOOLSET });
+
+  expect(textsSent(trace)[0]![0]).toMatch(/: not valid UTF-8 text \(cannot edit binary files\)$/);
+});
+
+test.each<[string, Step[]]>([
+  ['to the marker', requiringAction([writing(MARKER_PATH, 'v2')])],
+  ['to the marker in another letter case', requiringAction([writing(MARKER_PATH.toUpperCase(), 'v2')])],
+  ['to a path with a backslash', requiringAction([writing('a\\b.md', 'v2')])],
+  ['to a directory', requiringAction([writing('.', 'v2')])],
+  [
+    'to a folder that lost its marker',
+    [removed(1_000, MARKER_PATH), ...requiringAction([writing('note.md', 'v2')], 2_000)],
+  ],
+])('a write %s fails and uploads nothing', async (_, steps) => {
+  const trace = await run([ATTACHED, ...steps], { until: 5_000, ...TOOLSET });
+
+  expect(textsSent(trace)).toEqual([[expect.stringContaining(NOT_SAVED)]]);
+  expect(trace.of('memory_write')).toEqual([]);
+});
 
 test.each<[string, Step[]]>([
   ['ends its turn', [TURN, [8_000, 'endTurn']]],
