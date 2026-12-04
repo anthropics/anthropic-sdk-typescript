@@ -65,9 +65,9 @@ export class StorageProfileMismatchError extends BadRequestError {
 }
 
 /**
- * Deleting a user profile removed it from the Workspace, and a user profile can't
- * be attached to that Workspace again. Create a new Workspace for the user
- * profile.
+ * An earlier delete of a user profile removed it from the Workspace, and a user
+ * profile can't be attached to that Workspace again. Create a new Workspace for
+ * the user profile.
  */
 export class UserProfileClearedError extends BadRequestError {
   declare readonly errorCode: 'user_profile_cleared';
@@ -365,9 +365,9 @@ export interface StorageProfileMismatchErrorDetails {
 }
 
 /**
- * Deleting a user profile removed it from the Workspace, and a user profile can't
- * be attached to that Workspace again. Create a new Workspace for the user
- * profile.
+ * An earlier delete of a user profile removed it from the Workspace, and a user
+ * profile can't be attached to that Workspace again. Create a new Workspace for
+ * the user profile.
  */
 export interface UserProfileClearedErrorDetails {
   error_code: 'user_profile_cleared';
@@ -569,7 +569,7 @@ export interface WorkspaceCreateParams {
    * ID of a user profile to attach to the Workspace. Every inference request through
    * the Workspace must then name this user profile; the API rejects a request that
    * names none or a different one. The user profile can't be replaced or removed
-   * later; only deleting the user profile clears it.
+   * later, and it can't be deleted until every Workspace that has it is archived.
    */
   user_profile_id?: string | null;
 }
@@ -616,9 +616,10 @@ export interface WorkspaceUpdateParams {
    * ID of a user profile to attach to the Workspace. Every inference request through
    * the Workspace must then name this user profile; the API rejects a request that
    * names none or a different one. Once set, it can't be replaced or removed
-   * (sending the same ID again changes nothing); only deleting the user profile
-   * clears it. It can't be set on a Workspace whose External Key isn't bound to this
-   * user profile. The default Workspace can't have a user profile.
+   * (sending the same ID again changes nothing), and the user profile can't be
+   * deleted until every Workspace that has it is archived. It can't be set on a
+   * Workspace whose External Key isn't bound to this user profile. The default
+   * Workspace can't have a user profile.
    */
   user_profile_id?: string;
 }
