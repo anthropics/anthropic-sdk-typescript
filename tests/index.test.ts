@@ -1639,6 +1639,13 @@ describe('sensitive properties of a response', () => {
     expect(print((await request()).auth)).toEqual("{ type: 'bearer', token: 'FAKE_token' }");
   });
 
+  test('print as REDACTED in an edited copy that keeps the property descriptors', async () => {
+    const copy = Object.defineProperties({}, Object.getOwnPropertyDescriptors(await request()));
+    Object.assign(copy, { auth: null, data: [] });
+
+    expect(print(copy)).toEqual("{ secret: 'REDACTED', unset: 'REDACTED', auth: null, data: [] }");
+  });
+
   test('keep their values', async () => {
     const response = await request();
 

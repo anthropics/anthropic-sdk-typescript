@@ -93,7 +93,9 @@ function hideSensitiveProperties(value: unknown, paths: string[][] | undefined, 
   if (!paths || !isObj(value) || !paths.some((path) => hasOwn(value, path[0]!))) return;
 
   Object.defineProperty(value, Symbol.for('nodejs.util.inspect.custom'), {
-    value: () => paths.reduce(redact, value),
+    value(this: object) {
+      return paths.reduce(redact, { ...this });
+    },
     enumerable: false,
     configurable: true,
   });
