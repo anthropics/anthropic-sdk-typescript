@@ -3,7 +3,7 @@ import type { HTTPMethod, PromiseOrValue, MergedRequestInit, FinalizedRequestIni
 import { validatePositiveInteger, isAbsoluteURL, safeJSON } from './internal/utils/values';
 import { sleep } from './internal/utils/sleep';
 export type { Logger, LogLevel } from './internal/utils/log';
-import { castToError, describeFetchFailure, isAbortError } from './internal/errors';
+import { castToError, describeFetchFailure, isAbortError, toFetchOriginError } from './internal/errors';
 import type { APIResponseProps } from './internal/parse';
 import { getPlatformHeaders } from './internal/detect-platform';
 import {
@@ -1735,13 +1735,12 @@ export class BaseAnthropic {
       // others do not provide enough information to distinguish timeouts from other connection errors
       const isTimeout =
         isAbortError(response) ||
-        /timed? ?out/i.test(String(response) + ('cause' in response ? String(response.cause) : ''));
+        (isFetchOriginError(response) &&
+          /timed? ?out/i.test(String(response) + ('cause' in response ? String(response.cause) : '')));
 
-      const hasMiddleware =
-        this.middleware.length > 0 || !!options.middleware?.length || this.backendMiddleware().length > 0;
-      if (hasMiddleware && !isTimeout && !isRetryableError(response)) {
-        loggerFor(this).info(`[${requestLogID}] middleware error (not retryable)`);
-        debugLogRequestDetails(loggerFor(this), `[${requestLogID}] middleware error (not retryable)`, {
+      if (!isTimeout && !isRetryableError(response)) {
+        loggerFor(this).info(`[${requestLogID}] error (not retryable)`);
+        debugLogRequestDetails(loggerFor(this), `[${requestLogID}] error (not retryable)`, {
           retryOfRequestLogID,
           url,
           durationMs: headersTime - startTime,
@@ -1784,7 +1783,7 @@ export class BaseAnthropic {
         const waited = controller.signal.aborted ? ` after ${timeout / 1000}s` : '';
         throw new Errors.APIConnectionTimeoutError({ message: `Request to ${host} timed out${waited}` });
       }
-      if (hasMiddleware && !isFetchOriginError(response)) {
+      if (!isFetchOriginError(response)) {
         throw response;
       }
       throw new Errors.APIConnectionError({
@@ -1959,11 +1958,24 @@ export class BaseAnthropic {
 
     // Each inner fetch gets its own timer, and middleware is not timed.
     const baseFetch = this.fetch;
-    const timedFetch: Fetch = async (innerUrl, innerInit) => {
-      const timeout = setTimeout(abort, ms);
+    let attempt = controller;
+    const timedFetch: Fetch = async (innerUrl, innerInit = {}) => {
+      attempt = controller;
+      let abortAttempt = abort;
+      if (innerInit.signal === controller.signal) {
+        // A signal of its own, so that middleware can call `next()` again after a timeout.
+        attempt = new AbortController();
+        abortAttempt = this._makeAbort(attempt);
+        if (controller.signal.aborted) abortAttempt();
+        controller.signal.addEventListener('abort', abortAttempt, { once: true });
+        innerInit = { ...innerInit, signal: attempt.signal as any };
+      }
+      const timeout = setTimeout(abortAttempt, ms);
       try {
         // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
         return await baseFetch.call(undefined, innerUrl, innerInit);
+      } catch (err) {
+        throw toFetchOriginError(err);
       } finally {
         clearTimeout(timeout);
       }
@@ -2022,7 +2034,11 @@ export class BaseAnthropic {
       requestMiddleware?.length || backendMiddleware.length ?
         [...this.middleware, ...(requestMiddleware ?? []), ...backendMiddleware]
       : this.middleware;
-    return await wrapFetchWithMiddleware(innerFetch, allMiddleware, requestOptions, this)(url, fetchOptions);
+    const send = wrapFetchWithMiddleware(innerFetch, allMiddleware, requestOptions, this);
+    return await send(url, fetchOptions).catch((err) => {
+      if (attempt.signal.aborted) abort();
+      throw err;
+    });
   }
 
   private async shouldRetry(response: Response, options: FinalRequestOptions): Promise<boolean> {

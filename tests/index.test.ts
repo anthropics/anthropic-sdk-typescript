@@ -12,6 +12,7 @@ import {
 import type { Middleware } from '@anthropic-ai/sdk';
 import { buildHeaders } from '@anthropic-ai/sdk/internal/headers';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { getEventListeners } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import vm from 'node:vm';
@@ -753,6 +754,7 @@ describe('middleware', () => {
 
   test.each([
     ['an error is not retried', new Error('failed'), 1],
+    ['an error that mentions a timeout is not retried', new Error('timed out'), 1],
     ['a RetryableError is retried', retryable, 2],
     ['an error caused by a RetryableError is retried', new Error('failed', { cause: retryable }), 2],
   ])('%s, and reaches the caller as it is', async (_, thrown, expected) => {
@@ -801,6 +803,72 @@ describe('middleware', () => {
     });
 
     expect(await client.get('/foo')).toEqual({ a: 1 });
+  });
+
+  test('can call next() again after a timeout', async () => {
+    const hangsOnce = (url: string | URL | Request, init?: RequestInit) =>
+      requests.length ?
+        testFetch(url, init)
+      : new Promise<Response>((_resolve, reject) => {
+          requests.push({ url: String(url), headers: new Headers() });
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+        });
+    const aborted: (boolean | undefined)[] = [];
+    const middleware: Middleware = (request, next) =>
+      next(request).catch(() => {
+        aborted.push(request.signal?.aborted);
+        return next(request);
+      });
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      timeout: 100,
+      maxRetries: 0,
+      fetch: hangsOnce,
+      middleware: [middleware],
+    });
+
+    expect(await client.get('/foo')).toEqual({ a: 1 });
+    expect(aborted).toEqual([false]);
+  });
+
+  test('can give next() a signal of its own, with a reason', async () => {
+    const reason = new Error('too slow');
+    const errors: unknown[] = [];
+    const middleware: Middleware = (request, next) =>
+      next({ ...request, signal: AbortSignal.abort(reason) }).catch((err) => {
+        errors.push(err);
+        throw err;
+      });
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      maxRetries: 0,
+      fetch: (_url, init) => Promise.reject(init!.signal!.reason),
+      middleware: [middleware],
+    });
+
+    await expect(client.get('/foo')).rejects.toBeInstanceOf(APIConnectionError);
+    expect(errors).toEqual([reason]);
+  });
+
+  test('can give every next() the same signal, which keeps no listeners', async () => {
+    const { signal } = new AbortController();
+    let attempts = 0;
+    const failsEveryOther = (url: string | URL | Request, init?: RequestInit) =>
+      ++attempts % 2 ? Promise.reject(new TypeError('fetch failed')) : testFetch(url, init);
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      maxRetries: 1,
+      fetch: failsEveryOther,
+      middleware: [(request, next) => next({ ...request, signal })],
+    });
+
+    for (let i = 0; i < 3; i++) await client.get('/foo');
+
+    expect(attempts).toBe(6);
+    expect(getEventListeners(signal, 'abort')).toEqual([]);
   });
 
   test('a response whose body it read is an error', async () => {
@@ -868,6 +936,33 @@ describe('middleware', () => {
     expect(requests.map(({ url }) => url)).toEqual(prepared);
   });
 
+  test.each([
+    ['without middleware', []],
+    ['with middleware', [(request, next) => next(request)]],
+  ] satisfies [string, Middleware[]][])(
+    'an error of prepareRequest() reaches the caller as it is %s',
+    async (_, middleware) => {
+      const thrown = new Error('cannot sign');
+      let attempts = 0;
+      class SigningClient extends Anthropic {
+        protected override async prepareRequest(): Promise<void> {
+          attempts++;
+          throw thrown;
+        }
+      }
+      const client = new SigningClient({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: 'http://localhost:5000/',
+        maxRetries: 1,
+        fetch: testFetch,
+        middleware: middleware,
+      });
+
+      expect(await client.get('/foo').catch((err) => err)).toBe(thrown);
+      expect(attempts).toBe(1);
+    },
+  );
+
   test('ctx has the logger of the client', async () => {
     const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     const middleware: Middleware = async (request, next, ctx) => {
@@ -909,6 +1004,24 @@ describe('middleware', () => {
 
     expect(await client.get('/foo')).toEqual(expected);
     expect(parsed).toEqual([expected]);
+  });
+
+  test('ctx.parse() of a binary response gives the response, even if the request streams', async () => {
+    const parsed: unknown[] = [];
+    const response = new Response('{"n":1}\n', { headers: { 'content-type': 'application/x-jsonl' } });
+    const middleware: Middleware = async (_request, _next, ctx) => {
+      parsed.push(await ctx.parse(response));
+      return response;
+    };
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      middleware: [middleware],
+    });
+
+    await client.get('/foo', { stream: true, __binaryResponse: true }).asResponse();
+
+    expect(parsed[0]).toBe(response);
   });
 
   test('ctx.parse() of a stream reads its own copy', async () => {

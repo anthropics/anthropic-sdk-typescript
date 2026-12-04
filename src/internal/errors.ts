@@ -61,3 +61,25 @@ export const describeFetchFailure = (err: Error): string => {
     : 'Error'
   );
 };
+
+/**
+ * Errors thrown by the underlying `fetch`, as opposed to by a middleware.
+ *
+ * Tracked so the client can apply its connection-error retry policy to
+ * transport failures while letting errors thrown by middleware propagate to
+ * the caller untouched.
+ */
+const fetchOriginErrors = /* @__PURE__ */ new WeakSet<object>();
+
+/** Whether `err` was thrown by the underlying `fetch` rather than by a middleware. */
+export function isFetchOriginError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && fetchOriginErrors.has(err);
+}
+
+/** Marks a value thrown by the underlying `fetch`, for {@link isFetchOriginError}. */
+export function toFetchOriginError(err: unknown): Error {
+  // A WeakSet can't hold primitives, and the client's own `castToError` returns the same object.
+  const error = castToError(err);
+  fetchOriginErrors.add(error);
+  return error;
+}
