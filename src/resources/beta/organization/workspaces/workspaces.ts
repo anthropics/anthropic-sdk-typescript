@@ -103,6 +103,7 @@ export class Workspaces extends APIResource {
    * @throws {BetaInvalidStorageARNError}
    * @throws {KeyProfileMismatchError}
    * @throws {BetaOrganizationNotEligibleError}
+   * @throws {BetaStorageCapacityReachedError}
    * @throws {BetaStorageNotAttachableError}
    * @throws {StorageProfileMismatchError}
    * @throws {BetaStorageVerificationFailedError}
@@ -184,6 +185,7 @@ export class Workspaces extends APIResource {
    * @throws {KeyProfileMismatchError}
    * @throws {BetaOrganizationNotEligibleError}
    * @throws {BetaStorageAttachLimitReachedError}
+   * @throws {BetaStorageCapacityReachedError}
    * @throws {BetaStorageNotAttachableError}
    * @throws {StorageProfileMismatchError}
    * @throws {BetaStorageProfileStillRequiredError}

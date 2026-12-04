@@ -73,6 +73,8 @@ import {
   BetaStorageAlreadyRegisteredErrorDetails,
   BetaStorageAttachLimitReachedError,
   BetaStorageAttachLimitReachedErrorDetails,
+  BetaStorageCapacityReachedError,
+  BetaStorageCapacityReachedErrorDetails,
   BetaStorageChangedConcurrentlyError,
   BetaStorageChangedConcurrentlyErrorDetails,
   BetaStorageNotAttachableError,
@@ -700,6 +702,7 @@ Organization.BetaGrantRequiredError = BetaGrantRequiredError;
 Organization.BetaInvalidStorageARNError = BetaInvalidStorageARNError;
 Organization.BetaProviderNotAllowedError = BetaProviderNotAllowedError;
 Organization.BetaStorageAttachLimitReachedError = BetaStorageAttachLimitReachedError;
+Organization.BetaStorageCapacityReachedError = BetaStorageCapacityReachedError;
 Organization.BetaStorageNotAttachableError = BetaStorageNotAttachableError;
 Organization.BetaStorageProfileStillRequiredError = BetaStorageProfileStillRequiredError;
 Organization.BetaStorageVerificationFailedError = BetaStorageVerificationFailedError;
@@ -827,6 +830,7 @@ export declare namespace Organization {
     BetaInvalidStorageARNError as BetaInvalidStorageARNError,
     BetaProviderNotAllowedError as BetaProviderNotAllowedError,
     BetaStorageAttachLimitReachedError as BetaStorageAttachLimitReachedError,
+    BetaStorageCapacityReachedError as BetaStorageCapacityReachedError,
     BetaStorageNotAttachableError as BetaStorageNotAttachableError,
     BetaStorageProfileStillRequiredError as BetaStorageProfileStillRequiredError,
     BetaStorageVerificationFailedError as BetaStorageVerificationFailedError,
@@ -852,6 +856,7 @@ export declare namespace Organization {
     type BetaProviderNotAllowedErrorDetails as BetaProviderNotAllowedErrorDetails,
     type BetaStorageAlreadyRegisteredErrorDetails as BetaStorageAlreadyRegisteredErrorDetails,
     type BetaStorageAttachLimitReachedErrorDetails as BetaStorageAttachLimitReachedErrorDetails,
+    type BetaStorageCapacityReachedErrorDetails as BetaStorageCapacityReachedErrorDetails,
     type BetaStorageChangedConcurrentlyErrorDetails as BetaStorageChangedConcurrentlyErrorDetails,
     type BetaStorageNotAttachableErrorDetails as BetaStorageNotAttachableErrorDetails,
     type BetaStorageProfileStillRequiredErrorDetails as BetaStorageProfileStillRequiredErrorDetails,

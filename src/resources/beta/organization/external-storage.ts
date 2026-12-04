@@ -99,6 +99,18 @@ export class BetaStorageAttachLimitReachedError extends BadRequestError {
 }
 
 /**
+ * Anthropic has no room for this External Storage at the moment. Contact your
+ * Anthropic account team.
+ */
+export class BetaStorageCapacityReachedError extends BadRequestError {
+  declare readonly errorCode: 'storage_capacity_reached';
+  declare readonly details: BetaStorageCapacityReachedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaStorageCapacityReachedError';
+}
+
+/**
  * This External Storage can't be attached to the setting named in `field`. The
  * error's `message` says why.
  */
@@ -761,6 +773,19 @@ export interface BetaStorageAttachLimitReachedErrorDetails {
 }
 
 /**
+ * Anthropic has no room for this External Storage at the moment. Contact your
+ * Anthropic account team.
+ */
+export interface BetaStorageCapacityReachedErrorDetails {
+  error_code: 'storage_capacity_reached';
+
+  /**
+   * The request field at fault.
+   */
+  field: string;
+}
+
+/**
  * Another request changed this storage setting while this one was running, so this
  * request left it as it is. Read the Workspace and send the request again if you
  * still want the change.
@@ -904,6 +929,7 @@ ExternalStorage.BetaGrantRequiredError = BetaGrantRequiredError;
 ExternalStorage.BetaInvalidStorageARNError = BetaInvalidStorageARNError;
 ExternalStorage.BetaProviderNotAllowedError = BetaProviderNotAllowedError;
 ExternalStorage.BetaStorageAttachLimitReachedError = BetaStorageAttachLimitReachedError;
+ExternalStorage.BetaStorageCapacityReachedError = BetaStorageCapacityReachedError;
 ExternalStorage.BetaStorageNotAttachableError = BetaStorageNotAttachableError;
 ExternalStorage.BetaStorageProfileStillRequiredError = BetaStorageProfileStillRequiredError;
 ExternalStorage.BetaStorageVerificationFailedError = BetaStorageVerificationFailedError;
@@ -920,6 +946,7 @@ export declare namespace ExternalStorage {
     BetaInvalidStorageARNError as BetaInvalidStorageARNError,
     BetaProviderNotAllowedError as BetaProviderNotAllowedError,
     BetaStorageAttachLimitReachedError as BetaStorageAttachLimitReachedError,
+    BetaStorageCapacityReachedError as BetaStorageCapacityReachedError,
     BetaStorageNotAttachableError as BetaStorageNotAttachableError,
     BetaStorageProfileStillRequiredError as BetaStorageProfileStillRequiredError,
     BetaStorageVerificationFailedError as BetaStorageVerificationFailedError,
@@ -945,6 +972,7 @@ export declare namespace ExternalStorage {
     type BetaProviderNotAllowedErrorDetails as BetaProviderNotAllowedErrorDetails,
     type BetaStorageAlreadyRegisteredErrorDetails as BetaStorageAlreadyRegisteredErrorDetails,
     type BetaStorageAttachLimitReachedErrorDetails as BetaStorageAttachLimitReachedErrorDetails,
+    type BetaStorageCapacityReachedErrorDetails as BetaStorageCapacityReachedErrorDetails,
     type BetaStorageChangedConcurrentlyErrorDetails as BetaStorageChangedConcurrentlyErrorDetails,
     type BetaStorageNotAttachableErrorDetails as BetaStorageNotAttachableErrorDetails,
     type BetaStorageProfileStillRequiredErrorDetails as BetaStorageProfileStillRequiredErrorDetails,

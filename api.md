@@ -2964,6 +2964,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaProviderNotAllowedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageAlreadyRegisteredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageAttachLimitReachedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageCapacityReachedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageChangedConcurrentlyErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageNotAttachableErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageProfileStillRequiredErrorDetails</a></code>
@@ -2976,6 +2977,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaInvalidStorageARNError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaProviderNotAllowedError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageAttachLimitReachedError</a></code>
+- <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageCapacityReachedError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageNotAttachableError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageProfileStillRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageVerificationFailedError</a></code>

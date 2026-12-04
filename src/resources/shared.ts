@@ -492,6 +492,7 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaExternalStorageNotAvailableErrorDetails
   | BetaOrganizationAPI.BetaHumanReviewNotAvailableErrorDetails
   | OrganizationWorkspacesAPI.BetaHumanReviewOnWithExternalStorageErrorDetails
+  | ExternalStorageAPI.BetaStorageCapacityReachedErrorDetails
   | ExternalStorageAPI.BetaStorageNotAttachableErrorDetails
   | OrganizationWorkspacesAPI.BetaTranscriptsStorageRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageAttachLimitReachedErrorDetails
