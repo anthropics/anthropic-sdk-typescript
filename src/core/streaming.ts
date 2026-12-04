@@ -2,7 +2,7 @@ import { AnthropicError } from './error';
 import { type ReadableStream } from '../internal/shim-types';
 import { makeReadableStream } from '../internal/shims';
 import { LineDecoder } from '../internal/decoders/line';
-import { ReadableStreamToAsyncIterable, iterBody } from '../internal/shims';
+import { iterBody } from '../internal/shims';
 import { isAbortError } from '../internal/errors';
 import { safeJSON } from '../internal/utils/values';
 import { encodeUTF8 } from '../internal/utils/bytes';
@@ -120,7 +120,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
     async function* iterLines(): AsyncGenerator<string, void, unknown> {
       const lineDecoder = new LineDecoder();
 
-      const iter = ReadableStreamToAsyncIterable<Bytes>(readableStream);
+      const iter = iterBody<Bytes>(readableStream);
       for await (const chunk of iter) {
         for (const line of lineDecoder.decode(chunk)) {
           yield line;

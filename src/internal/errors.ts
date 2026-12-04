@@ -9,6 +9,18 @@ export function isAbortError(err: unknown) {
   );
 }
 
+/**
+ * Whether reading a response body failed because the connection dropped. The fetch standard says
+ * that this is a `TypeError`, but it is a plain `Error` on Bun before 1.4 and on Cloudflare Workers.
+ */
+export const isDroppedConnection = (error: Error & { code?: unknown }): boolean =>
+  // By name, because an error from another realm is not an instance of this realm's `TypeError`.
+  error.name === 'TypeError' ||
+  // Bun
+  error.code === 'ECONNRESET' ||
+  // Cloudflare Workers
+  error.message === 'Network connection lost.';
+
 export const castToError = (err: any): Error => {
   if (err instanceof Error) return err;
   if (typeof err === 'object' && err !== null) {

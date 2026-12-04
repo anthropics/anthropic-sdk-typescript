@@ -1,6 +1,6 @@
 import type { FinalRequestOptions } from './request-options';
 import { APIConnectionError } from '../core/error';
-import { castToError } from './errors';
+import { castToError, isDroppedConnection } from './errors';
 import { Stream } from '../core/streaming';
 import type { APIErrorOptions } from '../core/error';
 import { hasOwn, isObj } from './utils/values';
@@ -118,8 +118,8 @@ function redact(value: unknown, path: string[]): unknown {
 }
 
 /**
- * Reads the whole body. fetch fails the read with a `TypeError` when the connection drops
- * part-way through the body, which is raised as an `APIConnectionError`.
+ * Reads the whole body. A connection that drops part-way through the body is raised as an
+ * `APIConnectionError`.
  */
 async function readBody<T>(response: Response, read: () => Promise<T>): Promise<T> {
   // A body that is already read or locked also fails with a `TypeError`, but never reached the network.
@@ -128,7 +128,7 @@ async function readBody<T>(response: Response, read: () => Promise<T>): Promise<
     return await read();
   } catch (err) {
     const error = castToError(err);
-    if (unread && error.name === 'TypeError') throw new APIConnectionError({ cause: error });
+    if (unread && isDroppedConnection(error)) throw new APIConnectionError({ cause: error });
     throw err;
   }
 }

@@ -574,6 +574,28 @@ describe('a stream whose connection is cut', () => {
     expect(raised.cause).toMatchObject({ name: 'TypeError' });
   });
 
+  test.each([
+    ['Bun before 1.4', Object.assign(new Error('The socket connection was closed.'), { code: 'ECONNRESET' })],
+    ['Cloudflare Workers', new Error('Network connection lost.')],
+  ])('raises an APIConnectionError when the error is that of %s', async (_, error) => {
+    const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+    const events = _iterSSEMessages(new Response(body), new AbortController());
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(APIConnectionError);
+    expect(raised.cause).toBe(error);
+  });
+
+  test('fromReadableStream() raises an APIConnectionError when the connection drops', async () => {
+    const error = new TypeError('terminated');
+    const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+    const events = Stream.fromReadableStream(body, new AbortController())[Symbol.asyncIterator]();
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(APIConnectionError);
+    expect(raised.cause).toBe(error);
+  });
+
   test('a body that is already locked fails with its own error', async () => {
     const response = new Response('event: completion\ndata: {"foo":true}\n\n');
     response.body!.getReader();
