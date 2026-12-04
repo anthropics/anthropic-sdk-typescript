@@ -298,6 +298,25 @@ describe('extractSkillArchive', () => {
     expect(fs.readFileSync(path.join(work, 'relative', 'SKILL.md'), 'utf8')).toBe('# PDF');
   });
 
+  test('a connection that drops during the download raises an APIConnectionError', async () => {
+    const dropped = new TypeError('terminated');
+    const archive = makeTar([{ name: 'pdf/SKILL.md', type: '0', body: '# PDF' }]);
+    const body = new ReadableStream({
+      start: (controller) => controller.enqueue(archive.subarray(0, 100)),
+      pull: (controller) => controller.error(dropped),
+    });
+    await fsp.mkdir(dest, { recursive: true });
+
+    const error = await extractSkillArchive(new Response(body), dest).catch((e) => e);
+
+    expect(error).toBeInstanceOf(Anthropic.APIConnectionError);
+    expect(error.cause).toBe(dropped);
+    expect(tree(work)).toEqual([
+      ['skills', 'dir'],
+      ['skills/pdf', 'dir'],
+    ]);
+  });
+
   test('refuses a zip-slip member', async () => {
     const src = fs.mkdtempSync(path.join(os.tmpdir(), 'evil-'));
     const archive = path.join(work, 'evil.zip');
