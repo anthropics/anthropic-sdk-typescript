@@ -2,7 +2,8 @@ import type { MockInstance } from 'vitest';
 import path from 'node:path';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { AnthropicGoogleCloud } from '../src';
-import { GoogleAuth } from 'google-auth-library';
+import { APIConnectionError } from '@anthropic-ai/sdk';
+import { GoogleAuth, UserRefreshClient, gaxios } from 'google-auth-library';
 
 // A fully-resolvable Anthropic profile (config + oauth credentials + base_url)
 // that the base client's credential chain would adopt if it ever ran.
@@ -1097,6 +1098,43 @@ describe('AnthropicGoogleCloud', () => {
       expect(authClient.getAccessToken).toHaveBeenCalledTimes(1);
       const headers = getRequestHeaders();
       expect(headers.get('authorization')).toBe('Bearer adc-token');
+    });
+
+    describe('a token request', () => {
+      const requestWith = (tokenFetch: typeof fetch) =>
+        makeRequest(
+          new AnthropicGoogleCloud({
+            baseURL: 'https://gw.example.com',
+            workspaceId: 'wrkspc_test',
+            authClient: new UserRefreshClient({
+              clientId: 'client-id',
+              clientSecret: 'FAKE_secret',
+              refreshToken: 'FAKE_refresh_token',
+              transporterOptions: { fetchImplementation: tokenFetch, retryConfig: { retry: 0 } },
+            }),
+            maxRetries: 0,
+          }),
+        );
+
+      test.each<[string, typeof fetch]>([
+        ['before the response', () => Promise.reject(new TypeError('fetch failed'))],
+        [
+          'part-way through the response',
+          async () => new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) })),
+        ],
+      ])('that loses its connection %s raises APIConnectionError', async (_, tokenFetch) => {
+        const request = requestWith(tokenFetch);
+
+        await expect(request).rejects.toBeInstanceOf(APIConnectionError);
+        await expect(request).rejects.toHaveProperty('cause', expect.any(gaxios.GaxiosError));
+      });
+
+      test('that Google refuses keeps its error', async () => {
+        const request = requestWith(async () => Response.json({ error: 'invalid_grant' }, { status: 400 }));
+
+        await expect(request).rejects.toBeInstanceOf(gaxios.GaxiosError);
+        await expect(request).rejects.toHaveProperty('status', 400);
+      });
     });
 
     test('a constructor defaultHeaders Authorization suppresses the token fetch', async () => {

@@ -1253,9 +1253,24 @@ export class BaseAnthropic {
    * a minted token is shared across requests, so attributing the exchange
    * to any one request's per-request middleware would be arbitrary. For the
    * same reason, `ctx.options` is undefined for these requests.
+   *
+   * A failure of the underlying `fetch` is raised as an `APIConnectionError`.
    */
   private _credentialsFetch(): Fetch {
-    return wrapFetchWithMiddleware(this.fetch, this.middleware, undefined, this);
+    const fetch: Fetch = async (url, init) => {
+      try {
+        // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
+        return await this.fetch.call(undefined, url, init);
+      } catch (err) {
+        const error = castToError(err);
+        throw new Errors.APIConnectionError({
+          message: `Failed to reach token endpoint: ${describeFetchFailure(error)}`,
+          // Some runtimes quote the URL in the error, and it may hold a password.
+          cause: String(url).includes('@') ? undefined : error,
+        });
+      }
+    };
+    return wrapFetchWithMiddleware(fetch, this.middleware, undefined, this);
   }
 
   private _makeTokenCache(provider: AccessTokenProvider): TokenCache {

@@ -1,4 +1,5 @@
 import { AnthropicError } from '../../core/error';
+import { iterBody } from '../../internal/shims';
 
 export type AccessToken = {
   token: string;
@@ -95,7 +96,8 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
  * Reads the response body as text, parses it as a token-endpoint JSON
  * response, validates `access_token` is present, and rejects a non-Bearer
  * `token_type` when one is provided. Reads at most
- * {@link MAX_TOKEN_RESPONSE_BYTES} from the body stream.
+ * {@link MAX_TOKEN_RESPONSE_BYTES} from the body stream. A connection that
+ * drops part-way through the body raises an `APIConnectionError`.
  */
 export async function parseTokenResponse(
   resp: Response,
@@ -255,16 +257,12 @@ async function readLimitedText(resp: Response): Promise<string> {
   if (!resp.body) {
     return '';
   }
-  const reader = resp.body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  for await (const value of iterBody<Uint8Array>(resp.body)) {
     if (received + value.length > MAX_TOKEN_RESPONSE_BYTES) {
       const remaining = MAX_TOKEN_RESPONSE_BYTES - received;
       if (remaining > 0) chunks.push(value.subarray(0, remaining));
-      await reader.cancel();
       break;
     }
     chunks.push(value);
