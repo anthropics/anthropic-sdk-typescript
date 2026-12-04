@@ -86,6 +86,17 @@ function readableStreamIterator<T>(stream: any): AsyncIterator<T> {
   };
 }
 
+// The body of a `clone()` closes only once the original's does, so to wait for it could take forever.
+function closeWithoutWaiting<T>(iter: AsyncIterator<T>): AsyncIterator<T> {
+  return {
+    next: () => iter.next(),
+    async return() {
+      iter.return?.().catch(() => {});
+      return { done: true, value: undefined };
+    },
+  };
+}
+
 // Cancels a stream whose reader was garbage collected before it finished. The reader's lock keeps
 // anything else from reading or cancelling the stream, so it would hold on to its connection.
 const droppedReaders =
@@ -105,7 +116,7 @@ export async function* ReadableStreamToAsyncIterable<T>(stream: any): AsyncItera
   const reader = {};
   droppedReaders?.register(reader, iter, reader);
   try {
-    for await (const chunk of { [Symbol.asyncIterator]: () => iter }) yield chunk;
+    for await (const chunk of { [Symbol.asyncIterator]: () => closeWithoutWaiting(iter) }) yield chunk;
   } finally {
     droppedReaders?.unregister(reader);
   }

@@ -936,6 +936,35 @@ describe('middleware', () => {
     expect(items).toHaveLength(1);
     expect(parsed).toEqual([items]);
   });
+
+  test.each([
+    ['stops reading', '{"n":1}'],
+    ['fails to read', 'not JSON'],
+  ])(
+    'a call finishes when its middleware %s a parsed stream',
+    async (_, data) => {
+      const body = 'event: unhandled\ndata: ' + data + '\n\n';
+      const middleware: Middleware = async (_request, _next, ctx) => {
+        const response = new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+        const read = async () => {
+          for await (const _item of await ctx.parse<AsyncIterable<unknown>>(response)) break;
+        };
+        await read().catch(() => {});
+        return response;
+      };
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: 'http://localhost:5000/',
+        logLevel: 'off',
+        middleware: [middleware],
+      });
+
+      const response = await client.get('/foo', { stream: true }).asResponse();
+
+      expect(await response.text()).toBe(body);
+    },
+    5000,
+  );
 });
 
 describe('retries', () => {
