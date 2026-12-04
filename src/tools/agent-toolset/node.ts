@@ -36,10 +36,16 @@ import * as path from 'node:path';
 import * as cp from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as readline from 'node:readline';
+import { isUtf8 } from 'node:buffer';
 import { once } from 'node:events';
 import type { Socket } from 'node:net';
 import { Worker } from 'node:worker_threads';
 import type { Anthropic } from '../../client';
+import type {
+  BetaBase64ImageSource,
+  BetaBase64PDFSource,
+  BetaToolResultContentBlockParam,
+} from '../../resources/beta';
 import type { BetaManagedAgentsSession } from '../../resources/beta/sessions/sessions';
 import { AnthropicError } from '../../core/error';
 import type { BetaRunnableTool, BetaToolRunContext } from '../../lib/tools/BetaRunnableTool';
@@ -84,6 +90,9 @@ const BASH_EXIT_DRAIN_MS = 200;
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024;
 // The API cuts a longer result without saying how to read the rest.
 const DEFAULT_MAX_READ_BYTES = 110_000;
+const DEFAULT_MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
+const DEFAULT_MAX_PDF_BYTES = 20 * 1024 * 1024;
+const MEDIA_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf'];
 const READ_STREAM_CHUNK_BYTES = 64 * 1024;
 const NEWLINE = Buffer.from('\n');
 const GREP_OUTPUT_LIMIT = 100 * 1024;
@@ -223,9 +232,24 @@ export interface AgentToolContext {
    * cap entirely. Disabling it reintroduces the OOM risk on a model-controlled
    * path, so pass `null` only when the sandbox can absorb arbitrarily large files.
    * The non-regular-file (FIFO/device) guard always applies regardless of this
-   * value.
+   * value. The built-in caps do not apply to the images and PDFs that `read`
+   * returns as content blocks, but a custom cap does.
    */
   maxFileBytes?: number | null;
+  /**
+   * Cap on the base64-encoded size of an image that `read` returns. `null`
+   * disables the cap. A custom `maxFileBytes` still applies.
+   *
+   * @default 5 MiB
+   */
+  maxImageBase64Bytes?: number | null;
+  /**
+   * Cap on the size of a PDF that `read` returns, before it is base64-encoded.
+   * `null` disables the cap. A custom `maxFileBytes` still applies.
+   *
+   * @default 20 MiB
+   */
+  maxPdfBytes?: number | null;
 }
 
 /**
@@ -773,7 +797,7 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
   rejectUnrestrictedPaths(ctx.unrestrictedPaths);
   return betaTool({
     name: 'read',
-    description: 'Read a UTF-8 text file relative to the workdir.',
+    description: 'Read a UTF-8 text, image, or PDF file relative to the workdir.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -801,6 +825,13 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
         if (!st.isFile()) {
           throw new ToolError(`read: ${file_path} is not a regular file`);
         }
+        const mediaType = await sniffMediaType(abs, file_path);
+        if (mediaType) {
+          if (view_range?.length) {
+            throw new ToolError('read: view_range is not supported for image/PDF files');
+          }
+          return await readMedia(abs, file_path, st.size, mediaType, ctx);
+        }
         const { maxFileBytes: limit = DEFAULT_MAX_READ_BYTES } = ctx;
         if (limit !== null && st.size > limit) {
           if (!view_range?.length) {
@@ -812,7 +843,7 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
           const [startLine, endLine] = view_range as [number, number];
           return await readRangeStreaming(abs, file_path, startLine, endLine, limit);
         }
-        data = await fs.readFile(abs, 'utf8');
+        data = decodeUtf8(await fs.readFile(abs), file_path);
       } catch (e) {
         if (e instanceof ToolError) throw e;
         throw new ToolError(`read: ${fsErrorMessage(e, file_path)}`);
@@ -825,6 +856,64 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
       return lines.slice(start, end).join('\n');
     },
   });
+}
+
+type MediaType = BetaBase64ImageSource['media_type'] | BetaBase64PDFSource['media_type'];
+
+async function readMedia(
+  abs: string,
+  filePath: string,
+  size: number,
+  mediaType: MediaType,
+  ctx: AgentToolContext,
+): Promise<Array<BetaToolResultContentBlockParam>> {
+  const {
+    maxImageBase64Bytes = DEFAULT_MAX_IMAGE_BASE64_BYTES,
+    maxPdfBytes = DEFAULT_MAX_PDF_BYTES,
+    maxFileBytes,
+  } = ctx;
+  // n raw bytes encode to 4*ceil(n/3) base64 bytes.
+  const maxImageBytes = Math.floor((maxImageBase64Bytes ?? Infinity) / 4) * 3;
+  const limit = Math.min(
+    mediaType === 'application/pdf' ? maxPdfBytes ?? Infinity : maxImageBytes,
+    maxFileBytes ?? Infinity,
+  );
+  if (size > limit) {
+    throw new ToolError(
+      `read: ${filePath} is ${size} bytes, exceeds ${limit}-byte limit for image/PDF files.`,
+    );
+  }
+  const data = await fs.readFile(abs, 'base64');
+  return mediaType === 'application/pdf' ?
+      [{ type: 'document', source: { type: 'base64', media_type: mediaType, data } }]
+    : [{ type: 'image', source: { type: 'base64', media_type: mediaType, data } }];
+}
+
+async function sniffMediaType(abs: string, filePath: string): Promise<MediaType | undefined> {
+  const extensions = [filePath, abs].map((name) => path.extname(name).toLowerCase());
+  if (!extensions.some((extension) => MEDIA_EXTENSIONS.includes(extension))) return undefined;
+  const file = await fs.open(abs);
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(12), 0, 12, 0);
+    const head = buffer.toString('latin1', 0, bytesRead);
+    if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+    if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+    if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
+    if (head.startsWith('RIFF') && head.startsWith('WEBP', 8)) return 'image/webp';
+    if (head.startsWith('%PDF-')) return 'application/pdf';
+    return undefined;
+  } finally {
+    await file.close();
+  }
+}
+
+function decodeUtf8(bytes: Buffer, filePath: string): string {
+  if (!isUtf8(bytes)) {
+    throw new ToolError(
+      `read: ${filePath}: not valid UTF-8 text (binary files are only supported for image/PDF extensions)`,
+    );
+  }
+  return bytes.toString('utf8');
 }
 
 /** Returns lines `[startLine, endLine]` of the file at `abs`, capping the selected bytes at `limit`. */
@@ -918,7 +1007,7 @@ class LineRangeCollector {
   }
 
   text(): string {
-    return Buffer.concat(this.#collected, this.#collectedBytes).toString('utf8');
+    return decodeUtf8(Buffer.concat(this.#collected, this.#collectedBytes), this.#filePath);
   }
 }
 
@@ -992,7 +1081,11 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
               'The edit tool loads the whole file and cannot modify a file this large.',
           );
         }
-        data = await fs.readFile(abs, 'utf8');
+        const bytes = await fs.readFile(abs);
+        if (!isUtf8(bytes)) {
+          throw new ToolError(`edit: ${file_path}: not valid UTF-8 text (cannot edit binary files)`);
+        }
+        data = bytes.toString('utf8');
       } catch (e) {
         if (e instanceof ToolError) throw e;
         throw new ToolError(`edit: ${fsErrorMessage(e, file_path)}`);

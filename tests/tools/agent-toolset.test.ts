@@ -585,6 +585,33 @@ describe('fs tools (read/write/edit)', () => {
     expect(fs.readFileSync(path.join(dir, 'crlf.txt'))).toEqual(Buffer.from('line1\r\nLINE2\r\nline3\r\n'));
   });
 
+  test.each([
+    ['Latin-1', Buffer.from('greeting=Grüße\nretries=1\n', 'latin1')],
+    ['UTF-16', Buffer.from('\ufeffretries=1\n', 'utf16le')],
+  ])('edit refuses a %s file and leaves its bytes unchanged', async (_encoding, bytes) => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), bytes);
+
+    const err = await Promise.resolve(
+      betaEditTool(env).run({ file_path: 'f.txt', old_string: '1', new_string: '3' }),
+    ).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ToolError);
+    expect((err as Error).message).toBe('edit: f.txt: not valid UTF-8 text (cannot edit binary files)');
+    expect(fs.readFileSync(path.join(dir, 'f.txt'))).toEqual(bytes);
+  });
+
+  test.each([
+    ['accented text', 'greeting=Grüße\n'],
+    ['a byte order mark', '\ufeff'],
+    ['a replacement character', '\ufffd\n'],
+  ])('edit keeps %s in a UTF-8 file', async (_content, prefix) => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), `${prefix}retries=1\n`);
+
+    await betaEditTool(env).run({ file_path: 'f.txt', old_string: '1', new_string: '3' });
+
+    expect(fs.readFileSync(path.join(dir, 'f.txt'))).toEqual(Buffer.from(`${prefix}retries=3\n`));
+  });
+
   test('read refuses a file over the size cap so a huge file cannot OOM the runner', async () => {
     fs.writeFileSync(path.join(dir, 'big.txt'), Buffer.alloc(110_001, 'a'));
     const err = await Promise.resolve(betaReadTool(env).run({ file_path: 'big.txt' })).catch(
@@ -872,6 +899,162 @@ describe('fs tools (read/write/edit)', () => {
     await betaWriteTool(env).run({ file_path: 'shared.txt', content: 'v2' });
     expect(mode('shared.txt')).toBe(0o640);
     expect(fs.readFileSync(path.join(dir, 'shared.txt'), 'utf8')).toBe('v2');
+  });
+});
+
+describe('fs tools (read of images, PDFs and other binary files)', () => {
+  let dir: string;
+  let env: AgentToolContext;
+
+  const JPEG_BYTES = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]);
+  const PNG_BYTES = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.alloc(32),
+  ]);
+  const PDF_BYTES = Buffer.concat([Buffer.from('%PDF-1.4\n%'), Buffer.from([0xe2, 0xe3, 0xcf, 0xd3, 0x0a])]);
+
+  beforeEach(() => {
+    dir = tmpdir();
+    env = { workdir: dir };
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  test.each([
+    ['slide.jpg', JPEG_BYTES, 'image', 'image/jpeg'],
+    ['slide.JPEG', JPEG_BYTES, 'image', 'image/jpeg'],
+    ['chart.png', PNG_BYTES, 'image', 'image/png'],
+    ['loop.gif', Buffer.concat([Buffer.from('GIF89a'), Buffer.from([0xff, 0xfe])]), 'image', 'image/gif'],
+    [
+      'photo.webp',
+      Buffer.concat([Buffer.from('RIFF\x24\x00\x00\x00WEBPVP8 '), Buffer.from([0xff, 0xfe])]),
+      'image',
+      'image/webp',
+    ],
+    ['doc.pdf', PDF_BYTES, 'document', 'application/pdf'],
+  ])('read returns %s as a base64 content block', async (name, bytes, type, mediaType) => {
+    fs.writeFileSync(path.join(dir, name), bytes);
+
+    const out = await betaReadTool(env).run({ file_path: name });
+
+    expect(out).toEqual([
+      { type, source: { type: 'base64', media_type: mediaType, data: bytes.toString('base64') } },
+    ]);
+  });
+
+  test.each([
+    ['big.png', PNG_BYTES, Math.floor((5 * 1024 * 1024) / 4) * 3],
+    ['big.pdf', PDF_BYTES, 20 * 1024 * 1024],
+  ])('read returns %s at its default cap and refuses it one byte over', async (name, head, cap) => {
+    fs.writeFileSync(path.join(dir, name), head);
+    fs.truncateSync(path.join(dir, name), cap);
+    expect(await betaReadTool(env).run({ file_path: name })).toHaveLength(1);
+
+    fs.truncateSync(path.join(dir, name), cap + 1);
+    const err = await Promise.resolve(betaReadTool(env).run({ file_path: name })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolError);
+    expect((err as Error).message).toBe(
+      `read: ${name} is ${cap + 1} bytes, exceeds ${cap}-byte limit for image/PDF files.`,
+    );
+  });
+
+  test.each([
+    ['img.png', { maxImageBase64Bytes: 1024 }, { maxImageBase64Bytes: 4096 }, PNG_BYTES],
+    ['img.png', { maxFileBytes: 1024 }, { maxFileBytes: 4096 }, PNG_BYTES],
+    ['doc.pdf', { maxPdfBytes: 1024 }, { maxPdfBytes: 4096 }, PDF_BYTES],
+    ['doc.pdf', { maxFileBytes: 1024 }, { maxFileBytes: 4096 }, PDF_BYTES],
+  ])('read of a 2 KiB %s is refused with %j and allowed with %j', async (name, tight, loose, head) => {
+    fs.writeFileSync(path.join(dir, name), Buffer.concat([head, Buffer.alloc(2048)]));
+
+    await expect(betaReadTool({ workdir: dir, ...tight }).run({ file_path: name })).rejects.toThrow(
+      /exceeds .*limit/,
+    );
+    expect(await betaReadTool({ workdir: dir, ...loose }).run({ file_path: name })).toHaveLength(1);
+  });
+
+  test.each([
+    ['big.png', { maxImageBase64Bytes: null }, PNG_BYTES, 5 * 1024 * 1024],
+    ['big.pdf', { maxPdfBytes: null }, PDF_BYTES, 20 * 1024 * 1024 + 1],
+  ])('read returns %s over its default cap with %j', async (name, uncapped, head, size) => {
+    fs.writeFileSync(path.join(dir, name), head);
+    fs.truncateSync(path.join(dir, name), size);
+
+    const out = await betaReadTool({ workdir: dir, ...uncapped }).run({ file_path: name });
+
+    expect(out).toHaveLength(1);
+  });
+
+  test('read returns an image with the media type of its content, not of its name', async () => {
+    fs.writeFileSync(path.join(dir, 'photo.png'), JPEG_BYTES);
+
+    const out = await betaReadTool(env).run({ file_path: 'photo.png' });
+
+    expect(out).toEqual([
+      {
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/jpeg', data: JPEG_BYTES.toString('base64') },
+      },
+    ]);
+  });
+
+  testPosix.each([
+    ['photo.png', 'blob'],
+    ['latest', 'photo.png'],
+  ])('read returns an image through the symlink %s to %s', async (link, target) => {
+    fs.writeFileSync(path.join(dir, target), PNG_BYTES);
+    fs.symlinkSync(target, path.join(dir, link));
+
+    const out = await betaReadTool(env).run({ file_path: link });
+
+    expect(out).toEqual([
+      {
+        type: 'image',
+        source: { type: 'base64', media_type: 'image/png', data: PNG_BYTES.toString('base64') },
+      },
+    ]);
+  });
+
+  test.each([
+    ['a Git LFS pointer', 'version https://git-lfs.github.com/spec/v1\n'],
+    ['an empty file', ''],
+    ['a text shorter than a WebP header', 'RIFFWEBP'],
+  ])('read returns %s named .png as text', async (_what, text) => {
+    fs.writeFileSync(path.join(dir, 'chart.png'), text);
+
+    const out = await betaReadTool(env).run({ file_path: 'chart.png' });
+
+    expect(out).toBe(text);
+  });
+
+  test('read refuses view_range on an image', async () => {
+    fs.writeFileSync(path.join(dir, 'slide.jpg'), JPEG_BYTES);
+
+    await expect(betaReadTool(env).run({ file_path: 'slide.jpg', view_range: [1, 2] })).rejects.toThrow(
+      'read: view_range is not supported for image/PDF files',
+    );
+  });
+
+  test.each([
+    ['a binary file', 'f.bin', Buffer.from([0xff, 0xfe, 0x00, 0x01]), undefined],
+    ['a binary file named .pdf that is not a PDF', 'f.pdf', Buffer.from([0xff, 0xfe, 0x00, 0x01]), undefined],
+    ['a Latin-1 file', 'f.txt', Buffer.from('caf\xe9\n', 'latin1'), undefined],
+    ['a range of a Latin-1 file', 'f.txt', Buffer.from('one\ncaf\xe9\n', 'latin1'), [1, 1]],
+    [
+      'a range of a Latin-1 file over the size cap',
+      'f.txt',
+      Buffer.from('\xe9\n'.repeat(60_000), 'latin1'),
+      [1, 2],
+    ],
+  ])('read refuses %s', async (_what, name, bytes, view_range) => {
+    fs.writeFileSync(path.join(dir, name), bytes);
+
+    const err = await Promise.resolve(betaReadTool(env).run({ file_path: name, view_range })).catch(
+      (e: unknown) => e,
+    );
+
+    expect(err).toBeInstanceOf(ToolError);
+    expect((err as Error).message).toBe(
+      `read: ${name}: not valid UTF-8 text (binary files are only supported for image/PDF extensions)`,
+    );
   });
 });
 
