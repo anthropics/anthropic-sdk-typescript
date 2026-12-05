@@ -115,7 +115,8 @@ export class AnthropicVertex extends BaseAnthropic {
       );
     }
 
-    if (!baseURL) {
+    const derivesBaseURL = !baseURL;
+    if (derivesBaseURL) {
       switch (region) {
         case 'global':
           baseURL = 'https://aiplatform.googleapis.com/v1';
@@ -141,6 +142,10 @@ export class AnthropicVertex extends BaseAnthropic {
       authToken: null,
       ...opts,
     });
+    if (derivesBaseURL) {
+      this._baseURLIsExplicit = false;
+      this._options.baseURL = undefined;
+    }
 
     this.region = region;
     this.projectId = projectId;

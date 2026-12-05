@@ -363,6 +363,37 @@ describe('AnthropicVertex', () => {
       );
     });
 
+    test('a copy re-derives its host after a region override', async () => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        accessToken: 'fake-token',
+        fetch: mockFetch as any,
+      });
+
+      await client.withOptions({ region: 'europe-west1' }).messages.create(createParams);
+
+      expect(mockFetch.mock.calls[0]![0]).toBe(
+        'https://europe-west1-aiplatform.googleapis.com/v1/projects/test-project/locations/europe-west1/publishers/anthropic/models/claude-sonnet-5-5:rawPredict',
+      );
+    });
+
+    test('a copy keeps an explicit base URL after a region override', async () => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        accessToken: 'fake-token',
+        baseURL: 'https://vertex.test/v1',
+        fetch: mockFetch as any,
+      });
+
+      await client.withOptions({ region: 'europe-west1' }).messages.create(createParams);
+
+      expect(mockFetch.mock.calls[0]![0]).toBe(
+        'https://vertex.test/v1/projects/test-project/locations/europe-west1/publishers/anthropic/models/claude-sonnet-5-5:rawPredict',
+      );
+    });
+
     test.each([
       { name: 'the usual project ID and region', sent: 'projects/test-project/locations/us-east5' },
       { name: 'a "/" in the project ID', projectId: 'a/b', sent: 'projects/a%2Fb/locations/us-east5' },

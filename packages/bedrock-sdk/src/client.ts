@@ -159,7 +159,10 @@ export class AnthropicBedrock extends BaseAnthropic {
     // which are not auth sources for Bedrock — the key would suppress SigV4
     // signing, and the token would be folded into the SigV4-signed request.
     super({ baseURL, ...opts, apiKey: apiKey ?? null, authToken: null });
-    if (derivesBaseURL) this._baseURLIsExplicit = false;
+    if (derivesBaseURL) {
+      this._baseURLIsExplicit = false;
+      this._options.baseURL = undefined;
+    }
 
     const hasAccess = awsAccessKey != null;
     const hasSecret = awsSecretKey != null;
