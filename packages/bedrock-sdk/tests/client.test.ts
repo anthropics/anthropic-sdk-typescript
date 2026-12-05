@@ -822,6 +822,32 @@ describe('AnthropicBedrock resources that only Amazon Bedrock has', () => {
     ]);
   });
 
+  test('a copy re-derives its endpoints after an awsRegion override', async () => {
+    const client = new AnthropicBedrock({ awsRegion: 'us-east-1', apiKey: 'test-key', fetch });
+    const copy = client.withOptions({ awsRegion: 'eu-west-1' });
+
+    await copy.messages.create(messageParams);
+    await copy.beta.agents.list({ limit: 1 });
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://bedrock-runtime.eu-west-1.amazonaws.com/model/global.anthropic.claude-sonnet-5-5/invoke',
+      'https://bedrock.eu-west-1.amazonaws.com/anthropic/v1/agents?limit=1',
+    ]);
+  });
+
+  test('a copy keeps an explicit base URL after an awsRegion override', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      apiKey: 'test-key',
+      fetch,
+      baseURL: gateway,
+    });
+
+    await client.withOptions({ awsRegion: 'eu-west-1' }).messages.create(messageParams);
+
+    expect(fetch.mock.calls[0]![0]).toBe(`${gateway}/model/${messageParams.model}/invoke`);
+  });
+
   test('a copy given a base URL sends to it', async () => {
     const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
 

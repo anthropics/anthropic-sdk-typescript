@@ -169,9 +169,9 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
     // Region resolution: arg > AWS_REGION env > AWS_DEFAULT_REGION env
     const resolvedRegion = awsRegion ?? readEnv('AWS_REGION') ?? readEnv('AWS_DEFAULT_REGION');
 
+    const explicitBaseURL = baseURL ?? readEnv('ANTHROPIC_BEDROCK_MANTLE_BASE_URL');
     const resolvedBaseURL =
-      baseURL ??
-      readEnv('ANTHROPIC_BEDROCK_MANTLE_BASE_URL') ??
+      explicitBaseURL ??
       (resolvedRegion ? `https://bedrock-mantle.${resolvedRegion}.api.aws/anthropic` : undefined);
 
     if (!resolvedBaseURL) {
@@ -210,6 +210,10 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
       baseURL: resolvedBaseURL,
       ...opts,
     });
+    if (explicitBaseURL === undefined) {
+      this._baseURLIsExplicit = false;
+      this._options.baseURL = undefined;
+    }
 
     this.awsRegion = resolvedRegion;
     this.awsAccessKey = awsAccessKey;
