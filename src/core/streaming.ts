@@ -274,7 +274,7 @@ export async function* _iterSSEMessages(
     return null;
   };
 
-  for await (const chunk of iterBody<Bytes>(response.body)) {
+  for await (const chunk of iterBody<Bytes>(response.body, controller.signal)) {
     if (chunk == null) continue;
 
     const decoded = decoder.decode(typeof chunk === 'string' ? encodeUTF8(chunk) : chunk, { stream: true });

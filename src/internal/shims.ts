@@ -57,19 +57,34 @@ export function ReadableStreamFrom<T>(iterable: Iterable<T> | AsyncIterable<T>):
 }
 
 /**
- * Most browsers don't yet have async iterable support for ReadableStream,
- * and Node has a very different way of reading bytes from its "ReadableStream".
+ * Reads through the stream's reader, because cancelling a reader ends a read that is waiting, while an
+ * async iterator's `return()` waits for that read. In Node 22 before 22.23.4 (undici 6 before 6.29.1),
+ * fetch never settles a read if the request is aborted after the whole body has arrived.
  *
- * This polyfill was pulled from https://github.com/MattiasBuelens/web-streams-polyfill/pull/122#issuecomment-1627354490
+ * Based on https://github.com/MattiasBuelens/web-streams-polyfill/pull/122#issuecomment-1627354490
  */
-function readableStreamIterator<T>(stream: any): AsyncIterator<T> {
-  if (stream[Symbol.asyncIterator]) return stream[Symbol.asyncIterator]();
+function readableStreamIterator<T>(stream: any, signal?: AbortSignal): AsyncIterator<T> {
+  if (!stream.getReader) return stream[Symbol.asyncIterator]();
 
   const reader = stream.getReader();
+  let cancelled = false;
+  const cancel = async () => {
+    cancelled = true;
+    try {
+      await reader.cancel();
+    } catch {}
+  };
+  const stopListening = () => signal?.removeEventListener('abort', cancel);
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
+  reader.closed?.then(stopListening, stopListening);
   return {
     async next() {
       try {
         const result = await reader.read();
+        if (result?.done && cancelled) {
+          throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
+        }
         if (result?.done) reader.releaseLock(); // release lock when stream becomes closed
         return result;
       } catch (e) {
@@ -110,8 +125,11 @@ const droppedReaders =
     })
   );
 
-export async function* ReadableStreamToAsyncIterable<T>(stream: any): AsyncIterableIterator<T> {
-  const iter = readableStreamIterator<T>(stream);
+export async function* ReadableStreamToAsyncIterable<T>(
+  stream: any,
+  signal?: AbortSignal,
+): AsyncIterableIterator<T> {
+  const iter = readableStreamIterator<T>(stream, signal);
   // Only this generator refers to `reader`, so it's collected once nothing can resume the generator.
   const reader = {};
   droppedReaders?.register(reader, iter, reader);
@@ -127,11 +145,11 @@ export async function* ReadableStreamToAsyncIterable<T>(stream: any): AsyncItera
  * is raised as an `APIConnectionError`; any other failure, an abort included,
  * is raised as it is.
  */
-export async function* iterBody<T>(body: ReadableStreamType): AsyncIterableIterator<T> {
+export async function* iterBody<T>(body: ReadableStreamType, signal?: AbortSignal): AsyncIterableIterator<T> {
   // A body that is locked fails with a `TypeError` of its own.
   const locked = body.locked;
   try {
-    yield* ReadableStreamToAsyncIterable<T>(body);
+    yield* ReadableStreamToAsyncIterable<T>(body, signal);
   } catch (err) {
     const error = castToError(err);
     if (!locked && isDroppedConnection(error)) throw new APIConnectionError({ cause: error });
