@@ -183,7 +183,7 @@ export class Page<Item> extends AbstractPage<Item> implements PageResponse<Item>
       return false;
     }
 
-    return super.hasNextPage();
+    return this.nextPageRequestOptions() != null;
   }
 
   nextPageRequestOptions(): PageRequestOptions | null {
