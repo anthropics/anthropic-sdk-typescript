@@ -7,6 +7,16 @@ import {
   BetaUserProfileActionURL,
   BetaUserProfileEnrollEndUserAction,
 } from './action-urls';
+import * as EligibilityListsAPI from './eligibility-lists';
+import {
+  BetaEligibilityList,
+  BetaEligibilityListFile,
+  BetaEligibilityListsPageCursor,
+  EligibilityListDownloadParams,
+  EligibilityListListParams,
+  EligibilityListRetrieveParams,
+  EligibilityLists,
+} from './eligibility-lists';
 import * as ProvidersAPI from './providers/providers';
 import { Providers } from './providers/providers';
 import { APIPromise } from '../../../core/api-promise';
@@ -21,6 +31,9 @@ import { path } from '../../../internal/utils/path';
  */
 export class UserProfiles extends APIResource {
   actionURLs: ActionURLsAPI.ActionURLs = new ActionURLsAPI.ActionURLs(this._client);
+  eligibilityLists: EligibilityListsAPI.EligibilityLists = new EligibilityListsAPI.EligibilityLists(
+    this._client,
+  );
   providers: ProvidersAPI.Providers = new ProvidersAPI.Providers(this._client);
 
   /**
@@ -44,7 +57,7 @@ export class UserProfiles extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
@@ -82,7 +95,7 @@ export class UserProfiles extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
@@ -123,7 +136,7 @@ export class UserProfiles extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
@@ -161,7 +174,7 @@ export class UserProfiles extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
@@ -169,7 +182,7 @@ export class UserProfiles extends APIResource {
       __qualifiers: { beta: 'true' },
       __span: startApiCallSpan(this._client, 'anthropic.user_profiles.list', options, {
         route: '/v1/user_profiles',
-        queryParams: ['limit', 'order', 'order_by', 'page'],
+        queryParams: ['enforcement_status', 'limit', 'order', 'order_by', 'page'],
       }),
     });
   }
@@ -199,7 +212,7 @@ export class UserProfiles extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
@@ -238,7 +251,7 @@ export class UserProfiles extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
@@ -283,9 +296,49 @@ export interface BetaUserProfile {
   id: string;
 
   /**
+   * How the platform uses the API for this entity: `application` (default) or
+   * `passthrough`. Absent under the legacy `user-profiles-2026-03-24` beta header.
+   *
+   * - `application` - The user profile represents an individual end-user of a
+   *   product that the platform builds on the API. New profiles get this value by
+   *   default.
+   * - `passthrough` - The user profile represents a company that the platform
+   *   resells Claude access to.
+   */
+  access_type: 'application' | 'passthrough';
+
+  /**
    * When this user profile was created, in RFC 3339 format.
    */
   created_at: string;
+
+  /**
+   * The enforcement actions open on this profile; empty when none is open. Absent
+   * under the `user-profiles-2026-09-04` and earlier beta headers.
+   */
+  enforcement_actions: Array<BetaUserProfileEnforcementAction>;
+
+  /**
+   * Anthropic's enforcement status of this profile, from its open enforcement
+   * actions and any identity check under review, by the first rule that applies:
+   * `banned` while any open action is a `ban`; `pending` while a restriction that an
+   * identity check can clear is open, the end user has submitted that check,
+   * Anthropic's review of it has not ended, and no open action's `reason` is
+   * `account_compromise`; `restricted` while any action is open; `unrestricted`
+   * while none is. Absent under the `user-profiles-2026-09-04` and earlier beta
+   * headers.
+   */
+  enforcement_status: BetaUserProfileEnforcementStatus;
+
+  /**
+   * Details about the entity this profile represents, as the platform states them;
+   * not verified by Anthropic. Every field is present, `null` until the platform
+   * supplies a value. Absent under the legacy `user-profiles-2026-03-24` and
+   * `user-profiles-2026-08-18` beta headers, which serve `reference_id` as the
+   * top-level `external_id` and, under `user-profiles-2026-08-18`, `onboarded_at` as
+   * `external_user_onboarded_at`.
+   */
+  external_user_details: BetaUserProfileExternalUserDetails;
 
   /**
    * Arbitrary key-value metadata. Maximum 16 pairs, keys up to 64 chars, values up
@@ -302,10 +355,20 @@ export interface BetaUserProfile {
   name: string | null;
 
   /**
-   * Trust grants for this profile, keyed by grant name. Key omitted when no grant is
-   * active or in flight.
+   * Policy attestations recorded on this profile, keyed by attestation key (for
+   * example `efs_edc_20261119`). Each value says how the platform established the
+   * attestation. Send the `platform-efs-attestation-2026-11-05` beta header to read
+   * these; without that header this can be `{}` whatever the profile holds.
    */
-  trust_grants: { [key: string]: BetaUserProfileTrustGrant };
+  policy_attestations: { [key: string]: BetaUserProfilePolicyAttestation };
+
+  /**
+   * The profile's standing in each Anthropic program, such as the Cyber Verification
+   * Program. Present when the request sends no user-profiles beta header; absent
+   * under the `user-profiles-2026-09-04` and earlier beta headers, which serve
+   * `trust_grants` instead.
+   */
+  programs: BetaUserProfilePrograms;
 
   /**
    * Object type. Always `user_profile`.
@@ -319,46 +382,223 @@ export interface BetaUserProfile {
    * read the status itself rather than watching this timestamp.
    */
   updated_at: string;
-
-  /**
-   * How the platform uses the API for this entity: `application` (default) or
-   * `passthrough`. Absent under the legacy `user-profiles-2026-03-24` beta header.
-   *
-   * - `application` - The user profile represents an individual end-user of a
-   *   product that the platform builds on the API. New profiles get this value by
-   *   default.
-   * - `passthrough` - The user profile represents a company that the platform
-   *   resells Claude access to.
-   */
-  access_type?: 'application' | 'passthrough';
-
-  /**
-   * Platform's own identifier for this user. Not enforced unique. Legacy field,
-   * present only under the `user-profiles-2026-03-24` and `user-profiles-2026-08-18`
-   * beta headers; without one of them, the value is
-   * `external_user_details.reference_id`.
-   */
-  external_id?: string | null;
-
-  /**
-   * Details about the entity this profile represents, as the platform states them;
-   * not verified by Anthropic. Every field is present, `null` until the platform
-   * supplies a value. Absent under the legacy `user-profiles-2026-03-24` and
-   * `user-profiles-2026-08-18` beta headers, which serve `reference_id` as the
-   * top-level `external_id` and, under `user-profiles-2026-08-18`, `onboarded_at` as
-   * `external_user_onboarded_at`.
-   */
-  external_user_details?: BetaUserProfileExternalUserDetails;
-
-  /**
-   * When the entity this profile represents opened its account with the platform, as
-   * stated by the platform, in RFC 3339 format (UTC). `null` until the platform
-   * supplies one. Legacy field, present only under the `user-profiles-2026-08-18`
-   * beta header; without a legacy header, the value is
-   * `external_user_details.onboarded_at`.
-   */
-  external_user_onboarded_at?: string | null;
 }
+
+/**
+ * A user profile's standing in the Cyber Verification Program, which relaxes cyber
+ * safeguards for requests that name the profile.
+ */
+export interface BetaUserProfileCyberProgram {
+  /**
+   * What a request that names the profile must allow to get the relaxed safeguards
+   * of every `active` tier. `null` when no tier is `active`, and wherever `tiers` is
+   * `{}`.
+   */
+  requirements: BetaUserProfileCyberRequirements | null;
+
+  /**
+   * `active` when at least one tier is `active`, or when the profile has the
+   * program's access to earlier models. That access is not a tier: a profile that
+   * has it alone reads `active` with every tier `inactive`, or with `tiers` `{}` on
+   * a response that does not report tiers. When nothing is `active`, `pending` means
+   * that an application or enrollment is under review, or that what Anthropic
+   * approved does not yet apply to this profile, and `rejected` means that the
+   * application or enrollment was declined.
+   */
+  status: BetaUserProfileProgramStatus;
+
+  /**
+   * The program's tiers, keyed by tier: `a` (Specialized Access), `b` (Red Team
+   * Access) and `c` (Defense Access). A response reports either every tier or none.
+   * When it reports them, as retrieving the profile normally does, every tier has a
+   * key, whether or not it applies to the profile. When it does not, as in the list
+   * of user profiles, `tiers` is `{}`, which does not mean that the tiers are
+   * inactive. No tier implies another, so read the tier you need. Anthropic may add
+   * tiers; ignore a key you do not recognize.
+   */
+  tiers: { [key: string]: BetaUserProfileCyberTier };
+}
+
+/**
+ * What a request that names the profile must allow to get the relaxed safeguards
+ * of the profile's `active` tiers. A field reads `true` when at least one of those
+ * tiers has the requirement and Anthropic has not waived it on that tier for the
+ * profile. A request that does not meet a requirement is still served, without the
+ * relaxed safeguards of the tiers that have it. The values differ between profiles
+ * and can change, so read them rather than assuming them.
+ */
+export interface BetaUserProfileCyberRequirements {
+  /**
+   * Whether Anthropic must be able to retain the request's inference data.
+   */
+  data_retention: boolean;
+
+  /**
+   * Whether Anthropic personnel must be allowed to review the data retained from the
+   * request.
+   */
+  human_review: boolean;
+}
+
+/**
+ * One tier of the Cyber Verification Program.
+ */
+export interface BetaUserProfileCyberTier {
+  /**
+   * `active` when the tier applies to the profile, otherwise `inactive`. The
+   * response does not say why a tier is `inactive`: it can be in review, declined,
+   * withdrawn, never applied for, or approved but not applied to this profile.
+   */
+  status: 'active' | 'inactive';
+}
+
+/**
+ * One feature of Enterprise Frontier Safeguards.
+ */
+export interface BetaUserProfileEfsFeature {
+  /**
+   * `active` when Anthropic has approved the entity the profile represents to use
+   * the feature, otherwise `inactive`. `active` does not mean that the feature is
+   * set up or switched on, which is a separate step.
+   */
+  status: 'active' | 'inactive';
+}
+
+/**
+ * A user profile's standing in Enterprise Frontier Safeguards, a program under
+ * which Anthropic approves the entity the profile represents and may approve any
+ * of the program's features.
+ */
+export interface BetaUserProfileEfsProgram {
+  /**
+   * The program's features, keyed by feature: `data_retention_exemption` (use of
+   * models that normally require data retention, without the data being retained),
+   * `cmek` (customer-managed encryption keys) and `storage` (customer-owned
+   * storage). Every feature that the caller's organization may read has a key,
+   * whether or not it is approved; a missing key does not mean that the feature is
+   * inactive. Anthropic may add features; ignore a key you do not recognize.
+   */
+  features: { [key: string]: BetaUserProfileEfsFeature };
+
+  /**
+   * Anthropic's decision on the entity the profile represents: `pending` while it is
+   * awaited, `active` once Anthropic has approved the entity for the program, or
+   * `rejected` once Anthropic has declined or has removed the entity from the
+   * program. `active` does not mean that any one feature is approved: read the
+   * feature you need in `features`.
+   */
+  status: BetaUserProfileProgramStatus;
+}
+
+/**
+ * A limit Anthropic has placed on the entity this profile represents and not yet
+ * resolved, discriminated by `type`: `restriction` or `ban`. More types may be
+ * added; read a `type` you do not recognize as `restriction`.
+ */
+export type BetaUserProfileEnforcementAction =
+  | BetaUserProfileEnforcementActionRestriction
+  | BetaUserProfileEnforcementActionBan;
+
+/**
+ * Anthropic has stopped serving the end user where the ban applies and does not
+ * plan to serve them there again.
+ */
+export interface BetaUserProfileEnforcementActionBan {
+  /**
+   * The action's ID (`enac_...`), stable while the action is open.
+   */
+  id: string;
+
+  /**
+   * Always `null`: the end user cannot clear a ban.
+   */
+  action: BetaUserProfileEnforcementActionNextStep | null;
+
+  /**
+   * Always `null`: a ban has no end date.
+   */
+  expires_at: string | null;
+
+  /**
+   * When Anthropic opened the action, in RFC 3339 format.
+   */
+  opened_at: string;
+
+  /**
+   * Why Anthropic placed the limit: `unsupported_region`, `fraud_or_abuse`,
+   * `high_harm`, `usage_policy_violation`, `account_compromise` or `unspecified`.
+   */
+  reason: BetaUserProfileEnforcementActionReason;
+
+  type: 'ban';
+}
+
+/**
+ * The next step on this enforcement action: `verify` means the end user can clear
+ * the action by passing an identity check. More values may be added; read a value
+ * you do not recognize as `null`.
+ */
+export type BetaUserProfileEnforcementActionNextStep = 'verify';
+
+/**
+ * Why Anthropic placed this enforcement action: `unsupported_region`,
+ * `fraud_or_abuse`, `high_harm`, `usage_policy_violation`, `account_compromise` or
+ * `unspecified`. More values may be added; read a value you do not recognize as
+ * `unspecified`.
+ */
+export type BetaUserProfileEnforcementActionReason =
+  | 'unsupported_region'
+  | 'fraud_or_abuse'
+  | 'high_harm'
+  | 'usage_policy_violation'
+  | 'account_compromise'
+  | 'unspecified';
+
+/**
+ * Anthropic has limited how it serves the end user until the action is resolved.
+ * The end user may still be served in part.
+ */
+export interface BetaUserProfileEnforcementActionRestriction {
+  /**
+   * The action's ID (`enac_...`), stable while the action is open.
+   */
+  id: string;
+
+  /**
+   * The next step on the action: `verify` or `null`. `verify`: the end user can
+   * clear it now by passing an identity check. `null`: there is nothing the end user
+   * can do now to clear it, including while Anthropic reviews an identity check the
+   * end user submitted.
+   */
+  action: BetaUserProfileEnforcementActionNextStep | null;
+
+  /**
+   * When the action ends on its own, in RFC 3339 format; it stops showing once this
+   * time has passed. `null` when it has no end date, and always `null` when `reason`
+   * is `account_compromise`.
+   */
+  expires_at: string | null;
+
+  /**
+   * When Anthropic opened the action, in RFC 3339 format.
+   */
+  opened_at: string;
+
+  /**
+   * Why Anthropic placed the limit: `unsupported_region`, `fraud_or_abuse`,
+   * `high_harm`, `usage_policy_violation`, `account_compromise` or `unspecified`.
+   */
+  reason: BetaUserProfileEnforcementActionReason;
+
+  type: 'restriction';
+}
+
+/**
+ * Anthropic's enforcement status of this profile: `unrestricted`, `pending`,
+ * `restricted` or `banned`. More values may be added; read a value you do not
+ * recognize as `restricted`.
+ */
+export type BetaUserProfileEnforcementStatus = 'unrestricted' | 'pending' | 'restricted' | 'banned';
 
 /**
  * A URL to give to the entity that a user profile represents, so that the entity
@@ -494,14 +734,90 @@ export interface BetaUserProfileExternalUserDetailsParams {
 }
 
 /**
- * The status of one trust grant on a user profile, listed in the profile's
- * `trust_grants` map under the grant's name.
+ * A recorded policy attestation and how the platform established it, discriminated
+ * by `type`: `list`, `policy` or `unspecified`. Treat a `type` you do not
+ * recognize as `unspecified`; more may be added.
  */
-export interface BetaUserProfileTrustGrant {
+export type BetaUserProfilePolicyAttestation =
+  | BetaUserProfilePolicyAttestationListMatch
+  | BetaUserProfilePolicyAttestationDefinition
+  | BetaUserProfilePolicyAttestationUnspecified;
+
+/**
+ * The platform itself applied the definition in the attestation key's policy. Only
+ * platforms that Anthropic has approved to apply the definition themselves may use
+ * this type. Others use `list`.
+ */
+export interface BetaUserProfilePolicyAttestationDefinition {
+  type: 'policy';
+}
+
+/**
+ * The platform found the end customer in a version of the attestation key's
+ * eligibility list.
+ */
+export interface BetaUserProfilePolicyAttestationListMatch {
   /**
-   * Status of the trust grant.
+   * ID of the version of the attestation key's eligibility list in which the
+   * platform found the end customer, prefixed `elst_`.
    */
-  status: 'active' | 'pending' | 'rejected';
+  eligibility_list_id: string;
+
+  type: 'list';
+}
+
+/**
+ * A policy attestation to record and how the platform established it,
+ * discriminated by `type`: `list` or `policy`.
+ */
+export type BetaUserProfilePolicyAttestationParams =
+  | BetaUserProfilePolicyAttestationListMatch
+  | BetaUserProfilePolicyAttestationDefinition;
+
+/**
+ * The attestation was recorded without saying how it was established.
+ */
+export interface BetaUserProfilePolicyAttestationUnspecified {
+  type: 'unspecified';
+}
+
+/**
+ * A user profile's status in a program. Each program's `status` field says what
+ * the values mean there.
+ *
+ * - `active` - The profile is in the program.
+ * - `pending` - The profile is not in the program yet, and something is still
+ *   awaited.
+ * - `rejected` - The profile is not in the program and nothing is awaited:
+ *   Anthropic has declined, or has withdrawn an earlier approval.
+ */
+export type BetaUserProfileProgramStatus = 'active' | 'pending' | 'rejected';
+
+/**
+ * A user profile's standing in each program. A program is a set of capabilities or
+ * exemptions that Anthropic approves for the entity the profile represents. A
+ * program reads `null` when the profile has no status in it, when the caller's
+ * organization is not entitled to read programs, or when the response does not
+ * report that program. Retrieving the profile reports every program. Anthropic may
+ * add programs; ignore a key you do not recognize.
+ */
+export interface BetaUserProfilePrograms {
+  /**
+   * The profile's standing in the Cyber Verification Program. `null` when the
+   * profile has no status in it. Only retrieving the profile gives the full answer:
+   * a list or update response can show `null`, or a status other than `active`, for
+   * a profile that reads `active` when retrieved.
+   */
+  cyber: BetaUserProfileCyberProgram | null;
+
+  /**
+   * The profile's standing in Enterprise Frontier Safeguards. `null` unless the
+   * platform's attestation for the program is in place on this profile, or the
+   * entity it represents has applied to the program. A list of user profiles does
+   * not report this program: there it reads `null` for every profile, so retrieve
+   * the profile to read it.
+   */
+  efs: BetaUserProfileEfsProgram | null;
 }
 
 export interface UserProfileCreateParams {
@@ -520,14 +836,6 @@ export interface UserProfileCreateParams {
   access_type?: 'application' | 'passthrough';
 
   /**
-   * Body param: Platform's own identifier for this user. Not enforced unique.
-   * Maximum 255 characters. Legacy field, accepted only under the
-   * `user-profiles-2026-03-24` and `user-profiles-2026-08-18` beta headers; without
-   * one of them, send `external_user_details.reference_id`.
-   */
-  external_id?: string | null;
-
-  /**
    * Body param: Details about the entity this profile represents, as the platform
    * states them. Every field is optional. Not accepted under the legacy
    * `user-profiles-2026-03-24` and `user-profiles-2026-08-18` beta headers, which
@@ -535,16 +843,6 @@ export interface UserProfileCreateParams {
    * `external_user_onboarded_at`) instead.
    */
   external_user_details?: BetaUserProfileExternalUserDetailsParams;
-
-  /**
-   * Body param: When the entity this profile represents opened its account with the
-   * platform, in RFC 3339 format: for an `application` profile, when the end-user
-   * signed up; for a `passthrough` profile, when the company became the platform's
-   * customer. Must be a complete timestamp no more than 1 minute in the future.
-   * Optional. Legacy field, accepted only under the `user-profiles-2026-08-18` beta
-   * header; without a legacy header, send `external_user_details.onboarded_at`.
-   */
-  external_user_onboarded_at?: string;
 
   /**
    * Body param: Free-form key-value data to attach to this user profile. Maximum 16
@@ -560,6 +858,16 @@ export interface UserProfileCreateParams {
    * Maximum 255 characters.
    */
   name?: string | null;
+
+  /**
+   * Body param: Policy attestations to record on the new profile, keyed by
+   * attestation key (for example `efs_edc_20261119`). Each value says how the
+   * platform established the attestation. A key sent with `null` records nothing.
+   * Keys must be attestation keys that Anthropic has published; any other key is
+   * rejected. Needs the `platform-efs-attestation-2026-11-05` beta header, and only
+   * platforms that Anthropic has approved for this can send it.
+   */
+  policy_attestations?: { [key: string]: BetaUserProfilePolicyAttestationParams | null };
 
   /**
    * Header param: Optional header to specify the beta version(s) you want to use.
@@ -608,14 +916,6 @@ export interface UserProfileUpdateParams {
   access_type?: 'application' | 'passthrough' | null;
 
   /**
-   * Body param: If present, replaces the stored external_id. Omit to leave
-   * unchanged. Maximum 255 characters. Legacy field, accepted only under the
-   * `user-profiles-2026-03-24` and `user-profiles-2026-08-18` beta headers; without
-   * one of them, send `external_user_details.reference_id`.
-   */
-  external_id?: string | null;
-
-  /**
    * Body param: Details about the entity this profile represents, as the platform
    * states them. Each field sent replaces the stored value; omit a field to leave it
    * unchanged. Once set, a value cannot be cleared and `null` is rejected. Not
@@ -623,15 +923,6 @@ export interface UserProfileUpdateParams {
    * `user-profiles-2026-08-18` beta headers.
    */
   external_user_details?: BetaUserProfileExternalUserDetailsParams;
-
-  /**
-   * Body param: If present, replaces the stored account creation time. Omit to leave
-   * unchanged; once set, the value cannot be cleared and `null` is rejected. Must be
-   * a complete RFC 3339 timestamp no more than 1 minute in the future. Legacy field,
-   * accepted only under the `user-profiles-2026-08-18` beta header; without a legacy
-   * header, send `external_user_details.onboarded_at`.
-   */
-  external_user_onboarded_at?: string;
 
   /**
    * Body param: Key-value pairs to merge into the stored metadata. Keys provided
@@ -646,6 +937,17 @@ export interface UserProfileUpdateParams {
    * Maximum 255 characters.
    */
   name?: string | null;
+
+  /**
+   * Body param: Policy attestations to merge into the stored set, keyed by
+   * attestation key (for example `efs_edc_20261119`). Each value says how the
+   * platform established the attestation, and replaces the stored value whole. A key
+   * sent with `null` is withdrawn. Keys not provided are left unchanged. Keys must
+   * be attestation keys that Anthropic has published; any other key is rejected.
+   * Needs the `platform-efs-attestation-2026-11-05` beta header, and only platforms
+   * that Anthropic has approved for this can send it.
+   */
+  policy_attestations?: { [key: string]: BetaUserProfilePolicyAttestationParams | null };
 
   /**
    * Header param: Optional header to specify the beta version(s) you want to use.
@@ -664,6 +966,19 @@ export interface UserProfileUpdateParams {
 }
 
 export interface UserProfileListParams extends PageCursorParams {
+  /**
+   * Query param: Return only the user profiles whose `enforcement_status` is one of
+   * these values: `unrestricted`, `pending`, `restricted` or `banned`. Repeat the
+   * parameter to match any of several. With it set, a page may hold fewer than
+   * `limit` profiles, or none, and still carry a `next_page`: the service examines a
+   * bounded number of profiles per request, and only a null `next_page` means the
+   * listing is complete. Rejected with `invalid_request_error` under the
+   * `user-profiles-2026-09-04` and earlier beta headers. Fails with
+   * `overloaded_error` when a profile's enforcement actions cannot be read for the
+   * moment.
+   */
+  enforcement_status?: Array<BetaUserProfileEnforcementStatus>;
+
   /**
    * Query param: The sort direction, applied to the field that `order_by` selects.
    * Defaults to `desc`.
@@ -737,16 +1052,34 @@ export interface UserProfileCreateEnrollmentURLParams {
 }
 
 UserProfiles.ActionURLs = ActionURLs;
+UserProfiles.EligibilityLists = EligibilityLists;
 UserProfiles.Providers = Providers;
 
 export declare namespace UserProfiles {
   export {
     type BetaDeletedUserProfile as BetaDeletedUserProfile,
     type BetaUserProfile as BetaUserProfile,
+    type BetaUserProfileCyberProgram as BetaUserProfileCyberProgram,
+    type BetaUserProfileCyberRequirements as BetaUserProfileCyberRequirements,
+    type BetaUserProfileCyberTier as BetaUserProfileCyberTier,
+    type BetaUserProfileEfsFeature as BetaUserProfileEfsFeature,
+    type BetaUserProfileEfsProgram as BetaUserProfileEfsProgram,
+    type BetaUserProfileEnforcementAction as BetaUserProfileEnforcementAction,
+    type BetaUserProfileEnforcementActionBan as BetaUserProfileEnforcementActionBan,
+    type BetaUserProfileEnforcementActionNextStep as BetaUserProfileEnforcementActionNextStep,
+    type BetaUserProfileEnforcementActionReason as BetaUserProfileEnforcementActionReason,
+    type BetaUserProfileEnforcementActionRestriction as BetaUserProfileEnforcementActionRestriction,
+    type BetaUserProfileEnforcementStatus as BetaUserProfileEnforcementStatus,
     type BetaUserProfileEnrollmentURL as BetaUserProfileEnrollmentURL,
     type BetaUserProfileExternalUserDetails as BetaUserProfileExternalUserDetails,
     type BetaUserProfileExternalUserDetailsParams as BetaUserProfileExternalUserDetailsParams,
-    type BetaUserProfileTrustGrant as BetaUserProfileTrustGrant,
+    type BetaUserProfilePolicyAttestation as BetaUserProfilePolicyAttestation,
+    type BetaUserProfilePolicyAttestationDefinition as BetaUserProfilePolicyAttestationDefinition,
+    type BetaUserProfilePolicyAttestationListMatch as BetaUserProfilePolicyAttestationListMatch,
+    type BetaUserProfilePolicyAttestationParams as BetaUserProfilePolicyAttestationParams,
+    type BetaUserProfilePolicyAttestationUnspecified as BetaUserProfilePolicyAttestationUnspecified,
+    type BetaUserProfileProgramStatus as BetaUserProfileProgramStatus,
+    type BetaUserProfilePrograms as BetaUserProfilePrograms,
     type BetaUserProfilesPageCursor as BetaUserProfilesPageCursor,
     type UserProfileCreateParams as UserProfileCreateParams,
     type UserProfileRetrieveParams as UserProfileRetrieveParams,
@@ -761,6 +1094,16 @@ export declare namespace UserProfiles {
     type BetaUserProfileActionURL as BetaUserProfileActionURL,
     type BetaUserProfileEnrollEndUserAction as BetaUserProfileEnrollEndUserAction,
     type ActionURLCreateParams as ActionURLCreateParams,
+  };
+
+  export {
+    EligibilityLists as EligibilityLists,
+    type BetaEligibilityList as BetaEligibilityList,
+    type BetaEligibilityListFile as BetaEligibilityListFile,
+    type BetaEligibilityListsPageCursor as BetaEligibilityListsPageCursor,
+    type EligibilityListRetrieveParams as EligibilityListRetrieveParams,
+    type EligibilityListListParams as EligibilityListListParams,
+    type EligibilityListDownloadParams as EligibilityListDownloadParams,
   };
 
   export { Providers as Providers };

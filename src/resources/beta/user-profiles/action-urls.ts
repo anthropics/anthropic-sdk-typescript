@@ -34,7 +34,7 @@ export class ActionURLs extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
