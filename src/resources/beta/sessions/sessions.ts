@@ -229,6 +229,12 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
     };
     return this._client.post('/v1/sessions', {
       ...request,
@@ -268,6 +274,12 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.sessions.retrieve', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
@@ -304,6 +316,12 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.sessions.update', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
@@ -338,6 +356,12 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['data', 'agent', 'mcp_servers', 'url'],
+        ['data', 'agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['data', 'agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['data', 'agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.sessions.list', options, {
         route: '/v1/sessions',
         queryParams: [
@@ -420,6 +444,12 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
       __span: startApiCallSpan(this._client, 'anthropic.sessions.archive', options, {
         route: '/v1/sessions/{session_id}/archive',
         attributes: { 'anthropic.session.id': sessionID },

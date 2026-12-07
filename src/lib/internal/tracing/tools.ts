@@ -1,7 +1,7 @@
-import { context, trace, SpanKind, SpanStatusCode, type Context, type Span } from '@opentelemetry/api';
+import { trace, SpanKind, SpanStatusCode, type Context, type Span } from '@opentelemetry/api';
 import type { BaseAnthropic } from '../../../client';
 import { SDK_HELPER_SYMBOL, wasCreatedByStainlessHelper } from '../../../internal/stainless-helper-header';
-import { guardTracing, setErrorStatus } from '../../../internal/tracing';
+import { contextManager, guardTracing, setErrorStatus } from '../../../internal/tracing';
 import { loggerFor } from '../../../internal/utils/log';
 import type { BetaRunnableTool, BetaToolUse } from '../../tools/BetaRunnableTool';
 import type { BetaRunnableToolset } from '../../tools/BetaRunnableToolset';
@@ -91,7 +91,7 @@ export async function withToolUseSpan<Result extends ToolUseResult>(
   // A client whose spans are disabled computes nothing for one.
   const tracer = client._tracer;
   if (!tracer) return run();
-  const { signal, conversationId, sessionID, parentContext = context.active() } = options;
+  const { signal, conversationId, sessionID, parentContext = contextManager().active() } = options;
   // Only a tool that the application or an MCP server defines has a description. It is not content.
   const description = 'description' in tool ? tool.description : undefined;
   const attributes = {
@@ -123,7 +123,7 @@ export async function withToolUseSpan<Result extends ToolUseResult>(
 
   let result: Result | undefined;
   try {
-    result = await context.with(trace.setSpan(parentContext, span), run);
+    result = await contextManager().with(trace.setSpan(parentContext, span), run);
     return result;
   } finally {
     // `run` makes an error result of what the tool throws, so no result is the runner's own failure.

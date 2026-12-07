@@ -57,10 +57,10 @@ describe('dropped streams', { timeout: 60_000 }, () => {
     expect(rejections.splice(0)).toEqual([]);
   });
 
-  const requestStream = () => client.get('/sse', { stream: true }) as APIPromise<Stream<Item>>;
+  const requestStream = (from = client) => from.get('/sse', { stream: true }) as APIPromise<Stream<Item>>;
 
-  const requestJSONL = () =>
-    client
+  const requestJSONL = (from = client) =>
+    from
       .get('/jsonl', { stream: true, __binaryResponse: true })
       ._thenUnwrap((_, props) => JSONLDecoder.fromResponse<Item>(props.response, props.controller));
 
@@ -111,14 +111,22 @@ describe('dropped streams', { timeout: 60_000 }, () => {
     expect([pulls, cancels]).toEqual([2, 0]);
   });
 
-  describe.each<[string, () => APIPromise<Streamed>, (body: ReadableStream) => Streamed]>([
-    ['Stream', requestStream, (body) => Stream.fromReadableStream(body, new AbortController())],
+  describe.each<
+    [string, (from?: Anthropic) => APIPromise<Streamed>, (body: ReadableStream) => Streamed, object]
+  >([
+    [
+      'Stream',
+      requestStream,
+      (body) => Stream.fromReadableStream(body, new AbortController()),
+      { done: true },
+    ],
     [
       'JSONLDecoder',
       requestJSONL,
       (body) => JSONLDecoder.fromResponse({ body } as Response, new AbortController()),
+      { name: 'AbortError' },
     ],
-  ])('%s', (_, request, fromBody) => {
+  ])('%s', (_, request, fromBody, abortedRead) => {
     test.each<[string, () => Promise<void>]>([
       ['before it is read', async () => void (await request())],
       ['as a raw response, before it is read', async () => void (await request().asResponse())],
@@ -215,6 +223,44 @@ describe('dropped streams', { timeout: 60_000 }, () => {
       await collectGarbage();
     });
 
+    test.each<[string, (iterator: AsyncIterator<Item>, controller: AbortController) => Promise<unknown>]>([
+      ['before it is read', (iterator, controller) => (controller.abort(), iterator.next())],
+      [
+        'between reads',
+        async (iterator, controller) => {
+          await iterator.next();
+          controller.abort();
+          return iterator.next();
+        },
+      ],
+      [
+        'while a read is pending',
+        async (iterator, controller) => {
+          await iterator.next();
+          const read = iterator.next();
+          await new Promise(setImmediate);
+          controller.abort();
+          return read;
+        },
+      ],
+      [
+        'with a custom reason',
+        async (iterator, controller) => {
+          await iterator.next();
+          controller.abort(new Error('custom'));
+          return iterator.next();
+        },
+      ],
+    ])('ends when it is aborted %s, even if fetch leaves its body open', async (_, abortAndRead) => {
+      const stream = await request(
+        client.withOptions({ fetch: (url, init) => fetch(url, { ...init, signal: null }) }),
+      );
+
+      const read = abortAndRead(stream[Symbol.asyncIterator](), stream.controller);
+      expect(await read.catch((error) => error)).toMatchObject(abortedRead);
+      await expect.poll(() => lastConnection.closed, { timeout: 20_000 }).toBe(true);
+    });
+
     test.each([
       ['it is read to the end', 0, '{"n":0}\n', false],
       ['the loop is left', 1, '{"n":0}\n', true],
@@ -242,6 +288,22 @@ describe('dropped streams', { timeout: 60_000 }, () => {
         expect(cancels).toBe(expected);
       },
     );
+  });
+
+  test('a JSONLDecoder ends without an error when it is aborted after its whole body was read', async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue('{"n":0}\n{"n":1}\n');
+        controller.close();
+      },
+    });
+    const stream = JSONLDecoder.fromResponse<Item>({ body } as Response, new AbortController());
+    const items: Item[] = [];
+    for await (const item of stream) {
+      items.push(item);
+      stream.controller.abort();
+    }
+    expect(items).toEqual([{ n: 0 }, { n: 1 }]);
   });
 
   describe('Stream methods', () => {

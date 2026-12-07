@@ -52,6 +52,6 @@ export class JSONLDecoder<T> {
       throw new AnthropicError(`Attempted to iterate over a response with no body`);
     }
 
-    return new JSONLDecoder(iterBody<Bytes>(response.body), controller, response);
+    return new JSONLDecoder(iterBody<Bytes>(response.body, controller.signal), controller, response);
   }
 }

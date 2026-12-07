@@ -1,4 +1,4 @@
-import { context, type Context } from '@opentelemetry/api';
+import type { Context } from '@opentelemetry/api';
 import { AnthropicError, APIError } from '../../core/error';
 import type { Anthropic } from '../../client';
 import type {
@@ -31,6 +31,7 @@ import {
   type RunnableToolOutcome,
 } from './BetaRunnableTool';
 import type { BetaToolRunnerRequestOptions } from './BetaToolRunner';
+import { contextManager } from '../../internal/tracing';
 import { checkJSON } from '../internal/check-json';
 import { checkMaxConcurrentCalls } from '../internal/max-concurrent-calls';
 import { withToolUseSpan } from '../internal/tracing';
@@ -342,7 +343,7 @@ class SessionRun {
       onCrash: () => this.#stopping.abort(),
     });
     this.#countdown = new IdleCountdown(runner.maxIdleMs);
-    this.#otelContext = runner.client._tracer ? context.active() : undefined;
+    this.#otelContext = runner.client._tracer ? contextManager().active() : undefined;
   }
 
   async readUntilStop(): Promise<void> {

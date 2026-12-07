@@ -47,7 +47,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 
 ### Errors
 
-- Credentials, a workspace ID, or a project that can't be resolved from the options and the environment throw `AnthropicError`, and a failed token exchange throws `WorkloadIdentityError`.
+- Credentials, a workspace ID, or a project that can't be resolved from the options and the environment throw `AnthropicError`, and a token exchange that the token endpoint refuses throws `WorkloadIdentityError`. One that loses its connection throws `APIConnectionError`, like any other request.
 - The client rejects more than one of `apiKey`, `authToken`, `credentials`, `config`, and `profile` with a `TypeError`.
 - The fix that error text names can be the beta string or the replacement option.
 - Throw a typed error for content the SDK can't convert, so the caller can catch it (`UnsupportedMCPValueError`). Don't quietly turn it into text.

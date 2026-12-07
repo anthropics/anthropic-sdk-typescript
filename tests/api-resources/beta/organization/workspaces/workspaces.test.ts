@@ -94,6 +94,7 @@ describe('resource workspaces', () => {
           include_archived: true,
           include_default: true,
           limit: 1,
+          user_profile_ids: ['string'],
           betas: ['computer-use-2024-10-22'],
         },
         { path: '/_stainless_unknown_path' },

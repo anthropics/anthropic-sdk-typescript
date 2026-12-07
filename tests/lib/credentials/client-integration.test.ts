@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { inspect } from 'node:util';
 import type { MockInstance } from 'vitest';
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk';
 import type { AccessToken } from '@anthropic-ai/sdk/lib/credentials/types';
@@ -373,6 +374,70 @@ describe('client credentials integration', () => {
       messages: [{ role: 'user', content: 'hi' }],
     });
     expect(exchanged).toBe(true);
+  });
+
+  describe('a token request that fails to connect', () => {
+    const federation = (base_url: string): ClientOptions => {
+      process.env['ANTHROPIC_IDENTITY_TOKEN'] = 'my-jwt';
+      return {
+        config: {
+          base_url,
+          organization_id: 'org-explicit',
+          authentication: { type: 'oidc_federation', federation_rule_id: 'fdrl_explicit' },
+        },
+      };
+    };
+    const savedLogin = (base_url: string): ClientOptions => {
+      process.env['ANTHROPIC_CONFIG_DIR'] = testDir;
+      fs.mkdirSync(path.join(testDir, 'configs'));
+      fs.mkdirSync(path.join(testDir, 'credentials'));
+      fs.writeFileSync(
+        path.join(testDir, 'configs', 'expired.json'),
+        JSON.stringify({ base_url, authentication: { type: 'user_oauth', client_id: 'my-client' } }),
+      );
+      fs.writeFileSync(
+        path.join(testDir, 'credentials', 'expired.json'),
+        JSON.stringify({ access_token: 'old-tok', refresh_token: 'refresh-tok', expires_at: 0 }),
+        { mode: 0o600 },
+      );
+      return { profile: 'expired' };
+    };
+    const reset = new TypeError('fetch failed', {
+      cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }),
+    });
+
+    describe.each([
+      ['workload identity federation', federation],
+      ['a saved login', savedLogin],
+    ])('for %s', (_, credential) => {
+      it.each<[string, ClientOptions]>([
+        ['', {}],
+        [' through middleware', { middleware: [(request, next) => next(request)] }],
+      ])('raises APIConnectionError%s, without a retry', async (_, options) => {
+        const testFetch = vi.fn(() => Promise.reject(reset));
+        const client = new Anthropic({ ...credential('https://gw.invalid'), ...options, fetch: testFetch });
+
+        const request = client.get('/foo');
+
+        await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
+        await expect(request).rejects.toHaveProperty('message', 'Failed to reach token endpoint: ECONNRESET');
+        await expect(request).rejects.toHaveProperty('cause', reset);
+        expect(testFetch).toHaveBeenCalledTimes(1);
+      });
+
+      it('leaves out a cause that may quote the password of the base URL', async () => {
+        const client = new Anthropic({
+          ...credential('https://user:pw-dummy@gw.invalid'),
+          fetch: (url) => Promise.reject(new Error(`request to ${url} failed`)),
+        });
+
+        const request = client.get('/foo');
+
+        await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
+        await expect(request).rejects.toHaveProperty('message', 'Failed to reach token endpoint: Error');
+        await expect(request).rejects.toSatisfy((error) => !inspect(error).includes('dummy'));
+      });
+    });
   });
 
   it('throws descriptive error when config option is incomplete', () => {

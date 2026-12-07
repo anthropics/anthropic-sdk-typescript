@@ -65,9 +65,9 @@ export class StorageProfileMismatchError extends BadRequestError {
 }
 
 /**
- * Deleting a user profile removed it from the Workspace, and a user profile can't
- * be attached to that Workspace again. Create a new Workspace for the user
- * profile.
+ * An earlier delete of a user profile removed it from the Workspace, and a user
+ * profile can't be attached to that Workspace again. Create a new Workspace for
+ * the user profile.
  */
 export class UserProfileClearedError extends BadRequestError {
   declare readonly errorCode: 'user_profile_cleared';
@@ -238,7 +238,15 @@ export class Workspaces extends APIResource {
       ...options,
       __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
         route: '/v1/organizations/workspaces',
-        queryParams: ['after_id', 'before_id', 'ids', 'include_archived', 'include_default', 'limit'],
+        queryParams: [
+          'after_id',
+          'before_id',
+          'ids',
+          'include_archived',
+          'include_default',
+          'limit',
+          'user_profile_ids',
+        ],
       }),
     });
   }
@@ -365,9 +373,9 @@ export interface StorageProfileMismatchErrorDetails {
 }
 
 /**
- * Deleting a user profile removed it from the Workspace, and a user profile can't
- * be attached to that Workspace again. Create a new Workspace for the user
- * profile.
+ * An earlier delete of a user profile removed it from the Workspace, and a user
+ * profile can't be attached to that Workspace again. Create a new Workspace for
+ * the user profile.
  */
 export interface UserProfileClearedErrorDetails {
   error_code: 'user_profile_cleared';
@@ -569,7 +577,7 @@ export interface WorkspaceCreateParams {
    * ID of a user profile to attach to the Workspace. Every inference request through
    * the Workspace must then name this user profile; the API rejects a request that
    * names none or a different one. The user profile can't be replaced or removed
-   * later; only deleting the user profile clears it.
+   * later, and it can't be deleted until every Workspace that has it is archived.
    */
   user_profile_id?: string | null;
 }
@@ -616,9 +624,10 @@ export interface WorkspaceUpdateParams {
    * ID of a user profile to attach to the Workspace. Every inference request through
    * the Workspace must then name this user profile; the API rejects a request that
    * names none or a different one. Once set, it can't be replaced or removed
-   * (sending the same ID again changes nothing); only deleting the user profile
-   * clears it. It can't be set on a Workspace whose External Key isn't bound to this
-   * user profile. The default Workspace can't have a user profile.
+   * (sending the same ID again changes nothing), and the user profile can't be
+   * deleted until every Workspace that has it is archived. It can't be set on a
+   * Workspace whose External Key isn't bound to this user profile. The default
+   * Workspace can't have a user profile.
    */
   user_profile_id?: string;
 }
@@ -640,6 +649,13 @@ export interface WorkspaceListParams extends PageParams {
    * Whether to include the organization's default Workspace in the response
    */
   include_default?: boolean;
+
+  /**
+   * Only the Workspaces with one of these user profiles (`uprof_...`) attached. At
+   * most 10 IDs. `before_id` isn't accepted with this filter; page forward with
+   * `after_id`.
+   */
+  user_profile_ids?: Array<string>;
 }
 
 Workspaces.KeyProfileMismatchError = KeyProfileMismatchError;

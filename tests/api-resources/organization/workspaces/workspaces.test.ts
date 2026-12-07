@@ -76,6 +76,7 @@ describe('resource workspaces', () => {
           include_archived: true,
           include_default: true,
           limit: 1,
+          user_profile_ids: ['string'],
         },
         { path: '/_stainless_unknown_path' },
       ),

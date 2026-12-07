@@ -30,19 +30,8 @@ export class BetaFallbackState {
 /**
  * Options for an individual API request.
  *
- * Declared as an interface so it can be extended via declaration merging, e.g.
- * to thread custom per-request context through to {@link Middleware}:
- *
- * ```ts
- * declare module '@anthropic-ai/sdk/internal/request-options' {
- *   interface RequestOptions {
- *     myContext?: string;
- *   }
- * }
- * ```
- *
- * The SDK ignores properties it doesn't know about; they are visible to
- * middleware on `ctx.options`.
+ * The SDK ignores properties it doesn't know about. Middleware sees them on
+ * `ctx.options`.
  */
 export interface RequestOptions {
   /**
@@ -147,6 +136,13 @@ export interface RequestOptions {
    * @internal
    */
   __qualifiers?: Record<string, string> | undefined;
+
+  /**
+   * The path to each property of the response that holds a secret. Set by the SDK method that
+   * makes the API call; not a public option.
+   * @internal
+   */
+  __sensitiveProperties?: string[][] | undefined;
   __streamClass?: typeof Stream;
 }
 

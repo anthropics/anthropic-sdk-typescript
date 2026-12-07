@@ -447,6 +447,15 @@ describe('BetaNodeFilePolicy', () => {
         }),
       /outside every upload root/,
     );
+    // and with a character that HFS+ ignores in a name
+    config(
+      () =>
+        new BetaNodeFilePolicy({
+          uploadRoots: [path.join(base, 'up')],
+          downloadDir: path.join(base, 'up\u200c', 'dl'),
+        }),
+      /outside every upload root/,
+    );
     // The overlap check compares the paths as written: a working symlink into the other directory is not caught, as
     // the `downloadDir` doc says. A link that does not resolve is refused (see the next test).
     fs.mkdirSync(path.join(base, 'uploads', 'dl'), { recursive: true });

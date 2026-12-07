@@ -48,6 +48,12 @@ export class Events extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
+        __sensitiveProperties: [
+          ['data', 'agent', 'mcp_servers', 'url'],
+          ['data', 'agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+          ['data', 'agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+          ['data', 'agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+        ],
         __span: startApiCallSpan(this._client, 'anthropic.sessions.events.list', options, {
           route: '/v1/sessions/{session_id}/events',
           queryParams: [

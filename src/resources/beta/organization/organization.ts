@@ -73,6 +73,8 @@ import {
   BetaStorageAlreadyRegisteredErrorDetails,
   BetaStorageAttachLimitReachedError,
   BetaStorageAttachLimitReachedErrorDetails,
+  BetaStorageCapacityReachedError,
+  BetaStorageCapacityReachedErrorDetails,
   BetaStorageChangedConcurrentlyError,
   BetaStorageChangedConcurrentlyErrorDetails,
   BetaStorageNotAttachableError,
@@ -538,7 +540,8 @@ export class BetaTooManyReportGroupsError extends BadRequestError {
 
 /**
  * One of the organization's approvals from Anthropic could not be read right now,
- * so nothing was done. Retry after the `Retry-After` delay.
+ * so nothing was done. Retry, after the `Retry-After` delay if the response gives
+ * one.
  */
 export class BetaAuthorizationCheckUnavailableError extends ServiceUnavailableError {
   declare readonly errorCode: 'authorization_check_unavailable';
@@ -612,7 +615,8 @@ export interface BetaApprovalRequiredErrorDetails {
 
 /**
  * One of the organization's approvals from Anthropic could not be read right now,
- * so nothing was done. Retry after the `Retry-After` delay.
+ * so nothing was done. Retry, after the `Retry-After` delay if the response gives
+ * one.
  */
 export interface BetaAuthorizationCheckUnavailableErrorDetails {
   error_code: 'authorization_check_unavailable';
@@ -700,6 +704,7 @@ Organization.BetaGrantRequiredError = BetaGrantRequiredError;
 Organization.BetaInvalidStorageARNError = BetaInvalidStorageARNError;
 Organization.BetaProviderNotAllowedError = BetaProviderNotAllowedError;
 Organization.BetaStorageAttachLimitReachedError = BetaStorageAttachLimitReachedError;
+Organization.BetaStorageCapacityReachedError = BetaStorageCapacityReachedError;
 Organization.BetaStorageNotAttachableError = BetaStorageNotAttachableError;
 Organization.BetaStorageProfileStillRequiredError = BetaStorageProfileStillRequiredError;
 Organization.BetaStorageVerificationFailedError = BetaStorageVerificationFailedError;
@@ -827,6 +832,7 @@ export declare namespace Organization {
     BetaInvalidStorageARNError as BetaInvalidStorageARNError,
     BetaProviderNotAllowedError as BetaProviderNotAllowedError,
     BetaStorageAttachLimitReachedError as BetaStorageAttachLimitReachedError,
+    BetaStorageCapacityReachedError as BetaStorageCapacityReachedError,
     BetaStorageNotAttachableError as BetaStorageNotAttachableError,
     BetaStorageProfileStillRequiredError as BetaStorageProfileStillRequiredError,
     BetaStorageVerificationFailedError as BetaStorageVerificationFailedError,
@@ -852,6 +858,7 @@ export declare namespace Organization {
     type BetaProviderNotAllowedErrorDetails as BetaProviderNotAllowedErrorDetails,
     type BetaStorageAlreadyRegisteredErrorDetails as BetaStorageAlreadyRegisteredErrorDetails,
     type BetaStorageAttachLimitReachedErrorDetails as BetaStorageAttachLimitReachedErrorDetails,
+    type BetaStorageCapacityReachedErrorDetails as BetaStorageCapacityReachedErrorDetails,
     type BetaStorageChangedConcurrentlyErrorDetails as BetaStorageChangedConcurrentlyErrorDetails,
     type BetaStorageNotAttachableErrorDetails as BetaStorageNotAttachableErrorDetails,
     type BetaStorageProfileStillRequiredErrorDetails as BetaStorageProfileStillRequiredErrorDetails,

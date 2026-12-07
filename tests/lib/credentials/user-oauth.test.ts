@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { APIConnectionError } from '@anthropic-ai/sdk';
 import type { Fetch } from '@anthropic-ai/sdk/internal/builtin-types';
 import { userOAuthProvider } from '@anthropic-ai/sdk/lib/credentials/user-oauth';
 import {
@@ -246,7 +247,7 @@ describe('userOAuthProvider', () => {
       () => Promise.reject(new Error('network down')),
       'User OAuth refresh failed to reach token endpoint: Error: network down',
     ],
-  ])('throws WorkloadIdentityError on network failure with %s', async (_, baseURL, testFetch, message) => {
+  ])('wraps any other error that its fetch throws, with %s', async (_, baseURL, testFetch, message) => {
     writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
 
     const token = userOAuthProvider({
@@ -258,6 +259,34 @@ describe('userOAuthProvider', () => {
 
     await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
     await expect(token).rejects.toHaveProperty('message', message);
+  });
+
+  const refreshWith = (testFetch: Fetch) => {
+    writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
+    return userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: testFetch })();
+  };
+
+  it('passes on an APIConnectionError that its fetch throws', async () => {
+    const error = new APIConnectionError({});
+
+    await expect(refreshWith(() => Promise.reject(error))).rejects.toBe(error);
+  });
+
+  const cutOff = (status: number) =>
+    new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }), { status });
+
+  it('throws APIConnectionError when the connection drops part-way through the token', async () => {
+    const token = refreshWith(async () => cutOff(200));
+
+    await expect(token).rejects.toBeInstanceOf(APIConnectionError);
+    await expect(token).rejects.toHaveProperty('cause', new TypeError('terminated'));
+  });
+
+  it('keeps the status of a refusal whose body is cut off', async () => {
+    const token = refreshWith(async () => cutOff(400));
+
+    await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
+    await expect(token).rejects.toHaveProperty('statusCode', 400);
   });
 
   it.each([

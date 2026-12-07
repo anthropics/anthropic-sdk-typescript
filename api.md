@@ -2595,10 +2595,27 @@ Types:
 
 - <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaDeletedUserProfile</a></code>
 - <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfile</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileCyberProgram</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileCyberRequirements</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileCyberTier</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEfsFeature</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEfsProgram</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnforcementAction</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnforcementActionBan</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnforcementActionNextStep</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnforcementActionReason</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnforcementActionRestriction</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnforcementStatus</a></code>
 - <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileEnrollmentURL</a></code>
 - <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileExternalUserDetails</a></code>
 - <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileExternalUserDetailsParams</a></code>
-- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileTrustGrant</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfilePolicyAttestation</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfilePolicyAttestationDefinition</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfilePolicyAttestationListMatch</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfilePolicyAttestationParams</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfilePolicyAttestationUnspecified</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfileProgramStatus</a></code>
+- <code><a href="./src/resources/beta/user-profiles/user-profiles.ts">BetaUserProfilePrograms</a></code>
 
 Methods:
 
@@ -2619,6 +2636,23 @@ Types:
 Methods:
 
 - <code title="post /v1/user_profiles/{user_profile_id}/action_urls">client.beta.userProfiles.actionURLs.<a href="./src/resources/beta/user-profiles/action-urls.ts">create</a>(userProfileID, { ...params }) -> BetaUserProfileActionURL</code>
+
+### EligibilityLists
+
+Types:
+
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityList</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListFile</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListFileRetiredErrorDetails</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListNotFoundErrorDetails</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListFileRetiredError</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListNotFoundError</a></code>
+
+Methods:
+
+- <code title="get /v1/user_profiles/eligibility_lists/{eligibility_list_id}">client.beta.userProfiles.eligibilityLists.<a href="./src/resources/beta/user-profiles/eligibility-lists.ts">retrieve</a>(eligibilityListID, { ...params }) -> BetaEligibilityList</code>
+- <code title="get /v1/user_profiles/eligibility_lists">client.beta.userProfiles.eligibilityLists.<a href="./src/resources/beta/user-profiles/eligibility-lists.ts">list</a>({ ...params }) -> BetaEligibilityListsPageCursor</code>
+- <code title="get /v1/user_profiles/eligibility_lists/{eligibility_list_id}/content">client.beta.userProfiles.eligibilityLists.<a href="./src/resources/beta/user-profiles/eligibility-lists.ts">download</a>(eligibilityListID, { ...params }) -> Response</code>
 
 ### Providers
 
@@ -2964,6 +2998,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaProviderNotAllowedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageAlreadyRegisteredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageAttachLimitReachedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageCapacityReachedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageChangedConcurrentlyErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageNotAttachableErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageProfileStillRequiredErrorDetails</a></code>
@@ -2976,6 +3011,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaInvalidStorageARNError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaProviderNotAllowedError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageAttachLimitReachedError</a></code>
+- <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageCapacityReachedError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageNotAttachableError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageProfileStillRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/external-storage.ts">BetaStorageVerificationFailedError</a></code>

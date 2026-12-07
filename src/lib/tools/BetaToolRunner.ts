@@ -1,4 +1,4 @@
-import { context, trace, SpanStatusCode, type Context } from '@opentelemetry/api';
+import { trace, SpanStatusCode, type Context } from '@opentelemetry/api';
 import { BetaRunnableTool, runRunnableTool } from './BetaRunnableTool';
 import { BetaRunnableToolset } from './BetaRunnableToolset';
 import { isRunnableToolset, toolsetFamily } from '../internal/toolsets/family';
@@ -26,7 +26,7 @@ import {
 import type { MessageCreateParamsBase } from '../../resources/beta/messages/messages';
 import { BetaMessageStream } from '../BetaMessageStream';
 import { BetaToolRunnerStream } from '../internal/BetaToolRunnerStream';
-import { guardTracing, setErrorStatus } from '../../internal/tracing';
+import { contextManager, guardTracing, setErrorStatus } from '../../internal/tracing';
 import { startToolRunnerSpan, withToolUseSpan } from '../internal/tracing';
 import { RequestOptions } from '../../internal/request-options';
 import { type HeadersLike, buildHeaders } from '../../internal/headers';
@@ -163,7 +163,7 @@ export class BetaToolRunner<Stream extends boolean> {
     if (!this.#toolRunnerOtelContext) {
       return fn();
     }
-    return context.with(this.#toolRunnerOtelContext, fn);
+    return contextManager().with(this.#toolRunnerOtelContext, fn);
   }
 
   async *[Symbol.asyncIterator](): AsyncIterator<
@@ -182,7 +182,7 @@ export class BetaToolRunner<Stream extends boolean> {
     const toolRunnerSpan = guardTracing(this.#thread._client, () =>
       startToolRunnerSpan(this.#thread._client, this.params, this.#options.openTelemetry?.conversationId),
     );
-    this.#toolRunnerOtelContext = toolRunnerSpan && trace.setSpan(context.active(), toolRunnerSpan);
+    this.#toolRunnerOtelContext = toolRunnerSpan && trace.setSpan(contextManager().active(), toolRunnerSpan);
 
     try {
       while (true) {
@@ -633,7 +633,7 @@ export class BetaToolRunner<Stream extends boolean> {
   async generateToolResponse(signal: AbortSignal | null | undefined = this.#options.signal) {
     // Read before the first `await`: a context manager that does not follow promises has lost the
     // caller's context after it. Only a tool span has a use for it.
-    const callerOtelContext = this.#thread._client._tracer ? context.active() : undefined;
+    const callerOtelContext = this.#thread._client._tracer ? contextManager().active() : undefined;
     const message = (await this.#message) ?? this.#thread.messages.at(-1);
     if (!message) {
       return null;

@@ -13,6 +13,7 @@ import * as WorkAPI from './beta/environments/work';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
 import * as BetaOrganizationAPI from './beta/organization/organization';
 import * as OrganizationUsersAPI from './beta/organization/users';
+import * as EligibilityListsAPI from './beta/user-profiles/eligibility-lists';
 import * as RBACGroupsAPI from './organization/rbac-groups/rbac-groups';
 import * as WorkspacesAPI from './organization/workspaces/workspaces';
 import * as ClaudeTagAPI from './beta/organization/claude-tag/claude-tag';
@@ -463,12 +464,14 @@ export type ErrorDetails =
   | EnvironmentsAPI.BetaEnvironmentUpdateDisabledErrorDetails
   | WorkAPI.BetaHeartbeatPreconditionFailedErrorDetails
   | EnvironmentsAPI.BetaInvalidMetadataErrorDetails
+  | BetaOrganizationAPI.BetaAuthorizationCheckUnavailableErrorDetails
+  | EligibilityListsAPI.BetaEligibilityListNotFoundErrorDetails
+  | EligibilityListsAPI.BetaEligibilityListFileRetiredErrorDetails
   | ExternalStorageAPI.BetaGrantRequiredErrorDetails
   | BetaOrganizationAPI.BetaOrganizationNotEligibleErrorDetails
   | ExternalStorageAPI.BetaProviderNotAllowedErrorDetails
   | ExternalStorageAPI.BetaUnsupportedRegionErrorDetails
   | ExternalStorageAPI.BetaStorageAlreadyRegisteredErrorDetails
-  | BetaOrganizationAPI.BetaAuthorizationCheckUnavailableErrorDetails
   | ExternalStorageAPI.BetaInvalidStorageARNErrorDetails
   | ExternalStorageAPI.BetaExternalStorageInUseErrorDetails
   | ExternalStorageAPI.BetaExternalStorageInWorkspacePolicyErrorDetails
@@ -492,6 +495,7 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaExternalStorageNotAvailableErrorDetails
   | BetaOrganizationAPI.BetaHumanReviewNotAvailableErrorDetails
   | OrganizationWorkspacesAPI.BetaHumanReviewOnWithExternalStorageErrorDetails
+  | ExternalStorageAPI.BetaStorageCapacityReachedErrorDetails
   | ExternalStorageAPI.BetaStorageNotAttachableErrorDetails
   | OrganizationWorkspacesAPI.BetaTranscriptsStorageRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageAttachLimitReachedErrorDetails

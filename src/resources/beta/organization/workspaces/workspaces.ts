@@ -103,6 +103,7 @@ export class Workspaces extends APIResource {
    * @throws {BetaInvalidStorageARNError}
    * @throws {KeyProfileMismatchError}
    * @throws {BetaOrganizationNotEligibleError}
+   * @throws {BetaStorageCapacityReachedError}
    * @throws {BetaStorageNotAttachableError}
    * @throws {StorageProfileMismatchError}
    * @throws {BetaStorageVerificationFailedError}
@@ -184,6 +185,7 @@ export class Workspaces extends APIResource {
    * @throws {KeyProfileMismatchError}
    * @throws {BetaOrganizationNotEligibleError}
    * @throws {BetaStorageAttachLimitReachedError}
+   * @throws {BetaStorageCapacityReachedError}
    * @throws {BetaStorageNotAttachableError}
    * @throws {StorageProfileMismatchError}
    * @throws {BetaStorageProfileStillRequiredError}
@@ -255,7 +257,15 @@ export class Workspaces extends APIResource {
       __qualifiers: { beta: 'true' },
       __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
         route: '/v1/organizations/workspaces',
-        queryParams: ['after_id', 'before_id', 'ids', 'include_archived', 'include_default', 'limit'],
+        queryParams: [
+          'after_id',
+          'before_id',
+          'ids',
+          'include_archived',
+          'include_default',
+          'limit',
+          'user_profile_ids',
+        ],
       }),
     });
   }
@@ -727,7 +737,8 @@ export interface WorkspaceCreateParams {
    * Body param: ID of a user profile to attach to the Workspace. Every inference
    * request through the Workspace must then name this user profile; the API rejects
    * a request that names none or a different one. The user profile can't be replaced
-   * or removed later; only deleting the user profile clears it.
+   * or removed later, and it can't be deleted until every Workspace that has it is
+   * archived.
    */
   user_profile_id?: string | null;
 
@@ -798,9 +809,10 @@ export interface WorkspaceUpdateParams {
    * Body param: ID of a user profile to attach to the Workspace. Every inference
    * request through the Workspace must then name this user profile; the API rejects
    * a request that names none or a different one. Once set, it can't be replaced or
-   * removed (sending the same ID again changes nothing); only deleting the user
-   * profile clears it. It can't be set on a Workspace whose External Key isn't bound
-   * to this user profile. The default Workspace can't have a user profile.
+   * removed (sending the same ID again changes nothing), and the user profile can't
+   * be deleted until every Workspace that has it is archived. It can't be set on a
+   * Workspace whose External Key isn't bound to this user profile. The default
+   * Workspace can't have a user profile.
    */
   user_profile_id?: string;
 
@@ -831,6 +843,13 @@ export interface WorkspaceListParams extends PageParams {
    * response
    */
   include_default?: boolean;
+
+  /**
+   * Query param: Only the Workspaces with one of these user profiles (`uprof_...`)
+   * attached. At most 10 IDs. `before_id` isn't accepted with this filter; page
+   * forward with `after_id`.
+   */
+  user_profile_ids?: Array<string>;
 
   /**
    * Header param: Optional. Send `efs-2026-10-01` in this header to use this

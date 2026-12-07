@@ -34,12 +34,13 @@ export class ActionURLs extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'user-profiles-2026-08-18'].toString(),
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
           ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
         },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [['url']],
       __span: startApiCallSpan(this._client, 'anthropic.user_profiles.action_urls.create', options, {
         route: '/v1/user_profiles/{user_profile_id}/action_urls',
         attributes: { 'anthropic.user_profile.id': userProfileID },

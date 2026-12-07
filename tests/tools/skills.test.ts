@@ -298,6 +298,25 @@ describe('extractSkillArchive', () => {
     expect(fs.readFileSync(path.join(work, 'relative', 'SKILL.md'), 'utf8')).toBe('# PDF');
   });
 
+  test('a connection that drops during the download raises an APIConnectionError', async () => {
+    const dropped = new TypeError('terminated');
+    const archive = makeTar([{ name: 'pdf/SKILL.md', type: '0', body: '# PDF' }]);
+    const body = new ReadableStream({
+      start: (controller) => controller.enqueue(archive.subarray(0, 100)),
+      pull: (controller) => controller.error(dropped),
+    });
+    await fsp.mkdir(dest, { recursive: true });
+
+    const error = await extractSkillArchive(new Response(body), dest).catch((e) => e);
+
+    expect(error).toBeInstanceOf(Anthropic.APIConnectionError);
+    expect(error.cause).toBe(dropped);
+    expect(tree(work)).toEqual([
+      ['skills', 'dir'],
+      ['skills/pdf', 'dir'],
+    ]);
+  });
+
   test('refuses a zip-slip member', async () => {
     const src = fs.mkdtempSync(path.join(os.tmpdir(), 'evil-'));
     const archive = path.join(work, 'evil.zip');
@@ -992,6 +1011,7 @@ describePosix('the tar, unzip and gzip that setupSkills runs', () => {
     ['tgz', 'gzip', 'workdir/bin', 'linked-dir'],
     ['tgz', 'gzip', 'workdir/bin', 'linked-file'],
     ['tgz', 'gzip', 'workdir/bin', 'linked-two-entries'],
+    ['tgz', 'tar', 'workdir/.\u200c.', 'workdir/.\u200c.'],
   ] as const)(
     '%s: a %s that the write tool replaced in %s is passed over for the next one (PATH entry %j)',
     async (kind, name, where, entry) => {
@@ -1068,6 +1088,18 @@ describePosix('the tar, unzip and gzip that setupSkills runs', () => {
       expect(ran('workdir/bin')).toBe('');
     },
   );
+
+  test('programs inside the workdir are not used when only folded names put every PATH entry inside', async () => {
+    const ctx = contextFor(archives.tgz);
+    process.env['PATH'] = [
+      writePrograms('workdir/bin', programs.tgz),
+      writePrograms('system', programs.tgz),
+    ].join(path.delimiter);
+    await setupSkills({ ...ctx, allowedRoots: [path.join(host, '.\u200c.')] });
+
+    expect(warnings).toEqual([expect.stringContaining('not found on PATH outside')]);
+    expect(ran('workdir/bin') + ran('system')).toBe('');
+  });
 
   test('nothing is started when a directory the file tools can write cannot be resolved', async () => {
     const ctx = contextFor(archives.tgz);

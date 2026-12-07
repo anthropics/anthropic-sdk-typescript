@@ -7,6 +7,7 @@
 
 import { child_process, fs as fssync, path, stream } from '../../internal/node';
 import { AnthropicError } from '../../core/error';
+import { iterBody } from '../../internal/shims';
 import { loggerFor } from '../../internal/utils/log';
 import {
   DIR_CREATE_MODE,
@@ -415,6 +416,8 @@ function archiveTopDir(names: string[]): string {
  * `dest`, so files land at `dest/SKILL.md` rather than a doubled
  * `dest/<skill>/SKILL.md` (`unzip` has no `--strip-components`, so this is
  * done uniformly by staging + promote rather than per-tool flags).
+ *
+ * A connection that drops during the download raises an `APIConnectionError`.
  */
 export async function extractSkillArchive(resp: Response, dest: string): Promise<void> {
   await extractArchive(resp, dest, []);
@@ -436,7 +439,7 @@ async function extractArchive(
     const tmp = path.join(work, 'archive');
     const stage = path.join(work, 'stage');
     await stream.promises.pipeline(
-      stream.Readable.fromWeb(resp.body as Parameters<typeof stream.Readable.fromWeb>[0]),
+      iterBody<Uint8Array>(resp.body),
       fssync.createWriteStream(tmp, { flags: 'wx', mode: FILE_CREATE_MODE }),
     );
     // Sniff the first bytes: zip archives start with "PK\x03\x04"; treat

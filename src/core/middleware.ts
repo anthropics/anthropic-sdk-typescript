@@ -1,6 +1,6 @@
 import type { BaseAnthropic } from '../client';
 import type { Fetch } from '../internal/builtin-types';
-import { castToError, isAbortError } from '../internal/errors';
+import { isAbortError, isFetchOriginError } from '../internal/errors';
 import { addResponseIDs } from '../internal/parse';
 import type { FinalRequestOptions } from '../internal/request-options';
 import { defaultLogger, loggerFor, type Logger } from '../internal/utils/log';
@@ -135,19 +135,7 @@ export type Middleware = (
   ctx: MiddlewareContext,
 ) => Promise<Response>;
 
-/**
- * Errors thrown by the underlying `fetch`, as opposed to by a middleware.
- *
- * Tracked so the client can apply its connection-error retry policy to
- * transport failures while letting errors thrown by middleware propagate to
- * the caller untouched.
- */
-const fetchOriginErrors = new WeakSet<object>();
-
-/** Whether `err` was thrown by the underlying `fetch` rather than by a middleware. */
-export function isFetchOriginError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && fetchOriginErrors.has(err);
-}
+export { isFetchOriginError };
 
 /**
  * Whether an error thrown by middleware should stay on the SDK's
@@ -276,7 +264,7 @@ async function parseMiddlewareResponse(
 
   // Error responses parse as JSON/text below — the SDK only stream-parses
   // successful responses, and middleware typically wants the error body.
-  if (options?.stream && response.ok) {
+  if (options?.stream && !options.__binaryResponse && response.ok) {
     // A fresh controller rather than the request's own: aborting (or
     // `break`ing out of) the middleware's stream must not cancel the
     // in-flight request the client is still reading.
@@ -316,18 +304,7 @@ export function applyMiddleware(
   client?: BaseAnthropic | undefined,
 ): MiddlewareNext {
   // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
-  let next: MiddlewareNext = async ({ url, ...init }) => {
-    try {
-      return await fetchFn.call(undefined, url, init);
-    } catch (err) {
-      // Brand the error as fetch-origin, normalizing with `castToError` first since a
-      // WeakSet can't hold primitives and the brand must be on the same object the
-      // client's own `castToError` will later pass through.
-      const error = castToError(err);
-      fetchOriginErrors.add(error);
-      throw error;
-    }
-  };
+  let next: MiddlewareNext = async ({ url, ...init }) => fetchFn.call(undefined, url, init);
 
   const ctx = createMiddlewareContext(options, client);
   for (let i = middleware.length - 1; i >= 0; i--) {

@@ -293,10 +293,10 @@ export class FileStore {
     }
   }
 
-  private resolveUnderRoot(relPath: string): string {
-    const norm = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
-    const parts = norm.split('/').filter((p) => p !== '' && p !== '.');
-    if (path.posix.isAbsolute(norm) || parts.includes('..')) {
+  /** Where `relPath` is on disk. Refused with {@link FileStoreError} when it escapes the root. */
+  resolveUnderRoot(relPath: string): string {
+    const parts = partsOf(relPath);
+    if (parts.includes('..')) {
       throw new FileStoreError(FileStoreError.ESCAPES_ROOT, relPath);
     }
     return parts.length === 0 ? this.rootPath : path.join(this.rootPath, ...parts);
@@ -340,6 +340,14 @@ export class FileStore {
     }
     return sha;
   }
+}
+
+/** The names in `relPath` as a store reads it. */
+export function partsOf(relPath: string): string[] {
+  return relPath
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter((p) => p !== '' && p !== '.');
 }
 
 function platformSupported(): boolean {

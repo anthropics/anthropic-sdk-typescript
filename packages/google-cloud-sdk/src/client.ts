@@ -14,7 +14,7 @@ import { Anthropic, ClientOptions as CoreClientOptions } from '@anthropic-ai/sdk
 export { BaseAnthropic } from '@anthropic-ai/sdk/client';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { VERSION as PACKAGE_VERSION } from './version';
-import { GoogleAuth, AuthClient } from 'google-auth-library';
+import { GoogleAuth, AuthClient, gaxios } from 'google-auth-library';
 
 const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
@@ -436,7 +436,14 @@ export class AnthropicGoogleCloud extends Anthropic {
     // google-auth-library caches and refreshes the token internally, so it is
     // cheap to ask for it on every request.
     const authClient = await this.#authClientPromise!;
-    const { token } = await authClient.getAccessToken();
+    const { token } = await authClient.getAccessToken().catch((err) => {
+      // With a `response`, it is Google's refusal.
+      if (!(err instanceof gaxios.GaxiosError) || err.response) throw err;
+      throw new Errors.APIConnectionError({
+        message: 'Failed to acquire Google OAuth credentials.',
+        cause: err,
+      });
+    });
     if (!token) {
       throw new Errors.AnthropicError(
         'Failed to obtain a Google access token from Application Default Credentials.',

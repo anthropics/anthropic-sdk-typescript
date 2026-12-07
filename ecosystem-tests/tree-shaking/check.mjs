@@ -78,12 +78,6 @@ const noEffect =
 const arithmetic = 'constant arithmetic; esbuild keeps an unused binding whose initialiser uses << or *';
 const accepted = [
   {
-    file: 'core/middleware.mjs',
-    why: noEffect,
-    pure: true,
-    statement: 'const fetchOriginErrors = new WeakSet();',
-  },
-  {
     file: 'internal/headers.mjs',
     why: noEffect,
     pure: true,

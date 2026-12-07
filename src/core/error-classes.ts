@@ -105,6 +105,7 @@ import {
   BetaProviderNotAllowedError,
   BetaStorageAlreadyRegisteredError,
   BetaStorageAttachLimitReachedError,
+  BetaStorageCapacityReachedError,
   BetaStorageChangedConcurrentlyError,
   BetaStorageNotAttachableError,
   BetaStorageProfileStillRequiredError,
@@ -127,6 +128,10 @@ import {
   BetaCannotSignOutPrivilegedMemberError,
   BetaCannotSignOutSelfError,
 } from '../resources/beta/organization/users';
+import {
+  BetaEligibilityListFileRetiredError,
+  BetaEligibilityListNotFoundError,
+} from '../resources/beta/user-profiles/eligibility-lists';
 import {
   RBACGroupGrantsOwnerAccessError,
   RBACGroupOwnerAccessUnconfirmedError,
@@ -241,6 +246,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 settings_history_limit_exceeded', BetaSettingsHistoryLimitExceededError],
   ['400 slack_channel_set_up_settings_refused', BetaSlackChannelSetUpSettingsRefusedError],
   ['400 storage_attach_limit_reached', BetaStorageAttachLimitReachedError],
+  ['400 storage_capacity_reached', BetaStorageCapacityReachedError],
   ['400 storage_not_approved', BetaStorageNotApprovedError],
   ['400 storage_not_attachable', BetaStorageNotAttachableError],
   ['400 storage_profile_mismatch', StorageProfileMismatchError],
@@ -281,6 +287,8 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['403 spend_limits_admin_api_writes_not_enabled', BetaSpendLimitsAdminAPIWritesNotEnabledError],
   ['403 user_profile_billing_not_authorized', UserProfileBillingNotAuthorizedError],
   ['403 user_profile_not_billable', UserProfileNotBillableError],
+  ['404 eligibility_list_file_retired', BetaEligibilityListFileRetiredError],
+  ['404 eligibility_list_not_found', BetaEligibilityListNotFoundError],
   ['404 environment_not_found', BetaEnvironmentNotFoundError],
   ['404 file_expired', FileExpiredError],
   ['404 rbac_group_managed_settings_not_found', BetaRBACGroupManagedSettingsNotFoundError],
