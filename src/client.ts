@@ -109,6 +109,7 @@ import {
   ClaudeCodeVersionTooOldError,
   ContractSpendLimitReachedError,
   EnforcedSpendLimitReachedError,
+  InferenceGeoRequiredError,
   LinkedOrganizationBillingUnavailableError,
   LinkedOrganizationSpendLimitReachedError,
   OrganizationOnHoldError,
@@ -2398,6 +2399,7 @@ Anthropic.ClaudeCodeKeyCreatorNotMemberError = ClaudeCodeKeyCreatorNotMemberErro
 Anthropic.ClaudeCodeVersionTooOldError = ClaudeCodeVersionTooOldError;
 Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
+Anthropic.InferenceGeoRequiredError = InferenceGeoRequiredError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
 Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
@@ -3076,6 +3078,7 @@ export declare namespace Anthropic {
     ClaudeCodeVersionTooOldError as ClaudeCodeVersionTooOldError,
     CMEKKeyDisabledError as CMEKKeyDisabledError,
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
+    InferenceGeoRequiredError as InferenceGeoRequiredError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
     OrganizationURLFetchDisabledError as OrganizationURLFetchDisabledError,
@@ -3111,6 +3114,7 @@ export declare namespace Anthropic {
   export type ErrorResponse = API.ErrorResponse;
   export type ErrorType = API.ErrorType;
   export type GatewayTimeoutErrorObject = API.GatewayTimeoutErrorObject;
+  export type InferenceGeoRequiredErrorDetails = API.InferenceGeoRequiredErrorDetails;
   export type InvalidRequestErrorObject = API.InvalidRequestErrorObject;
   export type LinkedOrganizationBillingUnavailableErrorDetails =
     API.LinkedOrganizationBillingUnavailableErrorDetails;

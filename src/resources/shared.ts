@@ -80,6 +80,19 @@ export class CMEKKeyNetworkBlockedError extends BadRequestError {
 }
 
 /**
+ * The request sets no `inference_geo`, and its workspace has no default inference
+ * geo that the request can use. Set `inference_geo` on the request, or set the
+ * workspace's default.
+ */
+export class InferenceGeoRequiredError extends BadRequestError {
+  declare readonly errorCode: 'inference_geo_required';
+  declare readonly details: InferenceGeoRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'InferenceGeoRequiredError';
+}
+
+/**
  * Anthropic has disabled the organization for trust and safety reasons. An
  * organization disabled for any other reason, such as billing, does not get this
  * code. `appeal_url`, when present, is where the organization can appeal.
@@ -400,6 +413,7 @@ export type ErrorDetails =
   | MessagesAPI.CompactionTooManyToolReferencesErrorDetails
   | MessagesAPI.CompactionToolChangesMismatchErrorDetails
   | MessagesAPI.ImageDimensionsTooLargeErrorDetails
+  | InferenceGeoRequiredErrorDetails
   | OrganizationOnHoldErrorDetails
   | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
@@ -573,6 +587,15 @@ export interface GatewayTimeoutErrorObject {
    * The broad category of the error.
    */
   type: 'timeout_error';
+}
+
+/**
+ * The request sets no `inference_geo`, and its workspace has no default inference
+ * geo that the request can use. Set `inference_geo` on the request, or set the
+ * workspace's default.
+ */
+export interface InferenceGeoRequiredErrorDetails {
+  error_code: 'inference_geo_required';
 }
 
 export interface InvalidRequestErrorObject {
