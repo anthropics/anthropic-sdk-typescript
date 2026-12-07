@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -9,6 +10,7 @@ import {
   MARKER_PATH,
   SessionMemoryError,
   betaAgentToolset20260401,
+  betaWriteTool,
   type AgentToolContext,
 } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 import { secretOf, type Action, type Fault, type Trace } from '../../environments/fake-work-api';
@@ -55,6 +57,20 @@ const SAVED_WITHOUT_RESPONSE = failing('memory_write', 'reset', { applied: true 
 const REMOVED_REMOTELY: Step = [1_000, (api) => (api.memory.delete('note.md'), [])];
 const ACCEPTING_8_BYTES: Step = [0, (api) => ((api.memory.maxContentBytes = 8), [])];
 const TOOLSET = { tools: betaAgentToolset20260401 };
+const NOT_YET = 'not uploaded yet, and the upload will be tried again';
+const CHANGED_BY_ANOTHER_SESSION =
+  'another session changed this memory, so the next sync replaces this file with that version. ' +
+  'Then read the file and make your change again';
+/** The shell of the real tool would keep the virtual clock from moving. The result is the note, or `no note`. */
+const WITH_BASH = {
+  tools: (ctx: AgentToolContext) => [
+    betaWriteTool(ctx),
+    tool('bash', async ({ command }: { command: string }, context) => {
+      execSync(command, { cwd: notes, shell: 'bash' });
+      return (await ctx._saveMemoryFiles?.(context?.signal)) ?? 'no note';
+    }),
+  ],
+};
 const HANDLING = { handleItem: { ...IDS, workSecret: secretOf('token_0') } };
 
 function written(at: number, name: string, text: string): Step {
@@ -86,6 +102,21 @@ function editing(file: string, old_string: string, new_string: string) {
 
 function reading(file: string) {
   return call('read', { name: 'read', extra: { input: { file_path: path.join(notes, file) } } });
+}
+
+function running(command: string, id = 'a') {
+  return call(id, { extra: { input: { command } } });
+}
+
+function noteAbout(...lines: string[]): string {
+  return (
+    '[These memory files are not saved, so each one is the only copy of its current content, including anything ' +
+    'you merged into it from files you deleted. That content is lost if the session ends first. Each line says why. ' +
+    'Fix what you can, for example by splitting a file that is too large. ' +
+    'A file is listed again only if it or its reason changes.\n' +
+    lines.join('\n') +
+    ']'
+  );
 }
 
 function changedRemotely(at: number, name: string): Step {
@@ -179,6 +210,203 @@ test.each(['note.md', 'new.md'])(
     expect(textsSent(trace)).toEqual([[`wrote 2 bytes to ${path.join(notes, name)}`]]);
   },
 );
+
+test.each(['note.md', 'new.md'])(
+  'a change that bash made to %s is saved before the result, with no listing',
+  async (name) => {
+    const calls = requiringAction([running(`printf v2 >${name}`)], 2_000);
+
+    const trace = await run([ATTACHED, ...calls], { until: 5_000, ...WITH_BASH });
+
+    expect(kindsBetween(trace, 1_000, 5_000)).toEqual(['memory_write', 'send']);
+    expect(trace.api.memory.files[name]).toBe('v2');
+    expect(textsSent(trace)).toEqual([['no note']]);
+  },
+);
+
+test('bash results name a refused file once for each content', async () => {
+  const commands = ['printf 123456789 >note.md', 'true', 'printf 0 >>note.md', 'printf 12345678 >note.md'];
+  const calls = requiringAction(
+    commands.map((command, n) => running(command, String(n))),
+    2_000,
+  );
+
+  const trace = await run([ATTACHED, ACCEPTING_8_BYTES, ...calls], { until: 5_000, ...WITH_BASH });
+
+  const note = noteAbout(`${notes}/note.md: refused`);
+  expect(textsSent(trace)).toEqual([[note], ['no note'], [note], ['no note']]);
+  expect(trace.of('memory_write')).toHaveLength(3);
+});
+
+test('a bash result names a file again when a sync finds the reason', async () => {
+  const steps: Step[] = [
+    ...failing('memory_write', 503, { times: 2 }),
+    ...requiringAction([running('printf 123456789 >note.md')], 20_000),
+    [22_000, 'processInput'],
+    [22_000, 'emitCalls', running('true', 'b')],
+    [22_000, 'requireAction'],
+  ];
+
+  const trace = await run([ATTACHED, ACCEPTING_8_BYTES, ...steps], {
+    until: 25_000,
+    ...WITH_BASH,
+    ...NO_CLIENT_RETRIES,
+  });
+
+  expect(textsSent(trace)).toEqual(
+    [NOT_YET, 'refused'].map((why) => [noteAbout(`${notes}/note.md: ${why}`)]),
+  );
+});
+
+test.each<[command: string, line: string, steps: Step[]]>([
+  [String.raw`printf '\xff' >new.md`, 'new.md: the file is not valid utf-8', [ATTACHED]],
+  [String.raw`echo >'a\b'`, String.raw`a\b: a path with a backslash cannot sync`, [ATTACHED]],
+  [
+    'echo >new.md',
+    'new.md: the memory store is read-only',
+    [[0, 'attachMemory', { 'note.md': 'v1' }, notes, 'read_only']],
+  ],
+  [
+    `rm ${MARKER_PATH}; echo >new.md`,
+    `new.md: the folder cannot sync without its original ${MARKER_PATH} file`,
+    [ATTACHED],
+  ],
+  ['echo >new.md', 'new.md: injected', [ATTACHED, ...failing('memory_write', 403, { times: 2 })]],
+  ['echo >new.md', 'new.md: status 413', [ATTACHED, ...failing('memory_write', 'html_413', { times: 2 })]],
+  ['echo >new.md', `new.md: ${NOT_YET}`, [ATTACHED, ...failing('memory_write', 429, { times: 2 })]],
+  ['echo >new.md', `new.md: ${NOT_YET}`, [ATTACHED, ...failing('memory_write', 503, { times: 2 })]],
+])('after `%s` the result says "%s"', async (command, line, steps) => {
+  const calls = requiringAction([running(command)], 2_000);
+
+  const trace = await run([...steps, ...calls], { until: 5_000, ...WITH_BASH, ...NO_CLIENT_RETRIES });
+
+  expect(textsSent(trace)).toEqual([[noteAbout(`${notes}/${line}`)]]);
+});
+
+test.each(['note.md', 'new.md'])(
+  'the upload after a bash call does not overwrite the %s of another session',
+  async (name) => {
+    const calls = requiringAction([running(`echo mine >${name}`)], 2_000);
+
+    const trace = await run([ATTACHED, changedRemotely(1_000, name), ...calls], {
+      until: 5_000,
+      ...WITH_BASH,
+    });
+
+    expect(trace.api.memory.files[name]).toBe('theirs');
+    expect(textsSent(trace)).toEqual([[noteAbout(`${notes}/${name}: ${CHANGED_BY_ANOTHER_SESSION}`)]]);
+  },
+);
+
+test('a bash result says that the folder cannot be read', async () => {
+  const calls = requiringAction([running('cd ..; rm -r notes; touch notes')], 2_000);
+
+  const trace = await run([ATTACHED, ...calls], { until: 5_000, ...WITH_BASH });
+
+  expect(textsSent(trace)).toEqual([
+    [noteAbout(`${notes}: the folder or a file in it cannot be read, so it cannot sync`)],
+  ]);
+});
+
+test('the upload after a bash call waits for a sync', async () => {
+  const calls = requiringAction([running('true'), running('echo >note.md', 'b')], 20_000);
+  const syncHangs = failing('memory_read', 'hang', { at: 19_000 });
+
+  const trace = await run([ATTACHED, ...syncHangs, ...calls], { until: 30_000, ...WITH_BASH });
+
+  expect(trace.timesRoughly('send')).toEqual([20_000, 25_000]);
+  expect(trace.timesRoughly('memory_write')).toEqual([30_000]);
+});
+
+test.each(['note.md', 'new.md'])(
+  'a bash result does not name %s if it was saved without a response',
+  async (name) => {
+    const calls = requiringAction([running(`echo >${name}`)], 2_000);
+
+    const trace = await run([ATTACHED, LOSES_RESPONSE, ...calls], {
+      until: 5_000,
+      ...WITH_BASH,
+      ...NO_CLIENT_RETRIES,
+    });
+
+    expect(textsSent(trace)).toEqual([['no note']]);
+  },
+);
+
+test('a bash result names ten files at a time, by their mount path', async () => {
+  fs.symlinkSync(tmp, path.join(tmp, 'link'));
+  const mount = path.join(tmp, 'link', 'notes');
+  const calls = requiringAction(
+    [running('for n in {10..21}; do printf 123456789 >$n; done'), running('true', 'b')],
+    2_000,
+  );
+
+  const trace = await run([[0, 'attachMemory', {}, mount], ACCEPTING_8_BYTES, ...calls], {
+    until: 5_000,
+    ...WITH_BASH,
+  });
+
+  const named = Array.from({ length: 12 }, (_, n) => `${mount}/${10 + n}: refused`);
+  expect(textsSent(trace)).toEqual([
+    [noteAbout(...named.slice(0, 10), 'and 2 more files, which the next bash results list')],
+    [noteAbout(...named.slice(10))],
+  ]);
+});
+
+test('a bash result waits five seconds for an upload, once', async () => {
+  const calls = requiringAction([running('touch {10..21}'), running('true', 'b')], 2_000);
+
+  const trace = await run([ATTACHED, ...failing('memory_write', 'hang', { times: 99 }), ...calls], {
+    until: 10_000,
+    ...WITH_BASH,
+  });
+
+  expect(trace.timesRoughly('send')).toEqual([7_000, 7_000]);
+  const named = Array.from({ length: 12 }, (_, n) => `${notes}/${10 + n}: ${NOT_YET}`);
+  expect(textsSent(trace)).toEqual([
+    [noteAbout(...named.slice(0, 10), 'and 2 more files, which the next bash results list')],
+    [noteAbout(...named.slice(10))],
+  ]);
+});
+
+test.each(['true', 'printf 123456789 >note.md'])(
+  'a bash call that has nothing to upload after `%s` does not wait for a sync',
+  async (first) => {
+    const calls = requiringAction([running(first), running('true', 'b')], 20_000);
+    const syncHangs = failing('memory_read', 'hang', { at: 19_000 });
+
+    const trace = await run([ATTACHED, ACCEPTING_8_BYTES, ...syncHangs, ...calls], {
+      until: 25_000,
+      ...WITH_BASH,
+    });
+
+    expect(trace.timesRoughly('send')).toEqual([20_000, 20_000]);
+  },
+);
+
+test('a change that bash makes again after a conflict is saved', async () => {
+  const steps: Step[] = [
+    changedRemotely(1_000, 'note.md'),
+    ...requiringAction([running('printf mine >note.md')], 2_000),
+    [4_000, 'processInput'],
+    [4_000, 'emitCalls', running('printf mine >note.md', 'b')],
+    [4_000, 'requireAction'],
+  ];
+
+  const trace = await run([ATTACHED, ...steps], { until: 25_000, ...WITH_BASH });
+
+  expect(textsSent(trace)[1]).toEqual(['no note']);
+  expect(trace.api.memory.files).toEqual({ 'note.md': 'mine' });
+});
+
+test('a file with a byte-order mark is saved as it is', async () => {
+  const calls = requiringAction([running(String.raw`printf '\xef\xbb\xbfv2' >note.md`)], 2_000);
+
+  const trace = await run([ATTACHED, ...calls], { until: 5_000, ...WITH_BASH });
+
+  expect(textsSent(trace)).toEqual([['no note']]);
+  expect(trace.api.memory.files).toEqual({ 'note.md': '\ufeffv2' });
+});
 
 test.each([
   ['755', '700'],

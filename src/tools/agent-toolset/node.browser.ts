@@ -95,6 +95,11 @@ export class SessionMemoryStores {
     return nodeOnly('SessionMemoryStores');
   }
 
+  /** @internal */
+  saveChangedFiles(): Promise<string | undefined> {
+    return nodeOnly('SessionMemoryStores');
+  }
+
   flushWrites(_signal?: AbortSignal): Promise<void> {
     return nodeOnly('SessionMemoryStores');
   }

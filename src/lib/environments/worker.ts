@@ -87,7 +87,8 @@ export interface EnvironmentWorkerOptions {
    * `DEFAULT_MEMORY_SYNC_INTERVAL_MS` (15s); the constructor throws for
    * values below `MIN_MEMORY_SYNC_INTERVAL_MS` (5s). The worker also uploads
    * when the session goes idle. A `write` or `edit` of a memory file fails
-   * unless the store saves it. Every teardown also runs
+   * unless the store saves it. A `bash` call uploads the memory files that
+   * changed, and its result names those that are not saved. Every teardown also runs
    * a push-only flush of changed files; that flush and the final sync are
    * each bounded by `MEMORY_FLUSH_TIMEOUT_MS`, and a warning is logged when
    * either bound cuts work off. `null` disables memory download and sync
@@ -535,8 +536,9 @@ class WorkItemRun {
     const { worker, maxConcurrentCalls } = this.#options;
     const saves = new BackgroundSaves(stopSignal);
     if (memory) {
-      ctx._writeMemoryFile = (file, content, opts) =>
-        memory.writeFile(file, content, { ...opts, inTurn: (work, signal) => saves.inTurn(work, signal) });
+      const inTurn = saves.inTurn.bind(saves);
+      ctx._writeMemoryFile = (file, content, opts) => memory.writeFile(file, content, { ...opts, inTurn });
+      ctx._saveMemoryFiles = (signal) => memory.saveChangedFiles({ signal, inTurn });
     }
     const tools = worker.tools ?? betaAgentToolset20260401;
     const runner = new SessionToolRunner(sessionId, {

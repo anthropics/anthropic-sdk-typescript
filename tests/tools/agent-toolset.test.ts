@@ -1654,6 +1654,16 @@ describeBash('betaBashTool', () => {
     expect(fs.readdirSync(path.join(dir, 'sub'))).toEqual([]);
   });
 
+  test.each([
+    ['echo out', ['out\nnote', false]],
+    ['exit 1', [`(no output)\n${SHELL_GONE}\nnote`, true]],
+  ])('the result of `%s` ends with the note on memory files', async (command, result) => {
+    const bash = betaBashTool({ workdir: dir, _saveMemoryFiles: async () => 'note' });
+
+    expect(await resultOf(bash.run({ command }))).toEqual(result);
+    await bash.close?.();
+  });
+
   test('an abort kills the command', async () => {
     await abort("sh -c 'echo $$ > child; exec sleep 30'; echo stale");
 

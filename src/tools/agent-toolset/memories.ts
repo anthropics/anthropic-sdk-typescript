@@ -17,7 +17,6 @@ import { castToError } from '../../internal/errors';
 import type { RequestOptions } from '../../internal/request-options';
 import { loggerFor, type Logger } from '../../internal/utils/log';
 import { linkAbort, settledOrAborted, withDeadline } from '../../internal/utils/abort';
-import { decodeUTF8 } from '../../internal/utils/bytes';
 import { is4xx, isStatus } from '../../internal/utils/backoff';
 import {
   isPathLegal,
@@ -103,8 +102,16 @@ const DELETE_CAP_CEILING = 50;
 /** A write to a memory file waits for a running sync, so no request of a sync may hang for minutes. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
+/** How long the result of a `bash` call waits for the upload of the files that the command changed. */
+const UPLOAD_AFTER_COMMAND_TIMEOUT_MS = 5_000;
+
+const MAX_FILES_IN_NOTE = 10;
+
 const NOT_SAVED = 'not saved to memory, so the change was not made';
 const NOT_CONFIRMED = 'the memory store did not confirm the change, so read the file again before you retry';
+const CHANGED_BY_ANOTHER_SESSION =
+  'another session changed this memory, so the next sync replaces this file with that version. ' +
+  'Then read the file and make your change again';
 
 /**
  * One directory scan: the marker check and the file listing come from the
@@ -150,6 +157,8 @@ type AttachedStore = {
   ids: Map<string, string>;
   /** `{rel → sha}` the server refused; retried only after the file changes. */
   refusedShas: Map<string, string>;
+  /** `{rel → sha and why}` the store did not take this content, in words for the agent. */
+  uploadErrors: Map<string, { sha: string | undefined; why: string }>;
   /** `{rel → performance.now()}` when first seen missing locally. */
   pendingDeletes: Map<string, number>;
   /** `{rel → performance.now()}` when missing after a call was stopped. Pulled again, never deleted. */
@@ -163,6 +172,11 @@ type AttachedStore = {
   /** `{rel → sha on disk}` from before a `writeFile` that is in `sentShas`. */
   shasBeforeWrite: Map<string, string | null>;
 };
+
+type SyncedMemory = Pick<BetaManagedAgentsMemory, 'id' | 'content_sha256'>;
+
+/** `why` is `undefined` if an upload can still save the file. */
+type UnsavedFile = { file: string; sha?: string; why: string | undefined };
 
 /** One sync's remote-delete gate and counters. */
 class DeletePass {
@@ -256,7 +270,7 @@ export interface SessionMemoryStoresOptions {
  * {@link SessionMemoryStores.download} throws on the first store it cannot
  * materialise. The syncs never throw: mid-session, one bad store or one bad
  * file is logged and the rest continue. Instances are not safe for concurrent
- * use, so the worker has its writes to memory files take turns with the syncs.
+ * use, so the worker has its uploads for tool calls take turns with the syncs.
  * The worker builds one on its token-scoped sub-client (the memory
  * endpoints reject the environment key): `syncIfDue` after each tool call,
  * `finish` once at a clean end, a bounded {@link SessionMemoryStores.flushWrites}
@@ -271,6 +285,8 @@ export class SessionMemoryStores {
   #lastSyncAt: number;
   #finished = false;
   readonly #stores: AttachedStore[] = [];
+  /** The files that were not saved after the last command, and whether a note has listed them. */
+  #unsaved = new Map<string, boolean>();
 
   constructor(client: Anthropic, opts: SessionMemoryStoresOptions) {
     this.#client = client;
@@ -349,6 +365,7 @@ export class SessionMemoryStores {
           baseline: new Map(),
           ids: new Map(),
           refusedShas: new Map(),
+          uploadErrors: new Map(),
           pendingDeletes: new Map(),
           toRestore: new Map(),
           sentShas: new Map(),
@@ -487,6 +504,10 @@ export class SessionMemoryStores {
         final,
       );
       const pulls: Array<[rel: string, item: BetaManagedAgentsMemory]> = [];
+      // This sync uploads again what the store did not refuse.
+      for (const [rel, { sha }] of store.uploadErrors) {
+        if (store.refusedShas.get(rel) !== sha) store.uploadErrors.delete(rel);
+      }
       const paths = [...new Set([...remote.keys(), ...Object.keys(local), ...store.baseline.keys()])].sort();
       for (const rel of paths) {
         signal?.throwIfAborted();
@@ -619,9 +640,7 @@ export class SessionMemoryStores {
     }
     if (store.sentShas.has(rel)) await this.#listAndSettle(store, signal);
 
-    const id = store.ids.get(rel);
-    const baseSha = store.baseline.get(rel);
-    const existing = id !== undefined && baseSha !== undefined ? { id, content_sha256: baseSha } : undefined;
+    const existing = lastSynced(store, rel);
     store.shasBeforeWrite.set(rel, shaOnDisk);
     let sha: string;
     try {
@@ -650,6 +669,88 @@ export class SessionMemoryStores {
   }
 
   /**
+   * Uploads the changed files, waiting at most `UPLOAD_AFTER_COMMAND_TIMEOUT_MS`, and returns a note
+   * for the agent that lists the files that are still not saved, once for each content and reason.
+   * Never throws.
+   * @internal
+   */
+  async saveChangedFiles(opts: {
+    signal: AbortSignal | null | undefined;
+    /** Runs `work` while no sync runs, and rejects if `signal` aborts first. */
+    inTurn: (work: () => Promise<void>, signal: AbortSignal) => Promise<void>;
+  }): Promise<string | undefined> {
+    let unsaved = await this.#findUnsaved();
+    // A file that was tried before and has not changed is left to the syncs.
+    if (unsaved.some((file) => !this.#unsaved.has(JSON.stringify(file)))) {
+      await withDeadline(UPLOAD_AFTER_COMMAND_TIMEOUT_MS, async (deadline) => {
+        const stop = new AbortController();
+        const unlink = [linkAbort(opts.signal, stop), linkAbort(deadline, stop)];
+        const flush = async () => {
+          await Promise.all(
+            this.#stores.map((store) =>
+              this.#flushStore(store, stop.signal, deadline, { alwaysList: false }),
+            ),
+          );
+          // Before the turn ends, because a running sync can make a saved file look unsaved.
+          unsaved = await this.#findUnsaved();
+        };
+        await opts.inTurn(flush, stop.signal).catch(() => {});
+        for (const cleanup of unlink) cleanup();
+      });
+    }
+
+    const fresh = unsaved
+      .filter((file) => !this.#unsaved.get(JSON.stringify(file)))
+      .sort((a, b) => (a.file < b.file ? -1 : 1));
+    const later = fresh.splice(MAX_FILES_IN_NOTE);
+    // The result of a call that was stopped can be dropped, so the next one lists the files again.
+    if (!opts.signal?.aborted) {
+      this.#unsaved = new Map(unsaved.map((file) => [JSON.stringify(file), true]));
+      for (const file of later) this.#unsaved.set(JSON.stringify(file), false);
+    }
+    if (fresh.length === 0) return undefined;
+
+    const lines = fresh.map(
+      ({ file, why }) => `${file}: ${why ?? 'not uploaded yet, and the upload will be tried again'}`,
+    );
+    if (later.length > 0) lines.push(`and ${later.length} more files, which the next bash results list`);
+    return (
+      '[These memory files are not saved, so each one is the only copy of its current content, including anything ' +
+      'you merged into it from files you deleted. That content is lost if the session ends first. Each line says why. ' +
+      'Fix what you can, for example by splitting a file that is too large. ' +
+      'A file is listed again only if it or its reason changes.\n' +
+      lines.join('\n') +
+      ']'
+    );
+  }
+
+  async #findUnsaved(): Promise<UnsavedFile[]> {
+    const unsaved: UnsavedFile[] = [];
+    for (const store of this.#stores) {
+      const root = store.files.root().path;
+      const files = await store.files.hashtree().catch(() => undefined);
+      if (!files) {
+        unsaved.push({ file: root, why: 'the folder or a file in it cannot be read, so it cannot sync' });
+        continue;
+      }
+
+      for (const [rel, sha] of Object.entries(files)) {
+        if (sha === store.baseline.get(rel) || isMarker(rel)) continue;
+        const error = store.uploadErrors.get(rel);
+        const why =
+          store.readOnly ? 'the memory store is read-only'
+          : files[MARKER_PATH] !== markerSha(store.memoryStoreId) ?
+            `the folder cannot sync without its original ${MARKER_PATH} file`
+          : rel.includes('\\') ? 'a path with a backslash cannot sync'
+          : error?.sha === sha ? error.why
+          : undefined;
+        unsaved.push({ file: path.join(root, rel), sha, why });
+      }
+    }
+    return unsaved;
+  }
+
+  /**
    * Upload new and changed files; send no deletes and pull nothing.
    *
    * The push-only pass for a session that goes idle, or ends on an error or
@@ -672,6 +773,7 @@ export class SessionMemoryStores {
     store: AttachedStore,
     signal: AbortSignal | undefined,
     deadline: AbortSignal | undefined,
+    { alwaysList } = { alwaysList: true },
   ): Promise<void> {
     const dirty = new Map<string, string>();
     const unsent = new Set<string>();
@@ -695,14 +797,16 @@ export class SessionMemoryStores {
         }
       }
       if (dirty.size === 0 || signal?.aborted) return;
-      const remote = await this.#listAndSettle(store, signal);
-      const uploads: Array<
-        [rel: string, localSha: string | undefined, existing: BetaManagedAgentsMemory | undefined]
-      > = [];
+      // Only a listing can tell whether an upload that failed was saved, or lost to another session.
+      const hasFailedUpload = () => [...dirty.keys()].some((rel) => store.sentShas.has(rel));
+      const mustList = alwaysList || hasFailedUpload();
+      const remote = mustList ? await this.#listAndSettle(store, signal) : undefined;
+      const uploads: Array<[rel: string, localSha: string | undefined, existing: SyncedMemory | undefined]> =
+        [];
       for (const rel of [...dirty.keys()].sort()) {
         const localSha = dirty.get(rel);
         const baseSha = store.baseline.get(rel);
-        const existing = remote.get(rel);
+        const existing = remote ? remote.get(rel) : lastSynced(store, rel);
         if (localSha === baseSha) {
           // Listed only for its unsettled send: the file has not changed since the last sync.
           unsent.delete(rel);
@@ -718,12 +822,16 @@ export class SessionMemoryStores {
             path: rel,
             memory_store_id: store.memoryStoreId,
           });
+          store.uploadErrors.set(rel, { sha: localSha, why: CHANGED_BY_ANOTHER_SESSION });
+          // The agent is told to wait for the next sync.
+          this.#lastSyncAt = -Infinity;
           unsent.delete(rel);
           continue;
         }
         uploads.push([rel, localSha, existing]);
       }
       await this.#uploadAll(store, uploads, unsent, signal, deadline);
+      if (!mustList && hasFailedUpload()) await this.#flushStore(store, signal, deadline);
     };
     try {
       await settledOrAborted(push(), deadline);
@@ -1052,9 +1160,7 @@ export class SessionMemoryStores {
    */
   async #uploadAll(
     store: AttachedStore,
-    uploads: Array<
-      [rel: string, localSha: string | undefined, existing: BetaManagedAgentsMemory | undefined]
-    >,
+    uploads: Array<[rel: string, localSha: string | undefined, existing: SyncedMemory | undefined]>,
     unsent: Set<string>,
     signal: AbortSignal | undefined,
     deadline: AbortSignal | undefined,
@@ -1112,20 +1218,27 @@ export class SessionMemoryStores {
     store: AttachedStore,
     rel: string,
     localSha: string | undefined,
-    existing: BetaManagedAgentsMemory | undefined,
+    existing: SyncedMemory | undefined,
     deadline: AbortSignal | undefined,
   ): Promise<string | undefined> {
     try {
       const data = await store.files.get(rel);
       if (data === null) return undefined;
       store.shasBeforeWrite.delete(rel);
-      return await this.#send(store, rel, decodeUTF8(data), existing, deadline);
+      // Without its byte-order mark, the memory would never match the file.
+      const content = new TextDecoder('utf-8', { ignoreBOM: true }).decode(data);
+      return await this.#send(store, rel, content, existing, deadline);
     } catch (e) {
       if (existing && isStatus(e, 404)) {
         // Deleted remotely since the listing, so this file is now the only copy.
         return await this.#upload(store, rel, localSha, undefined, deadline);
       }
       const permanent = e instanceof FileStoreError || isStatus(e, 400) || isStatus(e, 413);
+      if (e instanceof FileStoreError) {
+        store.uploadErrors.set(rel, { sha: localSha, why: `the file ${e.reason}` });
+      } else if (e instanceof APIError && is4xx(e) && !isStatus(e, 408) && !isStatus(e, 429)) {
+        store.uploadErrors.set(rel, { sha: localSha, why: e.apiMessage || `status ${e.status}` });
+      }
       if (existing && isStatus(e, 409)) {
         // The precondition lost a race: the remote moved under us, so the push
         // is dropped. The local file is now stale — the next sync sees
@@ -1164,7 +1277,7 @@ export class SessionMemoryStores {
     store: AttachedStore,
     rel: string,
     content: string,
-    existing: Pick<BetaManagedAgentsMemory, 'id' | 'content_sha256'> | undefined,
+    existing: SyncedMemory | undefined,
     deadline: AbortSignal | undefined,
   ): Promise<string> {
     const sha = sha256(content);
@@ -1310,6 +1423,12 @@ async function pathOnDisk(root: string, rel: string): Promise<string> {
     names[depth] = same;
   }
   return names.join('/');
+}
+
+function lastSynced(store: AttachedStore, rel: string): SyncedMemory | undefined {
+  const id = store.ids.get(rel);
+  const sha = store.baseline.get(rel);
+  return id !== undefined && sha !== undefined ? { id, content_sha256: sha } : undefined;
 }
 
 function reasonOf(e: unknown): string {

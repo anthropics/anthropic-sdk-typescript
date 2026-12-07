@@ -256,6 +256,8 @@ export interface AgentToolContext {
     content: string,
     opts: { replacing?: string; signal: AbortSignal | null | undefined },
   ) => Promise<boolean>;
+  /** @internal — set by the environment worker; returns a note that lists the memory files that are still not saved */
+  _saveMemoryFiles?: (signal: AbortSignal | null | undefined) => Promise<string | undefined>;
 }
 
 /**
@@ -781,7 +783,9 @@ class Shell {
     if (bash.closed) throw new ToolError(BASH_COMMAND_NOT_RUN);
     const savedOutput = this.#savedOutput;
     const { output, exitCode } = await bash.run(command, { timeoutMs, signal, savedOutput });
-    const text = bash.closed ? `${output || '(no output)'}\n${BASH_SHELL_GONE}` : output;
+    let text = bash.closed ? `${output || '(no output)'}\n${BASH_SHELL_GONE}` : output;
+    const note = await this.#ctx._saveMemoryFiles?.(signal);
+    if (note) text = `${text || '(no output)'}\n${note}`;
     if (exitCode !== 0) throw new ToolError(text || '(no output)');
     return text;
   }
