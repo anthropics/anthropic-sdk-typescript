@@ -2643,6 +2643,10 @@ Types:
 
 - <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityList</a></code>
 - <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListFile</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListFileRetiredErrorDetails</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListNotFoundErrorDetails</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListFileRetiredError</a></code>
+- <code><a href="./src/resources/beta/user-profiles/eligibility-lists.ts">BetaEligibilityListNotFoundError</a></code>
 
 Methods:
 

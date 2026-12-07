@@ -540,7 +540,8 @@ export class BetaTooManyReportGroupsError extends BadRequestError {
 
 /**
  * One of the organization's approvals from Anthropic could not be read right now,
- * so nothing was done. Retry after the `Retry-After` delay.
+ * so nothing was done. Retry, after the `Retry-After` delay if the response gives
+ * one.
  */
 export class BetaAuthorizationCheckUnavailableError extends ServiceUnavailableError {
   declare readonly errorCode: 'authorization_check_unavailable';
@@ -614,7 +615,8 @@ export interface BetaApprovalRequiredErrorDetails {
 
 /**
  * One of the organization's approvals from Anthropic could not be read right now,
- * so nothing was done. Retry after the `Retry-After` delay.
+ * so nothing was done. Retry, after the `Retry-After` delay if the response gives
+ * one.
  */
 export interface BetaAuthorizationCheckUnavailableErrorDetails {
   error_code: 'authorization_check_unavailable';

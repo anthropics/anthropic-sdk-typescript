@@ -1,16 +1,43 @@
 import { APIResource } from '../../../core/resource';
 import * as BetaAPI from '../beta';
 import { APIPromise } from '../../../core/api-promise';
+import { NotFoundError } from '../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
 import { startApiCallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
+/**
+ * The version's file has been retired. List the versions again and download the
+ * newest.
+ */
+export class BetaEligibilityListFileRetiredError extends NotFoundError {
+  declare readonly errorCode: 'eligibility_list_file_retired';
+  declare readonly details: BetaEligibilityListFileRetiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaEligibilityListFileRetiredError';
+}
+
+/**
+ * No version of an eligibility list that the organization can read has this ID.
+ */
+export class BetaEligibilityListNotFoundError extends NotFoundError {
+  declare readonly errorCode: 'eligibility_list_not_found';
+  declare readonly details: BetaEligibilityListNotFoundErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaEligibilityListNotFoundError';
+}
+
 export class EligibilityLists extends APIResource {
   /**
    * Read one version of an eligibility list. Only platforms that Anthropic has
    * approved for this can call it.
+   *
+   * @throws {BetaEligibilityListNotFoundError}
+   * @throws {BetaAuthorizationCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -48,6 +75,8 @@ export class EligibilityLists extends APIResource {
    * learn whether the newest version has changed from the one you hold, send
    * `limit=1` and compare the `id`. Only platforms that Anthropic has approved for
    * this can call it.
+   *
+   * @throws {BetaAuthorizationCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -87,6 +116,10 @@ export class EligibilityLists extends APIResource {
    * length and SHA-256 with the version's `file.size_bytes` and `file.sha256`, and
    * download again if either differs. Only platforms that Anthropic has approved for
    * this can call it.
+   *
+   * @throws {BetaEligibilityListFileRetiredError}
+   * @throws {BetaEligibilityListNotFoundError}
+   * @throws {BetaAuthorizationCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -176,6 +209,21 @@ export interface BetaEligibilityListFile {
   size_bytes: number;
 }
 
+/**
+ * The version's file has been retired. List the versions again and download the
+ * newest.
+ */
+export interface BetaEligibilityListFileRetiredErrorDetails {
+  error_code: 'eligibility_list_file_retired';
+}
+
+/**
+ * No version of an eligibility list that the organization can read has this ID.
+ */
+export interface BetaEligibilityListNotFoundErrorDetails {
+  error_code: 'eligibility_list_not_found';
+}
+
 export interface EligibilityListRetrieveParams {
   /**
    * This endpoint is in beta: requests must send
@@ -236,10 +284,17 @@ export interface EligibilityListDownloadParams {
   workspace_id?: string;
 }
 
+EligibilityLists.BetaEligibilityListFileRetiredError = BetaEligibilityListFileRetiredError;
+EligibilityLists.BetaEligibilityListNotFoundError = BetaEligibilityListNotFoundError;
+
 export declare namespace EligibilityLists {
   export {
+    BetaEligibilityListFileRetiredError as BetaEligibilityListFileRetiredError,
+    BetaEligibilityListNotFoundError as BetaEligibilityListNotFoundError,
     type BetaEligibilityList as BetaEligibilityList,
     type BetaEligibilityListFile as BetaEligibilityListFile,
+    type BetaEligibilityListFileRetiredErrorDetails as BetaEligibilityListFileRetiredErrorDetails,
+    type BetaEligibilityListNotFoundErrorDetails as BetaEligibilityListNotFoundErrorDetails,
     type BetaEligibilityListsPageCursor as BetaEligibilityListsPageCursor,
     type EligibilityListRetrieveParams as EligibilityListRetrieveParams,
     type EligibilityListListParams as EligibilityListListParams,

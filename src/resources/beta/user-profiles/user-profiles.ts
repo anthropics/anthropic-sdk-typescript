@@ -11,6 +11,10 @@ import * as EligibilityListsAPI from './eligibility-lists';
 import {
   BetaEligibilityList,
   BetaEligibilityListFile,
+  BetaEligibilityListFileRetiredError,
+  BetaEligibilityListFileRetiredErrorDetails,
+  BetaEligibilityListNotFoundError,
+  BetaEligibilityListNotFoundErrorDetails,
   BetaEligibilityListsPageCursor,
   EligibilityListDownloadParams,
   EligibilityListListParams,
@@ -1053,6 +1057,8 @@ export interface UserProfileCreateEnrollmentURLParams {
 
 UserProfiles.ActionURLs = ActionURLs;
 UserProfiles.EligibilityLists = EligibilityLists;
+UserProfiles.BetaEligibilityListFileRetiredError = BetaEligibilityListFileRetiredError;
+UserProfiles.BetaEligibilityListNotFoundError = BetaEligibilityListNotFoundError;
 UserProfiles.Providers = Providers;
 
 export declare namespace UserProfiles {
@@ -1098,8 +1104,12 @@ export declare namespace UserProfiles {
 
   export {
     EligibilityLists as EligibilityLists,
+    BetaEligibilityListFileRetiredError as BetaEligibilityListFileRetiredError,
+    BetaEligibilityListNotFoundError as BetaEligibilityListNotFoundError,
     type BetaEligibilityList as BetaEligibilityList,
     type BetaEligibilityListFile as BetaEligibilityListFile,
+    type BetaEligibilityListFileRetiredErrorDetails as BetaEligibilityListFileRetiredErrorDetails,
+    type BetaEligibilityListNotFoundErrorDetails as BetaEligibilityListNotFoundErrorDetails,
     type BetaEligibilityListsPageCursor as BetaEligibilityListsPageCursor,
     type EligibilityListRetrieveParams as EligibilityListRetrieveParams,
     type EligibilityListListParams as EligibilityListListParams,

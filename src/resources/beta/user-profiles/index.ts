@@ -5,9 +5,13 @@ export {
   type ActionURLCreateParams,
 } from './action-urls';
 export {
+  BetaEligibilityListFileRetiredError,
+  BetaEligibilityListNotFoundError,
   EligibilityLists,
   type BetaEligibilityList,
   type BetaEligibilityListFile,
+  type BetaEligibilityListFileRetiredErrorDetails,
+  type BetaEligibilityListNotFoundErrorDetails,
   type EligibilityListRetrieveParams,
   type EligibilityListListParams,
   type EligibilityListDownloadParams,
