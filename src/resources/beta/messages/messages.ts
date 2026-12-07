@@ -6961,7 +6961,7 @@ export interface BetaServerToolUsage {
 export interface BetaServerToolUseBlock {
   id: string;
 
-  input: { [key: string]: unknown };
+  input: unknown;
 
   name:
     | 'advisor'
