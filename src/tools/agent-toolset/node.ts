@@ -397,7 +397,11 @@ class BashProcess {
         stdio: ['pipe', 'ignore', 'ignore'],
         detached: true,
       })
-      .on('error', () => {});
+      .on('error', (error: Error) => {
+        process.emitWarning(
+          `Could not start bash watchdog; cleanup on parent-process exit is unavailable: ${error.message}`,
+        );
+      });
     this.#proc.stdout.setEncoding('utf8').on('data', (d: string) => this.#running?.append('stdout', d));
     let isSetUp = false;
     this.#proc.stderr.setEncoding('utf8').on('data', (d: string) => {
