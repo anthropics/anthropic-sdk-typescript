@@ -69,8 +69,8 @@ export class BetaScanPendingError extends ConflictError {
 }
 
 /**
- * One of the Plugin's skills has the name of an organization skill. `skill_name`
- * is that name.
+ * One of the Plugin's skills has the name of an organization skill that this API
+ * does not list. `skill_name` is that name.
  */
 export class BetaSkillNameTakenError extends ConflictError {
   declare readonly errorCode: 'skill_name_taken';
@@ -242,8 +242,8 @@ export class Plugins extends APIResource {
    * accepted. If the scan outcome cannot be read at that moment, the request fails
    * with a retryable 503 instead. When the Plugin is in the organization's library
    * marketplace, a version other than the one served is also refused with a 409 when
-   * an organization skill that this API does not list has since taken the name of
-   * one of its skills: `error_code` `skill_name_taken`, with that name in
+   * it would add a skill with the name of an organization skill that this API does
+   * not list: `error_code` `skill_name_taken`, with that name in
    * `details.skill_name`. A member-owned Plugin cannot be updated here (403).
    *
    * This endpoint does not write installation settings; they are written at
@@ -732,8 +732,8 @@ export interface BetaScanPendingErrorDetails {
 }
 
 /**
- * One of the Plugin's skills has the name of an organization skill. `skill_name`
- * is that name.
+ * One of the Plugin's skills has the name of an organization skill that this API
+ * does not list. `skill_name` is that name.
  */
 export interface BetaSkillNameTakenErrorDetails {
   error_code: 'skill_name_taken';
