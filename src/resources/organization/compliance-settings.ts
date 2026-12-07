@@ -1,7 +1,21 @@
 import { APIResource } from '../../core/resource';
 import { APIPromise } from '../../core/api-promise';
+import { BadRequestError } from '../../core/error';
 import { RequestOptions } from '../../internal/request-options';
 import { startApiCallSpan } from '../../internal/tracing';
+
+/**
+ * The Compliance API can't be disabled because the organization has a feature that
+ * requires it. The error message says which feature. For help, contact Anthropic
+ * support.
+ */
+export class ComplianceAPIInUseError extends BadRequestError {
+  declare readonly errorCode: 'compliance_api_in_use';
+  declare readonly details: ComplianceAPIInUseErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'ComplianceAPIInUseError';
+}
 
 export class ComplianceSettings extends APIResource {
   /**
@@ -38,13 +52,13 @@ export class ComplianceSettings extends APIResource {
    * enabled.
    *
    * A request that sets `state` to its current value succeeds and leaves the
-   * resource unchanged. A `disabled` request stays in effect until a later `enabled`
-   * request or the organization's next provisioning action that enables Access
-   * Transparency: enabling Access Transparency also enables the Compliance API,
-   * which serves its activity events, so such provisioning (including re-runs)
-   * re-enables the Compliance API even after a `disabled` request. Automated
-   * provisioning never disables compliance settings.
+   * resource unchanged. Automated provisioning never disables compliance settings.
    *
+   * A `disabled` request that would turn the Compliance API off can be refused with
+   * a 400 error (`error_code` `compliance_api_in_use`) if the organization has a
+   * feature that requires it. The error message says which feature.
+   *
+   * @throws {ComplianceAPIInUseError}
    * @throws {SandboxEgressRestrictedError}
    *
    * @example
@@ -67,6 +81,15 @@ export class ComplianceSettings extends APIResource {
       }),
     });
   }
+}
+
+/**
+ * The Compliance API can't be disabled because the organization has a feature that
+ * requires it. The error message says which feature. For help, contact Anthropic
+ * support.
+ */
+export interface ComplianceAPIInUseErrorDetails {
+  error_code: 'compliance_api_in_use';
 }
 
 export type ComplianceSettingsState = ComplianceSettingsStateEnabled | ComplianceSettingsStateDisabled;
@@ -108,8 +131,12 @@ export interface ComplianceSettingUpdateParams {
   state: ComplianceSettingsStateParam;
 }
 
+ComplianceSettings.ComplianceAPIInUseError = ComplianceAPIInUseError;
+
 export declare namespace ComplianceSettings {
   export {
+    ComplianceAPIInUseError as ComplianceAPIInUseError,
+    type ComplianceAPIInUseErrorDetails as ComplianceAPIInUseErrorDetails,
     type ComplianceSettingsState as ComplianceSettingsState,
     type ComplianceSettingsStateDisabled as ComplianceSettingsStateDisabled,
     type ComplianceSettingsStateDisabledParam as ComplianceSettingsStateDisabledParam,

@@ -2,6 +2,7 @@ import * as FilesAPI from './files';
 import * as BetaAPI from './beta/beta';
 import * as MessagesAPI from './messages/messages';
 import * as APIKeysAPI from './organization/api-keys';
+import * as ComplianceSettingsAPI from './organization/compliance-settings';
 import * as ExternalKeysAPI from './organization/external-keys';
 import * as InvitesAPI from './organization/invites';
 import * as OrganizationAPI from './organization/organization';
@@ -469,6 +470,7 @@ export type ErrorDetails =
   | OrganizationAPI.ChangeOutcomeUnknownErrorDetails
   | WorkspacesAPI.StorageAttachedDuringArchiveErrorDetails
   | WorkspacesAPI.WorkspaceMemberLimitExceededErrorDetails
+  | ComplianceSettingsAPI.ComplianceAPIInUseErrorDetails
   | OrganizationTypeNotSupportedErrorDetails
   | ParentOrganizationRequiredErrorDetails
   | OrganizationAPI.RBACRoleNotFoundErrorDetails

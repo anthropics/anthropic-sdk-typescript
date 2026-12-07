@@ -61,6 +61,7 @@ import {
   OrgAPIKeyLimitExceededError,
   WorkspaceAPIKeyLimitExceededError,
 } from '../resources/organization/api-keys';
+import { ComplianceAPIInUseError } from '../resources/organization/compliance-settings';
 import {
   ExternalKeyChangedError,
   ExternalKeyInWorkspacePolicyError,
@@ -204,6 +205,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 compaction_signature_invalid', CompactionSignatureInvalidError],
   ['400 compaction_too_many_tool_references', CompactionTooManyToolReferencesError],
   ['400 compaction_tool_changes_mismatch', CompactionToolChangesMismatchError],
+  ['400 compliance_api_in_use', ComplianceAPIInUseError],
   ['400 email_domain_not_allowed', EmailDomainNotAllowedError],
   ['400 environment_archived', BetaEnvironmentArchivedError],
   ['400 external_key_in_workspace_policy', ExternalKeyInWorkspacePolicyError],

@@ -84,7 +84,9 @@ export {
   type OrganizationUsersPage,
 } from './users';
 export {
+  ComplianceAPIInUseError,
   ComplianceSettings,
+  type ComplianceAPIInUseErrorDetails,
   type ComplianceSettingsState,
   type ComplianceSettingsStateDisabled,
   type ComplianceSettingsStateDisabledParam,

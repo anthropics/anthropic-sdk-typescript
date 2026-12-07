@@ -18,6 +18,8 @@ import {
 } from './api-keys';
 import * as ComplianceSettingsAPI from './compliance-settings';
 import {
+  ComplianceAPIInUseError,
+  ComplianceAPIInUseErrorDetails,
   ComplianceSettingUpdateParams,
   ComplianceSettings,
   ComplianceSettingsState,
@@ -449,6 +451,7 @@ Organization.StorageAttachedDuringArchiveError = StorageAttachedDuringArchiveErr
 Organization.WorkspaceCreatedIncompleteError = WorkspaceCreatedIncompleteError;
 Organization.RateLimits = RateLimits;
 Organization.ComplianceSettings = ComplianceSettings;
+Organization.ComplianceAPIInUseError = ComplianceAPIInUseError;
 Organization.Analytics = Analytics;
 Organization.SpendLimits = SpendLimits;
 Organization.RBACGroups = RBACGroups;
@@ -601,6 +604,8 @@ export declare namespace Organization {
 
   export {
     ComplianceSettings as ComplianceSettings,
+    ComplianceAPIInUseError as ComplianceAPIInUseError,
+    type ComplianceAPIInUseErrorDetails as ComplianceAPIInUseErrorDetails,
     type ComplianceSettingsState as ComplianceSettingsState,
     type ComplianceSettingsStateDisabled as ComplianceSettingsStateDisabled,
     type ComplianceSettingsStateDisabledParam as ComplianceSettingsStateDisabledParam,

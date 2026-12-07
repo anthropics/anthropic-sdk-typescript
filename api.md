@@ -980,6 +980,7 @@ Methods:
 
 Types:
 
+- <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceAPIInUseErrorDetails</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsState</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateDisabled</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateDisabledParam</a></code>
@@ -987,6 +988,7 @@ Types:
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateEnabledParam</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateParam</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">OrganizationComplianceSettings</a></code>
+- <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceAPIInUseError</a></code>
 
 Methods:
 
