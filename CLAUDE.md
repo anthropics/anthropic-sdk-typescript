@@ -120,6 +120,7 @@ These rules don't depend on the language. The SDKs for this API in other languag
 - Write no comment by default. When one is needed, keep it to a line or two that states a non-obvious why. Prefer a clearer name to a comment.
 - Never restate the code, narrate its history, record tracked work, or note what another SDK does.
 - Public API gets a doc comment. Update it, and any Markdown guide that covers the feature, when the behavior changes.
+- Don't add documentation to `README.md`, or links to individual docs pages or to Markdown guides in the repository. Its only documentation link is the one to the docs site, and documentation goes there.
 - Check a claim such as "the API rejects X" against the official API docs before you write it in a comment, an error message, or a PR. A third-party page or a bug report isn't a source.
 
 ### Tests
