@@ -1,8 +1,8 @@
 {
-  ".": "1.17.0",
+  ".": "1.18.0",
   "packages/vertex-sdk": "1.1.5",
   "packages/bedrock-sdk": "1.2.1",
   "packages/foundry-sdk": "1.1.1",
   "packages/aws-sdk": "1.1.2",
-  "packages/google-cloud-sdk": "1.1.4"
+  "packages/google-cloud-sdk": "1.1.5"
 }
