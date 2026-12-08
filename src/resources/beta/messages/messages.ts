@@ -95,6 +95,7 @@ export class Messages extends APIResource {
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
@@ -258,11 +259,13 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {DocumentTextLimitExceededError}
    * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
    * @throws {RequestBodyTooLargeAfterDecodingError}

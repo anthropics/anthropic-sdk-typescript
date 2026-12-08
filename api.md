@@ -36,6 +36,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">RequestJSONValuesLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">StorageNotReadyErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledErrorDetails</a></code>
@@ -58,6 +59,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">ParentOrganizationRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedError</a></code>
+- <code><a href="./src/resources/shared.ts">RequestJSONValuesLimitExceededError</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedError</a></code>
@@ -318,6 +320,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">DirectCaller</a></code>
 - <code><a href="./src/resources/messages/messages.ts">DocumentBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">DocumentBlockParam</a></code>
+- <code><a href="./src/resources/messages/messages.ts">DocumentTextLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/messages/messages.ts">EncryptedCodeExecutionResultBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">EncryptedCodeExecutionResultBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">FileDocumentSource</a></code>
@@ -530,6 +533,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">CompactionSignatureInvalidError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionTooManyToolReferencesError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionToolChangesMismatchError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">DocumentTextLimitExceededError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ImageDimensionsTooLargeError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">MediaDownloadFailedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">MediaProcessingFailedError</a></code>

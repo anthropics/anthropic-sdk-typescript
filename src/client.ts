@@ -121,6 +121,7 @@ import {
   RequestBodyEncodingInvalidError,
   RequestBodyEncodingUnsupportedError,
   RequestBodyTooLargeAfterDecodingError,
+  RequestJSONValuesLimitExceededError,
   SandboxEgressRestrictedError,
   StorageNotReadyError,
   WorkspaceHumanReviewDisabledError,
@@ -438,6 +439,8 @@ import {
   DirectCaller,
   DocumentBlock,
   DocumentBlockParam,
+  DocumentTextLimitExceededError,
+  DocumentTextLimitExceededErrorDetails,
   EncryptedCodeExecutionResultBlock,
   EncryptedCodeExecutionResultBlockParam,
   FileDocumentSource,
@@ -2395,6 +2398,7 @@ Anthropic.CompactionNothingToSummarizeError = CompactionNothingToSummarizeError;
 Anthropic.CompactionSignatureInvalidError = CompactionSignatureInvalidError;
 Anthropic.CompactionTooManyToolReferencesError = CompactionTooManyToolReferencesError;
 Anthropic.CompactionToolChangesMismatchError = CompactionToolChangesMismatchError;
+Anthropic.DocumentTextLimitExceededError = DocumentTextLimitExceededError;
 Anthropic.ImageDimensionsTooLargeError = ImageDimensionsTooLargeError;
 Anthropic.MediaDownloadFailedError = MediaDownloadFailedError;
 Anthropic.MediaProcessingFailedError = MediaProcessingFailedError;
@@ -2451,6 +2455,7 @@ Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
 Anthropic.ParentOrganizationRequiredError = ParentOrganizationRequiredError;
 Anthropic.RequestBodyEncodingInvalidError = RequestBodyEncodingInvalidError;
 Anthropic.RequestBodyEncodingUnsupportedError = RequestBodyEncodingUnsupportedError;
+Anthropic.RequestJSONValuesLimitExceededError = RequestJSONValuesLimitExceededError;
 Anthropic.WorkspaceHumanReviewDisabledError = WorkspaceHumanReviewDisabledError;
 Anthropic.LinkedOrganizationBillingUnavailableError = LinkedOrganizationBillingUnavailableError;
 Anthropic.LinkedOrganizationSpendLimitReachedError = LinkedOrganizationSpendLimitReachedError;
@@ -2506,6 +2511,7 @@ export declare namespace Anthropic {
     CompactionSignatureInvalidError as CompactionSignatureInvalidError,
     CompactionTooManyToolReferencesError as CompactionTooManyToolReferencesError,
     CompactionToolChangesMismatchError as CompactionToolChangesMismatchError,
+    DocumentTextLimitExceededError as DocumentTextLimitExceededError,
     ImageDimensionsTooLargeError as ImageDimensionsTooLargeError,
     MediaDownloadFailedError as MediaDownloadFailedError,
     MediaProcessingFailedError as MediaProcessingFailedError,
@@ -2762,6 +2768,7 @@ export declare namespace Anthropic {
     type DirectCaller as DirectCaller,
     type DocumentBlock as DocumentBlock,
     type DocumentBlockParam as DocumentBlockParam,
+    type DocumentTextLimitExceededErrorDetails as DocumentTextLimitExceededErrorDetails,
     type EncryptedCodeExecutionResultBlock as EncryptedCodeExecutionResultBlock,
     type EncryptedCodeExecutionResultBlockParam as EncryptedCodeExecutionResultBlockParam,
     type FileDocumentSource as FileDocumentSource,
@@ -3140,6 +3147,7 @@ export declare namespace Anthropic {
     ParentOrganizationRequiredError as ParentOrganizationRequiredError,
     RequestBodyEncodingInvalidError as RequestBodyEncodingInvalidError,
     RequestBodyEncodingUnsupportedError as RequestBodyEncodingUnsupportedError,
+    RequestJSONValuesLimitExceededError as RequestJSONValuesLimitExceededError,
     WorkspaceHumanReviewDisabledError as WorkspaceHumanReviewDisabledError,
     LinkedOrganizationBillingUnavailableError as LinkedOrganizationBillingUnavailableError,
     LinkedOrganizationSpendLimitReachedError as LinkedOrganizationSpendLimitReachedError,
@@ -3187,6 +3195,7 @@ export declare namespace Anthropic {
   export type RequestBodyEncodingInvalidErrorDetails = API.RequestBodyEncodingInvalidErrorDetails;
   export type RequestBodyEncodingUnsupportedErrorDetails = API.RequestBodyEncodingUnsupportedErrorDetails;
   export type RequestBodyTooLargeAfterDecodingErrorDetails = API.RequestBodyTooLargeAfterDecodingErrorDetails;
+  export type RequestJSONValuesLimitExceededErrorDetails = API.RequestJSONValuesLimitExceededErrorDetails;
   export type SandboxEgressRestrictedErrorDetails = API.SandboxEgressRestrictedErrorDetails;
   export type StorageNotReadyErrorDetails = API.StorageNotReadyErrorDetails;
   export type WorkspaceHumanReviewDisabledErrorDetails = API.WorkspaceHumanReviewDisabledErrorDetails;

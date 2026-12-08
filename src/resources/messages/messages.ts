@@ -149,6 +149,18 @@ export class CompactionToolChangesMismatchError extends BadRequestError {
 }
 
 /**
+ * The request's PDFs hold too much text, or its cited documents and web search
+ * results could be split into too many sentences. Send less text.
+ */
+export class DocumentTextLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'document_text_limit_exceeded';
+  declare readonly details: DocumentTextLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'DocumentTextLimitExceededError';
+}
+
+/**
  * The longest side of one or more images in the request exceeds the image size
  * limit. Scale each image in `paths` so that neither side exceeds
  * `max_side_length_pixels`, or remove it, then retry.
@@ -323,6 +335,7 @@ export class Messages extends APIResource {
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
@@ -496,11 +509,13 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {DocumentTextLimitExceededError}
    * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
@@ -4926,6 +4941,14 @@ export interface DocumentBlockParam {
 }
 
 /**
+ * The request's PDFs hold too much text, or its cited documents and web search
+ * results could be split into too many sentences. Send less text.
+ */
+export interface DocumentTextLimitExceededErrorDetails {
+  error_code: 'document_text_limit_exceeded';
+}
+
+/**
  * The output and exit code of Python code that Claude ran with the code execution
  * tool, with standard output in encrypted form.
  *
@@ -8281,6 +8304,7 @@ Messages.CompactionNothingToSummarizeError = CompactionNothingToSummarizeError;
 Messages.CompactionSignatureInvalidError = CompactionSignatureInvalidError;
 Messages.CompactionTooManyToolReferencesError = CompactionTooManyToolReferencesError;
 Messages.CompactionToolChangesMismatchError = CompactionToolChangesMismatchError;
+Messages.DocumentTextLimitExceededError = DocumentTextLimitExceededError;
 Messages.ImageDimensionsTooLargeError = ImageDimensionsTooLargeError;
 Messages.MediaDownloadFailedError = MediaDownloadFailedError;
 Messages.MediaProcessingFailedError = MediaProcessingFailedError;
@@ -8305,6 +8329,7 @@ export declare namespace Messages {
     CompactionSignatureInvalidError as CompactionSignatureInvalidError,
     CompactionTooManyToolReferencesError as CompactionTooManyToolReferencesError,
     CompactionToolChangesMismatchError as CompactionToolChangesMismatchError,
+    DocumentTextLimitExceededError as DocumentTextLimitExceededError,
     ImageDimensionsTooLargeError as ImageDimensionsTooLargeError,
     MediaDownloadFailedError as MediaDownloadFailedError,
     MediaProcessingFailedError as MediaProcessingFailedError,
@@ -8560,6 +8585,7 @@ export declare namespace Messages {
     type DirectCaller as DirectCaller,
     type DocumentBlock as DocumentBlock,
     type DocumentBlockParam as DocumentBlockParam,
+    type DocumentTextLimitExceededErrorDetails as DocumentTextLimitExceededErrorDetails,
     type EncryptedCodeExecutionResultBlock as EncryptedCodeExecutionResultBlock,
     type EncryptedCodeExecutionResultBlockParam as EncryptedCodeExecutionResultBlockParam,
     type FileDocumentSource as FileDocumentSource,

@@ -168,6 +168,19 @@ export class RequestBodyEncodingUnsupportedError extends BadRequestError {
 }
 
 /**
+ * The request body holds more JSON values than the limit. Each string, number,
+ * boolean, null, array and object counts, at any depth; object keys do not. Send a
+ * request with fewer values.
+ */
+export class RequestJSONValuesLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'request_json_values_limit_exceeded';
+  declare readonly details: RequestJSONValuesLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'RequestJSONValuesLimitExceededError';
+}
+
+/**
  * The request's Workspace has Human Review turned off, and this operation is not
  * available there. Use a Workspace with Human Review on.
  */
@@ -425,6 +438,7 @@ export type ErrorDetails =
   | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
   | RequestBodyEncodingUnsupportedErrorDetails
+  | RequestJSONValuesLimitExceededErrorDetails
   | MessagesAPI.ThreadAlreadyContinuedErrorDetails
   | MessagesAPI.ThreadContinueInFlightErrorDetails
   | MessagesAPI.ThreadFingerprintMismatchErrorDetails
@@ -445,6 +459,7 @@ export type ErrorDetails =
   | CMEKKeyUnreachableErrorDetails
   | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails
+  | MessagesAPI.DocumentTextLimitExceededErrorDetails
   | WorkspaceHumanReviewDisabledErrorDetails
   | FilesAPI.StorageQuotaExceededErrorDetails
   | FilesAPI.FileNotDownloadableErrorDetails
@@ -771,6 +786,15 @@ export interface RequestBodyEncodingUnsupportedErrorDetails {
  */
 export interface RequestBodyTooLargeAfterDecodingErrorDetails {
   error_code: 'request_body_too_large_after_decoding';
+}
+
+/**
+ * The request body holds more JSON values than the limit. Each string, number,
+ * boolean, null, array and object counts, at any depth; object keys do not. Send a
+ * request with fewer values.
+ */
+export interface RequestJSONValuesLimitExceededErrorDetails {
+  error_code: 'request_json_values_limit_exceeded';
 }
 
 /**
