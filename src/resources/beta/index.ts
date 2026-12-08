@@ -655,6 +655,8 @@ export {
 } from './organization/index';
 export {
   BetaCMEKNotApprovedError,
+  BetaCMEKNotRuledOutError,
+  BetaCMEKOperationUnsupportedError,
   BetaExternalKeyNotFoundError,
   BetaExternalKeyProviderMismatchError,
   BetaGCPProjectNotVerifiedError,
@@ -663,6 +665,7 @@ export {
   BetaRequestBodyTimeoutError,
   BetaStorageNotApprovedError,
   BetaUnsupportedCharsetError,
+  BetaRemoteSessionsNotEnabledError,
   BetaGCPProjectControlledByAnotherOrganizationError,
   BetaStorageInUseError,
   Beta,
@@ -671,6 +674,8 @@ export {
   type BetaAuthenticationErrorObject,
   type BetaBillingErrorObject,
   type BetaCMEKNotApprovedErrorDetails,
+  type BetaCMEKNotRuledOutErrorDetails,
+  type BetaCMEKOperationUnsupportedErrorDetails,
   type BetaCurrency,
   type BetaErrorObject,
   type BetaErrorResponse,
@@ -687,6 +692,7 @@ export {
   type BetaPermissionErrorObject,
   type BetaRateLimitErrorObject,
   type BetaRegionNotSupportedErrorDetails,
+  type BetaRemoteSessionsNotEnabledErrorDetails,
   type BetaRequestBodyTimeoutErrorDetails,
   type BetaStorageInUseErrorDetails,
   type BetaStorageNotApprovedErrorDetails,

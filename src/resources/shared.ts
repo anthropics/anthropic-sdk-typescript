@@ -560,7 +560,16 @@ export type ErrorDetails =
   | ClaudeTagAPI.BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpSettingsConflictErrorDetails
   | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
-  | ClaudeTagAPI.BetaBundleOnCallErrorDetails;
+  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
+  | BetaAPI.BetaCMEKNotRuledOutErrorDetails
+  | BetaAPI.BetaCMEKOperationUnsupportedErrorDetails
+  | ClaudeTagAPI.BetaPluginLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaPluginNotAvailableErrorDetails
+  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
+  | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
+  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject

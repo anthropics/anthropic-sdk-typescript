@@ -1211,6 +1211,8 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaAuthenticationErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaBillingErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCurrency</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorResponse</a></code>
@@ -1227,6 +1229,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRegionNotSupportedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedErrorDetails</a></code>
@@ -1242,6 +1245,8 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyNotFoundError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyProviderMismatchError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedError</a></code>
@@ -1250,6 +1255,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>
 
@@ -3883,11 +3889,23 @@ Types:
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagWritesNotEnabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaComplianceConfigurationRestrictedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginLimitExceededErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryLimitExceededErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryReadOnlyErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryRenamedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsConflictErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsRefusedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleAttachmentNotSupportedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleOnCallError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginLimitExceededError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryLimitExceededError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryReadOnlyError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryRenamedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsRefusedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaAPIKeyScopeMissingError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagWritesNotEnabledError</a></code>
@@ -3934,6 +3952,28 @@ Methods:
 - <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}">client.beta.organization.claudeTag.bundles.<a href="./src/resources/beta/organization/claude-tag/bundles/bundles.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundle</code>
 - <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}">client.beta.organization.claudeTag.bundles.<a href="./src/resources/beta/organization/claude-tag/bundles/bundles.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundle</code>
 - <code title="get /v1/organizations/claude_tag/bundles">client.beta.organization.claudeTag.bundles.<a href="./src/resources/beta/organization/claude-tag/bundles/bundles.ts">list</a>({ ...params }) -> BetaClaudeTagBundlesPageCursor</code>
+
+##### Plugins
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/plugins.ts">BetaClaudeTagBundlePlugins</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/plugins">client.beta.organization.claudeTag.bundles.plugins.<a href="./src/resources/beta/organization/claude-tag/bundles/plugins.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundlePlugins</code>
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/plugins">client.beta.organization.claudeTag.bundles.plugins.<a href="./src/resources/beta/organization/claude-tag/bundles/plugins.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundlePlugins</code>
+
+##### Repositories
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">BetaClaudeTagBundleRepositories</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/repositories">client.beta.organization.claudeTag.bundles.repositories.<a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundleRepositories</code>
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/repositories">client.beta.organization.claudeTag.bundles.repositories.<a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundleRepositories</code>
 
 ##### Targets
 

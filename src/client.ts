@@ -136,6 +136,10 @@ import {
   BetaBillingErrorObject,
   BetaCMEKNotApprovedError,
   BetaCMEKNotApprovedErrorDetails,
+  BetaCMEKNotRuledOutError,
+  BetaCMEKNotRuledOutErrorDetails,
+  BetaCMEKOperationUnsupportedError,
+  BetaCMEKOperationUnsupportedErrorDetails,
   BetaCurrency,
   BetaError,
   BetaErrorObject,
@@ -165,6 +169,8 @@ import {
   BetaRateLimitErrorObject,
   BetaRegionNotSupportedError,
   BetaRegionNotSupportedErrorDetails,
+  BetaRemoteSessionsNotEnabledError,
+  BetaRemoteSessionsNotEnabledErrorDetails,
   BetaRequestBodyTimeoutError,
   BetaRequestBodyTimeoutErrorDetails,
   BetaStorageInUseError,
@@ -2420,6 +2426,8 @@ Anthropic.ConcurrentMembershipChangeError = ConcurrentMembershipChangeError;
 Anthropic.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
 Anthropic.Beta = Beta;
 Anthropic.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
+Anthropic.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
+Anthropic.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -2428,6 +2436,7 @@ Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Anthropic.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
   BetaGCPProjectControlledByAnotherOrganizationError;
 Anthropic.BetaStorageInUseError = BetaStorageInUseError;
@@ -3066,6 +3075,8 @@ export declare namespace Anthropic {
   export {
     Beta as Beta,
     BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
+    BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
+    BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -3074,6 +3085,7 @@ export declare namespace Anthropic {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -3081,6 +3093,8 @@ export declare namespace Anthropic {
     type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
+    type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
+    type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,
@@ -3097,6 +3111,7 @@ export declare namespace Anthropic {
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
     type BetaRateLimitErrorObject as BetaRateLimitErrorObject,
     type BetaRegionNotSupportedErrorDetails as BetaRegionNotSupportedErrorDetails,
+    type BetaRemoteSessionsNotEnabledErrorDetails as BetaRemoteSessionsNotEnabledErrorDetails,
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,

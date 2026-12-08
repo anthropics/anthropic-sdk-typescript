@@ -1040,7 +1040,7 @@ import {
   VaultUpdateParams,
   Vaults,
 } from './vaults/vaults';
-import { BadRequestError, ConflictError } from '../../core/error';
+import { BadRequestError, ConflictError, PermissionDeniedError } from '../../core/error';
 
 /**
  * Anthropic has not approved customer-managed encryption keys for the
@@ -1053,6 +1053,30 @@ export class BetaCMEKNotApprovedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaCMEKNotApprovedError';
+}
+
+/**
+ * The request is not supported for an organization that may use customer-managed
+ * encryption keys.
+ */
+export class BetaCMEKNotRuledOutError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_ruled_out';
+  declare readonly details: BetaCMEKNotRuledOutErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKNotRuledOutError';
+}
+
+/**
+ * The request is not supported for an organization that uses customer-managed
+ * encryption keys.
+ */
+export class BetaCMEKOperationUnsupportedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_operation_unsupported';
+  declare readonly details: BetaCMEKOperationUnsupportedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKOperationUnsupportedError';
 }
 
 /**
@@ -1150,6 +1174,17 @@ export class BetaUnsupportedCharsetError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaUnsupportedCharsetError';
+}
+
+/**
+ * Remote sessions are not enabled for the organization.
+ */
+export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'remote_sessions_not_enabled';
+  declare readonly details: BetaRemoteSessionsNotEnabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRemoteSessionsNotEnabledError';
 }
 
 /**
@@ -1312,6 +1347,22 @@ export interface BetaBillingErrorObject {
  */
 export interface BetaCMEKNotApprovedErrorDetails {
   error_code: 'cmek_not_approved';
+}
+
+/**
+ * The request is not supported for an organization that may use customer-managed
+ * encryption keys.
+ */
+export interface BetaCMEKNotRuledOutErrorDetails {
+  error_code: 'cmek_not_ruled_out';
+}
+
+/**
+ * The request is not supported for an organization that uses customer-managed
+ * encryption keys.
+ */
+export interface BetaCMEKOperationUnsupportedErrorDetails {
+  error_code: 'cmek_operation_unsupported';
 }
 
 export type BetaCurrency = 'USD';
@@ -1481,6 +1532,13 @@ export interface BetaRegionNotSupportedErrorDetails {
 }
 
 /**
+ * Remote sessions are not enabled for the organization.
+ */
+export interface BetaRemoteSessionsNotEnabledErrorDetails {
+  error_code: 'remote_sessions_not_enabled';
+}
+
+/**
  * The request body did not finish arriving in time, so nothing was done. Send a
  * smaller body, or send it over a faster connection.
  */
@@ -1563,6 +1621,8 @@ export type BetaPermissionError = BetaPermissionErrorObject;
 export type BetaRateLimitError = BetaRateLimitErrorObject;
 
 Beta.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
+Beta.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
+Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -1571,6 +1631,7 @@ Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
 Beta.Models = Models;
@@ -1607,6 +1668,8 @@ Beta.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableE
 export declare namespace Beta {
   export {
     BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
+    BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
+    BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -1615,6 +1678,7 @@ export declare namespace Beta {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -1622,6 +1686,8 @@ export declare namespace Beta {
     type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
+    type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
+    type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,
@@ -1638,6 +1704,7 @@ export declare namespace Beta {
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
     type BetaRateLimitErrorObject as BetaRateLimitErrorObject,
     type BetaRegionNotSupportedErrorDetails as BetaRegionNotSupportedErrorDetails,
+    type BetaRemoteSessionsNotEnabledErrorDetails as BetaRemoteSessionsNotEnabledErrorDetails,
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,

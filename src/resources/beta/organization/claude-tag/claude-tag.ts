@@ -32,8 +32,8 @@ import {
 import { BadRequestError, ConflictError, NotFoundError, PermissionDeniedError } from '../../../../core/error';
 
 /**
- * The Bundle has an attachment this API does not support editing, so its
- * instructions can be changed only in claude.ai.
+ * The Bundle has an attachment this API does not support editing, so the Bundle
+ * can be changed only in claude.ai.
  */
 export class BetaBundleAttachmentNotSupportedError extends BadRequestError {
   declare readonly errorCode: 'bundle_attachment_not_supported';
@@ -44,8 +44,7 @@ export class BetaBundleAttachmentNotSupportedError extends BadRequestError {
 }
 
 /**
- * This Bundle's instructions are managed in claude.ai and can't be changed through
- * the API.
+ * This Bundle is managed in claude.ai and can't be changed through the API.
  */
 export class BetaBundleOnCallError extends BadRequestError {
   declare readonly errorCode: 'bundle_on_call';
@@ -53,6 +52,76 @@ export class BetaBundleOnCallError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaBundleOnCallError';
+}
+
+/**
+ * The update adds an entry, and the list would hold more distinct entries than the
+ * limit.
+ */
+export class BetaPluginLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'plugin_limit_exceeded';
+  declare readonly details: BetaPluginLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaPluginLimitExceededError';
+}
+
+/**
+ * The update adds a Plugin that is not available to the organization.
+ */
+export class BetaPluginNotAvailableError extends BadRequestError {
+  declare readonly errorCode: 'plugin_not_available';
+  declare readonly details: BetaPluginNotAvailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaPluginNotAvailableError';
+}
+
+/**
+ * The update adds an entry, and the request or the Bundle would hold more than the
+ * limit.
+ */
+export class BetaRepositoryLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'repository_limit_exceeded';
+  declare readonly details: BetaRepositoryLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryLimitExceededError';
+}
+
+/**
+ * An added entry names nothing available to the organization.
+ */
+export class BetaRepositoryNotAvailableError extends BadRequestError {
+  declare readonly errorCode: 'repository_not_available';
+  declare readonly details: BetaRepositoryNotAvailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryNotAvailableError';
+}
+
+/**
+ * An added entry would raise read-only access that the Bundle grants. Read-only
+ * access is changed in claude.ai.
+ */
+export class BetaRepositoryReadOnlyError extends BadRequestError {
+  declare readonly errorCode: 'repository_read_only';
+  declare readonly details: BetaRepositoryReadOnlyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryReadOnlyError';
+}
+
+/**
+ * An added entry is a former name of a repository that is available to the
+ * organization.
+ */
+export class BetaRepositoryRenamedError extends BadRequestError {
+  declare readonly errorCode: 'repository_renamed';
+  declare readonly details: BetaRepositoryRenamedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryRenamedError';
 }
 
 /**
@@ -153,16 +222,15 @@ export interface BetaAPIKeyScopeMissingErrorDetails {
 }
 
 /**
- * The Bundle has an attachment this API does not support editing, so its
- * instructions can be changed only in claude.ai.
+ * The Bundle has an attachment this API does not support editing, so the Bundle
+ * can be changed only in claude.ai.
  */
 export interface BetaBundleAttachmentNotSupportedErrorDetails {
   error_code: 'bundle_attachment_not_supported';
 }
 
 /**
- * This Bundle's instructions are managed in claude.ai and can't be changed through
- * the API.
+ * This Bundle is managed in claude.ai and can't be changed through the API.
  */
 export interface BetaBundleOnCallErrorDetails {
   error_code: 'bundle_on_call';
@@ -556,6 +624,73 @@ export interface BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails {
 }
 
 /**
+ * The update adds an entry, and the list would hold more distinct entries than the
+ * limit.
+ */
+export interface BetaPluginLimitExceededErrorDetails {
+  error_code: 'plugin_limit_exceeded';
+}
+
+/**
+ * The update adds a Plugin that is not available to the organization.
+ */
+export interface BetaPluginNotAvailableErrorDetails {
+  error_code: 'plugin_not_available';
+
+  /**
+   * Each identifier of the request that names no Plugin available to the
+   * organization, in the order sent.
+   */
+  plugin_ids: Array<string>;
+}
+
+/**
+ * The update adds an entry, and the request or the Bundle would hold more than the
+ * limit.
+ */
+export interface BetaRepositoryLimitExceededErrorDetails {
+  error_code: 'repository_limit_exceeded';
+}
+
+/**
+ * An added entry names nothing available to the organization.
+ */
+export interface BetaRepositoryNotAvailableErrorDetails {
+  error_code: 'repository_not_available';
+
+  /**
+   * Each such entry as sent, in the order sent.
+   */
+  repositories: Array<string>;
+}
+
+/**
+ * An added entry would raise read-only access that the Bundle grants. Read-only
+ * access is changed in claude.ai.
+ */
+export interface BetaRepositoryReadOnlyErrorDetails {
+  error_code: 'repository_read_only';
+
+  /**
+   * Each such entry as sent, in the order sent.
+   */
+  repositories: Array<string>;
+}
+
+/**
+ * An added entry is a former name of a repository that is available to the
+ * organization.
+ */
+export interface BetaRepositoryRenamedErrorDetails {
+  /**
+   * Each such entry as sent, mapped to the repository's current entry.
+   */
+  current_names: { [key: string]: string };
+
+  error_code: 'repository_renamed';
+}
+
+/**
  * `settings.environment_id` names no Environment within the organization's reach,
  * and the request had set the channel up by then. The channel stays set up with
  * every setting unset.
@@ -603,6 +738,12 @@ export interface BetaSlackChannelSetUpSettingsRefusedErrorDetails {
 
 ClaudeTag.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
 ClaudeTag.BetaBundleOnCallError = BetaBundleOnCallError;
+ClaudeTag.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
+ClaudeTag.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
+ClaudeTag.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
+ClaudeTag.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
+ClaudeTag.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
+ClaudeTag.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
 ClaudeTag.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 ClaudeTag.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
 ClaudeTag.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
@@ -618,6 +759,12 @@ export declare namespace ClaudeTag {
   export {
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
     BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaPluginLimitExceededError as BetaPluginLimitExceededError,
+    BetaPluginNotAvailableError as BetaPluginNotAvailableError,
+    BetaRepositoryLimitExceededError as BetaRepositoryLimitExceededError,
+    BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
+    BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
+    BetaRepositoryRenamedError as BetaRepositoryRenamedError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
@@ -653,6 +800,12 @@ export declare namespace ClaudeTag {
     type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
     type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
     type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+    type BetaPluginLimitExceededErrorDetails as BetaPluginLimitExceededErrorDetails,
+    type BetaPluginNotAvailableErrorDetails as BetaPluginNotAvailableErrorDetails,
+    type BetaRepositoryLimitExceededErrorDetails as BetaRepositoryLimitExceededErrorDetails,
+    type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
+    type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
+    type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,

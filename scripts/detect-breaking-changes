@@ -155,6 +155,8 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/claude-tag/slack-channels.test.ts
 	tests/api-resources/beta/organization/claude-tag/slack-workspaces.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/bundles.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/plugins.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/repositories.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/targets.test.ts
 	tests/api-resources/beta/bedrock/bedrock.test.ts
 	tests/api-resources/beta/bedrock/agents/agents.test.ts

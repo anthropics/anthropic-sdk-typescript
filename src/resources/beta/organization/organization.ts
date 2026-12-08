@@ -312,6 +312,18 @@ import {
   BetaComplianceConfigurationRestrictedErrorDetails,
   BetaOrganizationLevelScopedAPIKeyRequiredError,
   BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+  BetaPluginLimitExceededError,
+  BetaPluginLimitExceededErrorDetails,
+  BetaPluginNotAvailableError,
+  BetaPluginNotAvailableErrorDetails,
+  BetaRepositoryLimitExceededError,
+  BetaRepositoryLimitExceededErrorDetails,
+  BetaRepositoryNotAvailableError,
+  BetaRepositoryNotAvailableErrorDetails,
+  BetaRepositoryReadOnlyError,
+  BetaRepositoryReadOnlyErrorDetails,
+  BetaRepositoryRenamedError,
+  BetaRepositoryRenamedErrorDetails,
   BetaSlackChannelSetUpEnvironmentNotFoundError,
   BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
   BetaSlackChannelSetUpSettingsConflictError,
@@ -839,6 +851,12 @@ Organization.ClaudeCode = ClaudeCode;
 Organization.ClaudeTag = ClaudeTag;
 Organization.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
 Organization.BetaBundleOnCallError = BetaBundleOnCallError;
+Organization.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
+Organization.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
+Organization.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
+Organization.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
+Organization.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
+Organization.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
 Organization.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 Organization.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
 Organization.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
@@ -1354,6 +1372,12 @@ export declare namespace Organization {
     ClaudeTag as ClaudeTag,
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
     BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaPluginLimitExceededError as BetaPluginLimitExceededError,
+    BetaPluginNotAvailableError as BetaPluginNotAvailableError,
+    BetaRepositoryLimitExceededError as BetaRepositoryLimitExceededError,
+    BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
+    BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
+    BetaRepositoryRenamedError as BetaRepositoryRenamedError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
@@ -1389,6 +1413,12 @@ export declare namespace Organization {
     type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
     type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
     type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+    type BetaPluginLimitExceededErrorDetails as BetaPluginLimitExceededErrorDetails,
+    type BetaPluginNotAvailableErrorDetails as BetaPluginNotAvailableErrorDetails,
+    type BetaRepositoryLimitExceededErrorDetails as BetaRepositoryLimitExceededErrorDetails,
+    type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
+    type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
+    type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,

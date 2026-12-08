@@ -1,5 +1,14 @@
 import { APIResource } from '../../../../../core/resource';
 import * as BetaAPI from '../../../beta';
+import * as PluginsAPI from './plugins';
+import { BetaClaudeTagBundlePlugins, PluginRetrieveParams, PluginUpdateParams, Plugins } from './plugins';
+import * as RepositoriesAPI from './repositories';
+import {
+  BetaClaudeTagBundleRepositories,
+  Repositories,
+  RepositoryRetrieveParams,
+  RepositoryUpdateParams,
+} from './repositories';
 import * as TargetsAPI from './targets';
 import {
   BetaClaudeTagBundleTarget,
@@ -24,11 +33,13 @@ import { startApiCallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Bundles extends APIResource {
+  plugins: PluginsAPI.Plugins = new PluginsAPI.Plugins(this._client);
+  repositories: RepositoriesAPI.Repositories = new RepositoriesAPI.Repositories(this._client);
   targets: TargetsAPI.Targets = new TargetsAPI.Targets(this._client);
 
   /**
-   * Get one Bundle. What the Bundle grants (connectors, repositories and
-   * credentials) is never returned.
+   * Get one Bundle. What the Bundle grants is not returned. Get Bundle Plugins and
+   * Get Bundle Repositories return its Plugins and repositories.
    *
    * @throws {BetaAPIKeyScopeMissingError}
    * @throws {BetaClaudeTagWritesNotEnabledError}
@@ -150,8 +161,8 @@ export type BetaClaudeTagBundlesPageCursor = PageCursor<BetaClaudeTagBundle>;
 
 /**
  * A named set of access that Claude can use in a Slack channel or a Slack
- * workspace: connectors, repositories and credentials. Created and edited in
- * claude.ai; Update Bundle also changes its instructions.
+ * workspace: connectors, Plugins, repositories and credentials. Created and edited
+ * in claude.ai; this API also changes its instructions, Plugins and repositories.
  */
 export interface BetaClaudeTagBundle {
   /**
@@ -219,6 +230,8 @@ export interface BundleListParams extends PageCursorParams {
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
 
+Bundles.Plugins = Plugins;
+Bundles.Repositories = Repositories;
 Bundles.Targets = Targets;
 
 export declare namespace Bundles {
@@ -228,6 +241,20 @@ export declare namespace Bundles {
     type BundleRetrieveParams as BundleRetrieveParams,
     type BundleUpdateParams as BundleUpdateParams,
     type BundleListParams as BundleListParams,
+  };
+
+  export {
+    Plugins as Plugins,
+    type BetaClaudeTagBundlePlugins as BetaClaudeTagBundlePlugins,
+    type PluginRetrieveParams as PluginRetrieveParams,
+    type PluginUpdateParams as PluginUpdateParams,
+  };
+
+  export {
+    Repositories as Repositories,
+    type BetaClaudeTagBundleRepositories as BetaClaudeTagBundleRepositories,
+    type RepositoryRetrieveParams as RepositoryRetrieveParams,
+    type RepositoryUpdateParams as RepositoryUpdateParams,
   };
 
   export {
