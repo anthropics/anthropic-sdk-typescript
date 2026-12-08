@@ -806,6 +806,40 @@ export interface BetaManagedAgentsFileImageSource {
 }
 
 /**
+ * The agent went on without an image or document, because its File no longer
+ * exists or the session cannot access it.
+ */
+export interface BetaManagedAgentsFileNotFoundErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'file_not_found_error';
+}
+
+/**
  * Rubric referenced by a file uploaded via the Files API.
  */
 export interface BetaManagedAgentsFileRubric {
@@ -842,6 +876,40 @@ export interface BetaManagedAgentsImageBlock {
     | BetaManagedAgentsFileImageSource;
 
   type: 'image';
+}
+
+/**
+ * The agent went on without an image, because its width or height is over the
+ * limit. The limit is lower on a model request with many images.
+ */
+export interface BetaManagedAgentsImageDimensionsTooLargeErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'image_dimensions_too_large_error';
 }
 
 /**
@@ -906,6 +974,109 @@ export interface BetaManagedAgentsMCPConnectionFailedErrorObject {
     | BetaManagedAgentsRetryStatusTerminal;
 
   type: 'mcp_connection_failed_error';
+}
+
+/**
+ * The agent went on without an image or document, because its URL could not be
+ * downloaded.
+ */
+export interface BetaManagedAgentsMediaDownloadFailedErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'media_download_failed_error';
+}
+
+/**
+ * The agent went on without an image or document, because its content could not be
+ * read.
+ */
+export interface BetaManagedAgentsMediaProcessingFailedErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'media_processing_failed_error';
+}
+
+/**
+ * The agent went on without an image or document, because a model request was
+ * rejected for a cause that has no type of its own. The image or document may be
+ * fine.
+ */
+export interface BetaManagedAgentsMediaRejectedErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'media_rejected_error';
 }
 
 /**
@@ -1293,7 +1464,12 @@ export interface BetaManagedAgentsSessionErrorEvent {
     | BetaManagedAgentsRepositoryForbiddenErrorObject
     | BetaManagedAgentsRepositoryNotFoundErrorObject
     | BetaManagedAgentsRepositoryCheckoutErrorObject
-    | BetaManagedAgentsRepositoryCloneErrorObject;
+    | BetaManagedAgentsRepositoryCloneErrorObject
+    | BetaManagedAgentsMediaDownloadFailedErrorObject
+    | BetaManagedAgentsMediaProcessingFailedErrorObject
+    | BetaManagedAgentsImageDimensionsTooLargeErrorObject
+    | BetaManagedAgentsFileNotFoundErrorObject
+    | BetaManagedAgentsMediaRejectedErrorObject;
 
   /**
    * Timestamp when the error occurred.
@@ -3010,12 +3186,17 @@ export declare namespace Events {
     type BetaManagedAgentsEventParams as BetaManagedAgentsEventParams,
     type BetaManagedAgentsFileDocumentSource as BetaManagedAgentsFileDocumentSource,
     type BetaManagedAgentsFileImageSource as BetaManagedAgentsFileImageSource,
+    type BetaManagedAgentsFileNotFoundErrorObject as BetaManagedAgentsFileNotFoundErrorObject,
     type BetaManagedAgentsFileRubric as BetaManagedAgentsFileRubric,
     type BetaManagedAgentsFileRubricParams as BetaManagedAgentsFileRubricParams,
     type BetaManagedAgentsImageBlock as BetaManagedAgentsImageBlock,
+    type BetaManagedAgentsImageDimensionsTooLargeErrorObject as BetaManagedAgentsImageDimensionsTooLargeErrorObject,
     type BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject as BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
     type BetaManagedAgentsMCPAuthenticationFailedErrorObject as BetaManagedAgentsMCPAuthenticationFailedErrorObject,
     type BetaManagedAgentsMCPConnectionFailedErrorObject as BetaManagedAgentsMCPConnectionFailedErrorObject,
+    type BetaManagedAgentsMediaDownloadFailedErrorObject as BetaManagedAgentsMediaDownloadFailedErrorObject,
+    type BetaManagedAgentsMediaProcessingFailedErrorObject as BetaManagedAgentsMediaProcessingFailedErrorObject,
+    type BetaManagedAgentsMediaRejectedErrorObject as BetaManagedAgentsMediaRejectedErrorObject,
     type BetaManagedAgentsModelOverloadedErrorObject as BetaManagedAgentsModelOverloadedErrorObject,
     type BetaManagedAgentsModelRateLimitedErrorObject as BetaManagedAgentsModelRateLimitedErrorObject,
     type BetaManagedAgentsModelRequestFailedErrorObject as BetaManagedAgentsModelRequestFailedErrorObject,
