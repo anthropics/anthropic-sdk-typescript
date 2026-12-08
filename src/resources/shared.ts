@@ -11,6 +11,7 @@ import * as SkillsAPI from './skills/skills';
 import * as UserProfilesAPI from './user-profiles/user-profiles';
 import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
+import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
 import * as BetaOrganizationAPI from './beta/organization/organization';
 import * as OrganizationUsersAPI from './beta/organization/users';
@@ -18,6 +19,8 @@ import * as EligibilityListsAPI from './beta/user-profiles/eligibility-lists';
 import * as RBACGroupsAPI from './organization/rbac-groups/rbac-groups';
 import * as WorkspacesAPI from './organization/workspaces/workspaces';
 import * as ClaudeTagAPI from './beta/organization/claude-tag/claude-tag';
+import * as ConnectorRequestsAPI from './beta/organization/connector-requests/connector-requests';
+import * as ConnectorsAPI from './beta/organization/connectors/connectors';
 import * as PluginsAPI from './beta/organization/plugins/plugins';
 import * as OrganizationRBACGroupsAPI from './beta/organization/rbac-groups/rbac-groups';
 import * as SpendLimitsAPI from './beta/organization/spend-limits/spend-limits';
@@ -531,6 +534,16 @@ export type ErrorDetails =
   | PluginsAPI.BetaRegistrationPendingErrorDetails
   | PluginsAPI.BetaScanFailedErrorDetails
   | PluginsAPI.BetaScanPendingErrorDetails
+  | ConnectorsAPI.BetaTooManyConnectorsErrorDetails
+  | ConnectorRequestsAPI.BetaTooManyConnectorRequestsErrorDetails
+  | ConnectorsAPI.BetaConnectorPreviouslyRemovedErrorDetails
+  | ConnectorRequestsAPI.BetaConnectorRequestDeniedErrorDetails
+  | ConnectorsAPI.BetaConnectorRequiresSetupErrorDetails
+  | ConnectorsAPI.BetaConnectorUnavailableErrorDetails
+  | BetaOrganizationAPI.BetaLegalAttestationRequiredErrorDetails
+  | ConnectorRequestBlocksAPI.BetaBlockNotRemovedErrorDetails
+  | ConnectorRequestsAPI.BetaConnectorRequestApprovedErrorDetails
+  | ConnectorRequestBlocksAPI.BetaBlockNotRecordedErrorDetails
   | BetaAPI.BetaRequestBodyTimeoutErrorDetails
   | ManagedSettingsAPI.BetaSettingsDocumentLimitExceededErrorDetails
   | ManagedSettingsAPI.BetaSettingsHistoryLimitExceededErrorDetails

@@ -905,6 +905,8 @@ import {
   BetaAuthorizationCheckUnavailableErrorDetails,
   BetaHumanReviewNotAvailableError,
   BetaHumanReviewNotAvailableErrorDetails,
+  BetaLegalAttestationRequiredError,
+  BetaLegalAttestationRequiredErrorDetails,
   BetaOrganization,
   BetaOrganizationNotEligibleError,
   BetaOrganizationNotEligibleErrorDetails,
@@ -1258,6 +1260,7 @@ export type AnthropicBeta =
   | 'cache-diagnosis-2026-04-07'
   | 'ce-user-management-2026-07-13'
   | 'ce-claude-code-managed-settings-2026-10-06'
+  | 'ce-connectors-2026-09-16'
   | 'efs-2026-10-01'
   | 'google-managed-data-controls-2026-09-01'
   | 'platform-efs-attestation-2026-11-05'
@@ -1595,6 +1598,7 @@ Beta.Compliance = Compliance;
 Beta.Organization = Organization;
 Beta.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Beta.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Beta.BetaLegalAttestationRequiredError = BetaLegalAttestationRequiredError;
 Beta.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
 Beta.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
 Beta.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
@@ -2675,6 +2679,7 @@ export declare namespace Beta {
     Organization as Organization,
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaLegalAttestationRequiredError as BetaLegalAttestationRequiredError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
     BetaReportPageTooLargeError as BetaReportPageTooLargeError,
     BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
@@ -2682,6 +2687,7 @@ export declare namespace Beta {
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
     type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaLegalAttestationRequiredErrorDetails as BetaLegalAttestationRequiredErrorDetails,
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,

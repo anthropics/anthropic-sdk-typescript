@@ -2844,6 +2844,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaAuthorizationCheckUnavailableErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaLegalAttestationRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganization</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationRole</a></code>
@@ -2851,6 +2852,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaLegalAttestationRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsError</a></code>
@@ -3626,6 +3628,89 @@ Methods:
 - <code title="get /v1/organizations/plugin_marketplaces">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">list</a>({ ...params }) -> BetaPluginMarketplacesPageCursor</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_archive">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateArchive</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_repository">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateRepository</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
+
+### Connectors
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnector</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorAPIActor</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorPreviouslyRemovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorRequiresSetupErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorSystemActor</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorToolPolicy</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorUnavailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorUserActor</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaDirectoryConnector</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaTooManyConnectorsErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorPreviouslyRemovedError</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorRequiresSetupError</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorUnavailableError</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaTooManyConnectorsError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connectors/{connector_id}">client.beta.organization.connectors.<a href="./src/resources/beta/organization/connectors/connectors.ts">retrieve</a>(connectorID, { ...params }) -> BetaConnector</code>
+- <code title="get /v1/organizations/connectors">client.beta.organization.connectors.<a href="./src/resources/beta/organization/connectors/connectors.ts">list</a>({ ...params }) -> BetaConnectorsPageCursor</code>
+
+#### RBACRoles
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connectors/rbac-roles.ts">BetaConnectorRBACRole</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connectors/{connector_id}/rbac_roles">client.beta.organization.connectors.rbacRoles.<a href="./src/resources/beta/organization/connectors/rbac-roles.ts">list</a>(connectorID, { ...params }) -> BetaConnectorRBACRolesPageCursor</code>
+
+### ConnectorRequests
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequest</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestApprovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestDeniedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestResolvedBy</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestStatus</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaTooManyConnectorRequestsErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestApprovedError</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestDeniedError</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaTooManyConnectorRequestsError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connector_requests/{directory_connector_id}">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">retrieve</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequest</code>
+- <code title="get /v1/organizations/connector_requests">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">list</a>({ ...params }) -> BetaConnectorRequestsPageCursor</code>
+- <code title="post /v1/organizations/connector_requests/{directory_connector_id}/approve">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">approve</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequest</code>
+- <code title="post /v1/organizations/connector_requests/{directory_connector_id}/deny">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">deny</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequest</code>
+
+#### Requesters
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connector-requests/requesters.ts">BetaConnectorRequestRequester</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connector_requests/{directory_connector_id}/requesters">client.beta.organization.connectorRequests.requesters.<a href="./src/resources/beta/organization/connector-requests/requesters.ts">list</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequestRequestersPageCursor</code>
+
+### ConnectorRequestBlocks
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRecordedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRemovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaConnectorRequestBlock</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaDeletedConnectorRequestBlock</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRecordedError</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRemovedError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connector_request_blocks/{directory_connector_id}">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">retrieve</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequestBlock</code>
+- <code title="get /v1/organizations/connector_request_blocks">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">list</a>({ ...params }) -> BetaConnectorRequestBlocksPageCursor</code>
+- <code title="delete /v1/organizations/connector_request_blocks/{directory_connector_id}">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">delete</a>(directoryConnectorID, { ...params }) -> BetaDeletedConnectorRequestBlock</code>
+- <code title="post /v1/organizations/connector_request_blocks/{directory_connector_id}">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">set</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequestBlock</code>
 
 ### TelemetryDestinations
 

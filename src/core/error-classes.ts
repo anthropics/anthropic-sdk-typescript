@@ -101,6 +101,10 @@ import {
 } from '../resources/beta/environments/environments';
 import { BetaHeartbeatPreconditionFailedError } from '../resources/beta/environments/work';
 import {
+  BetaBlockNotRecordedError,
+  BetaBlockNotRemovedError,
+} from '../resources/beta/organization/connector-request-blocks';
+import {
   BetaExternalStorageInUseError,
   BetaExternalStorageInWorkspacePolicyError,
   BetaExternalStorageNotAvailableError,
@@ -120,6 +124,7 @@ import {
   BetaApprovalRequiredError,
   BetaAuthorizationCheckUnavailableError,
   BetaHumanReviewNotAvailableError,
+  BetaLegalAttestationRequiredError,
   BetaOrganizationNotEligibleError,
   BetaReportPageTooLargeError,
   BetaTooManyReportGroupsError,
@@ -161,6 +166,17 @@ import {
   BetaSlackChannelSetUpSettingsConflictError,
   BetaSlackChannelSetUpSettingsRefusedError,
 } from '../resources/beta/organization/claude-tag/claude-tag';
+import {
+  BetaConnectorRequestApprovedError,
+  BetaConnectorRequestDeniedError,
+  BetaTooManyConnectorRequestsError,
+} from '../resources/beta/organization/connector-requests/connector-requests';
+import {
+  BetaConnectorPreviouslyRemovedError,
+  BetaConnectorRequiresSetupError,
+  BetaConnectorUnavailableError,
+  BetaTooManyConnectorsError,
+} from '../resources/beta/organization/connectors/connectors';
 import {
   BetaPluginNameTakenError,
   BetaRegistrationPendingError,
@@ -210,6 +226,11 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 compaction_too_many_tool_references', CompactionTooManyToolReferencesError],
   ['400 compaction_tool_changes_mismatch', CompactionToolChangesMismatchError],
   ['400 compliance_api_in_use', ComplianceAPIInUseError],
+  ['400 connector_previously_removed', BetaConnectorPreviouslyRemovedError],
+  ['400 connector_request_approved', BetaConnectorRequestApprovedError],
+  ['400 connector_request_denied', BetaConnectorRequestDeniedError],
+  ['400 connector_requires_setup', BetaConnectorRequiresSetupError],
+  ['400 connector_unavailable', BetaConnectorUnavailableError],
   ['400 email_domain_not_allowed', EmailDomainNotAllowedError],
   ['400 environment_archived', BetaEnvironmentArchivedError],
   ['400 external_key_in_workspace_policy', ExternalKeyInWorkspacePolicyError],
@@ -232,6 +253,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 invalid_storage_arn', BetaInvalidStorageARNError],
   ['400 invite_already_exists', InviteAlreadyExistsError],
   ['400 key_profile_mismatch', KeyProfileMismatchError],
+  ['400 legal_attestation_required', BetaLegalAttestationRequiredError],
   ['400 media_download_failed', MediaDownloadFailedError],
   ['400 media_processing_failed', MediaProcessingFailedError],
   ['400 org_api_key_limit_exceeded', OrgAPIKeyLimitExceededError],
@@ -267,6 +289,8 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 thread_continue_in_flight', ThreadContinueInFlightError],
   ['400 thread_fingerprint_mismatch', ThreadFingerprintMismatchError],
   ['400 thread_unsupported_request', ThreadUnsupportedRequestError],
+  ['400 too_many_connector_requests', BetaTooManyConnectorRequestsError],
+  ['400 too_many_connectors', BetaTooManyConnectorsError],
   ['400 too_many_report_groups', BetaTooManyReportGroupsError],
   ['400 tool_name_conflict', ToolNameConflictError],
   ['400 tool_reference_unresolved', ToolReferenceUnresolvedError],
@@ -325,6 +349,8 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['429 enforced_spend_limit_reached', EnforcedSpendLimitReachedError],
   ['429 ramp_limit_exceeded', RampLimitExceededError],
   ['503 authorization_check_unavailable', BetaAuthorizationCheckUnavailableError],
+  ['503 block_not_recorded', BetaBlockNotRecordedError],
+  ['503 block_not_removed', BetaBlockNotRemovedError],
   ['503 change_outcome_unknown', ChangeOutcomeUnknownError],
   ['503 cmek_context_unavailable', CMEKContextUnavailableError],
   ['503 cmek_key_unreachable', CMEKKeyUnreachableError],

@@ -26,6 +26,21 @@ import {
   ComplianceSettingUpdateParams,
   ComplianceSettings,
 } from './compliance-settings';
+import * as ConnectorRequestBlocksAPI from './connector-request-blocks';
+import {
+  BetaBlockNotRecordedError,
+  BetaBlockNotRecordedErrorDetails,
+  BetaBlockNotRemovedError,
+  BetaBlockNotRemovedErrorDetails,
+  BetaConnectorRequestBlock,
+  BetaConnectorRequestBlocksPageCursor,
+  BetaDeletedConnectorRequestBlock,
+  ConnectorRequestBlockDeleteParams,
+  ConnectorRequestBlockListParams,
+  ConnectorRequestBlockRetrieveParams,
+  ConnectorRequestBlockSetParams,
+  ConnectorRequestBlocks,
+} from './connector-request-blocks';
 import * as ExternalKeysAPI from './external-keys';
 import {
   BetaAWSExternalKeyConfig,
@@ -305,6 +320,45 @@ import {
   BetaSlackChannelSetUpSettingsRefusedErrorDetails,
   ClaudeTag,
 } from './claude-tag/claude-tag';
+import * as ConnectorRequestsAPI from './connector-requests/connector-requests';
+import {
+  BetaConnectorRequest,
+  BetaConnectorRequestApprovedError,
+  BetaConnectorRequestApprovedErrorDetails,
+  BetaConnectorRequestDeniedError,
+  BetaConnectorRequestDeniedErrorDetails,
+  BetaConnectorRequestResolvedBy,
+  BetaConnectorRequestStatus,
+  BetaConnectorRequestsPageCursor,
+  BetaTooManyConnectorRequestsError,
+  BetaTooManyConnectorRequestsErrorDetails,
+  ConnectorRequestApproveParams,
+  ConnectorRequestDenyParams,
+  ConnectorRequestListParams,
+  ConnectorRequestRetrieveParams,
+  ConnectorRequests,
+} from './connector-requests/connector-requests';
+import * as ConnectorsAPI from './connectors/connectors';
+import {
+  BetaConnector,
+  BetaConnectorAPIActor,
+  BetaConnectorPreviouslyRemovedError,
+  BetaConnectorPreviouslyRemovedErrorDetails,
+  BetaConnectorRequiresSetupError,
+  BetaConnectorRequiresSetupErrorDetails,
+  BetaConnectorSystemActor,
+  BetaConnectorToolPolicy,
+  BetaConnectorUnavailableError,
+  BetaConnectorUnavailableErrorDetails,
+  BetaConnectorUserActor,
+  BetaConnectorsPageCursor,
+  BetaDirectoryConnector,
+  BetaTooManyConnectorsError,
+  BetaTooManyConnectorsErrorDetails,
+  ConnectorListParams,
+  ConnectorRetrieveParams,
+  Connectors,
+} from './connectors/connectors';
 import * as FederationAPI from './federation/federation';
 import { Federation } from './federation/federation';
 import * as PluginsAPI from './plugins/plugins';
@@ -502,6 +556,19 @@ export class BetaHumanReviewNotAvailableError extends BadRequestError {
 }
 
 /**
+ * The organization must accept legal terms each time it enables a connector, which
+ * only a signed-in owner can do, so the connector cannot be enabled through this
+ * API. An owner who enables it in claude.ai approves the Connector Request.
+ */
+export class BetaLegalAttestationRequiredError extends BadRequestError {
+  declare readonly errorCode: 'legal_attestation_required';
+  declare readonly details: BetaLegalAttestationRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaLegalAttestationRequiredError';
+}
+
+/**
  * The feature isn't offered to this organization. The error's `message` names the
  * kind of organization or, when it names none, says to contact your Anthropic
  * account team.
@@ -573,6 +640,12 @@ export class Organization extends APIResource {
   pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
     this._client,
   );
+  connectors: ConnectorsAPI.Connectors = new ConnectorsAPI.Connectors(this._client);
+  connectorRequests: ConnectorRequestsAPI.ConnectorRequests = new ConnectorRequestsAPI.ConnectorRequests(
+    this._client,
+  );
+  connectorRequestBlocks: ConnectorRequestBlocksAPI.ConnectorRequestBlocks =
+    new ConnectorRequestBlocksAPI.ConnectorRequestBlocks(this._client);
   telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
     new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
   webhooks: WebhooksAPI.Webhooks = new WebhooksAPI.Webhooks(this._client);
@@ -628,6 +701,15 @@ export interface BetaAuthorizationCheckUnavailableErrorDetails {
  */
 export interface BetaHumanReviewNotAvailableErrorDetails {
   error_code: 'human_review_not_available';
+}
+
+/**
+ * The organization must accept legal terms each time it enables a connector, which
+ * only a signed-in owner can do, so the connector cannot be enabled through this
+ * API. An owner who enables it in claude.ai approves the Connector Request.
+ */
+export interface BetaLegalAttestationRequiredErrorDetails {
+  error_code: 'legal_attestation_required';
 }
 
 export interface BetaOrganization {
@@ -687,6 +769,7 @@ export interface BetaTooManyReportGroupsErrorDetails {
 
 Organization.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Organization.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Organization.BetaLegalAttestationRequiredError = BetaLegalAttestationRequiredError;
 Organization.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
 Organization.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
 Organization.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
@@ -738,6 +821,18 @@ Organization.BetaScanPendingError = BetaScanPendingError;
 Organization.BetaSkillNameTakenError = BetaSkillNameTakenError;
 Organization.BetaRegistrationPendingError = BetaRegistrationPendingError;
 Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.Connectors = Connectors;
+Organization.BetaConnectorPreviouslyRemovedError = BetaConnectorPreviouslyRemovedError;
+Organization.BetaConnectorRequiresSetupError = BetaConnectorRequiresSetupError;
+Organization.BetaConnectorUnavailableError = BetaConnectorUnavailableError;
+Organization.BetaTooManyConnectorsError = BetaTooManyConnectorsError;
+Organization.ConnectorRequests = ConnectorRequests;
+Organization.BetaConnectorRequestApprovedError = BetaConnectorRequestApprovedError;
+Organization.BetaConnectorRequestDeniedError = BetaConnectorRequestDeniedError;
+Organization.BetaTooManyConnectorRequestsError = BetaTooManyConnectorRequestsError;
+Organization.ConnectorRequestBlocks = ConnectorRequestBlocks;
+Organization.BetaBlockNotRecordedError = BetaBlockNotRecordedError;
+Organization.BetaBlockNotRemovedError = BetaBlockNotRemovedError;
 Organization.TelemetryDestinations = TelemetryDestinations;
 Organization.Webhooks = Webhooks;
 Organization.ClaudeCode = ClaudeCode;
@@ -756,6 +851,7 @@ export declare namespace Organization {
   export {
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaLegalAttestationRequiredError as BetaLegalAttestationRequiredError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
     BetaReportPageTooLargeError as BetaReportPageTooLargeError,
     BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
@@ -763,6 +859,7 @@ export declare namespace Organization {
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
     type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaLegalAttestationRequiredErrorDetails as BetaLegalAttestationRequiredErrorDetails,
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,
@@ -1139,6 +1236,60 @@ export declare namespace Organization {
     type PluginMarketplaceListParams as PluginMarketplaceListParams,
     type PluginMarketplaceValidateArchiveParams as PluginMarketplaceValidateArchiveParams,
     type PluginMarketplaceValidateRepositoryParams as PluginMarketplaceValidateRepositoryParams,
+  };
+
+  export {
+    Connectors as Connectors,
+    BetaConnectorPreviouslyRemovedError as BetaConnectorPreviouslyRemovedError,
+    BetaConnectorRequiresSetupError as BetaConnectorRequiresSetupError,
+    BetaConnectorUnavailableError as BetaConnectorUnavailableError,
+    BetaTooManyConnectorsError as BetaTooManyConnectorsError,
+    type BetaConnector as BetaConnector,
+    type BetaConnectorAPIActor as BetaConnectorAPIActor,
+    type BetaConnectorPreviouslyRemovedErrorDetails as BetaConnectorPreviouslyRemovedErrorDetails,
+    type BetaConnectorRequiresSetupErrorDetails as BetaConnectorRequiresSetupErrorDetails,
+    type BetaConnectorSystemActor as BetaConnectorSystemActor,
+    type BetaConnectorToolPolicy as BetaConnectorToolPolicy,
+    type BetaConnectorUnavailableErrorDetails as BetaConnectorUnavailableErrorDetails,
+    type BetaConnectorUserActor as BetaConnectorUserActor,
+    type BetaDirectoryConnector as BetaDirectoryConnector,
+    type BetaTooManyConnectorsErrorDetails as BetaTooManyConnectorsErrorDetails,
+    type BetaConnectorsPageCursor as BetaConnectorsPageCursor,
+    type ConnectorRetrieveParams as ConnectorRetrieveParams,
+    type ConnectorListParams as ConnectorListParams,
+  };
+
+  export {
+    ConnectorRequests as ConnectorRequests,
+    BetaConnectorRequestApprovedError as BetaConnectorRequestApprovedError,
+    BetaConnectorRequestDeniedError as BetaConnectorRequestDeniedError,
+    BetaTooManyConnectorRequestsError as BetaTooManyConnectorRequestsError,
+    type BetaConnectorRequest as BetaConnectorRequest,
+    type BetaConnectorRequestApprovedErrorDetails as BetaConnectorRequestApprovedErrorDetails,
+    type BetaConnectorRequestDeniedErrorDetails as BetaConnectorRequestDeniedErrorDetails,
+    type BetaConnectorRequestResolvedBy as BetaConnectorRequestResolvedBy,
+    type BetaConnectorRequestStatus as BetaConnectorRequestStatus,
+    type BetaTooManyConnectorRequestsErrorDetails as BetaTooManyConnectorRequestsErrorDetails,
+    type BetaConnectorRequestsPageCursor as BetaConnectorRequestsPageCursor,
+    type ConnectorRequestRetrieveParams as ConnectorRequestRetrieveParams,
+    type ConnectorRequestListParams as ConnectorRequestListParams,
+    type ConnectorRequestApproveParams as ConnectorRequestApproveParams,
+    type ConnectorRequestDenyParams as ConnectorRequestDenyParams,
+  };
+
+  export {
+    ConnectorRequestBlocks as ConnectorRequestBlocks,
+    BetaBlockNotRecordedError as BetaBlockNotRecordedError,
+    BetaBlockNotRemovedError as BetaBlockNotRemovedError,
+    type BetaBlockNotRecordedErrorDetails as BetaBlockNotRecordedErrorDetails,
+    type BetaBlockNotRemovedErrorDetails as BetaBlockNotRemovedErrorDetails,
+    type BetaConnectorRequestBlock as BetaConnectorRequestBlock,
+    type BetaDeletedConnectorRequestBlock as BetaDeletedConnectorRequestBlock,
+    type BetaConnectorRequestBlocksPageCursor as BetaConnectorRequestBlocksPageCursor,
+    type ConnectorRequestBlockRetrieveParams as ConnectorRequestBlockRetrieveParams,
+    type ConnectorRequestBlockListParams as ConnectorRequestBlockListParams,
+    type ConnectorRequestBlockDeleteParams as ConnectorRequestBlockDeleteParams,
+    type ConnectorRequestBlockSetParams as ConnectorRequestBlockSetParams,
   };
 
   export {

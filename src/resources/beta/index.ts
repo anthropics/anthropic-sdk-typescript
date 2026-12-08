@@ -637,6 +637,7 @@ export {
 export {
   BetaApprovalRequiredError,
   BetaHumanReviewNotAvailableError,
+  BetaLegalAttestationRequiredError,
   BetaOrganizationNotEligibleError,
   BetaReportPageTooLargeError,
   BetaTooManyReportGroupsError,
@@ -645,6 +646,7 @@ export {
   type BetaApprovalRequiredErrorDetails,
   type BetaAuthorizationCheckUnavailableErrorDetails,
   type BetaHumanReviewNotAvailableErrorDetails,
+  type BetaLegalAttestationRequiredErrorDetails,
   type BetaOrganization,
   type BetaOrganizationNotEligibleErrorDetails,
   type BetaOrganizationRole,
