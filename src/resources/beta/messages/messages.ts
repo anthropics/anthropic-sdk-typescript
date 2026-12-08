@@ -89,6 +89,8 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
    * @throws {InferenceGeoRequiredError}
+   * @throws {MediaDownloadFailedError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -256,6 +258,7 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}

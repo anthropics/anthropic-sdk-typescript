@@ -327,6 +327,8 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">ImageTransformationsParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">InputJSONDelta</a></code>
 - <code><a href="./src/resources/messages/messages.ts">JSONOutputFormat</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaDownloadFailedErrorDetails</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaProcessingFailedErrorDetails</a></code>
 - <code><a href="./src/resources/messages/messages.ts">MemoryTool20250818</a></code>
 - <code><a href="./src/resources/messages/messages.ts">Message</a></code>
 - <code><a href="./src/resources/messages/messages.ts">MessageContentParam</a></code>
@@ -529,6 +531,8 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">CompactionTooManyToolReferencesError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionToolChangesMismatchError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ImageDimensionsTooLargeError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaDownloadFailedError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaProcessingFailedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadAlreadyContinuedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadContinueInFlightError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadFingerprintMismatchError</a></code>

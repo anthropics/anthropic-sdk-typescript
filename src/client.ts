@@ -441,6 +441,10 @@ import {
   ImageTransformationsParam,
   InputJSONDelta,
   JSONOutputFormat,
+  MediaDownloadFailedError,
+  MediaDownloadFailedErrorDetails,
+  MediaProcessingFailedError,
+  MediaProcessingFailedErrorDetails,
   MemoryTool20250818,
   Message,
   MessageContentParam,
@@ -2356,6 +2360,8 @@ Anthropic.CompactionSignatureInvalidError = CompactionSignatureInvalidError;
 Anthropic.CompactionTooManyToolReferencesError = CompactionTooManyToolReferencesError;
 Anthropic.CompactionToolChangesMismatchError = CompactionToolChangesMismatchError;
 Anthropic.ImageDimensionsTooLargeError = ImageDimensionsTooLargeError;
+Anthropic.MediaDownloadFailedError = MediaDownloadFailedError;
+Anthropic.MediaProcessingFailedError = MediaProcessingFailedError;
 Anthropic.ThreadAlreadyContinuedError = ThreadAlreadyContinuedError;
 Anthropic.ThreadContinueInFlightError = ThreadContinueInFlightError;
 Anthropic.ThreadFingerprintMismatchError = ThreadFingerprintMismatchError;
@@ -2462,6 +2468,8 @@ export declare namespace Anthropic {
     CompactionTooManyToolReferencesError as CompactionTooManyToolReferencesError,
     CompactionToolChangesMismatchError as CompactionToolChangesMismatchError,
     ImageDimensionsTooLargeError as ImageDimensionsTooLargeError,
+    MediaDownloadFailedError as MediaDownloadFailedError,
+    MediaProcessingFailedError as MediaProcessingFailedError,
     ThreadAlreadyContinuedError as ThreadAlreadyContinuedError,
     ThreadContinueInFlightError as ThreadContinueInFlightError,
     ThreadFingerprintMismatchError as ThreadFingerprintMismatchError,
@@ -2724,6 +2732,8 @@ export declare namespace Anthropic {
     type ImageTransformationsParam as ImageTransformationsParam,
     type InputJSONDelta as InputJSONDelta,
     type JSONOutputFormat as JSONOutputFormat,
+    type MediaDownloadFailedErrorDetails as MediaDownloadFailedErrorDetails,
+    type MediaProcessingFailedErrorDetails as MediaProcessingFailedErrorDetails,
     type MemoryTool20250818 as MemoryTool20250818,
     type Message as Message,
     type MessageContentParam as MessageContentParam,

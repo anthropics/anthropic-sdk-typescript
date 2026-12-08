@@ -416,6 +416,8 @@ export type ErrorDetails =
   | MessagesAPI.CompactionToolChangesMismatchErrorDetails
   | MessagesAPI.ImageDimensionsTooLargeErrorDetails
   | InferenceGeoRequiredErrorDetails
+  | MessagesAPI.MediaDownloadFailedErrorDetails
+  | MessagesAPI.MediaProcessingFailedErrorDetails
   | OrganizationOnHoldErrorDetails
   | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails

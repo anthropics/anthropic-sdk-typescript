@@ -162,6 +162,33 @@ export class ImageDimensionsTooLargeError extends BadRequestError {
 }
 
 /**
+ * One or more images or documents in the request could not be downloaded from
+ * their URLs, and trying again is not expected to help. Fix the URL of each block
+ * in `paths`, send its content another way, or remove it, then retry.
+ */
+export class MediaDownloadFailedError extends BadRequestError {
+  declare readonly errorCode: 'media_download_failed';
+  declare readonly details: MediaDownloadFailedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'MediaDownloadFailedError';
+}
+
+/**
+ * The content of one or more images or documents in the request is corrupt, is not
+ * the kind of file that the block takes, or cannot be rendered. Replace or remove
+ * each block in `paths`, then retry. Token counting stops at the first PDF that
+ * fails, and then lists only that block.
+ */
+export class MediaProcessingFailedError extends BadRequestError {
+  declare readonly errorCode: 'media_processing_failed';
+  declare readonly details: MediaProcessingFailedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'MediaProcessingFailedError';
+}
+
+/**
  * The response that `previous_message_id` names has already been continued, and
  * each response can be continued only once. Continue from the Thread's most recent
  * response `id`.
@@ -290,6 +317,8 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
    * @throws {InferenceGeoRequiredError}
+   * @throws {MediaDownloadFailedError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -467,6 +496,7 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -5020,6 +5050,41 @@ export interface JSONOutputFormat {
   type: 'json_schema';
 }
 
+/**
+ * One or more images or documents in the request could not be downloaded from
+ * their URLs, and trying again is not expected to help. Fix the URL of each block
+ * in `paths`, send its content another way, or remove it, then retry.
+ */
+export interface MediaDownloadFailedErrorDetails {
+  error_code: 'media_download_failed';
+
+  /**
+   * The position of every image or document block you sent that failed with this
+   * code, in the order you sent them, nested blocks included, such as
+   * `messages.0.content.1`, or `messages.0.content.1.content.0` for a block in a
+   * `tool_result` block.
+   */
+  paths: Array<string>;
+}
+
+/**
+ * The content of one or more images or documents in the request is corrupt, is not
+ * the kind of file that the block takes, or cannot be rendered. Replace or remove
+ * each block in `paths`, then retry. Token counting stops at the first PDF that
+ * fails, and then lists only that block.
+ */
+export interface MediaProcessingFailedErrorDetails {
+  error_code: 'media_processing_failed';
+
+  /**
+   * The position of every image or document block you sent that failed with this
+   * code, in the order you sent them, nested blocks included, such as
+   * `messages.0.content.1`, or `messages.0.content.1.content.0` for a block in a
+   * `tool_result` block.
+   */
+  paths: Array<string>;
+}
+
 export interface MemoryTool20250818 {
   /**
    * Name of the tool.
@@ -8217,6 +8282,8 @@ Messages.CompactionSignatureInvalidError = CompactionSignatureInvalidError;
 Messages.CompactionTooManyToolReferencesError = CompactionTooManyToolReferencesError;
 Messages.CompactionToolChangesMismatchError = CompactionToolChangesMismatchError;
 Messages.ImageDimensionsTooLargeError = ImageDimensionsTooLargeError;
+Messages.MediaDownloadFailedError = MediaDownloadFailedError;
+Messages.MediaProcessingFailedError = MediaProcessingFailedError;
 Messages.ThreadAlreadyContinuedError = ThreadAlreadyContinuedError;
 Messages.ThreadContinueInFlightError = ThreadContinueInFlightError;
 Messages.ThreadFingerprintMismatchError = ThreadFingerprintMismatchError;
@@ -8239,6 +8306,8 @@ export declare namespace Messages {
     CompactionTooManyToolReferencesError as CompactionTooManyToolReferencesError,
     CompactionToolChangesMismatchError as CompactionToolChangesMismatchError,
     ImageDimensionsTooLargeError as ImageDimensionsTooLargeError,
+    MediaDownloadFailedError as MediaDownloadFailedError,
+    MediaProcessingFailedError as MediaProcessingFailedError,
     ThreadAlreadyContinuedError as ThreadAlreadyContinuedError,
     ThreadContinueInFlightError as ThreadContinueInFlightError,
     ThreadFingerprintMismatchError as ThreadFingerprintMismatchError,
@@ -8500,6 +8569,8 @@ export declare namespace Messages {
     type ImageTransformationsParam as ImageTransformationsParam,
     type InputJSONDelta as InputJSONDelta,
     type JSONOutputFormat as JSONOutputFormat,
+    type MediaDownloadFailedErrorDetails as MediaDownloadFailedErrorDetails,
+    type MediaProcessingFailedErrorDetails as MediaProcessingFailedErrorDetails,
     type MemoryTool20250818 as MemoryTool20250818,
     type Message as Message,
     type MessageContentParam as MessageContentParam,
