@@ -51,6 +51,7 @@ async function postprocess() {
       types: './index.d.mts',
       default: './index.mjs',
     },
+    './package.json': './package.json',
     // private like the top-level `internal`; a `null` target wins over the broader `./lib/*` patterns
     './lib/internal/*': null,
   };
