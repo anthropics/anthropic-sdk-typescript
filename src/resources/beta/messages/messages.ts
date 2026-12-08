@@ -9699,11 +9699,9 @@ export interface MessageCreateParamsBase {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
 
@@ -10056,11 +10054,9 @@ export interface MessageCountTokensParams {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
 

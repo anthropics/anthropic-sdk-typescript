@@ -196,7 +196,7 @@ export interface BetaAWSExternalKeyConfig {
   region?: string | null;
 
   /**
-   * @deprecated IAM role ARN. Deprecated; this field is ignored.
+   * @deprecated Leave this field out.
    */
   role_arn?: string | null;
 }
