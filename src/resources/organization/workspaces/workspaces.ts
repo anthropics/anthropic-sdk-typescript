@@ -104,7 +104,7 @@ export class WorkspacePolicyViolationError extends BadRequestError {
 /**
  * The Workspace was archived, but External Storage was attached to it during the
  * archive and is still attached. To detach it, archive the Workspace again as a
- * caller with the `org:external-storage:use` permission.
+ * caller with the `data-controls:external-storage:attach` permission.
  */
 export class StorageAttachedDuringArchiveError extends ConflictError {
   declare readonly errorCode: 'storage_attached_during_archive';
@@ -353,7 +353,7 @@ export type NoBillingWorkspaceRole =
 /**
  * The Workspace was archived, but External Storage was attached to it during the
  * archive and is still attached. To detach it, archive the Workspace again as a
- * caller with the `org:external-storage:use` permission.
+ * caller with the `data-controls:external-storage:attach` permission.
  */
 export interface StorageAttachedDuringArchiveErrorDetails {
   error_code: 'storage_attached_during_archive';
