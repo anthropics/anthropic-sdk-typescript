@@ -1097,32 +1097,100 @@ describe('retries', () => {
     );
   });
 
-  test.each([
-    ['a ReadableStream', () => new Response('hello').body],
-    [
-      'an async iterator',
-      () =>
-        (async function* () {
-          yield new TextEncoder().encode('hello');
-        })(),
-    ],
-  ])('%s body is sent once, so a retryable error is thrown rather than retried', async (_, makeBody) => {
-    let count = 0;
-    const testFetch = async (): Promise<Response> => {
-      count++;
-      return new Response(JSON.stringify({ message: 'unavailable' }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    };
-    const client = new Anthropic({
-      apiKey: 'my-anthropic-api-key',
-      fetch: testFetch,
-      maxRetries: 3,
-    });
+  describe.each([
+    ['the client', { maxRetries: 3 }, {}],
+    ['the request', { maxRetries: 0 }, { maxRetries: 3 }],
+  ])('with maxRetries set on %s', (_, clientOptions, requestOptions) => {
+    const singleUseBodies: Array<[string, () => unknown]> = [
+      ['a ReadableStream', () => new Response('hello').body],
+      [
+        'an async iterator',
+        () =>
+          (async function* () {
+            yield new TextEncoder().encode('hello');
+          })(),
+      ],
+      [
+        'a sync iterator',
+        () =>
+          (function* () {
+            yield new TextEncoder().encode('hello');
+          })(),
+      ],
+    ];
 
-    await expect(client.post('/foo', { body: makeBody() })).rejects.toThrow(InternalServerError);
-    expect(count).toEqual(1);
+    const replayableBodies: Array<[string, () => unknown]> = [
+      ['an object', () => ({ value: 'hello' })],
+      ['a Uint8Array', () => new TextEncoder().encode('hello')],
+    ];
+
+    const failures: Array<[string, () => Response, new (...args: any[]) => Error]> = [
+      [
+        'a retryable error',
+        () =>
+          new Response(JSON.stringify({ message: 'unavailable' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        InternalServerError,
+      ],
+      [
+        'a connection error',
+        () => {
+          throw new RetryableError('try again');
+        },
+        APIConnectionError,
+      ],
+    ];
+
+    const cases = (bodies: Array<[string, () => unknown]>) =>
+      bodies.flatMap(([bodyName, makeBody]) =>
+        failures.map(([failureName, fail, error]) => [bodyName, failureName, makeBody, fail, error] as const),
+      );
+
+    // Retries wait with backoff, so the timers are faked to keep each case fast.
+    async function post(
+      makeBody: () => unknown,
+      fail: () => Response,
+    ): Promise<{ error: unknown; body: unknown; sent: unknown[] }> {
+      const sent: unknown[] = [];
+      const testFetch = async (_url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+        sent.push(init.body);
+        return fail();
+      };
+      const client = new Anthropic({ apiKey: 'my-anthropic-api-key', fetch: testFetch, ...clientOptions });
+      const body = makeBody();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const result = client.post('/foo', { ...requestOptions, body }).catch((err: unknown) => err);
+        await vi.runAllTimersAsync();
+        return { error: await result, body, sent };
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+
+    test.each(cases(singleUseBodies))(
+      '%s body is sent once, so %s is thrown rather than retried',
+      async (_, __, makeBody, fail, errorClass) => {
+        const { error, sent } = await post(makeBody, fail);
+
+        expect(error).toBeInstanceOf(errorClass);
+        expect(sent).toHaveLength(1);
+      },
+    );
+
+    test.each(cases(replayableBodies))(
+      '%s body can be read again, so it is resent after %s',
+      async (_, __, makeBody, fail, errorClass) => {
+        const { error, body, sent } = await post(makeBody, fail);
+
+        expect(error).toBeInstanceOf(errorClass);
+        expect(sent).toHaveLength(4);
+        expect(new Set(sent).size).toEqual(1);
+        expect(sent[0]).toEqual(body instanceof Uint8Array ? body : JSON.stringify(body));
+      },
+    );
   });
 
   describe('a connection that drops part-way through a response body', () => {

@@ -879,6 +879,10 @@ export interface ClientOptions {
    * The maximum number of times that the client will retry a request in case of a
    * temporary failure, like a network error or a 5XX error from the server.
    *
+   * A request whose `body` is a `ReadableStream`, an async iterable or an iterator
+   * is sent only once, whatever valid value this has, because that body can be
+   * read only once.
+   *
    * @default 2
    */
   maxRetries?: number | undefined;
