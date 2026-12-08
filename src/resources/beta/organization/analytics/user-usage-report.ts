@@ -30,7 +30,7 @@ export class UserUsageReport extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const betaAnalyticsUsageUsersItem of client.beta.organization.analytics.userUsageReport.list(
-   *   { starting_at: '2019-12-27T18:11:19.117Z' },
+   *   { starting_at: '2026-09-01T00:00:00Z' },
    * )) {
    *   // ...
    * }

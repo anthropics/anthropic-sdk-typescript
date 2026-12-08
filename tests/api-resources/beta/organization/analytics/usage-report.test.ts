@@ -9,7 +9,7 @@ const client = new Anthropic({
 describe('resource usageReport', () => {
   test('list: only required params', async () => {
     const responsePromise = client.beta.organization.analytics.usageReport.list({
-      starting_at: '2019-12-27T18:11:19.117Z',
+      starting_at: '2026-09-01T00:00:00Z',
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -22,7 +22,7 @@ describe('resource usageReport', () => {
 
   test('list: required and optional params', async () => {
     const response = await client.beta.organization.analytics.usageReport.list({
-      starting_at: '2019-12-27T18:11:19.117Z',
+      starting_at: '2026-09-01T00:00:00Z',
       bucket_width: '1d',
       claude_tag_categories: ['engaged'],
       claude_tag_user_ids: ['U0123ABCDEF'],

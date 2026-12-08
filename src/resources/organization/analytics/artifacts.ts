@@ -18,7 +18,7 @@ export class Artifacts extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const analyticsArtifactActivity of client.organization.analytics.artifacts.list(
-   *   { date: '2019-12-27' },
+   *   { date: '2026-09-01' },
    * )) {
    *   // ...
    * }
