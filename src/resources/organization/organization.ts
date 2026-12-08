@@ -205,6 +205,8 @@ import {
 import * as WorkspacesAPI from './workspaces/workspaces';
 import {
   AllowedInferenceGeo,
+  BAAConfirmationRequiredError,
+  BAAConfirmationRequiredErrorDetails,
   DataResidency,
   DataResidencyCreateConfig,
   DataResidencyUpdateConfig,
@@ -442,6 +444,7 @@ Organization.ServiceAccounts = ServiceAccounts;
 Organization.Users = Users;
 Organization.CannotRemoveLastMemberError = CannotRemoveLastMemberError;
 Organization.Workspaces = Workspaces;
+Organization.BAAConfirmationRequiredError = BAAConfirmationRequiredError;
 Organization.KeyProfileMismatchError = KeyProfileMismatchError;
 Organization.StorageProfileMismatchError = StorageProfileMismatchError;
 Organization.UserProfileClearedError = UserProfileClearedError;
@@ -559,6 +562,7 @@ export declare namespace Organization {
 
   export {
     Workspaces as Workspaces,
+    BAAConfirmationRequiredError as BAAConfirmationRequiredError,
     KeyProfileMismatchError as KeyProfileMismatchError,
     StorageProfileMismatchError as StorageProfileMismatchError,
     UserProfileClearedError as UserProfileClearedError,
@@ -567,6 +571,7 @@ export declare namespace Organization {
     StorageAttachedDuringArchiveError as StorageAttachedDuringArchiveError,
     WorkspaceCreatedIncompleteError as WorkspaceCreatedIncompleteError,
     type AllowedInferenceGeo as AllowedInferenceGeo,
+    type BAAConfirmationRequiredErrorDetails as BAAConfirmationRequiredErrorDetails,
     type DataResidency as DataResidency,
     type DataResidencyCreateConfig as DataResidencyCreateConfig,
     type DataResidencyUpdateConfig as DataResidencyUpdateConfig,

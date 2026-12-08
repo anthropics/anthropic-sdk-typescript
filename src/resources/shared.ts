@@ -468,6 +468,7 @@ export type ErrorDetails =
   | WorkspacesAPI.WorkspacePolicyViolationErrorDetails
   | ExternalKeysAPI.ExternalKeyChangedErrorDetails
   | WorkspacesAPI.WorkspaceCreatedIncompleteErrorDetails
+  | WorkspacesAPI.BAAConfirmationRequiredErrorDetails
   | WorkspacesAPI.StorageProfileMismatchErrorDetails
   | WorkspacesAPI.UserProfileClearedErrorDetails
   | OrganizationAPI.ChangeOutcomeUnknownErrorDetails

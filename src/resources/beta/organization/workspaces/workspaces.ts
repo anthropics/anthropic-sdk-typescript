@@ -94,6 +94,7 @@ export class Workspaces extends APIResource {
    * Create Workspace
    *
    * @throws {BetaApprovalRequiredError}
+   * @throws {BAAConfirmationRequiredError}
    * @throws {ExternalKeyValidationFailedError}
    * @throws {ExternalKeyValidationTimedOutError}
    * @throws {BetaExternalStorageNotAvailableError}
@@ -175,6 +176,7 @@ export class Workspaces extends APIResource {
    * Update Workspace
    *
    * @throws {BetaApprovalRequiredError}
+   * @throws {BAAConfirmationRequiredError}
    * @throws {ExternalKeyValidationFailedError}
    * @throws {ExternalKeyValidationTimedOutError}
    * @throws {BetaExternalStorageNotAvailableError}

@@ -1,4 +1,5 @@
 export {
+  BAAConfirmationRequiredError,
   KeyProfileMismatchError,
   StorageProfileMismatchError,
   UserProfileClearedError,
@@ -8,6 +9,7 @@ export {
   WorkspaceCreatedIncompleteError,
   Workspaces,
   type AllowedInferenceGeo,
+  type BAAConfirmationRequiredErrorDetails,
   type DataResidency,
   type DataResidencyCreateConfig,
   type DataResidencyUpdateConfig,
