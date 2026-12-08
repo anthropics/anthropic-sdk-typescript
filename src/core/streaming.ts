@@ -216,6 +216,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
         }
       },
       async cancel() {
+        if (iter.return) self.controller.abort();
         await iter.return?.();
       },
     });

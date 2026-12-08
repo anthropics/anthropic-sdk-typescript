@@ -373,6 +373,19 @@ test('rawEvents() yields the events of a response as they were sent', async () =
   expect(events).toEqual([{ event: 'ping', data: 'not JSON', raw: ['event: ping', 'data: not JSON'] }]);
 });
 
+test('cancelling toReadableStream() aborts the request, unless it reads half of a tee()', async () => {
+  const controller = new AbortController();
+  const [half] = Stream.fromReadableStream(new ReadableStream(), controller).tee();
+  void half.toReadableStream().cancel();
+  expect(controller.signal.aborted).toBe(false);
+
+  const reader = Stream.fromReadableStream(new ReadableStream(), controller).toReadableStream().getReader();
+  void reader.read();
+  await new Promise(setImmediate);
+  void reader.cancel();
+  expect(controller.signal.aborted).toBe(true);
+});
+
 describe('streaming decoding of split and invalid input', () => {
   // Chunks are latin1, so each character is one byte: '\xd0' is the byte 0xd0.
   test.each<{ name: string; chunks: string[]; events: ServerSentEvent[] }>([
