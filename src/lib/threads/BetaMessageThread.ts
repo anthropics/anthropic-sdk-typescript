@@ -282,7 +282,7 @@ export class BetaMessageThread<ParsedT = null> {
         if (!stream) await request;
         return { request, props };
       } catch (error) {
-        if (!this._state.recoversFrom(error)) throw error;
+        if (!this._state.recoversFrom(turn, error)) throw error;
       }
     }
   }
