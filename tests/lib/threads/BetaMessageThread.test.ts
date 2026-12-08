@@ -2042,6 +2042,16 @@ describe('BetaMessageThread', () => {
     expect(thread.messages).toEqual([user('Hello'), assistant()]);
   });
 
+  test('a null turn signal overrides the thread-level signal for a stream', async () => {
+    api.queue(streamed('msg_a'));
+    const thread = makeThread(api, {}, { signal: AbortSignal.abort() });
+
+    const stream = thread.stream(user('Hello'), {}, { signal: null });
+
+    expect((await stream.finalMessage()).id).toBe('msg_a');
+    expect(thread.previousMessageId).toBe('msg_a');
+  });
+
   test('stream error takes the message back', async () => {
     api.queue(message('msg_a'), serverError());
     const thread = makeThread(api);
