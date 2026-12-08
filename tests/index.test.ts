@@ -11,6 +11,7 @@ import {
 } from '@anthropic-ai/sdk';
 import type { Middleware } from '@anthropic-ai/sdk';
 import { buildHeaders } from '@anthropic-ai/sdk/internal/headers';
+import { continuedCalls } from '@anthropic-ai/sdk/internal/request-state';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getEventListeners } from 'node:events';
 import http from 'node:http';
@@ -830,6 +831,102 @@ describe('middleware', () => {
 
     expect(await client.get('/foo')).toEqual({ a: 1 });
     expect(aborted).toEqual([false]);
+  });
+
+  test('can send another request through next(), which has a timeout and retries of its own', async () => {
+    const hangsOnSecond = (url: string | URL | Request, init?: RequestInit) =>
+      requests.length !== 1 ?
+        testFetch(url, init)
+      : new Promise<Response>((_resolve, reject) => {
+          requests.push({ url: String(url), headers: new Headers() });
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+        });
+    let calls = 0;
+    const middleware: Middleware = async (request, next, ctx) => {
+      calls++;
+      await next(request);
+      return ctx._request!(request, next).asResponse();
+    };
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      timeout: 100,
+      maxRetries: 1,
+      fetch: hangsOnSecond,
+      middleware: [middleware],
+    });
+
+    expect(await client.get('/foo')).toEqual({ a: 1 });
+    expect(requests).toHaveLength(3);
+    expect(calls).toBe(1);
+  });
+
+  test.each([
+    ['an error', () => Promise.reject(new RetryableError('failed'))],
+    ['an error response', async () => new Response('failed', { status: 503 })],
+  ])('a call that it continues is not started over after %s', async (_, fail) => {
+    let attempts = 0;
+    const middleware: Middleware = async (_request, _next, ctx) => {
+      attempts++;
+      continuedCalls.add(ctx.options!);
+      return fail();
+    };
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      maxRetries: 1,
+      middleware: [middleware],
+    });
+
+    await expect(client.get('/foo')).rejects.toThrow('failed');
+    expect(attempts).toBe(1);
+  });
+
+  test('a later call with the same options as one that it continued is still retried', async () => {
+    let attempts = 0;
+    const middleware: Middleware = async (request, next, ctx) => {
+      attempts++;
+      if (attempts === 1) continuedCalls.add(ctx.options!);
+      if (attempts === 2) throw retryable;
+      return next(request);
+    };
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      maxRetries: 1,
+      fetch: testFetch,
+      middleware: [middleware],
+    });
+    const options = { path: '/foo', method: 'get' } as const;
+
+    await client.request(options);
+
+    expect(await client.request(options)).toEqual({ a: 1 });
+    expect(attempts).toBe(3);
+  });
+
+  test('a call that it continues is not started over after another call with the same options', async () => {
+    const backup = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      maxRetries: 0,
+      fetch: () => Promise.reject(new TypeError('fetch failed')),
+    });
+    let attempts = 0;
+    const middleware: Middleware = async (_request, _next, ctx) => {
+      attempts++;
+      continuedCalls.add(ctx.options!);
+      return backup.request(ctx.options!).asResponse();
+    };
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      baseURL: 'http://localhost:5000/',
+      maxRetries: 1,
+      middleware: [middleware],
+    });
+
+    await expect(client.get('/foo')).rejects.toBeInstanceOf(APIConnectionError);
+    expect(attempts).toBe(1);
   });
 
   test('can give next() a signal of its own, with a reason', async () => {

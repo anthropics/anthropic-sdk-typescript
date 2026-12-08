@@ -128,6 +128,11 @@ export interface RequestOptions {
    * @internal
    */
   __span?: ApiCallSpan | undefined;
+  /**
+   * Replaces all other middleware of the request.
+   * @internal
+   */
+  __middleware?: ReadonlyArray<Middleware> | undefined;
   __binaryResponse?: boolean | undefined;
 
   /**

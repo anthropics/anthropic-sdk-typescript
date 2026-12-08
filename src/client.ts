@@ -33,6 +33,7 @@ export type {
   ResolvedOpenTelemetryOptions,
 } from './internal/tracing';
 import { takeTraceHeaders, withoutTraceHeaders } from './internal/trace-headers';
+import { attemptAborts, continuedCalls } from './internal/request-state';
 import { isFetchOriginError, isRetryableError, wrapFetchWithMiddleware } from './core/middleware';
 export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
 export type { APIRequest } from './core/api';
@@ -1641,6 +1642,7 @@ export class BaseAnthropic {
     options: PromiseOrValue<FinalRequestOptions>,
     remainingRetries: number | null = null,
   ): APIPromise<Rsp> {
+    options = Promise.resolve(options).then((options) => ({ ...options }));
     if (!this._tracer) {
       return new APIPromise(this, this.makeRequest(options, remainingRetries, undefined));
     }
@@ -1727,6 +1729,7 @@ export class BaseAnthropic {
       retryOfRequestLogID,
     }).catch(castToError);
     const headersTime = Date.now();
+    if (continuedCalls.has(options)) retriesRemaining = 0;
 
     if (response instanceof globalThis.Error) {
       releaseRequestSignal(controller);
@@ -1743,7 +1746,7 @@ export class BaseAnthropic {
         (isFetchOriginError(response) &&
           /timed? ?out/i.test(String(response) + ('cause' in response ? String(response.cause) : '')));
 
-      if (!isTimeout && !isRetryableError(response)) {
+      if (continuedCalls.has(options) || (!isTimeout && !isRetryableError(response))) {
         loggerFor(this).info(`[${requestLogID}] error (not retryable)`);
         debugLogRequestDetails(loggerFor(this), `[${requestLogID}] error (not retryable)`, {
           retryOfRequestLogID,
@@ -1964,9 +1967,10 @@ export class BaseAnthropic {
     // Each inner fetch gets its own timer, and middleware is not timed.
     const baseFetch = this.fetch;
     let attempt = controller;
+    attemptAborts.set(controller.signal, abort);
     const timedFetch: Fetch = async (innerUrl, innerInit = {}) => {
       attempt = controller;
-      let abortAttempt = abort;
+      let abortAttempt = attemptAborts.get(innerInit.signal as AbortSignal) ?? abort;
       if (innerInit.signal === controller.signal) {
         // A signal of its own, so that middleware can call `next()` again after a timeout.
         attempt = new AbortController();
@@ -2039,7 +2043,12 @@ export class BaseAnthropic {
       requestMiddleware?.length || backendMiddleware.length ?
         [...this.middleware, ...(requestMiddleware ?? []), ...backendMiddleware]
       : this.middleware;
-    const send = wrapFetchWithMiddleware(innerFetch, allMiddleware, requestOptions, this);
+    const send = wrapFetchWithMiddleware(
+      innerFetch,
+      requestOptions?.__middleware ?? allMiddleware,
+      requestOptions,
+      this,
+    );
     return await send(url, fetchOptions).catch((err) => {
       if (attempt.signal.aborted) abort();
       throw err;
