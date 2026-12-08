@@ -38,7 +38,11 @@ export class JSONLDecoder<T> {
     return this.decoder();
   }
 
-  static fromResponse<T>(response: Response, controller: AbortController): JSONLDecoder<T> {
+  static fromResponse<T>(
+    response: Response,
+    controller: AbortController,
+    streamIdleTimeout?: number | null,
+  ): JSONLDecoder<T> {
     if (!response.body) {
       controller.abort();
       if (
@@ -52,6 +56,7 @@ export class JSONLDecoder<T> {
       throw new AnthropicError(`Attempted to iterate over a response with no body`);
     }
 
-    return new JSONLDecoder(iterBody<Bytes>(response.body, controller.signal), controller, response);
+    const chunks = iterBody<Bytes>(response.body, controller, streamIdleTimeout);
+    return new JSONLDecoder(chunks, controller, response);
   }
 }

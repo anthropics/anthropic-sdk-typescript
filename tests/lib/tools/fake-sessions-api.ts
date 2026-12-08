@@ -1029,6 +1029,7 @@ async function runOnCurrentClock(steps: Step[], options: RunOptions<any>): Promi
     apiKey: 'api_key',
     fetch: session.fetch,
     maxRetries: 0,
+    streamIdleTimeout: null, // the fake sends no keepalives
     logLevel: 'off',
     ...options.clientOptions,
   });

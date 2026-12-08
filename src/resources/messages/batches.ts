@@ -274,9 +274,9 @@ export class Batches extends APIResource {
           attributes: { 'anthropic.message.batch.id': messageBatchID },
         }),
       })
-      ._thenUnwrap((_, props) => JSONLDecoder.fromResponse(props.response, props.controller)) as APIPromise<
-      JSONLDecoder<MessageBatchIndividualResponse>
-    >;
+      ._thenUnwrap((_, props) =>
+        JSONLDecoder.fromResponse(props.response, props.controller, props.streamIdleTimeout),
+      ) as APIPromise<JSONLDecoder<MessageBatchIndividualResponse>>;
   }
 }
 

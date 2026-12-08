@@ -856,6 +856,20 @@ export interface ClientOptions {
    * @unit milliseconds
    */
   timeout?: number | undefined;
+
+  /**
+   * The maximum amount of time (in milliseconds) that a stream can go without receiving any
+   * data, or `null` for no limit. A stream that reaches it throws an
+   * `APIConnectionTimeoutError` and is not retried.
+   *
+   * Node's `fetch` has a limit of 5 minutes of its own, so a longer one also needs a
+   * `dispatcher` with a longer `bodyTimeout` in `fetchOptions`.
+   *
+   * @default 300000
+   * @unit milliseconds
+   */
+  streamIdleTimeout?: number | null | undefined;
+
   /**
    * Additional `RequestInit` options to be passed to `fetch` calls.
    * Properties will be overridden by per-request `fetchOptions`.
@@ -984,6 +998,7 @@ export class BaseAnthropic {
   baseURL: string;
   maxRetries: number;
   timeout: number;
+  streamIdleTimeout: number | null;
   logger: Logger;
   logLevel: LogLevel | undefined;
   fetchOptions: MergedRequestInit | undefined;
@@ -1052,6 +1067,7 @@ export class BaseAnthropic {
    * @param {string | null | undefined} [opts.webhookKey=process.env['ANTHROPIC_WEBHOOK_SIGNING_KEY'] ?? null]
    * @param {string} [opts.baseURL=process.env['ANTHROPIC_BASE_URL'] ?? https://api.anthropic.com] - Override the default base URL for the API.
    * @param {number} [opts.timeout=10 minutes] - The maximum amount of time (in milliseconds) the client will wait for a response before timing out.
+   * @param {number | null} [opts.streamIdleTimeout=5 minutes] - The maximum amount of time (in milliseconds) that a stream can go without receiving any data.
    * @param {MergedRequestInit} [opts.fetchOptions] - Additional `RequestInit` options to be passed to `fetch` calls.
    * @param {Fetch} [opts.fetch] - Specify a custom `fetch` function implementation.
    * @param {number} [opts.maxRetries=2] - The maximum number of times the client will retry a request.
@@ -1110,6 +1126,8 @@ export class BaseAnthropic {
     // clone doesn't mistake the inherited baseURL for a caller-supplied one.
     this._baseURLIsExplicit = (opts as InternalClientOptions).__baseURLIsExplicit ?? !!baseURL;
     this.timeout = options.timeout ?? BaseAnthropic.DEFAULT_TIMEOUT /* 10 minutes */;
+    this.streamIdleTimeout =
+      options.streamIdleTimeout === undefined ? 300000 /* 5 minutes */ : options.streamIdleTimeout;
     this.logger = options.logger ?? console;
     // Set default logLevel early so that we can log a warning in parseLogLevel.
     this.logLevel = defaultLogLevel;
@@ -1317,6 +1335,7 @@ export class BaseAnthropic {
       ...(this._baseURLIsExplicit ? { baseURL: this.baseURL } : {}),
       maxRetries: this.maxRetries,
       timeout: this.timeout,
+      streamIdleTimeout: this.streamIdleTimeout,
       logger: this.logger,
       logLevel: this.logLevel,
       fetch: this.fetch,
@@ -1894,6 +1913,8 @@ export class BaseAnthropic {
       requestLogID,
       retryOfRequestLogID,
       startTime,
+      streamIdleTimeout:
+        options.streamIdleTimeout === undefined ? this.streamIdleTimeout : options.streamIdleTimeout,
       errorOptions,
       retry,
     };

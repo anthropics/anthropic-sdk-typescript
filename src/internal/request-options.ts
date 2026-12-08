@@ -80,6 +80,14 @@ export interface RequestOptions {
   timeout?: number;
 
   /**
+   * The maximum amount of time (in milliseconds) that a stream can go without receiving any
+   * data, or `null` for no limit. Defaults to the client's `streamIdleTimeout`.
+   *
+   * @unit milliseconds
+   */
+  streamIdleTimeout?: number | null | undefined;
+
+  /**
    * Additional `RequestInit` options to be passed to the underlying `fetch` call.
    * These options will be merged with the client's default fetch options.
    */

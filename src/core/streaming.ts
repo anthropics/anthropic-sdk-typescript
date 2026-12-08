@@ -55,6 +55,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
     client?: BaseAnthropic,
     /** For the `APIError` that an error event throws. */
     errorOptions?: APIErrorOptions,
+    streamIdleTimeout?: number | null,
   ): Stream<Item> {
     let consumed = false;
     const logger = client ? loggerFor(client) : console;
@@ -66,7 +67,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
       consumed = true;
       let done = false;
       try {
-        for await (const sse of _iterSSEMessages(response, controller)) {
+        for await (const sse of _iterSSEMessages(response, controller, streamIdleTimeout)) {
           if (sse.event === 'ping') {
             continue;
           }
@@ -226,6 +227,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
 export async function* _iterSSEMessages(
   response: Response,
   controller: AbortController,
+  idleTimeout?: number | null,
 ): AsyncGenerator<ServerSentEvent, void, unknown> {
   if (!response.body) {
     controller.abort();
@@ -275,7 +277,7 @@ export async function* _iterSSEMessages(
     return null;
   };
 
-  for await (const chunk of iterBody<Bytes>(response.body, controller.signal)) {
+  for await (const chunk of iterBody<Bytes>(response.body, controller, idleTimeout)) {
     if (chunk == null) continue;
 
     const decoded = decoder.decode(typeof chunk === 'string' ? encodeUTF8(chunk) : chunk, { stream: true });
