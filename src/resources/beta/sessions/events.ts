@@ -1628,7 +1628,14 @@ export interface BetaManagedAgentsSessionRefusalStopDetails {
    * The policy category that triggered the refusal, or `null` when there is no named
    * category. New values can be added over time.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   /**
    * Human-readable explanation of the refusal, or `null` when none is available. The
