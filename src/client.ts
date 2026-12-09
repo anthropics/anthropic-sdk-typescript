@@ -3216,4 +3216,28 @@ export declare namespace Anthropic {
   export type OverloadedError = API.OverloadedError;
   export type PermissionError = API.PermissionError;
   export type RateLimitError = API.RateLimitError;
+
+  export type AnthropicError = Errors.AnthropicError;
+  export type CredentialsError = Errors.CredentialsError;
+  export type APIError<
+    TStatus extends number | undefined = number | undefined,
+    THeaders extends Headers | undefined = Headers | undefined,
+    TError extends Object | undefined = Object | undefined,
+  > = Errors.APIError<TStatus, THeaders, TError>;
+  export type APIConnectionError = Errors.APIConnectionError;
+  export type APIConnectionTimeoutError = Errors.APIConnectionTimeoutError;
+  export type APIUserAbortError = Errors.APIUserAbortError;
+  export type ConflictError = Errors.ConflictError;
+  export type BadRequestError = Errors.BadRequestError;
+  export type RequestTimeoutError = Errors.RequestTimeoutError;
+  export type InternalServerError = Errors.InternalServerError;
+  export type NotImplementedError = Errors.NotImplementedError;
+  export type PaymentRequiredError = Errors.PaymentRequiredError;
+  export type ContentTooLargeError = Errors.ContentTooLargeError;
+  export type PermissionDeniedError = Errors.PermissionDeniedError;
+  export type PreconditionFailedError = Errors.PreconditionFailedError;
+  export type ServiceUnavailableError = Errors.ServiceUnavailableError;
+  export type UnprocessableEntityError = Errors.UnprocessableEntityError;
+  export type ClientClosedRequestError = Errors.ClientClosedRequestError;
+  export type RequestHeaderFieldsTooLargeError = Errors.RequestHeaderFieldsTooLargeError;
 }
