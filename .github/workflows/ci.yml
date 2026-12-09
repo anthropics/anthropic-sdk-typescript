@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 10
     name: lint
     runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    if: github.repository == 'anthropics/anthropic-sdk-typescript' && (github.event_name == 'push' || github.event.pull_request.head.repo.fork)
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -45,7 +45,7 @@ jobs:
     timeout-minutes: 5
     name: build
     runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    if: github.repository == 'anthropics/anthropic-sdk-typescript' && (github.event_name == 'push' || github.event.pull_request.head.repo.fork)
     permissions:
       contents: read
     steps:
@@ -72,7 +72,7 @@ jobs:
     timeout-minutes: 10
     name: test
     runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'sdk-ubuntu-latest-4-core' }}
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    if: github.repository == 'anthropics/anthropic-sdk-typescript' && (github.event_name == 'push' || github.event.pull_request.head.repo.fork)
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
@@ -183,7 +183,7 @@ jobs:
     timeout-minutes: 5
     name: ci
     needs: [lint, build, test]
-    if: always()
+    if: always() && github.repository == 'anthropics/anthropic-sdk-typescript'
     runs-on: 'ubuntu-latest'
     permissions: {}
     steps:
