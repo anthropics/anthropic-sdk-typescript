@@ -1406,9 +1406,10 @@ describe('retries', () => {
       requests = 0;
       server = http.createServer((req, res) => {
         requests++;
-        res.writeHead(200, { 'content-type': req.headers['accept'] });
+        res.writeHead(req.url === '/error' ? 400 : 200, { 'content-type': req.headers['accept'] });
         // The rest of the body never comes.
         res.write('data: 1\n\n');
+        if (req.url === '/ends-when-retried' && requests > 1) res.end();
       });
       await new Promise<void>((resolve) => server.listen(0, resolve));
       baseURL = `http://localhost:${(server.address() as AddressInfo).port}`;
@@ -1436,6 +1437,88 @@ describe('retries', () => {
         expect(new TextDecoder().decode(value)).toEqual('data: 1\n\n');
       },
     );
+
+    test.each(['text/plain', 'application/json'])('throws once `timeout` is over (%s)', async (accept) => {
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 0,
+      });
+
+      const error = await client.get('/foo', { timeout: 500, headers: { accept } }).catch((err) => err);
+      expect(error).toBeInstanceOf(Anthropic.APIConnectionTimeoutError);
+    });
+
+    test('throws the error for its status once `timeout` is over', async () => {
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 0,
+      });
+
+      const error = await client.get('/error', { timeout: 500 }).catch((err) => err);
+      expect(error).toBeInstanceOf(Anthropic.BadRequestError);
+    });
+
+    test('is requested again once `timeout` is over', async () => {
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 2,
+      });
+
+      const headers = { accept: 'text/plain' };
+      expect(await client.get('/ends-when-retried', { timeout: 500, headers })).toEqual('data: 1\n\n');
+      expect(requests).toEqual(2);
+    });
+
+    test('is not limited by `timeout` when the caller reads it', async () => {
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: baseURL,
+        maxRetries: 0,
+        timeout: 500,
+      });
+
+      const options = { headers: { accept: 'application/octet-stream' } };
+      const responses = await Promise.all([
+        client.get('/foo', options).asResponse(),
+        client.get<Response>('/foo', { ...options, __binaryResponse: true }),
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      for (const { body } of responses) {
+        const reader = body!.getReader();
+        await reader.read();
+        const ended = reader.read().catch((err) => err);
+        const pending = new Promise((resolve) => setTimeout(resolve, 100, 'pending'));
+        expect(await Promise.race([ended, pending])).toEqual('pending');
+      }
+    });
+
+    test('has what its headers left of `timeout`', async () => {
+      vi.useFakeTimers();
+      try {
+        const testFetch = async () => {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          return new Response(new ReadableStream(), { headers: { 'content-type': 'application/json' } });
+        };
+        const client = new Anthropic({
+          apiKey: 'my-anthropic-api-key',
+          fetch: testFetch,
+          maxRetries: 0,
+          timeout: 100,
+        });
+
+        const onError = vi.fn();
+        client.get('/foo').catch(onError);
+        await vi.advanceTimersByTimeAsync(99);
+        expect(onError).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(onError).toHaveBeenCalledWith(expect.any(Anthropic.APIConnectionTimeoutError));
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
     test('is not requested again when the caller aborts', async () => {
       const controller = new AbortController();

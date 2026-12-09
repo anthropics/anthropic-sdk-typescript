@@ -73,7 +73,8 @@ export interface RequestOptions {
 
   /**
    * The maximum amount of time (in milliseconds) that the client should wait for a response
-   * from the server before timing out a single request.
+   * from the server before timing out a single request. This includes the response's body, except
+   * that of a stream, a binary response or `asResponse()`.
    *
    * @unit milliseconds
    */

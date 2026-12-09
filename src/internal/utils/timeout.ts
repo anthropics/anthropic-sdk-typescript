@@ -2,10 +2,12 @@ import { APIConnectionTimeoutError } from '../../core/error';
 
 export function withTimeout<T>(
   promise: Promise<T>,
-  ms: number,
+  ms: number | undefined,
   controller: AbortController,
   message: string,
 ): Promise<T> {
+  if (ms === undefined) return promise;
+
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {

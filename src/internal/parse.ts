@@ -1,6 +1,7 @@
 import type { FinalRequestOptions } from './request-options';
 import { APIConnectionError } from '../core/error';
 import { castToError, isDroppedConnection } from './errors';
+import { withTimeout } from './utils/timeout';
 import { Stream } from '../core/streaming';
 import type { APIErrorOptions } from '../core/error';
 import { hasOwn, isObj } from './utils/values';
@@ -16,6 +17,8 @@ export type APIResponseProps = {
   requestLogID: string;
   retryOfRequestLogID: string | undefined;
   startTime: number;
+  /** What is left of the request's `timeout` for reading the body, in milliseconds. */
+  bodyTimeout?: number;
   streamIdleTimeout?: number | null;
   errorOptions?: APIErrorOptions;
   /**
@@ -65,11 +68,11 @@ export async function defaultParseResponse<T>(
         return undefined as T;
       }
 
-      const json = await readBody(response, () => response.json());
+      const json = await readBody(props, () => response.json());
       return addResponseIDs(json as T, response);
     }
 
-    const text = await readBody(response, () => response.text());
+    const text = await readBody(props, () => response.text());
     return text as unknown as T;
   })().finally(() => {
     // The body is settled (or parsing threw), so the caller-signal abort
@@ -128,11 +131,14 @@ function redact(value: unknown, path: string[]): unknown {
  * Reads the whole body. A connection that drops part-way through the body is raised as an
  * `APIConnectionError`.
  */
-async function readBody<T>(response: Response, read: () => Promise<T>): Promise<T> {
+async function readBody<T>(
+  { response, controller, bodyTimeout }: APIResponseProps,
+  read: () => Promise<T>,
+): Promise<T> {
   // A body that is already read or locked also fails with a `TypeError`, but never reached the network.
   const unread = !response.bodyUsed && !response.body?.locked;
   try {
-    return await read();
+    return await withTimeout(read(), bodyTimeout, controller, 'Timed out reading the response body.');
   } catch (err) {
     const error = castToError(err);
     if (unread && isDroppedConnection(error)) throw new APIConnectionError({ cause: error });

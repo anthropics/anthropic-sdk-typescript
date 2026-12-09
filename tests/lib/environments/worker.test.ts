@@ -519,7 +519,7 @@ describe('stopping the item', () => {
   test.each<[Fault, number, number]>([
     ['reset', 6, 20_500],
     ['hang', 5, 65_000],
-    ['endless', 1, 65_000],
+    ['endless', 5, 65_000],
     ['bug', 1, 5_000],
     [403, 1, 5_000],
     [503, 6, 20_500],
