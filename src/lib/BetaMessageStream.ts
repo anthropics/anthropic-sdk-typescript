@@ -685,7 +685,11 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
       if (snapshot) {
         throw new AnthropicError(`Unexpected event order, got ${event.type} before receiving "message_stop"`);
       }
-      return event.message;
+      return {
+        ...event.message,
+        content: [...event.message.content],
+        usage: { ...event.message.usage },
+      };
     }
 
     if (!snapshot) return;
