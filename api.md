@@ -20,7 +20,9 @@ Types:
 - <code><a href="./src/resources/shared.ts">ErrorResponse</a></code>
 - <code><a href="./src/resources/shared.ts">ErrorType</a></code>
 - <code><a href="./src/resources/shared.ts">GatewayTimeoutErrorObject</a></code>
+- <code><a href="./src/resources/shared.ts">InferenceGeoRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">InvalidRequestErrorObject</a></code>
+- <code><a href="./src/resources/shared.ts">LinkedBillingRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">NotFoundErrorObject</a></code>
@@ -35,6 +37,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">RequestJSONValuesLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">StorageNotReadyErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledErrorDetails</a></code>
@@ -50,15 +53,18 @@ Types:
 - <code><a href="./src/resources/shared.ts">ClaudeCodeVersionTooOldError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyNetworkBlockedError</a></code>
+- <code><a href="./src/resources/shared.ts">InferenceGeoRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">ParentOrganizationRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedError</a></code>
+- <code><a href="./src/resources/shared.ts">RequestJSONValuesLimitExceededError</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedError</a></code>
+- <code><a href="./src/resources/shared.ts">LinkedBillingRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingError</a></code>
 - <code><a href="./src/resources/shared.ts">ContractSpendLimitReachedError</a></code>
@@ -316,6 +322,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">DirectCaller</a></code>
 - <code><a href="./src/resources/messages/messages.ts">DocumentBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">DocumentBlockParam</a></code>
+- <code><a href="./src/resources/messages/messages.ts">DocumentTextLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/messages/messages.ts">EncryptedCodeExecutionResultBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">EncryptedCodeExecutionResultBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">FileDocumentSource</a></code>
@@ -325,6 +332,8 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">ImageTransformationsParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">InputJSONDelta</a></code>
 - <code><a href="./src/resources/messages/messages.ts">JSONOutputFormat</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaDownloadFailedErrorDetails</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaProcessingFailedErrorDetails</a></code>
 - <code><a href="./src/resources/messages/messages.ts">MemoryTool20250818</a></code>
 - <code><a href="./src/resources/messages/messages.ts">Message</a></code>
 - <code><a href="./src/resources/messages/messages.ts">MessageContentParam</a></code>
@@ -424,6 +433,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">Usage</a></code>
 - <code><a href="./src/resources/messages/messages.ts">UserLocation</a></code>
 - <code><a href="./src/resources/messages/messages.ts">UserMessageParam</a></code>
+- <code><a href="./src/resources/messages/messages.ts">WaitTool20261101</a></code>
 - <code><a href="./src/resources/messages/messages.ts">WebFetchBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">WebFetchBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">WebFetchTool20250910</a></code>
@@ -526,7 +536,10 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">CompactionSignatureInvalidError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionTooManyToolReferencesError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionToolChangesMismatchError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">DocumentTextLimitExceededError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ImageDimensionsTooLargeError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaDownloadFailedError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">MediaProcessingFailedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadAlreadyContinuedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadContinueInFlightError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadFingerprintMismatchError</a></code>
@@ -882,6 +895,7 @@ Methods:
 Types:
 
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">AllowedInferenceGeo</a></code>
+- <code><a href="./src/resources/organization/workspaces/workspaces.ts">BAAConfirmationRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">DataResidency</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">DataResidencyCreateConfig</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">DataResidencyUpdateConfig</a></code>
@@ -897,6 +911,7 @@ Types:
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspacePolicyField</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspacePolicyViolationErrorDetails</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">WorkspaceRole</a></code>
+- <code><a href="./src/resources/organization/workspaces/workspaces.ts">BAAConfirmationRequiredError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">KeyProfileMismatchError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">StorageProfileMismatchError</a></code>
 - <code><a href="./src/resources/organization/workspaces/workspaces.ts">UserProfileClearedError</a></code>
@@ -978,6 +993,7 @@ Methods:
 
 Types:
 
+- <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceAPIInUseErrorDetails</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsState</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateDisabled</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateDisabledParam</a></code>
@@ -985,6 +1001,7 @@ Types:
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateEnabledParam</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceSettingsStateParam</a></code>
 - <code><a href="./src/resources/organization/compliance-settings.ts">OrganizationComplianceSettings</a></code>
+- <code><a href="./src/resources/organization/compliance-settings.ts">ComplianceAPIInUseError</a></code>
 
 Methods:
 
@@ -1201,6 +1218,8 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaAuthenticationErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaBillingErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCurrency</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorResponse</a></code>
@@ -1210,6 +1229,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaInvalidRequestErrorObject</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaMonetaryAmount</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaNotFoundErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOrganizationNotEnrolledInBetaErrorDetails</a></code>
@@ -1217,6 +1237,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRegionNotSupportedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedErrorDetails</a></code>
@@ -1232,6 +1253,8 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyNotFoundError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyProviderMismatchError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedError</a></code>
@@ -1240,6 +1263,8 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>
 
@@ -1688,6 +1713,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaUsage</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaUserLocation</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaUserMessageParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaWaitTool20261101</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaWebFetchBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaWebFetchBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaWebFetchTool20250910</a></code>
@@ -2023,6 +2049,12 @@ Types:
 - <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSession</a></code>
 - <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAgent</a></code>
 - <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAgentUpdate</a></code>
+- <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAsyncTools</a></code>
+- <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAsyncToolsDisabled</a></code>
+- <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAsyncToolsDisabledParams</a></code>
+- <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAsyncToolsEnabled</a></code>
+- <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAsyncToolsEnabledParams</a></code>
+- <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionAsyncToolsParams</a></code>
 - <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionMultiagent</a></code>
 - <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionMultiagentCoordinator</a></code>
 - <code><a href="./src/resources/beta/sessions/sessions.ts">BetaManagedAgentsSessionMultiagentSubagents</a></code>
@@ -2081,12 +2113,17 @@ Types:
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsEventParams</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsFileDocumentSource</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsFileImageSource</a></code>
+- <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsFileNotFoundErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsFileRubric</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsFileRubricParams</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsImageBlock</a></code>
+- <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsImageDimensionsTooLargeErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsMCPAuthenticationFailedErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsMCPConnectionFailedErrorObject</a></code>
+- <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsMediaDownloadFailedErrorObject</a></code>
+- <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsMediaProcessingFailedErrorObject</a></code>
+- <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsMediaRejectedErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsModelOverloadedErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsModelRateLimitedErrorObject</a></code>
 - <code><a href="./src/resources/beta/sessions/events.ts">BetaManagedAgentsModelRequestFailedErrorObject</a></code>
@@ -2779,8 +2816,8 @@ Types:
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseStatus</a></code>
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewCaseStatusFilter</a></code>
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewDetermination</a></code>
-- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewEnforcementAction</a></code>
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewPolicyCategory</a></code>
+- <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewRefusalAction</a></code>
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewTranscript</a></code>
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewVerdictParam</a></code>
 - <code><a href="./src/resources/beta/compliance/review/cases.ts">BetaComplianceReviewViolatedPolicyCategory</a></code>
@@ -2829,6 +2866,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaAuthorizationCheckUnavailableErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaLegalAttestationRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganization</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationRole</a></code>
@@ -2836,6 +2874,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaLegalAttestationRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsError</a></code>
@@ -3219,6 +3258,41 @@ Methods:
 
 - <code title="get /v1/organizations/compliance_settings">client.beta.organization.complianceSettings.<a href="./src/resources/beta/organization/compliance-settings.ts">retrieve</a>({ ...params }) -> BetaComplianceSettings</code>
 - <code title="post /v1/organizations/compliance_settings">client.beta.organization.complianceSettings.<a href="./src/resources/beta/organization/compliance-settings.ts">update</a>({ ...params }) -> BetaComplianceSettings</code>
+
+### IPAllowlist
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlist</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistAdminAccess</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistAdminAccessAnyAddress</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistAdminAccessListedAddressesOnly</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistBusyErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistCannotRemoveLastRangeErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistChangesDisabledErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistDuplicateRangeErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistEnforcement</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistEnforcementDisabled</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistEnforcementEnabled</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistRangeTooBroadErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyChangesErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyRangesErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistVersionMismatchErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistWouldLockOutErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistCannotRemoveLastRangeError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistDuplicateRangeError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistRangeTooBroadError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyChangesError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyRangesError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistWouldLockOutError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistChangesDisabledError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistBusyError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistVersionMismatchError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/ip_allowlist">client.beta.organization.ipAllowlist.<a href="./src/resources/beta/organization/ip-allowlist.ts">retrieve</a>({ ...params }) -> BetaIPAllowlist</code>
+- <code title="post /v1/organizations/ip_allowlist">client.beta.organization.ipAllowlist.<a href="./src/resources/beta/organization/ip-allowlist.ts">update</a>({ ...params }) -> BetaIPAllowlist</code>
 
 ### Analytics
 
@@ -3612,6 +3686,89 @@ Methods:
 - <code title="post /v1/organizations/plugin_marketplaces/validate_archive">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateArchive</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_repository">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateRepository</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
 
+### Connectors
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnector</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorAPIActor</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorPreviouslyRemovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorRequiresSetupErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorSystemActor</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorToolPolicy</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorUnavailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorUserActor</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaDirectoryConnector</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaTooManyConnectorsErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorPreviouslyRemovedError</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorRequiresSetupError</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaConnectorUnavailableError</a></code>
+- <code><a href="./src/resources/beta/organization/connectors/connectors.ts">BetaTooManyConnectorsError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connectors/{connector_id}">client.beta.organization.connectors.<a href="./src/resources/beta/organization/connectors/connectors.ts">retrieve</a>(connectorID, { ...params }) -> BetaConnector</code>
+- <code title="get /v1/organizations/connectors">client.beta.organization.connectors.<a href="./src/resources/beta/organization/connectors/connectors.ts">list</a>({ ...params }) -> BetaConnectorsPageCursor</code>
+
+#### RBACRoles
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connectors/rbac-roles.ts">BetaConnectorRBACRole</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connectors/{connector_id}/rbac_roles">client.beta.organization.connectors.rbacRoles.<a href="./src/resources/beta/organization/connectors/rbac-roles.ts">list</a>(connectorID, { ...params }) -> BetaConnectorRBACRolesPageCursor</code>
+
+### ConnectorRequests
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequest</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestApprovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestDeniedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestResolvedBy</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestStatus</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaTooManyConnectorRequestsErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestApprovedError</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaConnectorRequestDeniedError</a></code>
+- <code><a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">BetaTooManyConnectorRequestsError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connector_requests/{directory_connector_id}">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">retrieve</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequest</code>
+- <code title="get /v1/organizations/connector_requests">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">list</a>({ ...params }) -> BetaConnectorRequestsPageCursor</code>
+- <code title="post /v1/organizations/connector_requests/{directory_connector_id}/approve">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">approve</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequest</code>
+- <code title="post /v1/organizations/connector_requests/{directory_connector_id}/deny">client.beta.organization.connectorRequests.<a href="./src/resources/beta/organization/connector-requests/connector-requests.ts">deny</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequest</code>
+
+#### Requesters
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connector-requests/requesters.ts">BetaConnectorRequestRequester</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connector_requests/{directory_connector_id}/requesters">client.beta.organization.connectorRequests.requesters.<a href="./src/resources/beta/organization/connector-requests/requesters.ts">list</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequestRequestersPageCursor</code>
+
+### ConnectorRequestBlocks
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRecordedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRemovedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaConnectorRequestBlock</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaDeletedConnectorRequestBlock</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRecordedError</a></code>
+- <code><a href="./src/resources/beta/organization/connector-request-blocks.ts">BetaBlockNotRemovedError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/connector_request_blocks/{directory_connector_id}">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">retrieve</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequestBlock</code>
+- <code title="get /v1/organizations/connector_request_blocks">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">list</a>({ ...params }) -> BetaConnectorRequestBlocksPageCursor</code>
+- <code title="delete /v1/organizations/connector_request_blocks/{directory_connector_id}">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">delete</a>(directoryConnectorID, { ...params }) -> BetaDeletedConnectorRequestBlock</code>
+- <code title="post /v1/organizations/connector_request_blocks/{directory_connector_id}">client.beta.organization.connectorRequestBlocks.<a href="./src/resources/beta/organization/connector-request-blocks.ts">set</a>(directoryConnectorID, { ...params }) -> BetaConnectorRequestBlock</code>
+
 ### TelemetryDestinations
 
 Types:
@@ -3783,11 +3940,23 @@ Types:
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagWritesNotEnabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaComplianceConfigurationRestrictedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginLimitExceededErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryLimitExceededErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryReadOnlyErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryRenamedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsConflictErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsRefusedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleAttachmentNotSupportedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleOnCallError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginLimitExceededError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryLimitExceededError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryReadOnlyError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryRenamedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsRefusedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaAPIKeyScopeMissingError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagWritesNotEnabledError</a></code>
@@ -3834,6 +4003,28 @@ Methods:
 - <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}">client.beta.organization.claudeTag.bundles.<a href="./src/resources/beta/organization/claude-tag/bundles/bundles.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundle</code>
 - <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}">client.beta.organization.claudeTag.bundles.<a href="./src/resources/beta/organization/claude-tag/bundles/bundles.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundle</code>
 - <code title="get /v1/organizations/claude_tag/bundles">client.beta.organization.claudeTag.bundles.<a href="./src/resources/beta/organization/claude-tag/bundles/bundles.ts">list</a>({ ...params }) -> BetaClaudeTagBundlesPageCursor</code>
+
+##### Plugins
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/plugins.ts">BetaClaudeTagBundlePlugins</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/plugins">client.beta.organization.claudeTag.bundles.plugins.<a href="./src/resources/beta/organization/claude-tag/bundles/plugins.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundlePlugins</code>
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/plugins">client.beta.organization.claudeTag.bundles.plugins.<a href="./src/resources/beta/organization/claude-tag/bundles/plugins.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundlePlugins</code>
+
+##### Repositories
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">BetaClaudeTagBundleRepositories</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/repositories">client.beta.organization.claudeTag.bundles.repositories.<a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundleRepositories</code>
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/repositories">client.beta.organization.claudeTag.bundles.repositories.<a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundleRepositories</code>
 
 ##### Targets
 

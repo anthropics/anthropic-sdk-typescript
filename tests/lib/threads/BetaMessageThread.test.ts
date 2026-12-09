@@ -577,6 +577,156 @@ describe('BetaMessageThread', () => {
     expect(thread.previousMessageId).toBeNull();
   });
 
+  test.each<
+    [
+      string,
+      (thread: BetaMessageThread<any>, metadata: { user_id: string }) => Promise<unknown>,
+      typeof CREATE | null,
+    ]
+  >([
+    [
+      'update() of a field',
+      async (thread) => {
+        thread.update({ max_tokens: 2048 });
+        await thread.send(user('Three'));
+      },
+      CREATE,
+    ],
+    ['a param of the turn', (thread) => thread.send(user('Three'), { max_tokens: 2048 }), CREATE],
+    [
+      'a field edited in place',
+      async (thread, metadata) => {
+        metadata.user_id = 'user_b';
+        await thread.send(user('Three'));
+      },
+      CREATE,
+    ],
+    [
+      'update() to the same value',
+      async (thread) => {
+        thread.update({ max_tokens: MAX_TOKENS });
+        await thread.send(user('Three'));
+      },
+      null,
+    ],
+    ['a param with the same value', (thread) => thread.send(user('Three'), { max_tokens: MAX_TOKENS }), null],
+    [
+      'an empty update()',
+      async (thread) => {
+        thread.update();
+        await thread.send(user('Three'));
+      },
+      null,
+    ],
+    [
+      'append()',
+      async (thread) => {
+        thread.append(user('Three'));
+        await thread.send();
+      },
+      null,
+    ],
+    [
+      'update() of a request option',
+      async (thread) => {
+        thread.update({}, { timeout: 1000 });
+        await thread.send(user('Three'));
+      },
+      null,
+    ],
+    [
+      'a request option of the turn',
+      (thread) => thread.send(user('Three'), {}, { signal: new AbortController().signal }),
+      null,
+    ],
+  ])(
+    'continue_unthreaded replays a thread that is gone again only if the request fields changed (%s)',
+    async (_name, sendThird, resentWith) => {
+      api.queue(message('msg_a'), THREAD_NOT_FOUND, message('msg_c'), THREAD_NOT_FOUND, message('msg_e'));
+      const metadata = { user_id: 'user_a' };
+      const thread = makeThread(api, { unsupportedRequestBehavior: 'continue_unthreaded', metadata });
+      await thread.send(user('One'));
+      await thread.send(user('Two'));
+
+      await sendThird(thread, metadata);
+
+      expect(api.threads().slice(3)).toEqual([continueFrom('msg_c'), resentWith]);
+    },
+  );
+
+  test('continue_unthreaded compares the request fields with those of the replay', async () => {
+    api.queue(message('msg_a'), THREAD_NOT_FOUND, message('msg_c'), THREAD_NOT_FOUND, message('msg_e'));
+    api.queue(THREAD_NOT_FOUND, message('msg_g'));
+    const thread = makeThread(api, { unsupportedRequestBehavior: 'continue_unthreaded' });
+    await thread.send(user('One'));
+    await thread.send(user('Two'), { max_tokens: 2048 });
+
+    await thread.send(user('Three'));
+    await thread.send(user('Four'));
+
+    expect(api.bodies().map((body) => [body['thread'] ?? null, body['max_tokens']])).toEqual([
+      [CREATE, MAX_TOKENS],
+      [continueFrom('msg_a'), 2048],
+      [CREATE, 2048],
+      [continueFrom('msg_c'), MAX_TOKENS],
+      [CREATE, MAX_TOKENS],
+      [continueFrom('msg_e'), MAX_TOKENS],
+      [null, MAX_TOKENS],
+    ]);
+  });
+
+  test('continue_unthreaded compares the request fields with those of the turn that sent the replay', async () => {
+    api.queue(message('msg_a'), THREAD_NOT_FOUND, serverError(), message('msg_d'));
+    api.queue(THREAD_NOT_FOUND, message('msg_f'));
+    const thread = makeThread(api, { unsupportedRequestBehavior: 'continue_unthreaded' });
+    await thread.send(user('One'));
+    await expect(thread.send(user('Two'), { max_tokens: 2048 })).rejects.toThrow(InternalServerError);
+    await thread.send(user('Two'));
+
+    await thread.send(user('Three'));
+
+    expect(api.threads().slice(3)).toEqual([CREATE, continueFrom('msg_d'), null]);
+  });
+
+  test('continue_unthreaded takes an update() made while a stream is open for a change', async () => {
+    api.queue(message('msg_a'), THREAD_NOT_FOUND, streamed('msg_c'), THREAD_NOT_FOUND, message('msg_e'));
+    const thread = makeThread(api, { unsupportedRequestBehavior: 'continue_unthreaded' });
+    await thread.send(user('One'));
+
+    const stream = thread.stream(user('Two'));
+    stream.once('streamEvent', () => thread.update({ max_tokens: 2048 }));
+    await stream.finalMessage();
+    await thread.send(user('Three'));
+
+    expect(api.bodies().map((body) => [body['thread'], body['max_tokens']])).toEqual([
+      [CREATE, MAX_TOKENS],
+      [continueFrom('msg_a'), MAX_TOKENS],
+      [CREATE, MAX_TOKENS],
+      [continueFrom('msg_c'), 2048],
+      [CREATE, 2048],
+    ]);
+  });
+
+  test('continue_unthreaded compares the request fields with the replay as it was sent', async () => {
+    api.queue(message('msg_a'), THREAD_NOT_FOUND, streamed('msg_c'), THREAD_NOT_FOUND, message('msg_e'));
+    const metadata = { user_id: 'user_a' };
+    const thread = makeThread(api, { unsupportedRequestBehavior: 'continue_unthreaded', metadata });
+    await thread.send(user('One'));
+
+    const stream = thread.stream(user('Two'));
+    stream.once('streamEvent', () => (metadata.user_id = 'user_b'));
+    await stream.finalMessage();
+    await thread.send(user('Three'));
+
+    expect(api.bodies().map((body) => [body['thread'], body['metadata'].user_id])).toEqual([
+      [CREATE, 'user_a'],
+      [continueFrom('msg_a'), 'user_a'],
+      [CREATE, 'user_a'],
+      [continueFrom('msg_c'), 'user_b'],
+      [CREATE, 'user_b'],
+    ]);
+  });
+
   test('a thread gone on the first continue after a replay is replayed again by default', async () => {
     api.queue(message('msg_a'), THREAD_NOT_FOUND, message('msg_c'), THREAD_NOT_FOUND, message('msg_e'));
     const thread = makeThread(api);

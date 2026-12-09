@@ -40,6 +40,20 @@ import { startApiCallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
+ * The organization has a Business Associate Agreement (BAA), which does not cover
+ * Enterprise Frontier Safeguards, so the request changed nothing. Make the change
+ * in the Claude Console and confirm that no protected health information (PHI)
+ * will be sent to the Workspace.
+ */
+export class BAAConfirmationRequiredError extends BadRequestError {
+  declare readonly errorCode: 'baa_confirmation_required';
+  declare readonly details: BAAConfirmationRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BAAConfirmationRequiredError';
+}
+
+/**
  * After this request, the External Key and the Workspace would not have the same
  * user profile. A key and its Workspace must have the same user profile, or both
  * have none.
@@ -104,7 +118,7 @@ export class WorkspacePolicyViolationError extends BadRequestError {
 /**
  * The Workspace was archived, but External Storage was attached to it during the
  * archive and is still attached. To detach it, archive the Workspace again as a
- * caller with the `org:external-storage:use` permission.
+ * caller with the `data-controls:external-storage:attach` permission.
  */
 export class StorageAttachedDuringArchiveError extends ConflictError {
   declare readonly errorCode: 'storage_attached_during_archive';
@@ -187,6 +201,7 @@ export class Workspaces extends APIResource {
   /**
    * Update Workspace
    *
+   * @throws {BAAConfirmationRequiredError}
    * @throws {ExternalKeyValidationFailedError}
    * @throws {ExternalKeyValidationTimedOutError}
    * @throws {KeyProfileMismatchError}
@@ -282,6 +297,16 @@ export type WorkspaceMembersPage = Page<WorkspaceMember>;
 
 export type AllowedInferenceGeo = 'global' | 'us';
 
+/**
+ * The organization has a Business Associate Agreement (BAA), which does not cover
+ * Enterprise Frontier Safeguards, so the request changed nothing. Make the change
+ * in the Claude Console and confirm that no protected health information (PHI)
+ * will be sent to the Workspace.
+ */
+export interface BAAConfirmationRequiredErrorDetails {
+  error_code: 'baa_confirmation_required';
+}
+
 export interface DataResidency {
   /**
    * Permitted inference geo values. 'unrestricted' means all geos are allowed.
@@ -353,7 +378,7 @@ export type NoBillingWorkspaceRole =
 /**
  * The Workspace was archived, but External Storage was attached to it during the
  * archive and is still attached. To detach it, archive the Workspace again as a
- * caller with the `org:external-storage:use` permission.
+ * caller with the `data-controls:external-storage:attach` permission.
  */
 export interface StorageAttachedDuringArchiveErrorDetails {
   error_code: 'storage_attached_during_archive';
@@ -658,6 +683,7 @@ export interface WorkspaceListParams extends PageParams {
   user_profile_ids?: Array<string>;
 }
 
+Workspaces.BAAConfirmationRequiredError = BAAConfirmationRequiredError;
 Workspaces.KeyProfileMismatchError = KeyProfileMismatchError;
 Workspaces.StorageProfileMismatchError = StorageProfileMismatchError;
 Workspaces.UserProfileClearedError = UserProfileClearedError;
@@ -671,6 +697,7 @@ Workspaces.ServiceAccounts = ServiceAccounts;
 
 export declare namespace Workspaces {
   export {
+    BAAConfirmationRequiredError as BAAConfirmationRequiredError,
     KeyProfileMismatchError as KeyProfileMismatchError,
     StorageProfileMismatchError as StorageProfileMismatchError,
     UserProfileClearedError as UserProfileClearedError,
@@ -679,6 +706,7 @@ export declare namespace Workspaces {
     StorageAttachedDuringArchiveError as StorageAttachedDuringArchiveError,
     WorkspaceCreatedIncompleteError as WorkspaceCreatedIncompleteError,
     type AllowedInferenceGeo as AllowedInferenceGeo,
+    type BAAConfirmationRequiredErrorDetails as BAAConfirmationRequiredErrorDetails,
     type DataResidency as DataResidency,
     type DataResidencyCreateConfig as DataResidencyCreateConfig,
     type DataResidencyUpdateConfig as DataResidencyUpdateConfig,

@@ -1,4 +1,5 @@
 import type { MockInstance } from 'vitest';
+import fs from 'node:fs';
 import path from 'node:path';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { AnthropicGoogleCloud } from '../src';
@@ -705,6 +706,8 @@ describe('AnthropicGoogleCloud', () => {
   describe('organization routes', () => {
     const ORGANIZATION_BASE_URL =
       'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/claudeOrganization/invoke';
+    const WORKSPACE_BASE_URL =
+      'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke';
 
     test('go to the organization base, with auth attached as usual', async () => {
       const client = new AnthropicGoogleCloud({
@@ -808,7 +811,35 @@ describe('AnthropicGoogleCloud', () => {
       });
     });
 
-    test('a path that only starts like a user profile route keeps the workspace base', async () => {
+    test.each([
+      ['with a workspace ID', 'wrkspc_test'],
+      ['without a workspace ID', undefined],
+    ])('compliance review routes go to the organization base %s', async (_, workspaceId) => {
+      const client = new AnthropicGoogleCloud({
+        project: 'my-project',
+        location: 'us-central1',
+        workspaceId,
+        bearerTokenProvider: async () => 'my-google-token',
+        maxRetries: 0,
+      });
+      const review = client.beta.compliance.review;
+
+      await review.cases.list();
+      await review.cases.retrieve('rvc_fake');
+      await review.cases.respond('rvc_fake', { determination: 'no_violation' });
+      await review.notices.list();
+      await review.items.retrieve('item_fake');
+
+      expect(requestedURLs()).toEqual([
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/cases`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/cases/rvc_fake`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/cases/rvc_fake/respond`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/notices`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/items/item_fake`,
+      ]);
+    });
+
+    test('a compliance route outside review goes to the organization base', async () => {
       const client = new AnthropicGoogleCloud({
         project: 'my-project',
         location: 'us-central1',
@@ -817,12 +848,33 @@ describe('AnthropicGoogleCloud', () => {
         maxRetries: 0,
       });
 
-      await client.get('/v1/user_profiles_export');
+      await client.get('/v1/compliance/activities');
+      await client.get('/v1/compliance/review');
+      await client.get('/v1/compliance/reviews/x');
 
       expect(requestedURLs()).toEqual([
-        'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke/v1/user_profiles_export',
+        `${ORGANIZATION_BASE_URL}/v1/compliance/activities`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/reviews/x`,
       ]);
     });
+
+    test.each(['/v1/user_profiles_export', '/v1/compliance', '/v1/compliances/x'])(
+      '%s only starts like an organization route, so it keeps the workspace base',
+      async (route) => {
+        const client = new AnthropicGoogleCloud({
+          project: 'my-project',
+          location: 'us-central1',
+          workspaceId: 'wrkspc_test',
+          bearerTokenProvider: async () => 'my-google-token',
+          maxRetries: 0,
+        });
+
+        await client.get(route);
+
+        expect(requestedURLs()).toEqual([`${WORKSPACE_BASE_URL}${route}`]);
+      },
+    );
 
     test('every other route keeps the workspace base', async () => {
       const client = new AnthropicGoogleCloud({
@@ -842,6 +894,66 @@ describe('AnthropicGoogleCloud', () => {
         'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke/v1/messages',
         'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke/v1/models/claude-haiku-4-5',
       ]);
+    });
+
+    describe('route families', () => {
+      const ORGANIZATION_FAMILIES = ['compliance', 'organizations', 'user_profiles'];
+      const WORKSPACE_FAMILIES = [
+        'agents',
+        'deployment_runs',
+        'deployments',
+        'dreams',
+        'environments',
+        'files',
+        'memory_stores',
+        'messages',
+        'models',
+        'sessions',
+        'skills',
+        'tunnels',
+        'vaults',
+      ];
+
+      test('every generated route family has an endpoint decision', () => {
+        const decided = [...ORGANIZATION_FAMILIES, ...WORKSPACE_FAMILIES];
+
+        const resources = path.join(__dirname, '..', '..', '..', 'src', 'resources');
+        const families = fs
+          .readdirSync(resources, { recursive: true, encoding: 'utf8' })
+          .filter((file) => file.endsWith('.ts'))
+          .map((file) => fs.readFileSync(path.join(resources, file), 'utf8'))
+          .flatMap((source) => [...source.matchAll(/(?:'|path`)\/v1\/([\w-]+)/g)])
+          .map(([, family]) => family!);
+        const generated = [...new Set(families)].sort();
+        const undecided = generated.filter((family) => !decided.includes(family));
+
+        expect(generated.length).toBeGreaterThanOrEqual(10);
+        expect(generated).toEqual(expect.arrayContaining(['messages', 'compliance']));
+        expect(
+          undecided,
+          `src/resources has routes under /v1/${undecided.join(', /v1/')} with no endpoint decision. ` +
+            'Decide whether Google Cloud serves each family at the organization or the workspace endpoint. ' +
+            'Add an organization family to ORGANIZATION_PATH in packages/google-cloud-sdk/src/client.ts, ' +
+            'then add each family to ORGANIZATION_FAMILIES or WORKSPACE_FAMILIES in this test.',
+        ).toEqual([]);
+      });
+
+      test.each([
+        ...ORGANIZATION_FAMILIES.map((family) => [family, 'organization', ORGANIZATION_BASE_URL]),
+        ...WORKSPACE_FAMILIES.map((family) => [family, 'workspace', WORKSPACE_BASE_URL]),
+      ])('/v1/%s routes go to the %s base', async (family, _, baseURL) => {
+        const client = new AnthropicGoogleCloud({
+          project: 'my-project',
+          location: 'us-central1',
+          workspaceId: 'wrkspc_test',
+          bearerTokenProvider: async () => 'my-google-token',
+          maxRetries: 0,
+        });
+
+        await client.get(`/v1/${family}/x`);
+
+        expect(requestedURLs()).toEqual([`${baseURL}/v1/${family}/x`]);
+      });
     });
 
     test.each([

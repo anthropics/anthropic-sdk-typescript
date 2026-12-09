@@ -1,5 +1,6 @@
+import { z as z3 } from 'zod/v3';
 import { z } from 'zod/v4';
-import { betaZodOutputFormat } from '../../src/helpers/beta/zod';
+import { betaZodOutputFormat, betaZodTool } from '../../src/helpers/beta/zod';
 import { zodOutputFormat } from '../../src/helpers/zod';
 
 describe('beta zod helpers', () => {
@@ -557,5 +558,24 @@ describe('a description that zod writes beside a $ref', () => {
       note: { $ref: '#/$defs/__schema1', description: 'An optional note' },
       size: { $ref: '#/$defs/__schema2', description: 'A size with a default' },
     });
+  });
+});
+
+describe('a Zod 3 schema', () => {
+  const schema = z3.object({ name: z3.string() });
+
+  it.each([
+    // @ts-expect-error Zod 3 schemas are rejected by the types too
+    ['zodOutputFormat', () => zodOutputFormat(schema)],
+    // @ts-expect-error Zod 3 schemas are rejected by the types too
+    ['betaZodOutputFormat', () => betaZodOutputFormat(schema)],
+    [
+      'betaZodTool',
+      // @ts-expect-error Zod 3 schemas are rejected by the types too
+      () => betaZodTool({ name: 'tool', description: 'A tool', inputSchema: schema, run: () => '' }),
+    ],
+  ])('is rejected by %s with an error that names the fix', (_, call) => {
+    expect(call).toThrow(TypeError);
+    expect(call).toThrow("import `z` from 'zod/v4'");
   });
 });

@@ -25,7 +25,7 @@ export class CostReport extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const betaAnalyticsCostReportTimeBucket of client.beta.organization.analytics.costReport.list(
-   *   { starting_at: '2019-12-27T18:11:19.117Z' },
+   *   { starting_at: '2026-09-01T00:00:00Z' },
    * )) {
    *   // ...
    * }

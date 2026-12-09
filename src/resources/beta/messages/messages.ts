@@ -88,10 +88,14 @@ export class Messages extends APIResource {
    * @throws {CompactionTooManyToolReferencesError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
+   * @throws {InferenceGeoRequiredError}
+   * @throws {MediaDownloadFailedError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
@@ -101,6 +105,7 @@ export class Messages extends APIResource {
    * @throws {UserProfileRequiredError}
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
+   * @throws {LinkedBillingRequiredError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -255,10 +260,13 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {DocumentTextLimitExceededError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
@@ -5569,8 +5577,19 @@ export interface BetaFallbackRefusalTrigger {
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   type: 'refusal';
 }
@@ -6572,8 +6591,19 @@ export interface BetaRefusalStopDetails {
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   /**
    * Human-readable explanation of the refusal.
@@ -6911,7 +6941,8 @@ export type BetaResponseToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaSearchResultBlockParam {
   content: Array<BetaTextBlockParam>;
@@ -6960,7 +6991,7 @@ export interface BetaServerToolUsage {
 export interface BetaServerToolUseBlock {
   id: string;
 
-  input: { [key: string]: unknown };
+  input: unknown;
 
   name:
     | 'advisor'
@@ -8011,6 +8042,18 @@ export interface BetaToolResultBlockParam {
   is_error?: boolean;
 
   /**
+   * The state of the tool call after this result. `running` keeps the call open, so
+   * that later `user` messages can send more results for it. `running` works only
+   * for a call to a custom tool that the request defines, and only when the model
+   * made that call directly, not from code execution. The request must then declare
+   * the `wait_20261101` tool. `completed` and `failed` end the call, and `failed`
+   * means the same as `is_error: true`. `status` and `is_error` cannot be sent
+   * together. Without `status`, the call ends as `failed` if `is_error` is true, and
+   * as `completed` otherwise.
+   */
+  status?: 'running' | 'completed' | 'failed';
+
+  /**
    * For a toolset member tool_result, the toolset family of the paired tool_use.
    */
   toolset_name?: string | null;
@@ -8295,7 +8338,8 @@ export type BetaToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaToolUseBlock {
   id: string;
@@ -8489,6 +8533,42 @@ export interface BetaUserMessageParam {
   content: BetaMessageContentParam;
 
   role: 'user';
+}
+
+/**
+ * The tool that the model calls when it has nothing to do until a running tool
+ * call has a result.
+ *
+ * Declare it from the first request of a conversation, so that `tools` does not
+ * change midway. A request must declare it once `messages` holds a `tool_result`
+ * whose `status` is `running`, or a later result for the same call.
+ *
+ * The API does not wait. After a `wait` call, send your next request when a result
+ * is ready, or when any `timeout_seconds` in the `wait` call's input or your
+ * `max_wait_seconds` has passed. In that request, answer the `wait` call with a
+ * `tool_result` of its own, and send each ready result as a `tool_result` with the
+ * `tool_use_id` of the call that it belongs to.
+ */
+export interface BetaWaitTool20261101 {
+  /**
+   * Name of the tool.
+   *
+   * This is how the tool will be called by the model and in `tool_use` blocks.
+   */
+  name: 'wait';
+
+  type: 'wait_20261101';
+
+  /**
+   * Create a cache control breakpoint at this content block.
+   */
+  cache_control?: BetaCacheControlEphemeral | null;
+
+  /**
+   * The longest that one wait may last, in seconds. The model is told this limit.
+   * The API does not enforce it, so your code must end the wait.
+   */
+  max_wait_seconds?: number;
 }
 
 export interface BetaWebFetchBlock {
@@ -9695,11 +9775,9 @@ export interface MessageCreateParamsBase {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
 
@@ -10052,11 +10130,9 @@ export interface MessageCountTokensParams {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
 
@@ -10208,6 +10284,7 @@ export interface MessageCountTokensParams {
     | BetaToolSearchToolBm25_20251119
     | BetaToolSearchToolRegex20251119
     | BetaMCPToolset
+    | BetaWaitTool20261101
   >;
 
   /**
@@ -10671,6 +10748,7 @@ export declare namespace Messages {
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
     type BetaUserMessageParam as BetaUserMessageParam,
+    type BetaWaitTool20261101 as BetaWaitTool20261101,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,

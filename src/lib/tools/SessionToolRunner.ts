@@ -14,6 +14,7 @@ import type {
   BetaManagedAgentsUserCustomToolResultEventParams,
   BetaManagedAgentsUserToolResultEventParams,
 } from '../../resources/beta/sessions/events';
+import type { BetaManagedAgentsSession } from '../../resources/beta/sessions/sessions';
 import type { BetaToolResultContentBlockParam } from '../../resources/beta';
 import { castToError } from '../../internal/errors';
 import { loggerFor } from '../../internal/utils/log';
@@ -112,8 +113,10 @@ export interface SessionToolRunnerOptions {
    */
   maxIdleMs?: number;
   /**
-   * How many calls may run at once. The calls of one session thread always run
-   * one at a time. `null` sets no limit, and a value below 1 throws a `RangeError`.
+   * How many calls may run at once. The calls of one session thread run one at a
+   * time, unless the session has async tools. Then only its calls of the same agent
+   * toolset tool do, and `write` and `edit` count as one tool.
+   * `null` sets no limit, and a value below 1 throws a `RangeError`.
    *
    * @default 1
    */
@@ -197,8 +200,8 @@ export interface DispatchedToolCall {
  * `tools`, is yielded with `posted=false` and not executed.
  *
  * Calls run one at a time by default. With a higher `maxConcurrentCalls`, calls of
- * different session threads run concurrently, so every tool must be safe to call
- * concurrently.
+ * different session threads, or of a session with async tools, run concurrently, so
+ * every tool must be safe to call concurrently.
  *
  * The `signal` of a running tool is aborted when the session no longer accepts its
  * result, when the runner stops, and after 325 seconds.
@@ -339,6 +342,7 @@ class SessionRun {
     this.#log = sessionLog(runner);
     this.#tools = new Map(runner.tools.map((tool) => [toolName(tool), tool]));
     this.#running = new RunningCalls(options.maxConcurrentCalls, this.#stopping.signal, {
+      concurrencyGroupOf: (call) => this.#view.concurrencyGroupOf(call),
       afterEach: () => this.#actOnView(),
       onCrash: () => this.#stopping.abort(),
     });
@@ -379,7 +383,7 @@ class SessionRun {
       // API ISSUE: archiving a session adds no event to its history, so only the status shows it.
       // The status comes first: a thread that was running then may have made a call by the time it is idle.
       const session = checkJSON(await inTime(sessions.retrieve(sessionId, {}, options)));
-      const view = this.#view.withoutEvents();
+      const view = this.#view.withoutEvents(session);
       let page: BetaManagedAgentsSessionEventsPageCursor | undefined = await inTime(
         sessions.events.list(sessionId, { limit: 1000, types: HISTORY_EVENT_TYPES }, options),
       );
@@ -637,13 +641,15 @@ class SessionView {
   /** When each event was first read, for this view or the ones before it. */
   readonly #seenAt = new Map<string, number>();
   readonly #calls = new Map<string, TrackedCall>();
+  readonly #asyncTools: boolean;
 
-  constructor(seenBefore: ReadonlyMap<string, number> = new Map()) {
+  constructor(seenBefore: ReadonlyMap<string, number> = new Map(), asyncTools = false) {
     this.#seenBefore = seenBefore;
+    this.#asyncTools = asyncTools;
   }
 
-  withoutEvents(): SessionView {
-    return new SessionView(this.#seenAt);
+  withoutEvents(session: BetaManagedAgentsSession): SessionView {
+    return new SessionView(this.#seenAt, session.async_tools?.type === 'enabled');
   }
 
   isWaitingOn(callId: string): boolean {
@@ -661,10 +667,19 @@ class SessionView {
     return this.#terminated.get(thread) ?? false;
   }
 
+  concurrencyGroupOf(event: DispatchedToolUseEvent): string | undefined {
+    const thread = threadOf(event);
+    // A grader sends no status events, and never has async tools.
+    if (!this.#asyncTools || !this.#sendsStatus(thread)) return thread;
+    if (event.type === 'agent.custom_tool_use') return event.id;
+    // API ISSUE: calls that share a shell or change one file can be open together, and no event orders them.
+    return `${thread ?? ''}/${event.name === 'edit' ? 'write' : event.name}`;
+  }
+
   isBehindUnansweredCall(event: DispatchedToolUseEvent, tools: ReadonlyMap<string, unknown>): boolean {
     const thread = threadOf(event);
     // A thread that sends no status events never shows that the earlier call stopped waiting.
-    if (thread && !this.#terminated.has(thread)) return false;
+    if (this.#asyncTools || !this.#sendsStatus(thread)) return false;
     const call = this.#calls.get(event.id)!;
     for (const earlier of this.#calls.values()) {
       if (earlier === call) break;
@@ -739,8 +754,8 @@ class SessionView {
     this.#calls.delete(ev.id);
     this.#calls.set(ev.id, call);
     call.event = ev;
-    // A custom call runs only once an idle lists it: the server never lists one it refused.
-    if (threadOf(ev) || evaluatedPermission(ev)) call.sessionWaits = true;
+    // With no permission, a call runs only once an idle lists it: the server never lists one it refused.
+    if (threadOf(ev) || ev.evaluated_permission) call.sessionWaits = true;
   }
 
   #applyResult(callId: string): void {
@@ -762,6 +777,10 @@ class SessionView {
     }
   }
 
+  #sendsStatus(thread: string | undefined): boolean {
+    return !thread || this.#terminated.has(thread);
+  }
+
   #applyThreadStatus(thread: string, terminated: boolean): void {
     this.primaryThreadId ??= thread;
     this.#terminated.set(thread, terminated);
@@ -774,7 +793,7 @@ class SessionView {
     // This can make the primary thread run again, so the countdown starts over.
     if (this.idleSince !== undefined) this.idleSince = Math.max(this.idleSince, seenAt);
 
-    // A subagent's results stay on its own thread, so its idle is the sign, even over a later session idle.
+    // A subagent's results can stay on its own thread, so its idle is the sign, even over a later session idle.
     const stopReason = ev.type === 'session.thread_status_idle' ? ev.stop_reason.type : ev.type;
     for (const call of this.#calls.values()) {
       if (call.event?.session_thread_id === ev.session_thread_id) call.threadStopReason = stopReason;
@@ -826,11 +845,11 @@ class TrackedCall {
   }
 
   isDenied(): boolean {
-    return !!this.event && (evaluatedPermission(this.event) === 'deny' || this.confirmation === 'deny');
+    return !!this.event && (this.event.evaluated_permission === 'deny' || this.confirmation === 'deny');
   }
 
   isUnconfirmed(): boolean {
-    const permission = (this.event && evaluatedPermission(this.event)) ?? 'allow';
+    const permission = this.event?.evaluated_permission ?? 'allow';
     return !this.confirmation && permission !== 'allow' && permission !== 'deny';
   }
 
@@ -848,55 +867,58 @@ function threadOf(call: DispatchedToolUseEvent): string | undefined {
   return call.session_thread_id || undefined;
 }
 
-function evaluatedPermission(call: DispatchedToolUseEvent) {
-  // `agent.custom_tool_use` does not declare the field. It is enforced if it ever has it.
-  return 'evaluated_permission' in call ? call.evaluated_permission : undefined;
+interface RunningCallsHooks {
+  concurrencyGroupOf: (call: DispatchedToolUseEvent) => string | undefined;
+  afterEach: () => void;
+  onCrash: () => void;
 }
 
-/** One call for each session thread. */
+/** At most one running call for each concurrency group. */
 class RunningCalls {
   readonly #limit: number;
-  readonly #hooks: { afterEach: () => void; onCrash: () => void };
-  readonly #byThread = new Map<
-    string | undefined,
-    { callId: string; controller: AbortController; finished: Promise<void> }
+  readonly #hooks: RunningCallsHooks;
+  readonly #calls = new Map<
+    DispatchedToolUseEvent,
+    { controller: AbortController; finished: Promise<void> }
   >();
 
-  constructor(limit: number, abortAll: AbortSignal, hooks: { afterEach: () => void; onCrash: () => void }) {
+  constructor(limit: number, abortAll: AbortSignal, hooks: RunningCallsHooks) {
     this.#limit = limit;
     this.#hooks = hooks;
     abortAll.addEventListener('abort', () => this.abortToolsIf(() => true), { once: true });
   }
 
   get size(): number {
-    return this.#byThread.size;
+    return this.#calls.size;
   }
 
   has(thread: string | undefined): boolean {
-    return this.#byThread.has(thread);
+    return [...this.#calls.keys()].some((call) => threadOf(call) === thread);
   }
 
   tryStart(call: DispatchedToolUseEvent, run: (signal: AbortSignal) => Promise<void>): void {
-    const thread = threadOf(call);
-    if (this.size >= this.#limit || this.has(thread)) return;
+    if (this.size >= this.#limit) return;
+    const { concurrencyGroupOf } = this.#hooks;
+    if ([...this.#calls.keys()].some((running) => concurrencyGroupOf(running) === concurrencyGroupOf(call)))
+      return;
     const controller = new AbortController();
     const finished = run(controller.signal).then(() => {
-      this.#byThread.delete(thread);
+      this.#calls.delete(call);
       this.#hooks.afterEach();
     });
     finished.catch(this.#hooks.onCrash);
-    this.#byThread.set(thread, { callId: call.id, controller, finished });
+    this.#calls.set(call, { controller, finished });
   }
 
   abortToolsIf(condition: (callId: string) => boolean): void {
-    for (const { callId, controller } of this.#byThread.values()) {
-      if (condition(callId)) controller.abort();
+    for (const [call, { controller }] of this.#calls) {
+      if (condition(call.id)) controller.abort();
     }
   }
 
   /** Rejects with the error of a call that crashed, once no call is running. */
   async waitForAll(): Promise<void> {
-    const running = [...this.#byThread.values()].map(({ finished }) => finished);
+    const running = [...this.#calls.values()].map(({ finished }) => finished);
     await Promise.allSettled(running);
     await Promise.all(running);
   }

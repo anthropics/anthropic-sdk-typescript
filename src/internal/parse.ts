@@ -16,6 +16,7 @@ export type APIResponseProps = {
   requestLogID: string;
   retryOfRequestLogID: string | undefined;
   startTime: number;
+  streamIdleTimeout?: number | null;
   errorOptions?: APIErrorOptions;
   /**
    * Sends the request again. Unset when no retries are left, when the response says not to retry,
@@ -36,7 +37,13 @@ export async function defaultParseResponse<T>(
       // Note: there is an invariant here that isn't represented in the type system
       // that if you set `stream: true` the response type must also be `Stream<T>`
 
-      return Stream.fromSSEResponse(response, props.controller, client, props.errorOptions) as any;
+      return Stream.fromSSEResponse(
+        response,
+        props.controller,
+        client,
+        props.errorOptions,
+        props.streamIdleTimeout,
+      ) as any;
     }
 
     // fetch refuses to read the body when the status code is 204.

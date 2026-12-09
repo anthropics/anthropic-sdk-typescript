@@ -12,7 +12,9 @@ type Item = { n: number };
 type Streamed = AsyncIterable<Item> & { controller: AbortController };
 
 // The server's end of a response: it sends item 0 right away, then stays open.
-type Connection = { closed: boolean; send: () => void };
+type Connection = { closed: boolean; send: () => void; ping: () => void };
+
+type Options = { streamIdleTimeout?: number | null };
 
 v8.setFlagsFromString('--expose-gc');
 const gc: () => void = vm.runInNewContext('gc');
@@ -33,6 +35,7 @@ describe('dropped streams', { timeout: 60_000 }, () => {
           const item = JSON.stringify({ n: n++ });
           res.write(req.url === '/jsonl' ? item + '\n' : 'event: unhandled\ndata: ' + item + '\n\n');
         },
+        ping: () => void res.write(':\n\n'),
       };
       res.on('close', () => (connection.closed = true));
       lastConnection = connection;
@@ -57,12 +60,15 @@ describe('dropped streams', { timeout: 60_000 }, () => {
     expect(rejections.splice(0)).toEqual([]);
   });
 
-  const requestStream = (from = client) => from.get('/sse', { stream: true }) as APIPromise<Stream<Item>>;
+  const requestStream = (from = client, options: Options = {}) =>
+    from.get('/sse', { ...options, stream: true }) as APIPromise<Stream<Item>>;
 
-  const requestJSONL = (from = client) =>
+  const requestJSONL = (from = client, options: Options = {}) =>
     from
-      .get('/jsonl', { stream: true, __binaryResponse: true })
-      ._thenUnwrap((_, props) => JSONLDecoder.fromResponse<Item>(props.response, props.controller));
+      .get('/jsonl', { ...options, stream: true, __binaryResponse: true })
+      ._thenUnwrap((_, props) =>
+        JSONLDecoder.fromResponse<Item>(props.response, props.controller, props.streamIdleTimeout),
+      );
 
   const text = (chunk: { value?: Uint8Array | undefined }) => new TextDecoder().decode(chunk.value);
 
@@ -112,7 +118,12 @@ describe('dropped streams', { timeout: 60_000 }, () => {
   });
 
   describe.each<
-    [string, (from?: Anthropic) => APIPromise<Streamed>, (body: ReadableStream) => Streamed, object]
+    [
+      string,
+      (from?: Anthropic, options?: Options) => APIPromise<Streamed>,
+      (body: ReadableStream) => Streamed,
+      object,
+    ]
   >([
     [
       'Stream',
@@ -261,6 +272,36 @@ describe('dropped streams', { timeout: 60_000 }, () => {
       await expect.poll(() => lastConnection.closed, { timeout: 20_000 }).toBe(true);
     });
 
+    test('fails and is closed once no data has arrived for `streamIdleTimeout`', async () => {
+      const stream = await request(client.withOptions({ streamIdleTimeout: 100 }));
+
+      const read = (async () => {
+        for await (const _ of stream);
+      })();
+      await expect(read).rejects.toBeInstanceOf(Anthropic.APIConnectionTimeoutError);
+      await expect.poll(() => lastConnection.closed, { timeout: 20_000 }).toBe(true);
+    });
+
+    test('stays open when the caller takes longer than `streamIdleTimeout` between reads', async () => {
+      const iterator = (await request(client, { streamIdleTimeout: 1000 }))[Symbol.asyncIterator]();
+      await iterator.next();
+
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      lastConnection.send();
+      expect(await iterator.next()).toEqual({ done: false, value: { n: 1 } });
+    });
+
+    test('stays open while a read is pending if the request sets `streamIdleTimeout` to null', async () => {
+      const limited = client.withOptions({ streamIdleTimeout: 100 });
+      const iterator = (await request(limited, { streamIdleTimeout: null }))[Symbol.asyncIterator]();
+      await iterator.next();
+
+      const read = iterator.next();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      lastConnection.send();
+      expect(await read).toEqual({ done: false, value: { n: 1 } });
+    });
+
     test.each([
       ['it is read to the end', 0, '{"n":0}\n', false],
       ['the loop is left', 1, '{"n":0}\n', true],
@@ -304,6 +345,19 @@ describe('dropped streams', { timeout: 60_000 }, () => {
       stream.controller.abort();
     }
     expect(items).toEqual([{ n: 0 }, { n: 1 }]);
+  });
+
+  test('a Stream stays open while bytes arrive, even if they hold no event', async () => {
+    const iterator = (await requestStream(client, { streamIdleTimeout: 1000 }))[Symbol.asyncIterator]();
+    await iterator.next();
+
+    const read = iterator.next();
+    for (let i = 0; i < 15; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      lastConnection.ping();
+    }
+    lastConnection.send();
+    expect(await read).toEqual({ done: false, value: { n: 1 } });
   });
 
   describe('Stream methods', () => {

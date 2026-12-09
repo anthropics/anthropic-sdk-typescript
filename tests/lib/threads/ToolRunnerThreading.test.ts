@@ -21,6 +21,7 @@ import {
   message,
   mockAPI,
   streamed,
+  tidesTool,
   toolResult,
   toolUse,
   unsupported,
@@ -132,6 +133,79 @@ describe('client.beta.messages.toolRunner() threading', () => {
     expect(api.bodies()[4]!['messages']).toEqual(history);
     expect(api.bodies()[5]!['messages']).toEqual([...history, toolUse('toolu_e'), toolResult('toolu_e')]);
     expect(final.id).toBe('msg_f');
+  });
+
+  test.each(RESPONSE_KINDS)(
+    'runner keeps threading when the thread is gone again after a changed request field (%s)',
+    async (_kind, respond, stream) => {
+      api.queue(
+        respond('msg_a', '', { toolUseId: 'toolu_a' }),
+        THREAD_NOT_FOUND,
+        respond('msg_c', '', { toolUseId: 'toolu_c' }),
+        THREAD_NOT_FOUND,
+        respond('msg_e', '', { toolUseId: 'toolu_e' }),
+        respond('msg_f', 'Sunny.'),
+      );
+      const runner = makeRunner(api, { stream });
+
+      const iterator = runner[Symbol.asyncIterator]();
+      for (const max_tokens of [2048, 4096]) {
+        const { value } = await iterator.next();
+        const reply = stream ? await value.finalMessage() : value;
+        runner.setMessagesParams((params) => ({
+          ...params,
+          max_tokens,
+          messages: [...params.messages, reply],
+        }));
+      }
+      await drain(iterator);
+
+      expect(api.bodies().map((body) => [body['thread'], body['max_tokens']])).toEqual([
+        [CREATE, MAX_TOKENS],
+        [continueFrom('msg_a'), 2048],
+        [CREATE, 2048],
+        [continueFrom('msg_c'), 4096],
+        [CREATE, 4096],
+        [continueFrom('msg_e'), 4096],
+      ]);
+    },
+  );
+
+  test.each<[string, (runner: BetaToolRunner<boolean>, reply: BetaMessage) => void]>([
+    ['pushMessages()', (runner, reply) => runner.pushMessages(reply)],
+    [
+      'setMessagesParams() with only more messages',
+      (runner, reply) =>
+        runner.setMessagesParams((params) => ({ ...params, messages: [...params.messages, reply] })),
+    ],
+    [
+      'setMessagesParams() with the same fields in another order',
+      (runner, reply) =>
+        runner.setMessagesParams(({ model, ...params }) => ({
+          ...params,
+          model,
+          messages: [...params.messages, reply],
+        })),
+    ],
+    ['addTools()', (runner) => runner.addTools(tidesTool)],
+    ['setRequestOptions()', (runner) => runner.setRequestOptions({ signal: new AbortController().signal })],
+  ])('runner stops threading when the thread is gone again after %s', async (_name, change) => {
+    api.queue(
+      message('msg_a', '', { toolUseId: 'toolu_a' }),
+      THREAD_NOT_FOUND,
+      message('msg_c', '', { toolUseId: 'toolu_c' }),
+      THREAD_NOT_FOUND,
+      message('msg_e', 'Sunny.'),
+    );
+    const runner = makeRunner(api);
+
+    const iterator = runner[Symbol.asyncIterator]();
+    await iterator.next();
+    const { value } = await iterator.next();
+    change(runner, value);
+    await drain(iterator);
+
+    expect(api.threads().slice(2)).toEqual([CREATE, continueFrom('msg_c'), null]);
   });
 
   test('runner with thread false sends the full history without a thread', async () => {

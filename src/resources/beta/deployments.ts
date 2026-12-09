@@ -398,6 +398,12 @@ export interface BetaManagedAgentsDeployment {
   archived_at: string | null;
 
   /**
+   * Whether the agent can keep working and respond to messages while its tool calls
+   * run. Applies to each session created from this deployment.
+   */
+  async_tools: SessionsAPI.BetaManagedAgentsSessionAsyncTools;
+
+  /**
    * Time the deployment was created.
    */
   created_at: string;
@@ -939,6 +945,14 @@ export interface DeploymentCreateParams {
   name: string;
 
   /**
+   * Body param: Whether the agent can keep working and respond to messages while its
+   * tool calls run. Applies to each session created from this deployment. With
+   * `enabled`, the request gets a 400 if a model that the agent can use does not
+   * support async tools. Defaults to `{"type": "disabled"}`.
+   */
+  async_tools?: SessionsAPI.BetaManagedAgentsSessionAsyncToolsParams;
+
+  /**
    * Body param: Enforced spend ceiling stamped onto each session created from this
    * deployment, copied at session-creation time. Omit to leave sessions uncapped.
    * The deployment agent's model must have a public list price, or the request is
@@ -1022,6 +1036,14 @@ export interface DeploymentUpdateParams {
    * preserve. Cannot be cleared.
    */
   agent?: string | SessionsAPI.BetaManagedAgentsAgentParams;
+
+  /**
+   * Body param: Whether the agent in future sessions can keep working and respond to
+   * messages while its tool calls run. With `enabled`, the request gets a 400 if a
+   * model that the agent can use does not support async tools. Omit to preserve;
+   * cannot be null. Applies from the next run.
+   */
+  async_tools?: SessionsAPI.BetaManagedAgentsSessionAsyncToolsParams;
 
   /**
    * Body param: Spend ceiling for future sessions. Full replacement. Omit to

@@ -23,7 +23,7 @@ export class Summaries extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const analyticsSingleDayActivitySummary of client.organization.analytics.summaries.list(
-   *   { starting_date: '2019-12-27' },
+   *   { starting_date: '2026-09-01' },
    * )) {
    *   // ...
    * }

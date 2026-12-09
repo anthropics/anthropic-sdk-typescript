@@ -29,17 +29,9 @@
  * should run inside one. See {@link AgentToolContext}.
  */
 
-import * as fs from 'node:fs/promises';
-import * as fssync from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import * as cp from 'node:child_process';
-import * as crypto from 'node:crypto';
-import * as readline from 'node:readline';
-import { isUtf8 } from 'node:buffer';
-import { once } from 'node:events';
+import type { FileHandle } from 'node:fs/promises';
 import type { Socket } from 'node:net';
-import { Worker } from 'node:worker_threads';
+import type { Worker } from 'node:worker_threads';
 import type { Anthropic } from '../../client';
 import type {
   BetaBase64ImageSource,
@@ -51,6 +43,17 @@ import { AnthropicError } from '../../core/error';
 import type { BetaRunnableTool, BetaToolRunContext } from '../../lib/tools/BetaRunnableTool';
 import { ToolError } from '../../lib/tools/ToolError';
 import { betaTool } from '../../helpers/beta/json-schema';
+import {
+  buffer,
+  child_process as cp,
+  crypto,
+  events,
+  fs as fssync,
+  os,
+  path,
+  readline,
+  worker_threads,
+} from '../../internal/node';
 import { linkAbort } from '../../internal/utils/abort';
 import { AsyncQueue } from '../../internal/utils/async-queue';
 import { promiseWithResolvers } from '../../internal/utils/promise';
@@ -80,6 +83,8 @@ export {
   type MemoryDeleteMode,
   type SessionMemoryStoresOptions,
 } from './memories';
+
+const fs = fssync.promises;
 
 const BASH_OUTPUT_LIMIT = 30_000;
 const BASH_SAVED_OUTPUT_BYTES = 32 * 1024 * 1024;
@@ -272,7 +277,8 @@ export interface AgentToolContext {
  *
  * Concurrency note: `client.beta.sessions.events.toolRunner` runs a session's
  * tool calls one at a time, unless `maxConcurrentCalls` lets the calls of different
- * session threads overlap. `client.beta.messages.toolRunner` starts a turn's `tool.run` calls
+ * session threads, or of a session with async tools, overlap.
+ * `client.beta.messages.toolRunner` starts a turn's `tool.run` calls
  * without waiting for one another: together once the reply is complete or, when
  * streaming, each as its call arrives. The toolset below is safe under either model —
  * {@link betaBashTool} serializes its persistent shell internally and the FS
@@ -451,7 +457,7 @@ class BashProcess {
     if (this.closed) return;
     this.#state = 'exited';
     // A background job can hold the pipe open.
-    await Promise.race([once(this.#proc, 'close').catch(() => {}), sleep(BASH_EXIT_DRAIN_MS)]);
+    await Promise.race([events.once(this.#proc, 'close').catch(() => {}), sleep(BASH_EXIT_DRAIN_MS)]);
     this.#killGroup();
     this.#running?.done.abort();
   }
@@ -588,7 +594,7 @@ class CommandStream {
   readonly #sentinel: string;
   /** The end of the text so far, which can be the start of the sentinel. */
   #held = '';
-  #rest: { file: Promise<fs.FileHandle>; written: Promise<void>; bytes: number } | undefined;
+  #rest: { file: Promise<FileHandle>; written: Promise<void>; bytes: number } | undefined;
 
   constructor(sentinel: string) {
     this.#sentinel = sentinel;
@@ -636,7 +642,7 @@ class CommandStream {
   }
 }
 
-async function openNamelessFile(): Promise<fs.FileHandle> {
+async function openNamelessFile(): Promise<FileHandle> {
   const name = path.join(os.tmpdir(), `bash-output-${crypto.randomUUID()}`);
   const file = await fs.open(name, 'wx+', FILE_CREATE_MODE);
   await fs.rm(name, { force: true }).catch(() => {});
@@ -918,7 +924,7 @@ async function sniffMediaType(abs: string, filePath: string): Promise<MediaType 
 }
 
 function decodeUtf8(bytes: Buffer, filePath: string): string {
-  if (!isUtf8(bytes)) {
+  if (!buffer.isUtf8(bytes)) {
     throw new ToolError(
       `read: ${filePath}: not valid UTF-8 text (binary files are only supported for image/PDF extensions)`,
     );
@@ -1095,7 +1101,7 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
           );
         }
         const bytes = await fs.readFile(abs);
-        if (!isUtf8(bytes)) {
+        if (!buffer.isUtf8(bytes)) {
           throw new ToolError(`edit: ${file_path}: not valid UTF-8 text (cannot edit binary files)`);
         }
         data = bytes.toString('utf8');
@@ -1336,7 +1342,7 @@ async function runWalkGrep(
     return stat?.isFile() ? grepPath('') : walk(root, '', grepPath, stop.signal);
   };
   try {
-    await Promise.race([search(), once(stop.signal, 'abort')]);
+    await Promise.race([search(), events.once(stop.signal, 'abort')]);
     if (signal?.aborted) throw new ToolError('grep: aborted');
     if (stop.signal.aborted) {
       if (hits.length === 0) throw new ToolError(`grep: timed out after ${GREP_TIMEOUT_MS / 1000}s`);
@@ -1421,7 +1427,7 @@ function lineMatcher(re: RegExp, signal: AbortSignal): LineMatcher {
 
   const start = async (): Promise<Worker | null> => {
     try {
-      const worker = new Worker(GREP_WORKER_SOURCE, {
+      const worker = new worker_threads.Worker(GREP_WORKER_SOURCE, {
         eval: true,
         workerData: re.source,
         // keep this process's credentials and preloads out of the thread

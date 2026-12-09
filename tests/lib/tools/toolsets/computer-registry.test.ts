@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import {
   BETA_COMPUTER_MEMBER_NAME_VALUES,
   type BetaComputerToolsetConfigs,
-  type BetaResponseComputerToolUseBlock,
+  type BetaComputerToolUseBlock,
 } from '@anthropic-ai/sdk/resources/beta';
 import {
   COMPUTER_MEMBER_NAMES,
@@ -34,7 +34,7 @@ const _configsCoverMembers: [Exclude<Names, ConfigKeys>, Exclude<ConfigKeys, Nam
 void _configsCoverMembers;
 
 // The `tool_use` union and the registry name the same members: a member in one and not the other fails to compile.
-type ToolUseNames = BetaResponseComputerToolUseBlock['name'];
+type ToolUseNames = BetaComputerToolUseBlock['name'];
 const _toolUseNamesMatchList: [Exclude<ToolUseNames, Names>, Exclude<Names, ToolUseNames>] extends (
   [never, never]
 ) ?

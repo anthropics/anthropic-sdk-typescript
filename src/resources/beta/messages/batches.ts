@@ -25,6 +25,7 @@ export class Batches extends APIResource {
    * @throws {CMEKKeyDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {WorkspaceHumanReviewDisabledError}
+   * @throws {LinkedBillingRequiredError}
    * @throws {EnforcedSpendLimitReachedError}
    *
    * @example
@@ -299,9 +300,9 @@ export class Batches extends APIResource {
           attributes: { 'anthropic.message.batch.id': messageBatchID },
         }),
       })
-      ._thenUnwrap((_, props) => JSONLDecoder.fromResponse(props.response, props.controller)) as APIPromise<
-      JSONLDecoder<BetaMessageBatchIndividualResponse>
-    >;
+      ._thenUnwrap((_, props) =>
+        JSONLDecoder.fromResponse(props.response, props.controller, props.streamIdleTimeout),
+      ) as APIPromise<JSONLDecoder<BetaMessageBatchIndividualResponse>>;
   }
 }
 

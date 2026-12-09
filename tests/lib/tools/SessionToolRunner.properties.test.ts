@@ -22,6 +22,7 @@ import {
   type Call,
   type CallState,
   type Connection,
+  type CustomResultType,
   type Event,
   type FakeSession,
   type Observer,
@@ -42,7 +43,8 @@ function times<const T>(count: number, ...items: T[]): T[] {
   return Array.from({ length: count }, () => items).flat();
 }
 
-const bashArb = fc.record({
+const toolsetCallArb = fc.record({
+  name: fc.constantFrom(...times(3, 'bash'), 'read', 'write', 'edit'),
   permission: fc.constantFrom(...times(6, 'allow'), 'ask', 'deny', 'a_future_permission'),
   ms: fc.constantFrom(3_000, 0, 1_000, 10_000, 30_000, 400_000),
   abortable: fc.boolean(),
@@ -53,14 +55,19 @@ const otherCallArb = fc.constantFrom<Partial<Call>[]>(
   { name: 'other_clients_tool', custom: true },
   { name: 'other_clients_tool', permission: 'ask' },
   // The agent has no tool of this name, so the server refuses the call.
-  { name: 'lookup', custom: true, permission: 'deny' },
   { name: 'no_such_tool', custom: true, permission: 'deny' },
+  { name: 'lookup', custom: true, permission: 'deny' },
   { name: 'web_fetch', byServer: true },
   { name: 'web_search', byServer: true, permission: 'ask' },
   { name: 'lookup', byServer: true, permission: 'ask', extra: MCP },
 );
 
-type Template = Action | ['emitCalls', ThreadId] | ['confirm', string] | ['sendResult'];
+type Template =
+  | Action
+  | ['emitCalls', ThreadId]
+  | ['confirm', string]
+  | ['sendResult']
+  | ['closeCall', CustomResultType];
 
 const THREADS = [PRIMARY, PRIMARY, CHILD, CHILD, GRADER] as const;
 const PROGRESS: Template[] = [
@@ -74,6 +81,8 @@ const PROGRESS: Template[] = [
   ...times<Template>(4, ['startTurn', CHILD]),
   ...['allow', 'allow', 'deny', 'a_future_result'].map((result): Template => ['confirm', result]),
   ['sendResult'],
+  ['closeCall', 'user.custom_tool_result'],
+  ['closeCall', 'agent.tool_result'],
 ];
 const UNUSUAL_ACTIONS: Action[] = [
   ['interrupt'],
@@ -148,7 +157,7 @@ function scheduleArb(kinds: Kind[], gaps: number[]): fc.Arbitrary<Step[]> {
         weight,
       })),
     ),
-    calls: fc.array(fc.oneof(bashArb, otherCallArb), { minLength: 1, maxLength: 4 }),
+    calls: fc.array(fc.oneof(toolsetCallArb, otherCallArb), { minLength: 1, maxLength: 4 }),
     callsBack: fc.nat({ max: 4 }),
   });
   return fc
@@ -187,6 +196,8 @@ function fillIn(
       return ['confirm', id, template[1]];
     case 'sendResult':
       return ['sendResult', id];
+    case 'closeCall':
+      return ['closeCall', id, template[1] as CustomResultType];
     default:
       return template;
   }
@@ -366,8 +377,15 @@ class Oracle implements Observer {
   }
 
   #withinLimits(session: FakeSession, running: string[], id: string): boolean {
-    const threadOf = (callId: string) => session.stateOf(callId).call.thread;
-    return running.length < this.#options.maxCalls && !running.map(threadOf).includes(threadOf(id));
+    const concurrencyGroupOf = (callId: string) => {
+      const { thread, custom, name } = session.stateOf(callId).call;
+      if (!session.isAsync(thread)) return thread;
+      return custom ? callId : `${thread} ${['write', 'edit'].includes(name) ? 'files' : name}`;
+    };
+    return (
+      running.length < this.#options.maxCalls &&
+      !running.map(concurrencyGroupOf).includes(concurrencyGroupOf(id))
+    );
   }
 
   /** The calls of `running` start at the same instant, and so in any order. */
@@ -588,7 +606,7 @@ function runnable(session: FakeSession): string[] {
 
 function behindUnansweredCall(session: FakeSession, state: CallState): boolean {
   const { view } = session;
-  if (!view?.inOrder) return false;
+  if (!view?.inOrder || session.isAsync(state.call.thread)) return false;
   const events = session.log.filter((event) => view.delivered.has(event['id']));
   const ids = events.map((event) => event['id']);
   const { thread } = state.call;
@@ -656,6 +674,11 @@ const faultyScheduleArb = scheduleArb(
   ],
   [...times(4, 250, 1_000, 5_000), 30_000, 700_000],
 );
+const serverArb = fc.constantFrom(
+  ...times(2, {}, { asyncTools: 'enabled' }),
+  { asyncTools: 'disabled' },
+  { selfHosted: true },
+);
 const optionsArb = fc.record({
   maxIdleMs: fc.constantFrom(20_000, 20_000, 3_000, 0),
   maxConcurrentCalls: fc.constantFrom(1, 2, null),
@@ -663,19 +686,19 @@ const optionsArb = fc.record({
   pageSize: fc.constantFrom(8, 1_000),
   customPermissions: fc.boolean(),
   listsPending: fc.constantFrom(true, true, false),
-  selfHosted: fc.constantFrom(false, false, true),
 });
 const leaseTtlArb = fc.constantFrom(300_000, 10_000);
 
-test.prop([faultyScheduleArb, endingArb, optionsArb, leaseTtlArb], { numRuns: 300 })(
+test.prop([faultyScheduleArb, endingArb, serverArb, optionsArb, leaseTtlArb], { numRuns: 450 })(
   'the oracle finds no violation in any schedule of actions and faults',
-  async (scheduled, ending, options, leaseTtl) => {
+  async (scheduled, ending, server, options, leaseTtl) => {
     const [end] = scheduled[scheduled.length - 1]!;
     const until = end + RECOVERY_MS;
     const maxCalls = options.maxConcurrentCalls ?? Infinity;
     const oracle = new Oracle({ maxIdleMs: options.maxIdleMs, retryWindowMs: leaseTtl, until, maxCalls });
 
     const trace = await run([[0, 'setLeaseTtl', leaseTtl], ...scheduled, ...ending(end)], {
+      ...server,
       ...options,
       until,
       skipDisabled: true,
@@ -697,11 +720,11 @@ const faultlessScheduleArb = scheduleArb(
   [40_000],
 );
 
-test.prop([faultlessScheduleArb, reconnectsArb], { numRuns: 100 })(
+test.prop([faultlessScheduleArb, reconnectsArb, fc.constantFrom(undefined, 'enabled')], { numRuns: 200 })(
   'reconnects and repeated events change nothing that is observable',
-  async (steps, reconnects) => {
+  async (steps, reconnects, asyncTools) => {
     const until = steps[steps.length - 1]![0] + 500_000;
-    const options = { skipDisabled: true, maxIdleMs: 0, listsPending: false, until };
+    const options = { skipDisabled: true, maxIdleMs: 0, listsPending: false, until, asyncTools };
     const plain = await run(steps, options);
     // A queued call waits for the reconnect, which takes at most 10 seconds.
     const delaysNoCall = ([at]: Step) => plain.starts.every(([start]) => start < at || start > at + 11_000);
@@ -814,18 +837,13 @@ describe('the oracle', () => {
     ['ran a while stopping', [...requiringAction([A]), [0, 'archive']], [CONNECT, CALL_A]],
     ['ran b before an older call', requiringAction([A, B]), [CONNECT, CALL_B]],
     ['ran b, which is not waited on', requiringAction([ASK_A, B]), [CONNECT, CALL_B]],
-    [
-      'ran b, which is not waited on',
-      [...running(PRIMARY), [0, 'emitCalls', { ...A, name: 'lookup', custom: true }, B]],
-      [CONNECT, CALL_B],
-    ],
     ['has not started b', [...requiringAction([APPS_A, B]), [1_000, 'sendMessage']], [CONNECT, SLEEP_100S]],
+    ['has not started a', [...requiringAction([A]), [1_000, 'sendMessage']], [CONNECT, SLEEP_100S]],
     [
-      'has not started b',
-      [...requiringAction([{ ...DENY_A, name: 'lookup', custom: true }, B]), [1_000, 'sendMessage']],
+      'has not started a',
+      [...running(PRIMARY), [0, 'emitCalls', { ...A, name: 'lookup', custom: true }], [1_000, 'sendMessage']],
       [CONNECT, SLEEP_100S],
     ],
-    ['has not started a', [...requiringAction([A]), [1_000, 'sendMessage']], [CONNECT, SLEEP_100S]],
     ['aborted a, whose result the session accepts', requiringAction([A]), [CONNECT, ['call', 'a', true]]],
     [
       'has not aborted a',

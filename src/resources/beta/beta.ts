@@ -858,6 +858,7 @@ import {
   BetaUsage,
   BetaUserLocation,
   BetaUserMessageParam,
+  BetaWaitTool20261101,
   BetaWebFetchBlock,
   BetaWebFetchBlockParam,
   BetaWebFetchTool20250910,
@@ -905,6 +906,8 @@ import {
   BetaAuthorizationCheckUnavailableErrorDetails,
   BetaHumanReviewNotAvailableError,
   BetaHumanReviewNotAvailableErrorDetails,
+  BetaLegalAttestationRequiredError,
+  BetaLegalAttestationRequiredErrorDetails,
   BetaOrganization,
   BetaOrganizationNotEligibleError,
   BetaOrganizationNotEligibleErrorDetails,
@@ -941,6 +944,12 @@ import {
   BetaManagedAgentsSession,
   BetaManagedAgentsSessionAgent,
   BetaManagedAgentsSessionAgentUpdate,
+  BetaManagedAgentsSessionAsyncTools,
+  BetaManagedAgentsSessionAsyncToolsDisabled,
+  BetaManagedAgentsSessionAsyncToolsDisabledParams,
+  BetaManagedAgentsSessionAsyncToolsEnabled,
+  BetaManagedAgentsSessionAsyncToolsEnabledParams,
+  BetaManagedAgentsSessionAsyncToolsParams,
   BetaManagedAgentsSessionMultiagent,
   BetaManagedAgentsSessionMultiagent20261001,
   BetaManagedAgentsSessionMultiagentCoordinator,
@@ -1038,7 +1047,7 @@ import {
   VaultUpdateParams,
   Vaults,
 } from './vaults/vaults';
-import { BadRequestError, ConflictError } from '../../core/error';
+import { BadRequestError, ConflictError, PermissionDeniedError } from '../../core/error';
 
 /**
  * Anthropic has not approved customer-managed encryption keys for the
@@ -1051,6 +1060,30 @@ export class BetaCMEKNotApprovedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaCMEKNotApprovedError';
+}
+
+/**
+ * The request is not supported for an organization that may use customer-managed
+ * encryption keys.
+ */
+export class BetaCMEKNotRuledOutError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_ruled_out';
+  declare readonly details: BetaCMEKNotRuledOutErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKNotRuledOutError';
+}
+
+/**
+ * The request is not supported for an organization that uses customer-managed
+ * encryption keys.
+ */
+export class BetaCMEKOperationUnsupportedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_operation_unsupported';
+  declare readonly details: BetaCMEKOperationUnsupportedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKOperationUnsupportedError';
 }
 
 /**
@@ -1148,6 +1181,29 @@ export class BetaUnsupportedCharsetError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaUnsupportedCharsetError';
+}
+
+/**
+ * The organization's IP allowlist is enforced, and the request came from an
+ * address outside it or from an unknown address.
+ */
+export class BetaIPNotInAllowedRangeError extends PermissionDeniedError {
+  declare readonly errorCode: 'ip_not_in_allowed_range';
+  declare readonly details: BetaIPNotInAllowedRangeErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaIPNotInAllowedRangeError';
+}
+
+/**
+ * Remote sessions are not enabled for the organization.
+ */
+export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'remote_sessions_not_enabled';
+  declare readonly details: BetaRemoteSessionsNotEnabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRemoteSessionsNotEnabledError';
 }
 
 /**
@@ -1257,7 +1313,9 @@ export type AnthropicBeta =
   | 'skills-2025-10-02'
   | 'cache-diagnosis-2026-04-07'
   | 'ce-user-management-2026-07-13'
+  | 'admin-ip-allowlist-2026-10-22'
   | 'ce-claude-code-managed-settings-2026-10-06'
+  | 'ce-connectors-2026-09-16'
   | 'efs-2026-10-01'
   | 'google-managed-data-controls-2026-09-01'
   | 'platform-efs-attestation-2026-11-05'
@@ -1309,6 +1367,22 @@ export interface BetaBillingErrorObject {
  */
 export interface BetaCMEKNotApprovedErrorDetails {
   error_code: 'cmek_not_approved';
+}
+
+/**
+ * The request is not supported for an organization that may use customer-managed
+ * encryption keys.
+ */
+export interface BetaCMEKNotRuledOutErrorDetails {
+  error_code: 'cmek_not_ruled_out';
+}
+
+/**
+ * The request is not supported for an organization that uses customer-managed
+ * encryption keys.
+ */
+export interface BetaCMEKOperationUnsupportedErrorDetails {
+  error_code: 'cmek_operation_unsupported';
 }
 
 export type BetaCurrency = 'USD';
@@ -1388,6 +1462,14 @@ export interface BetaInvalidRequestErrorObject {
    * The broad category of the error.
    */
   type: 'invalid_request_error';
+}
+
+/**
+ * The organization's IP allowlist is enforced, and the request came from an
+ * address outside it or from an unknown address.
+ */
+export interface BetaIPNotInAllowedRangeErrorDetails {
+  error_code: 'ip_not_in_allowed_range';
 }
 
 /**
@@ -1478,6 +1560,13 @@ export interface BetaRegionNotSupportedErrorDetails {
 }
 
 /**
+ * Remote sessions are not enabled for the organization.
+ */
+export interface BetaRemoteSessionsNotEnabledErrorDetails {
+  error_code: 'remote_sessions_not_enabled';
+}
+
+/**
  * The request body did not finish arriving in time, so nothing was done. Send a
  * smaller body, or send it over a faster connection.
  */
@@ -1560,6 +1649,8 @@ export type BetaPermissionError = BetaPermissionErrorObject;
 export type BetaRateLimitError = BetaRateLimitErrorObject;
 
 Beta.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
+Beta.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
+Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -1568,6 +1659,8 @@ Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
 Beta.Models = Models;
@@ -1595,6 +1688,7 @@ Beta.Compliance = Compliance;
 Beta.Organization = Organization;
 Beta.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Beta.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Beta.BetaLegalAttestationRequiredError = BetaLegalAttestationRequiredError;
 Beta.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
 Beta.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
 Beta.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
@@ -1603,6 +1697,8 @@ Beta.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableE
 export declare namespace Beta {
   export {
     BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
+    BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
+    BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -1611,6 +1707,8 @@ export declare namespace Beta {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -1618,6 +1716,8 @@ export declare namespace Beta {
     type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
+    type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
+    type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,
@@ -1627,6 +1727,7 @@ export declare namespace Beta {
     type BetaGCPProjectControlledByAnotherOrganizationErrorDetails as BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
+    type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
@@ -1634,6 +1735,7 @@ export declare namespace Beta {
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
     type BetaRateLimitErrorObject as BetaRateLimitErrorObject,
     type BetaRegionNotSupportedErrorDetails as BetaRegionNotSupportedErrorDetails,
+    type BetaRemoteSessionsNotEnabledErrorDetails as BetaRemoteSessionsNotEnabledErrorDetails,
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
@@ -2082,6 +2184,7 @@ export declare namespace Beta {
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
     type BetaUserMessageParam as BetaUserMessageParam,
+    type BetaWaitTool20261101 as BetaWaitTool20261101,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,
@@ -2354,6 +2457,12 @@ export declare namespace Beta {
     type BetaManagedAgentsSession as BetaManagedAgentsSession,
     type BetaManagedAgentsSessionAgent as BetaManagedAgentsSessionAgent,
     type BetaManagedAgentsSessionAgentUpdate as BetaManagedAgentsSessionAgentUpdate,
+    type BetaManagedAgentsSessionAsyncTools as BetaManagedAgentsSessionAsyncTools,
+    type BetaManagedAgentsSessionAsyncToolsDisabled as BetaManagedAgentsSessionAsyncToolsDisabled,
+    type BetaManagedAgentsSessionAsyncToolsDisabledParams as BetaManagedAgentsSessionAsyncToolsDisabledParams,
+    type BetaManagedAgentsSessionAsyncToolsEnabled as BetaManagedAgentsSessionAsyncToolsEnabled,
+    type BetaManagedAgentsSessionAsyncToolsEnabledParams as BetaManagedAgentsSessionAsyncToolsEnabledParams,
+    type BetaManagedAgentsSessionAsyncToolsParams as BetaManagedAgentsSessionAsyncToolsParams,
     type BetaManagedAgentsSessionMultiagent as BetaManagedAgentsSessionMultiagent,
     type BetaManagedAgentsSessionMultiagentCoordinator as BetaManagedAgentsSessionMultiagentCoordinator,
     type BetaManagedAgentsSessionMultiagentSubagents as BetaManagedAgentsSessionMultiagentSubagents,
@@ -2675,6 +2784,7 @@ export declare namespace Beta {
     Organization as Organization,
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaLegalAttestationRequiredError as BetaLegalAttestationRequiredError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
     BetaReportPageTooLargeError as BetaReportPageTooLargeError,
     BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
@@ -2682,6 +2792,7 @@ export declare namespace Beta {
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
     type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaLegalAttestationRequiredErrorDetails as BetaLegalAttestationRequiredErrorDetails,
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,

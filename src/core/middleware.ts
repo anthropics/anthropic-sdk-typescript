@@ -5,6 +5,7 @@ import { addResponseIDs } from '../internal/parse';
 import type { FinalRequestOptions } from '../internal/request-options';
 import { defaultLogger, loggerFor, type Logger } from '../internal/utils/log';
 import type { APIRequest } from './api';
+import { APIPromise } from './api-promise';
 import { AnthropicError, APIConnectionError, RetryableError } from './error';
 import { Stream } from './streaming';
 
@@ -80,6 +81,11 @@ export interface MiddlewareContext {
    * ```
    */
   parse<T = unknown>(response: Response): Promise<T>;
+
+  /**
+   * @internal Sends `request` through `next` as an API call of its own, with the client's timeout, retries and errors.
+   */
+  _request?: <T>(request: APIRequest, next: MiddlewareNext) => APIPromise<T>;
 }
 
 /**
@@ -246,6 +252,35 @@ function createMiddlewareContext(
 }
 
 /**
+ * Implements `MiddlewareContext._request`. Headers that still have the value in `built`, such as credentials, are
+ * renewed for each attempt.
+ */
+function requestThroughNext<T>(
+  client: BaseAnthropic,
+  options: FinalRequestOptions,
+  built: Headers,
+  request: APIRequest,
+  next: MiddlewareNext,
+): APIPromise<T> {
+  const send: Middleware = (attempt) => {
+    const headers = new Headers(request.headers);
+    attempt.headers.forEach((value, name) => {
+      if (headers.get(name) === built.get(name)) headers.set(name, value);
+    });
+    return next({ ...request, headers, signal: attempt.signal ?? null });
+  };
+  const props = client['makeRequest'](
+    { ...options, body: undefined, signal: request.signal, __middleware: [send] },
+    null,
+    undefined,
+  );
+  return new APIPromise(
+    client,
+    props.then((props) => ({ ...props, options: { ...props.options, __span: undefined } })),
+  );
+}
+
+/**
  * Mirrors the client's own response parsing (`defaultParseResponse` in
  * `internal/parse.ts`), reading through a clone so the body stays available
  * to the rest of the chain and the client itself.
@@ -306,12 +341,19 @@ export function applyMiddleware(
   // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
   let next: MiddlewareNext = async ({ url, ...init }) => fetchFn.call(undefined, url, init);
 
+  let built: Headers;
   const ctx = createMiddlewareContext(options, client);
+  if (client && options) {
+    ctx._request = (request, next) => requestThroughNext(client, options, built, request, next);
+  }
   for (let i = middleware.length - 1; i >= 0; i--) {
     const mw = middleware[i]!;
     const nextInner = next;
     next = async (request) => mw(request, nextInner, ctx);
   }
 
-  return next;
+  return async (request) => {
+    built = new Headers(request.headers);
+    return next(request);
+  };
 }

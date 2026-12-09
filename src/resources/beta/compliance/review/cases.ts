@@ -170,9 +170,10 @@ export interface BetaComplianceReviewCase {
   created_at: string;
 
   /**
-   * The action that Anthropic took before it sent the case. Null when it took none.
+   * The action that Anthropic took before it sent the case. Null when none of this
+   * field's types applied to the case at that time.
    */
-  enforcement_action: BetaComplianceReviewEnforcementAction | null;
+  enforcement_action: BetaComplianceReviewRefusalAction | null;
 
   /**
    * The UUID of the organization that sent the flagged messages, which the case
@@ -278,17 +279,6 @@ export type BetaComplianceReviewCaseStatusFilter = 'open' | 'closed';
 export type BetaComplianceReviewDetermination = 'violation' | 'no_violation';
 
 /**
- * An action that Anthropic took on the flagged traffic.
- */
-export interface BetaComplianceReviewEnforcementAction {
-  /**
-   * The kind of action. New values can appear, so accept a value that you don't
-   * know.
-   */
-  type: string;
-}
-
-/**
  * Anthropic's label for why messages were flagged. `radnuc` is radiological or
  * nuclear weapons, `cgw` is conventional weapons, `mgw` is military-grade weapons
  * systems, `io` is influence operations, and `frontier_llm` is use of the model to
@@ -317,6 +307,13 @@ export type BetaComplianceReviewPolicyCategory =
   | 'benign'
   | 'other'
   | 'undetermined';
+
+/**
+ * At least one listed message ended in a refusal.
+ */
+export interface BetaComplianceReviewRefusalAction {
+  type: 'refusal';
+}
 
 /**
  * One flagged message of a review case.
@@ -504,8 +501,8 @@ export declare namespace Cases {
     type BetaComplianceReviewCaseStatus as BetaComplianceReviewCaseStatus,
     type BetaComplianceReviewCaseStatusFilter as BetaComplianceReviewCaseStatusFilter,
     type BetaComplianceReviewDetermination as BetaComplianceReviewDetermination,
-    type BetaComplianceReviewEnforcementAction as BetaComplianceReviewEnforcementAction,
     type BetaComplianceReviewPolicyCategory as BetaComplianceReviewPolicyCategory,
+    type BetaComplianceReviewRefusalAction as BetaComplianceReviewRefusalAction,
     type BetaComplianceReviewTranscript as BetaComplianceReviewTranscript,
     type BetaComplianceReviewVerdictParam as BetaComplianceReviewVerdictParam,
     type BetaComplianceReviewViolatedPolicyCategory as BetaComplianceReviewViolatedPolicyCategory,

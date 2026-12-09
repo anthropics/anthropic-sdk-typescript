@@ -26,6 +26,21 @@ import {
   ComplianceSettingUpdateParams,
   ComplianceSettings,
 } from './compliance-settings';
+import * as ConnectorRequestBlocksAPI from './connector-request-blocks';
+import {
+  BetaBlockNotRecordedError,
+  BetaBlockNotRecordedErrorDetails,
+  BetaBlockNotRemovedError,
+  BetaBlockNotRemovedErrorDetails,
+  BetaConnectorRequestBlock,
+  BetaConnectorRequestBlocksPageCursor,
+  BetaDeletedConnectorRequestBlock,
+  ConnectorRequestBlockDeleteParams,
+  ConnectorRequestBlockListParams,
+  ConnectorRequestBlockRetrieveParams,
+  ConnectorRequestBlockSetParams,
+  ConnectorRequestBlocks,
+} from './connector-request-blocks';
 import * as ExternalKeysAPI from './external-keys';
 import {
   BetaAWSExternalKeyConfig,
@@ -102,6 +117,37 @@ import {
   InviteListParams,
   Invites,
 } from './invites';
+import * as IPAllowlistAPI from './ip-allowlist';
+import {
+  BetaIPAllowlist,
+  BetaIPAllowlistAdminAccess,
+  BetaIPAllowlistAdminAccessAnyAddress,
+  BetaIPAllowlistAdminAccessListedAddressesOnly,
+  BetaIPAllowlistBusyError,
+  BetaIPAllowlistBusyErrorDetails,
+  BetaIPAllowlistCannotRemoveLastRangeError,
+  BetaIPAllowlistCannotRemoveLastRangeErrorDetails,
+  BetaIPAllowlistChangesDisabledError,
+  BetaIPAllowlistChangesDisabledErrorDetails,
+  BetaIPAllowlistDuplicateRangeError,
+  BetaIPAllowlistDuplicateRangeErrorDetails,
+  BetaIPAllowlistEnforcement,
+  BetaIPAllowlistEnforcementDisabled,
+  BetaIPAllowlistEnforcementEnabled,
+  BetaIPAllowlistRangeTooBroadError,
+  BetaIPAllowlistRangeTooBroadErrorDetails,
+  BetaIPAllowlistTooManyChangesError,
+  BetaIPAllowlistTooManyChangesErrorDetails,
+  BetaIPAllowlistTooManyRangesError,
+  BetaIPAllowlistTooManyRangesErrorDetails,
+  BetaIPAllowlistVersionMismatchError,
+  BetaIPAllowlistVersionMismatchErrorDetails,
+  BetaIPAllowlistWouldLockOutError,
+  BetaIPAllowlistWouldLockOutErrorDetails,
+  IPAllowlist,
+  IPAllowlistRetrieveParams,
+  IPAllowlistUpdateParams,
+} from './ip-allowlist';
 import * as PluginMarketplacesAPI from './plugin-marketplaces';
 import {
   BetaPluginMarketplace,
@@ -297,6 +343,18 @@ import {
   BetaComplianceConfigurationRestrictedErrorDetails,
   BetaOrganizationLevelScopedAPIKeyRequiredError,
   BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+  BetaPluginLimitExceededError,
+  BetaPluginLimitExceededErrorDetails,
+  BetaPluginNotAvailableError,
+  BetaPluginNotAvailableErrorDetails,
+  BetaRepositoryLimitExceededError,
+  BetaRepositoryLimitExceededErrorDetails,
+  BetaRepositoryNotAvailableError,
+  BetaRepositoryNotAvailableErrorDetails,
+  BetaRepositoryReadOnlyError,
+  BetaRepositoryReadOnlyErrorDetails,
+  BetaRepositoryRenamedError,
+  BetaRepositoryRenamedErrorDetails,
   BetaSlackChannelSetUpEnvironmentNotFoundError,
   BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
   BetaSlackChannelSetUpSettingsConflictError,
@@ -305,6 +363,45 @@ import {
   BetaSlackChannelSetUpSettingsRefusedErrorDetails,
   ClaudeTag,
 } from './claude-tag/claude-tag';
+import * as ConnectorRequestsAPI from './connector-requests/connector-requests';
+import {
+  BetaConnectorRequest,
+  BetaConnectorRequestApprovedError,
+  BetaConnectorRequestApprovedErrorDetails,
+  BetaConnectorRequestDeniedError,
+  BetaConnectorRequestDeniedErrorDetails,
+  BetaConnectorRequestResolvedBy,
+  BetaConnectorRequestStatus,
+  BetaConnectorRequestsPageCursor,
+  BetaTooManyConnectorRequestsError,
+  BetaTooManyConnectorRequestsErrorDetails,
+  ConnectorRequestApproveParams,
+  ConnectorRequestDenyParams,
+  ConnectorRequestListParams,
+  ConnectorRequestRetrieveParams,
+  ConnectorRequests,
+} from './connector-requests/connector-requests';
+import * as ConnectorsAPI from './connectors/connectors';
+import {
+  BetaConnector,
+  BetaConnectorAPIActor,
+  BetaConnectorPreviouslyRemovedError,
+  BetaConnectorPreviouslyRemovedErrorDetails,
+  BetaConnectorRequiresSetupError,
+  BetaConnectorRequiresSetupErrorDetails,
+  BetaConnectorSystemActor,
+  BetaConnectorToolPolicy,
+  BetaConnectorUnavailableError,
+  BetaConnectorUnavailableErrorDetails,
+  BetaConnectorUserActor,
+  BetaConnectorsPageCursor,
+  BetaDirectoryConnector,
+  BetaTooManyConnectorsError,
+  BetaTooManyConnectorsErrorDetails,
+  ConnectorListParams,
+  ConnectorRetrieveParams,
+  Connectors,
+} from './connectors/connectors';
 import * as FederationAPI from './federation/federation';
 import { Federation } from './federation/federation';
 import * as PluginsAPI from './plugins/plugins';
@@ -502,6 +599,19 @@ export class BetaHumanReviewNotAvailableError extends BadRequestError {
 }
 
 /**
+ * The organization must accept legal terms each time it enables a connector, which
+ * only a signed-in owner can do, so the connector cannot be enabled through this
+ * API. An owner who enables it in claude.ai approves the Connector Request.
+ */
+export class BetaLegalAttestationRequiredError extends BadRequestError {
+  declare readonly errorCode: 'legal_attestation_required';
+  declare readonly details: BetaLegalAttestationRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaLegalAttestationRequiredError';
+}
+
+/**
  * The feature isn't offered to this organization. The error's `message` names the
  * kind of organization or, when it names none, says to contact your Anthropic
  * account team.
@@ -565,6 +675,7 @@ export class Organization extends APIResource {
   complianceSettings: ComplianceSettingsAPI.ComplianceSettings = new ComplianceSettingsAPI.ComplianceSettings(
     this._client,
   );
+  ipAllowlist: IPAllowlistAPI.IPAllowlist = new IPAllowlistAPI.IPAllowlist(this._client);
   analytics: AnalyticsAPI.Analytics = new AnalyticsAPI.Analytics(this._client);
   spendLimits: SpendLimitsAPI.SpendLimits = new SpendLimitsAPI.SpendLimits(this._client);
   rbacGroups: RBACGroupsAPI.RBACGroups = new RBACGroupsAPI.RBACGroups(this._client);
@@ -573,6 +684,12 @@ export class Organization extends APIResource {
   pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
     this._client,
   );
+  connectors: ConnectorsAPI.Connectors = new ConnectorsAPI.Connectors(this._client);
+  connectorRequests: ConnectorRequestsAPI.ConnectorRequests = new ConnectorRequestsAPI.ConnectorRequests(
+    this._client,
+  );
+  connectorRequestBlocks: ConnectorRequestBlocksAPI.ConnectorRequestBlocks =
+    new ConnectorRequestBlocksAPI.ConnectorRequestBlocks(this._client);
   telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
     new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
   webhooks: WebhooksAPI.Webhooks = new WebhooksAPI.Webhooks(this._client);
@@ -628,6 +745,15 @@ export interface BetaAuthorizationCheckUnavailableErrorDetails {
  */
 export interface BetaHumanReviewNotAvailableErrorDetails {
   error_code: 'human_review_not_available';
+}
+
+/**
+ * The organization must accept legal terms each time it enables a connector, which
+ * only a signed-in owner can do, so the connector cannot be enabled through this
+ * API. An owner who enables it in claude.ai approves the Connector Request.
+ */
+export interface BetaLegalAttestationRequiredErrorDetails {
+  error_code: 'legal_attestation_required';
 }
 
 export interface BetaOrganization {
@@ -687,6 +813,7 @@ export interface BetaTooManyReportGroupsErrorDetails {
 
 Organization.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Organization.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Organization.BetaLegalAttestationRequiredError = BetaLegalAttestationRequiredError;
 Organization.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
 Organization.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
 Organization.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
@@ -725,6 +852,16 @@ Organization.BetaTranscriptsStorageRequiredError = BetaTranscriptsStorageRequire
 Organization.BetaWorkspaceChangedConcurrentlyError = BetaWorkspaceChangedConcurrentlyError;
 Organization.RateLimits = RateLimits;
 Organization.ComplianceSettings = ComplianceSettings;
+Organization.IPAllowlist = IPAllowlist;
+Organization.BetaIPAllowlistCannotRemoveLastRangeError = BetaIPAllowlistCannotRemoveLastRangeError;
+Organization.BetaIPAllowlistDuplicateRangeError = BetaIPAllowlistDuplicateRangeError;
+Organization.BetaIPAllowlistRangeTooBroadError = BetaIPAllowlistRangeTooBroadError;
+Organization.BetaIPAllowlistTooManyChangesError = BetaIPAllowlistTooManyChangesError;
+Organization.BetaIPAllowlistTooManyRangesError = BetaIPAllowlistTooManyRangesError;
+Organization.BetaIPAllowlistWouldLockOutError = BetaIPAllowlistWouldLockOutError;
+Organization.BetaIPAllowlistChangesDisabledError = BetaIPAllowlistChangesDisabledError;
+Organization.BetaIPAllowlistBusyError = BetaIPAllowlistBusyError;
+Organization.BetaIPAllowlistVersionMismatchError = BetaIPAllowlistVersionMismatchError;
 Organization.Analytics = Analytics;
 Organization.SpendLimits = SpendLimits;
 Organization.BetaSpendLimitsAdminAPIWritesNotEnabledError = BetaSpendLimitsAdminAPIWritesNotEnabledError;
@@ -738,12 +875,30 @@ Organization.BetaScanPendingError = BetaScanPendingError;
 Organization.BetaSkillNameTakenError = BetaSkillNameTakenError;
 Organization.BetaRegistrationPendingError = BetaRegistrationPendingError;
 Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.Connectors = Connectors;
+Organization.BetaConnectorPreviouslyRemovedError = BetaConnectorPreviouslyRemovedError;
+Organization.BetaConnectorRequiresSetupError = BetaConnectorRequiresSetupError;
+Organization.BetaConnectorUnavailableError = BetaConnectorUnavailableError;
+Organization.BetaTooManyConnectorsError = BetaTooManyConnectorsError;
+Organization.ConnectorRequests = ConnectorRequests;
+Organization.BetaConnectorRequestApprovedError = BetaConnectorRequestApprovedError;
+Organization.BetaConnectorRequestDeniedError = BetaConnectorRequestDeniedError;
+Organization.BetaTooManyConnectorRequestsError = BetaTooManyConnectorRequestsError;
+Organization.ConnectorRequestBlocks = ConnectorRequestBlocks;
+Organization.BetaBlockNotRecordedError = BetaBlockNotRecordedError;
+Organization.BetaBlockNotRemovedError = BetaBlockNotRemovedError;
 Organization.TelemetryDestinations = TelemetryDestinations;
 Organization.Webhooks = Webhooks;
 Organization.ClaudeCode = ClaudeCode;
 Organization.ClaudeTag = ClaudeTag;
 Organization.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
 Organization.BetaBundleOnCallError = BetaBundleOnCallError;
+Organization.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
+Organization.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
+Organization.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
+Organization.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
+Organization.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
+Organization.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
 Organization.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 Organization.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
 Organization.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
@@ -756,6 +911,7 @@ export declare namespace Organization {
   export {
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaLegalAttestationRequiredError as BetaLegalAttestationRequiredError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
     BetaReportPageTooLargeError as BetaReportPageTooLargeError,
     BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
@@ -763,6 +919,7 @@ export declare namespace Organization {
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
     type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaLegalAttestationRequiredErrorDetails as BetaLegalAttestationRequiredErrorDetails,
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,
@@ -962,6 +1119,37 @@ export declare namespace Organization {
   };
 
   export {
+    IPAllowlist as IPAllowlist,
+    BetaIPAllowlistCannotRemoveLastRangeError as BetaIPAllowlistCannotRemoveLastRangeError,
+    BetaIPAllowlistDuplicateRangeError as BetaIPAllowlistDuplicateRangeError,
+    BetaIPAllowlistRangeTooBroadError as BetaIPAllowlistRangeTooBroadError,
+    BetaIPAllowlistTooManyChangesError as BetaIPAllowlistTooManyChangesError,
+    BetaIPAllowlistTooManyRangesError as BetaIPAllowlistTooManyRangesError,
+    BetaIPAllowlistWouldLockOutError as BetaIPAllowlistWouldLockOutError,
+    BetaIPAllowlistChangesDisabledError as BetaIPAllowlistChangesDisabledError,
+    BetaIPAllowlistBusyError as BetaIPAllowlistBusyError,
+    BetaIPAllowlistVersionMismatchError as BetaIPAllowlistVersionMismatchError,
+    type BetaIPAllowlist as BetaIPAllowlist,
+    type BetaIPAllowlistAdminAccess as BetaIPAllowlistAdminAccess,
+    type BetaIPAllowlistAdminAccessAnyAddress as BetaIPAllowlistAdminAccessAnyAddress,
+    type BetaIPAllowlistAdminAccessListedAddressesOnly as BetaIPAllowlistAdminAccessListedAddressesOnly,
+    type BetaIPAllowlistBusyErrorDetails as BetaIPAllowlistBusyErrorDetails,
+    type BetaIPAllowlistCannotRemoveLastRangeErrorDetails as BetaIPAllowlistCannotRemoveLastRangeErrorDetails,
+    type BetaIPAllowlistChangesDisabledErrorDetails as BetaIPAllowlistChangesDisabledErrorDetails,
+    type BetaIPAllowlistDuplicateRangeErrorDetails as BetaIPAllowlistDuplicateRangeErrorDetails,
+    type BetaIPAllowlistEnforcement as BetaIPAllowlistEnforcement,
+    type BetaIPAllowlistEnforcementDisabled as BetaIPAllowlistEnforcementDisabled,
+    type BetaIPAllowlistEnforcementEnabled as BetaIPAllowlistEnforcementEnabled,
+    type BetaIPAllowlistRangeTooBroadErrorDetails as BetaIPAllowlistRangeTooBroadErrorDetails,
+    type BetaIPAllowlistTooManyChangesErrorDetails as BetaIPAllowlistTooManyChangesErrorDetails,
+    type BetaIPAllowlistTooManyRangesErrorDetails as BetaIPAllowlistTooManyRangesErrorDetails,
+    type BetaIPAllowlistVersionMismatchErrorDetails as BetaIPAllowlistVersionMismatchErrorDetails,
+    type BetaIPAllowlistWouldLockOutErrorDetails as BetaIPAllowlistWouldLockOutErrorDetails,
+    type IPAllowlistRetrieveParams as IPAllowlistRetrieveParams,
+    type IPAllowlistUpdateParams as IPAllowlistUpdateParams,
+  };
+
+  export {
     Analytics as Analytics,
     type BetaAnalyticsActor as BetaAnalyticsActor,
     type BetaAnalyticsActorType as BetaAnalyticsActorType,
@@ -1142,6 +1330,60 @@ export declare namespace Organization {
   };
 
   export {
+    Connectors as Connectors,
+    BetaConnectorPreviouslyRemovedError as BetaConnectorPreviouslyRemovedError,
+    BetaConnectorRequiresSetupError as BetaConnectorRequiresSetupError,
+    BetaConnectorUnavailableError as BetaConnectorUnavailableError,
+    BetaTooManyConnectorsError as BetaTooManyConnectorsError,
+    type BetaConnector as BetaConnector,
+    type BetaConnectorAPIActor as BetaConnectorAPIActor,
+    type BetaConnectorPreviouslyRemovedErrorDetails as BetaConnectorPreviouslyRemovedErrorDetails,
+    type BetaConnectorRequiresSetupErrorDetails as BetaConnectorRequiresSetupErrorDetails,
+    type BetaConnectorSystemActor as BetaConnectorSystemActor,
+    type BetaConnectorToolPolicy as BetaConnectorToolPolicy,
+    type BetaConnectorUnavailableErrorDetails as BetaConnectorUnavailableErrorDetails,
+    type BetaConnectorUserActor as BetaConnectorUserActor,
+    type BetaDirectoryConnector as BetaDirectoryConnector,
+    type BetaTooManyConnectorsErrorDetails as BetaTooManyConnectorsErrorDetails,
+    type BetaConnectorsPageCursor as BetaConnectorsPageCursor,
+    type ConnectorRetrieveParams as ConnectorRetrieveParams,
+    type ConnectorListParams as ConnectorListParams,
+  };
+
+  export {
+    ConnectorRequests as ConnectorRequests,
+    BetaConnectorRequestApprovedError as BetaConnectorRequestApprovedError,
+    BetaConnectorRequestDeniedError as BetaConnectorRequestDeniedError,
+    BetaTooManyConnectorRequestsError as BetaTooManyConnectorRequestsError,
+    type BetaConnectorRequest as BetaConnectorRequest,
+    type BetaConnectorRequestApprovedErrorDetails as BetaConnectorRequestApprovedErrorDetails,
+    type BetaConnectorRequestDeniedErrorDetails as BetaConnectorRequestDeniedErrorDetails,
+    type BetaConnectorRequestResolvedBy as BetaConnectorRequestResolvedBy,
+    type BetaConnectorRequestStatus as BetaConnectorRequestStatus,
+    type BetaTooManyConnectorRequestsErrorDetails as BetaTooManyConnectorRequestsErrorDetails,
+    type BetaConnectorRequestsPageCursor as BetaConnectorRequestsPageCursor,
+    type ConnectorRequestRetrieveParams as ConnectorRequestRetrieveParams,
+    type ConnectorRequestListParams as ConnectorRequestListParams,
+    type ConnectorRequestApproveParams as ConnectorRequestApproveParams,
+    type ConnectorRequestDenyParams as ConnectorRequestDenyParams,
+  };
+
+  export {
+    ConnectorRequestBlocks as ConnectorRequestBlocks,
+    BetaBlockNotRecordedError as BetaBlockNotRecordedError,
+    BetaBlockNotRemovedError as BetaBlockNotRemovedError,
+    type BetaBlockNotRecordedErrorDetails as BetaBlockNotRecordedErrorDetails,
+    type BetaBlockNotRemovedErrorDetails as BetaBlockNotRemovedErrorDetails,
+    type BetaConnectorRequestBlock as BetaConnectorRequestBlock,
+    type BetaDeletedConnectorRequestBlock as BetaDeletedConnectorRequestBlock,
+    type BetaConnectorRequestBlocksPageCursor as BetaConnectorRequestBlocksPageCursor,
+    type ConnectorRequestBlockRetrieveParams as ConnectorRequestBlockRetrieveParams,
+    type ConnectorRequestBlockListParams as ConnectorRequestBlockListParams,
+    type ConnectorRequestBlockDeleteParams as ConnectorRequestBlockDeleteParams,
+    type ConnectorRequestBlockSetParams as ConnectorRequestBlockSetParams,
+  };
+
+  export {
     TelemetryDestinations as TelemetryDestinations,
     type BetaDeletedTelemetryDestination as BetaDeletedTelemetryDestination,
     type BetaTelemetryDestination as BetaTelemetryDestination,
@@ -1203,6 +1445,12 @@ export declare namespace Organization {
     ClaudeTag as ClaudeTag,
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
     BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaPluginLimitExceededError as BetaPluginLimitExceededError,
+    BetaPluginNotAvailableError as BetaPluginNotAvailableError,
+    BetaRepositoryLimitExceededError as BetaRepositoryLimitExceededError,
+    BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
+    BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
+    BetaRepositoryRenamedError as BetaRepositoryRenamedError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
@@ -1238,6 +1486,12 @@ export declare namespace Organization {
     type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
     type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
     type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+    type BetaPluginLimitExceededErrorDetails as BetaPluginLimitExceededErrorDetails,
+    type BetaPluginNotAvailableErrorDetails as BetaPluginNotAvailableErrorDetails,
+    type BetaRepositoryLimitExceededErrorDetails as BetaRepositoryLimitExceededErrorDetails,
+    type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
+    type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
+    type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,

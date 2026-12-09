@@ -18,6 +18,8 @@ import {
 } from './api-keys';
 import * as ComplianceSettingsAPI from './compliance-settings';
 import {
+  ComplianceAPIInUseError,
+  ComplianceAPIInUseErrorDetails,
   ComplianceSettingUpdateParams,
   ComplianceSettings,
   ComplianceSettingsState,
@@ -203,6 +205,8 @@ import {
 import * as WorkspacesAPI from './workspaces/workspaces';
 import {
   AllowedInferenceGeo,
+  BAAConfirmationRequiredError,
+  BAAConfirmationRequiredErrorDetails,
   DataResidency,
   DataResidencyCreateConfig,
   DataResidencyUpdateConfig,
@@ -440,6 +444,7 @@ Organization.ServiceAccounts = ServiceAccounts;
 Organization.Users = Users;
 Organization.CannotRemoveLastMemberError = CannotRemoveLastMemberError;
 Organization.Workspaces = Workspaces;
+Organization.BAAConfirmationRequiredError = BAAConfirmationRequiredError;
 Organization.KeyProfileMismatchError = KeyProfileMismatchError;
 Organization.StorageProfileMismatchError = StorageProfileMismatchError;
 Organization.UserProfileClearedError = UserProfileClearedError;
@@ -449,6 +454,7 @@ Organization.StorageAttachedDuringArchiveError = StorageAttachedDuringArchiveErr
 Organization.WorkspaceCreatedIncompleteError = WorkspaceCreatedIncompleteError;
 Organization.RateLimits = RateLimits;
 Organization.ComplianceSettings = ComplianceSettings;
+Organization.ComplianceAPIInUseError = ComplianceAPIInUseError;
 Organization.Analytics = Analytics;
 Organization.SpendLimits = SpendLimits;
 Organization.RBACGroups = RBACGroups;
@@ -556,6 +562,7 @@ export declare namespace Organization {
 
   export {
     Workspaces as Workspaces,
+    BAAConfirmationRequiredError as BAAConfirmationRequiredError,
     KeyProfileMismatchError as KeyProfileMismatchError,
     StorageProfileMismatchError as StorageProfileMismatchError,
     UserProfileClearedError as UserProfileClearedError,
@@ -564,6 +571,7 @@ export declare namespace Organization {
     StorageAttachedDuringArchiveError as StorageAttachedDuringArchiveError,
     WorkspaceCreatedIncompleteError as WorkspaceCreatedIncompleteError,
     type AllowedInferenceGeo as AllowedInferenceGeo,
+    type BAAConfirmationRequiredErrorDetails as BAAConfirmationRequiredErrorDetails,
     type DataResidency as DataResidency,
     type DataResidencyCreateConfig as DataResidencyCreateConfig,
     type DataResidencyUpdateConfig as DataResidencyUpdateConfig,
@@ -601,6 +609,8 @@ export declare namespace Organization {
 
   export {
     ComplianceSettings as ComplianceSettings,
+    ComplianceAPIInUseError as ComplianceAPIInUseError,
+    type ComplianceAPIInUseErrorDetails as ComplianceAPIInUseErrorDetails,
     type ComplianceSettingsState as ComplianceSettingsState,
     type ComplianceSettingsStateDisabled as ComplianceSettingsStateDisabled,
     type ComplianceSettingsStateDisabledParam as ComplianceSettingsStateDisabledParam,

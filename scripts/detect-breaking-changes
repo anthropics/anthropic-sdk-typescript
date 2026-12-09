@@ -109,6 +109,7 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/workspaces/service-accounts.test.ts
 	tests/api-resources/beta/organization/rate-limits.test.ts
 	tests/api-resources/beta/organization/compliance-settings.test.ts
+	tests/api-resources/beta/organization/ip-allowlist.test.ts
 	tests/api-resources/beta/organization/analytics/analytics.test.ts
 	tests/api-resources/beta/organization/analytics/summaries.test.ts
 	tests/api-resources/beta/organization/analytics/users.test.ts
@@ -138,6 +139,11 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/plugins/installation-settings.test.ts
 	tests/api-resources/beta/organization/plugins/shares.test.ts
 	tests/api-resources/beta/organization/plugin-marketplaces.test.ts
+	tests/api-resources/beta/organization/connectors/connectors.test.ts
+	tests/api-resources/beta/organization/connectors/rbac-roles.test.ts
+	tests/api-resources/beta/organization/connector-requests/connector-requests.test.ts
+	tests/api-resources/beta/organization/connector-requests/requesters.test.ts
+	tests/api-resources/beta/organization/connector-request-blocks.test.ts
 	tests/api-resources/beta/organization/telemetry-destinations/telemetry-destinations.test.ts
 	tests/api-resources/beta/organization/telemetry-destinations/workspaces.test.ts
 	tests/api-resources/beta/organization/webhooks.test.ts
@@ -150,6 +156,8 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/claude-tag/slack-channels.test.ts
 	tests/api-resources/beta/organization/claude-tag/slack-workspaces.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/bundles.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/plugins.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/repositories.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/targets.test.ts
 	tests/api-resources/beta/bedrock/bedrock.test.ts
 	tests/api-resources/beta/bedrock/agents/agents.test.ts

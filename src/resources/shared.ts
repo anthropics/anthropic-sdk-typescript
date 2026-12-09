@@ -2,6 +2,7 @@ import * as FilesAPI from './files';
 import * as BetaAPI from './beta/beta';
 import * as MessagesAPI from './messages/messages';
 import * as APIKeysAPI from './organization/api-keys';
+import * as ComplianceSettingsAPI from './organization/compliance-settings';
 import * as ExternalKeysAPI from './organization/external-keys';
 import * as InvitesAPI from './organization/invites';
 import * as OrganizationAPI from './organization/organization';
@@ -10,13 +11,17 @@ import * as SkillsAPI from './skills/skills';
 import * as UserProfilesAPI from './user-profiles/user-profiles';
 import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
+import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
+import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
 import * as BetaOrganizationAPI from './beta/organization/organization';
 import * as OrganizationUsersAPI from './beta/organization/users';
 import * as EligibilityListsAPI from './beta/user-profiles/eligibility-lists';
 import * as RBACGroupsAPI from './organization/rbac-groups/rbac-groups';
 import * as WorkspacesAPI from './organization/workspaces/workspaces';
 import * as ClaudeTagAPI from './beta/organization/claude-tag/claude-tag';
+import * as ConnectorRequestsAPI from './beta/organization/connector-requests/connector-requests';
+import * as ConnectorsAPI from './beta/organization/connectors/connectors';
 import * as PluginsAPI from './beta/organization/plugins/plugins';
 import * as OrganizationRBACGroupsAPI from './beta/organization/rbac-groups/rbac-groups';
 import * as SpendLimitsAPI from './beta/organization/spend-limits/spend-limits';
@@ -77,6 +82,19 @@ export class CMEKKeyNetworkBlockedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'CMEKKeyNetworkBlockedError';
+}
+
+/**
+ * The request sets no `inference_geo`, and its workspace has no default inference
+ * geo that the request can use. Set `inference_geo` on the request, or set the
+ * workspace's default.
+ */
+export class InferenceGeoRequiredError extends BadRequestError {
+  declare readonly errorCode: 'inference_geo_required';
+  declare readonly details: InferenceGeoRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'InferenceGeoRequiredError';
 }
 
 /**
@@ -151,6 +169,19 @@ export class RequestBodyEncodingUnsupportedError extends BadRequestError {
 }
 
 /**
+ * The request body holds more JSON values than the limit. Each string, number,
+ * boolean, null, array and object counts, at any depth; object keys do not. Send a
+ * request with fewer values.
+ */
+export class RequestJSONValuesLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'request_json_values_limit_exceeded';
+  declare readonly details: RequestJSONValuesLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'RequestJSONValuesLimitExceededError';
+}
+
+/**
  * The request's Workspace has Human Review turned off, and this operation is not
  * available there. Use a Workspace with Human Review on.
  */
@@ -186,6 +217,19 @@ export class LinkedOrganizationSpendLimitReachedError extends PaymentRequiredErr
 
   /** @internal */
   static override readonly _errorName: string = 'LinkedOrganizationSpendLimitReachedError';
+}
+
+/**
+ * The organization can only send requests that are billed to a customer through
+ * Linked billing. Set `billing_policy.bill_to` to `"user_profile"` and name the
+ * customer's user profile in the `anthropic-user-profile-id` header.
+ */
+export class LinkedBillingRequiredError extends PermissionDeniedError {
+  declare readonly errorCode: 'linked_billing_required';
+  declare readonly details: LinkedBillingRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'LinkedBillingRequiredError';
 }
 
 /**
@@ -272,8 +316,9 @@ export class CMEKKeyUnreachableError extends ServiceUnavailableError {
 }
 
 /**
- * This workspace isn't ready yet: it's still being connected to its storage. Try
- * again in a minute.
+ * This workspace's storage isn't ready. Try again in a minute. If it still isn't
+ * ready after 10 minutes, check its status under Storage destinations in the
+ * Claude Console, then contact your Anthropic account team.
  */
 export class StorageNotReadyError extends ServiceUnavailableError {
   declare readonly errorCode: 'storage_not_ready';
@@ -400,10 +445,14 @@ export type ErrorDetails =
   | MessagesAPI.CompactionTooManyToolReferencesErrorDetails
   | MessagesAPI.CompactionToolChangesMismatchErrorDetails
   | MessagesAPI.ImageDimensionsTooLargeErrorDetails
+  | InferenceGeoRequiredErrorDetails
+  | MessagesAPI.MediaDownloadFailedErrorDetails
+  | MessagesAPI.MediaProcessingFailedErrorDetails
   | OrganizationOnHoldErrorDetails
   | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
   | RequestBodyEncodingUnsupportedErrorDetails
+  | RequestJSONValuesLimitExceededErrorDetails
   | MessagesAPI.ThreadAlreadyContinuedErrorDetails
   | MessagesAPI.ThreadContinueInFlightErrorDetails
   | MessagesAPI.ThreadFingerprintMismatchErrorDetails
@@ -413,6 +462,7 @@ export type ErrorDetails =
   | UserProfilesAPI.UserProfileRequiredErrorDetails
   | LinkedOrganizationBillingUnavailableErrorDetails
   | LinkedOrganizationSpendLimitReachedErrorDetails
+  | LinkedBillingRequiredErrorDetails
   | UserProfilesAPI.UserProfileBillingNotAuthorizedErrorDetails
   | UserProfilesAPI.UserProfileNotBillableErrorDetails
   | MessagesAPI.ThreadNotFoundErrorDetails
@@ -424,6 +474,7 @@ export type ErrorDetails =
   | CMEKKeyUnreachableErrorDetails
   | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails
+  | MessagesAPI.DocumentTextLimitExceededErrorDetails
   | WorkspaceHumanReviewDisabledErrorDetails
   | FilesAPI.StorageQuotaExceededErrorDetails
   | FilesAPI.FileNotDownloadableErrorDetails
@@ -450,11 +501,13 @@ export type ErrorDetails =
   | WorkspacesAPI.WorkspacePolicyViolationErrorDetails
   | ExternalKeysAPI.ExternalKeyChangedErrorDetails
   | WorkspacesAPI.WorkspaceCreatedIncompleteErrorDetails
+  | WorkspacesAPI.BAAConfirmationRequiredErrorDetails
   | WorkspacesAPI.StorageProfileMismatchErrorDetails
   | WorkspacesAPI.UserProfileClearedErrorDetails
   | OrganizationAPI.ChangeOutcomeUnknownErrorDetails
   | WorkspacesAPI.StorageAttachedDuringArchiveErrorDetails
   | WorkspacesAPI.WorkspaceMemberLimitExceededErrorDetails
+  | ComplianceSettingsAPI.ComplianceAPIInUseErrorDetails
   | OrganizationTypeNotSupportedErrorDetails
   | ParentOrganizationRequiredErrorDetails
   | OrganizationAPI.RBACRoleNotFoundErrorDetails
@@ -502,6 +555,16 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaStorageProfileStillRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageChangedConcurrentlyErrorDetails
   | OrganizationWorkspacesAPI.BetaWorkspaceChangedConcurrentlyErrorDetails
+  | BetaAPI.BetaIPNotInAllowedRangeErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistCannotRemoveLastRangeErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistDuplicateRangeErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistRangeTooBroadErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistTooManyChangesErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistTooManyRangesErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistWouldLockOutErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistChangesDisabledErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistBusyErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistVersionMismatchErrorDetails
   | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
   | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails
@@ -511,6 +574,16 @@ export type ErrorDetails =
   | PluginsAPI.BetaRegistrationPendingErrorDetails
   | PluginsAPI.BetaScanFailedErrorDetails
   | PluginsAPI.BetaScanPendingErrorDetails
+  | ConnectorsAPI.BetaTooManyConnectorsErrorDetails
+  | ConnectorRequestsAPI.BetaTooManyConnectorRequestsErrorDetails
+  | ConnectorsAPI.BetaConnectorPreviouslyRemovedErrorDetails
+  | ConnectorRequestsAPI.BetaConnectorRequestDeniedErrorDetails
+  | ConnectorsAPI.BetaConnectorRequiresSetupErrorDetails
+  | ConnectorsAPI.BetaConnectorUnavailableErrorDetails
+  | BetaOrganizationAPI.BetaLegalAttestationRequiredErrorDetails
+  | ConnectorRequestBlocksAPI.BetaBlockNotRemovedErrorDetails
+  | ConnectorRequestsAPI.BetaConnectorRequestApprovedErrorDetails
+  | ConnectorRequestBlocksAPI.BetaBlockNotRecordedErrorDetails
   | BetaAPI.BetaRequestBodyTimeoutErrorDetails
   | ManagedSettingsAPI.BetaSettingsDocumentLimitExceededErrorDetails
   | ManagedSettingsAPI.BetaSettingsHistoryLimitExceededErrorDetails
@@ -527,7 +600,16 @@ export type ErrorDetails =
   | ClaudeTagAPI.BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpSettingsConflictErrorDetails
   | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
-  | ClaudeTagAPI.BetaBundleOnCallErrorDetails;
+  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
+  | BetaAPI.BetaCMEKNotRuledOutErrorDetails
+  | BetaAPI.BetaCMEKOperationUnsupportedErrorDetails
+  | ClaudeTagAPI.BetaPluginLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaPluginNotAvailableErrorDetails
+  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
+  | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
+  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject
@@ -575,6 +657,15 @@ export interface GatewayTimeoutErrorObject {
   type: 'timeout_error';
 }
 
+/**
+ * The request sets no `inference_geo`, and its workspace has no default inference
+ * geo that the request can use. Set `inference_geo` on the request, or set the
+ * workspace's default.
+ */
+export interface InferenceGeoRequiredErrorDetails {
+  error_code: 'inference_geo_required';
+}
+
 export interface InvalidRequestErrorObject {
   /**
    * A human-readable explanation of the error. Its wording can change, so don't
@@ -586,6 +677,15 @@ export interface InvalidRequestErrorObject {
    * The broad category of the error.
    */
   type: 'invalid_request_error';
+}
+
+/**
+ * The organization can only send requests that are billed to a customer through
+ * Linked billing. Set `billing_policy.bill_to` to `"user_profile"` and name the
+ * customer's user profile in the `anthropic-user-profile-id` header.
+ */
+export interface LinkedBillingRequiredErrorDetails {
+  error_code: 'linked_billing_required';
 }
 
 /**
@@ -723,6 +823,15 @@ export interface RequestBodyTooLargeAfterDecodingErrorDetails {
 }
 
 /**
+ * The request body holds more JSON values than the limit. Each string, number,
+ * boolean, null, array and object counts, at any depth; object keys do not. Send a
+ * request with fewer values.
+ */
+export interface RequestJSONValuesLimitExceededErrorDetails {
+  error_code: 'request_json_values_limit_exceeded';
+}
+
+/**
  * The request came from a Claude sandbox with restricted network access, which is
  * not allowed to make this request. Send it from outside the sandbox, or from a
  * sandbox with unrestricted network access.
@@ -732,8 +841,9 @@ export interface SandboxEgressRestrictedErrorDetails {
 }
 
 /**
- * This workspace isn't ready yet: it's still being connected to its storage. Try
- * again in a minute.
+ * This workspace's storage isn't ready. Try again in a minute. If it still isn't
+ * ready after 10 minutes, check its status under Storage destinations in the
+ * Claude Console, then contact your Anthropic account team.
  */
 export interface StorageNotReadyErrorDetails {
   error_code: 'storage_not_ready';

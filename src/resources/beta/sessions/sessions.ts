@@ -34,15 +34,20 @@ import {
   BetaManagedAgentsEventParams,
   BetaManagedAgentsFileDocumentSource,
   BetaManagedAgentsFileImageSource,
+  BetaManagedAgentsFileNotFoundErrorObject,
   BetaManagedAgentsFileRubric,
   BetaManagedAgentsFileRubricParams,
   BetaManagedAgentsImageBlock,
+  BetaManagedAgentsImageDimensionsTooLargeErrorObject,
   BetaManagedAgentsMCPAuthenticationFailedError,
   BetaManagedAgentsMCPAuthenticationFailedErrorObject,
   BetaManagedAgentsMCPConnectionFailedError,
   BetaManagedAgentsMCPConnectionFailedErrorObject,
   BetaManagedAgentsMaxWorkflowRunsWorkflowRunError,
   BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
+  BetaManagedAgentsMediaDownloadFailedErrorObject,
+  BetaManagedAgentsMediaProcessingFailedErrorObject,
+  BetaManagedAgentsMediaRejectedErrorObject,
   BetaManagedAgentsModelOverloadedError,
   BetaManagedAgentsModelOverloadedErrorObject,
   BetaManagedAgentsModelRateLimitedError,
@@ -837,6 +842,12 @@ export interface BetaManagedAgentsSession {
   archived_at: string | null;
 
   /**
+   * Whether the agent can keep working and respond to messages while its tool calls
+   * run.
+   */
+  async_tools: BetaManagedAgentsSessionAsyncTools;
+
+  /**
    * The session's enforced spend ceiling, or null when no budget is set.
    */
   budget: BetaManagedAgentsBudgetLimit | null;
@@ -967,6 +978,50 @@ export interface BetaManagedAgentsSessionAgentUpdate {
     | AgentsAPI.BetaManagedAgentsCustomToolParams
   >;
 }
+
+/**
+ * Whether the agent can keep working and respond to messages while its tool calls
+ * run. Open union: clients must tolerate unknown variants.
+ */
+export type BetaManagedAgentsSessionAsyncTools =
+  | BetaManagedAgentsSessionAsyncToolsEnabled
+  | BetaManagedAgentsSessionAsyncToolsDisabled;
+
+/**
+ * The agent waits for the results of its tool calls before resuming work.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsDisabled {
+  type: 'disabled';
+}
+
+/**
+ * The agent waits for the results of its tool calls before resuming work.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsDisabledParams {
+  type: 'disabled';
+}
+
+/**
+ * The agent can keep working while its tool calls run.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsEnabled {
+  type: 'enabled';
+}
+
+/**
+ * The agent can keep working while its tool calls run.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsEnabledParams {
+  type: 'enabled';
+}
+
+/**
+ * Whether the agent can keep working and respond to messages while its tool calls
+ * run.
+ */
+export type BetaManagedAgentsSessionAsyncToolsParams =
+  | BetaManagedAgentsSessionAsyncToolsEnabledParams
+  | BetaManagedAgentsSessionAsyncToolsDisabledParams;
 
 /**
  * Resolved multiagent orchestration configuration as returned on a `session`.
@@ -1270,7 +1325,10 @@ export interface BetaManagedAgentsUserToolResultEvent {
    * The id of the `agent.tool_use` event this result corresponds to, which can be
    * found in the last `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field. If the session has `async_tools` enabled, the
+   * session may never enter the idle state, so watch for `agent.tool_use` events and
+   * not session status. Run a call only if its `evaluated_permission` is `allow`, or
+   * after a `user.tool_confirmation` allows it.
    */
   tool_use_id: string;
 
@@ -1316,6 +1374,14 @@ export interface SessionCreateParams {
    * this session.
    */
   environment_id: string;
+
+  /**
+   * Body param: Whether the agent can keep working and respond to messages while its
+   * tool calls run. Defaults to disabled. Supported on select models; with
+   * `enabled`, session creation fails with an error if the model does not support
+   * async tools.
+   */
+  async_tools?: BetaManagedAgentsSessionAsyncToolsParams;
 
   /**
    * Body param: Enforced spend ceiling for the session. Omit to create an uncapped
@@ -1594,6 +1660,12 @@ export declare namespace Sessions {
     type BetaManagedAgentsSession as BetaManagedAgentsSession,
     type BetaManagedAgentsSessionAgent as BetaManagedAgentsSessionAgent,
     type BetaManagedAgentsSessionAgentUpdate as BetaManagedAgentsSessionAgentUpdate,
+    type BetaManagedAgentsSessionAsyncTools as BetaManagedAgentsSessionAsyncTools,
+    type BetaManagedAgentsSessionAsyncToolsDisabled as BetaManagedAgentsSessionAsyncToolsDisabled,
+    type BetaManagedAgentsSessionAsyncToolsDisabledParams as BetaManagedAgentsSessionAsyncToolsDisabledParams,
+    type BetaManagedAgentsSessionAsyncToolsEnabled as BetaManagedAgentsSessionAsyncToolsEnabled,
+    type BetaManagedAgentsSessionAsyncToolsEnabledParams as BetaManagedAgentsSessionAsyncToolsEnabledParams,
+    type BetaManagedAgentsSessionAsyncToolsParams as BetaManagedAgentsSessionAsyncToolsParams,
     type BetaManagedAgentsSessionMultiagent as BetaManagedAgentsSessionMultiagent,
     type BetaManagedAgentsSessionMultiagentCoordinator as BetaManagedAgentsSessionMultiagentCoordinator,
     type BetaManagedAgentsSessionMultiagentSubagents as BetaManagedAgentsSessionMultiagentSubagents,
@@ -1649,12 +1721,17 @@ export declare namespace Sessions {
     type BetaManagedAgentsEventParams as BetaManagedAgentsEventParams,
     type BetaManagedAgentsFileDocumentSource as BetaManagedAgentsFileDocumentSource,
     type BetaManagedAgentsFileImageSource as BetaManagedAgentsFileImageSource,
+    type BetaManagedAgentsFileNotFoundErrorObject as BetaManagedAgentsFileNotFoundErrorObject,
     type BetaManagedAgentsFileRubric as BetaManagedAgentsFileRubric,
     type BetaManagedAgentsFileRubricParams as BetaManagedAgentsFileRubricParams,
     type BetaManagedAgentsImageBlock as BetaManagedAgentsImageBlock,
+    type BetaManagedAgentsImageDimensionsTooLargeErrorObject as BetaManagedAgentsImageDimensionsTooLargeErrorObject,
     type BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject as BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
     type BetaManagedAgentsMCPAuthenticationFailedErrorObject as BetaManagedAgentsMCPAuthenticationFailedErrorObject,
     type BetaManagedAgentsMCPConnectionFailedErrorObject as BetaManagedAgentsMCPConnectionFailedErrorObject,
+    type BetaManagedAgentsMediaDownloadFailedErrorObject as BetaManagedAgentsMediaDownloadFailedErrorObject,
+    type BetaManagedAgentsMediaProcessingFailedErrorObject as BetaManagedAgentsMediaProcessingFailedErrorObject,
+    type BetaManagedAgentsMediaRejectedErrorObject as BetaManagedAgentsMediaRejectedErrorObject,
     type BetaManagedAgentsModelOverloadedErrorObject as BetaManagedAgentsModelOverloadedErrorObject,
     type BetaManagedAgentsModelRateLimitedErrorObject as BetaManagedAgentsModelRateLimitedErrorObject,
     type BetaManagedAgentsModelRequestFailedErrorObject as BetaManagedAgentsModelRequestFailedErrorObject,

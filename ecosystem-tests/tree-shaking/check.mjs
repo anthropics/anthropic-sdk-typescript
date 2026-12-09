@@ -47,7 +47,9 @@ const imports = new Map(
         .readFileSync(file, 'utf8')
         .matchAll(/^\s*(?:import|export)\b\s*(?:[^'"\n]*?\bfrom\s*)?['"]([^'"]+)['"]/gm),
     ].map(([, specifier]) =>
-      specifier.startsWith('.') ? path.resolve(path.dirname(file), specifier) : specifier,
+      specifier.startsWith('.') ? path.resolve(path.dirname(file), specifier)
+      : specifier.startsWith(`${pkg.name}/`) ? path.join(pkgDir, `${specifier.slice(pkg.name.length)}.mjs`)
+      : specifier,
     ),
   ]),
 );

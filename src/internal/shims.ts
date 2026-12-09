@@ -9,6 +9,7 @@ import type { Fetch } from './builtin-types';
 import type { ReadableStream as ReadableStreamType } from './shim-types';
 import { APIConnectionError } from '../core/error';
 import { castToError, isDroppedConnection } from './errors';
+import { withTimeout } from './utils/timeout';
 
 export function getDefaultFetch(): Fetch {
   if (typeof fetch !== 'undefined') {
@@ -145,16 +146,35 @@ export async function* ReadableStreamToAsyncIterable<T>(
  * is raised as an `APIConnectionError`; any other failure, an abort included,
  * is raised as it is.
  */
-export async function* iterBody<T>(body: ReadableStreamType, signal?: AbortSignal): AsyncIterableIterator<T> {
+export async function* iterBody<T>(
+  body: ReadableStreamType,
+  controller?: AbortController,
+  idleTimeout?: number | null,
+): AsyncIterableIterator<T> {
   // A body that is locked fails with a `TypeError` of its own.
   const locked = body.locked;
+  const chunks = ReadableStreamToAsyncIterable<T>(body, controller?.signal);
   try {
-    yield* ReadableStreamToAsyncIterable<T>(body, signal);
+    yield* controller && idleTimeout != null ? limitReads(chunks, controller, idleTimeout) : chunks;
   } catch (err) {
     const error = castToError(err);
     if (!locked && isDroppedConnection(error)) throw new APIConnectionError({ cause: error });
     throw err;
   }
+}
+
+function limitReads<T>(
+  chunks: AsyncIterableIterator<T>,
+  controller: AbortController,
+  ms: number,
+): AsyncIterable<T> {
+  const message = `Received no data from the stream for ${ms / 1000}s (streamIdleTimeout)`;
+  return {
+    [Symbol.asyncIterator]: () => ({
+      next: () => withTimeout(chunks.next(), ms, controller, message),
+      return: () => chunks.return!(),
+    }),
+  };
 }
 
 /**
