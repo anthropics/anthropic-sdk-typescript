@@ -9,7 +9,7 @@
 import type {
   BetaComputerMemberInput,
   BetaComputerMemberName,
-  BetaResponseComputerToolUseBlock,
+  BetaComputerToolUseBlock,
 } from '../../../resources/beta';
 import {
   buildMembers,
@@ -39,7 +39,7 @@ export type {
 
 /** Each computer member's input type, by member name. */
 export type ComputerMemberInputs = {
-  [K in BetaComputerMemberName]: Extract<BetaResponseComputerToolUseBlock, { name: K }>['input'];
+  [K in BetaComputerMemberName]: Extract<BetaComputerToolUseBlock, { name: K }>['input'];
 };
 
 // --- results -----------------------------------------------------------------------------------------------

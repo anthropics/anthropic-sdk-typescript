@@ -7,7 +7,7 @@
  */
 import {
   type BetaBrowserToolsetConfigs,
-  type BetaResponseBrowserToolUseBlock,
+  type BetaBrowserToolUseBlock,
 } from '@anthropic-ai/sdk/resources/beta';
 import { BROWSER_TOOLSET_MEMBERS } from '@anthropic-ai/sdk/internal/data';
 import {
@@ -36,7 +36,7 @@ void _configsCoverMembers;
 
 // The generated `tool_use` union and the generated name list name the same members: a member added to one and not
 // the other fails to compile.
-type ToolUseNames = BetaResponseBrowserToolUseBlock['name'];
+type ToolUseNames = BetaBrowserToolUseBlock['name'];
 const _toolUseNamesMatchList: [Exclude<ToolUseNames, Names>, Exclude<Names, ToolUseNames>] extends (
   [never, never]
 ) ?
