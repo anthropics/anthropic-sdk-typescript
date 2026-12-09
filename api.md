@@ -22,6 +22,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">GatewayTimeoutErrorObject</a></code>
 - <code><a href="./src/resources/shared.ts">InferenceGeoRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">InvalidRequestErrorObject</a></code>
+- <code><a href="./src/resources/shared.ts">LinkedBillingRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">NotFoundErrorObject</a></code>
@@ -63,6 +64,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedError</a></code>
+- <code><a href="./src/resources/shared.ts">LinkedBillingRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingError</a></code>
 - <code><a href="./src/resources/shared.ts">ContractSpendLimitReachedError</a></code>

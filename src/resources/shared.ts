@@ -219,6 +219,19 @@ export class LinkedOrganizationSpendLimitReachedError extends PaymentRequiredErr
 }
 
 /**
+ * The organization can only send requests that are billed to a customer through
+ * Linked billing. Set `billing_policy.bill_to` to `"user_profile"` and name the
+ * customer's user profile in the `anthropic-user-profile-id` header.
+ */
+export class LinkedBillingRequiredError extends PermissionDeniedError {
+  declare readonly errorCode: 'linked_billing_required';
+  declare readonly details: LinkedBillingRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'LinkedBillingRequiredError';
+}
+
+/**
  * The request came from a Claude sandbox with restricted network access, which is
  * not allowed to make this request. Send it from outside the sandbox, or from a
  * sandbox with unrestricted network access.
@@ -448,6 +461,7 @@ export type ErrorDetails =
   | UserProfilesAPI.UserProfileRequiredErrorDetails
   | LinkedOrganizationBillingUnavailableErrorDetails
   | LinkedOrganizationSpendLimitReachedErrorDetails
+  | LinkedBillingRequiredErrorDetails
   | UserProfilesAPI.UserProfileBillingNotAuthorizedErrorDetails
   | UserProfilesAPI.UserProfileNotBillableErrorDetails
   | MessagesAPI.ThreadNotFoundErrorDetails
@@ -652,6 +666,15 @@ export interface InvalidRequestErrorObject {
    * The broad category of the error.
    */
   type: 'invalid_request_error';
+}
+
+/**
+ * The organization can only send requests that are billed to a customer through
+ * Linked billing. Set `billing_policy.bill_to` to `"user_profile"` and name the
+ * customer's user profile in the `anthropic-user-profile-id` header.
+ */
+export interface LinkedBillingRequiredErrorDetails {
+  error_code: 'linked_billing_required';
 }
 
 /**

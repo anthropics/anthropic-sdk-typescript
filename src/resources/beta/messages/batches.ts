@@ -25,6 +25,7 @@ export class Batches extends APIResource {
    * @throws {CMEKKeyDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {WorkspaceHumanReviewDisabledError}
+   * @throws {LinkedBillingRequiredError}
    * @throws {EnforcedSpendLimitReachedError}
    *
    * @example

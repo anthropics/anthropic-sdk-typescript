@@ -111,6 +111,7 @@ import {
   ContractSpendLimitReachedError,
   EnforcedSpendLimitReachedError,
   InferenceGeoRequiredError,
+  LinkedBillingRequiredError,
   LinkedOrganizationBillingUnavailableError,
   LinkedOrganizationSpendLimitReachedError,
   OrganizationOnHoldError,
@@ -2459,6 +2460,7 @@ Anthropic.RequestJSONValuesLimitExceededError = RequestJSONValuesLimitExceededEr
 Anthropic.WorkspaceHumanReviewDisabledError = WorkspaceHumanReviewDisabledError;
 Anthropic.LinkedOrganizationBillingUnavailableError = LinkedOrganizationBillingUnavailableError;
 Anthropic.LinkedOrganizationSpendLimitReachedError = LinkedOrganizationSpendLimitReachedError;
+Anthropic.LinkedBillingRequiredError = LinkedBillingRequiredError;
 Anthropic.SandboxEgressRestrictedError = SandboxEgressRestrictedError;
 Anthropic.RequestBodyTooLargeAfterDecodingError = RequestBodyTooLargeAfterDecodingError;
 Anthropic.ContractSpendLimitReachedError = ContractSpendLimitReachedError;
@@ -3151,6 +3153,7 @@ export declare namespace Anthropic {
     WorkspaceHumanReviewDisabledError as WorkspaceHumanReviewDisabledError,
     LinkedOrganizationBillingUnavailableError as LinkedOrganizationBillingUnavailableError,
     LinkedOrganizationSpendLimitReachedError as LinkedOrganizationSpendLimitReachedError,
+    LinkedBillingRequiredError as LinkedBillingRequiredError,
     SandboxEgressRestrictedError as SandboxEgressRestrictedError,
     RequestBodyTooLargeAfterDecodingError as RequestBodyTooLargeAfterDecodingError,
     ContractSpendLimitReachedError as ContractSpendLimitReachedError,
@@ -3179,6 +3182,7 @@ export declare namespace Anthropic {
   export type GatewayTimeoutErrorObject = API.GatewayTimeoutErrorObject;
   export type InferenceGeoRequiredErrorDetails = API.InferenceGeoRequiredErrorDetails;
   export type InvalidRequestErrorObject = API.InvalidRequestErrorObject;
+  export type LinkedBillingRequiredErrorDetails = API.LinkedBillingRequiredErrorDetails;
   export type LinkedOrganizationBillingUnavailableErrorDetails =
     API.LinkedOrganizationBillingUnavailableErrorDetails;
   export type LinkedOrganizationSpendLimitReachedErrorDetails =

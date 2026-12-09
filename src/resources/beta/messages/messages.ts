@@ -105,6 +105,7 @@ export class Messages extends APIResource {
    * @throws {UserProfileRequiredError}
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
+   * @throws {LinkedBillingRequiredError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
