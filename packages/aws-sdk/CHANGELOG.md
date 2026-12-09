@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/aws-sdk-v1.1.2...aws-sdk-v1.2.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
 ## [1.1.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/aws-sdk-v1.1.1...aws-sdk-v1.1.2) (2026-10-26)
 
 ### Chores

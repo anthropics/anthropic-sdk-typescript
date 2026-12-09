@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.1.1...foundry-sdk-v1.2.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
 ## [1.1.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.1.0...foundry-sdk-v1.1.1) (2026-10-26)
 
 ### Bug Fixes
