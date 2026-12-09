@@ -144,8 +144,8 @@ export interface AnalyticsChatCoworkUnifiedChatMetrics {
 
   /**
    * Same measure as `chat_metrics.distinct_connectors_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_connectors_used_count: number | null;
@@ -153,8 +153,8 @@ export interface AnalyticsChatCoworkUnifiedChatMetrics {
   /**
    * Number of distinct chat conversations the user participated in while they had
    * Chat and Cowork unified turned on. A chat can be left out on a day when all its
-   * messages count in `sessions.message_count`. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * messages count in `sessions.message_count`. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_conversation_count: number | null;
@@ -164,8 +164,8 @@ export interface AnalyticsChatCoworkUnifiedChatMetrics {
    * unified turned on, such as files they upload and images Claude's tools return
    * while it works. Unlike `chat_metrics.distinct_files_uploaded_count`, it often
    * includes files Claude delivers to them in Chat. Long text pasted into Chat
-   * usually counts as one file. Approximate (HLL, typical error <2%) in date-range
-   * mode. Null on aggregated rows where a distinct count cannot be computed.
+   * usually counts as one file. Approximate (typical error <2%) in date-range mode.
+   * Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_files_uploaded_count: number | null;
 
@@ -180,8 +180,8 @@ export interface AnalyticsChatCoworkUnifiedChatMetrics {
 
   /**
    * Same measure as `chat_metrics.distinct_projects_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_projects_used_count: number | null;
@@ -193,9 +193,9 @@ export interface AnalyticsChatCoworkUnifiedChatMetrics {
 
   /**
    * Same measure as `chat_metrics.distinct_skills_used_count`, for activity recorded
-   * while members had Chat and Cowork unified turned on. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * while members had Chat and Cowork unified turned on. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -272,32 +272,32 @@ export interface AnalyticsChatCoworkUnifiedSessionsMetrics {
 
   /**
    * Same measure as `cowork_metrics.distinct_connectors_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
    * Same measure as `cowork_metrics.distinct_plugins_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_plugins_used_count: number | null;
 
   /**
    * Same measure as `cowork_metrics.distinct_session_count`, for activity recorded
-   * while members had Chat and Cowork unified turned on. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * while members had Chat and Cowork unified turned on. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_session_count: number | null;
 
   /**
    * Same measure as `cowork_metrics.distinct_skills_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_skills_used_count: number | null;
@@ -342,8 +342,8 @@ export interface AnalyticsChatCoworkUnifiedSessionsMetrics {
 
   /**
    * Same measure as `cowork_metrics.sessions_with_file_edits_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   sessions_with_file_edits_count: number | null;
@@ -380,15 +380,15 @@ export interface AnalyticsChatMetrics {
   /**
    * Distinct claude.ai connectors this user used. Excludes calls whose connector
    * could not be identified and all calls from organizations with zero data
-   * retention. Approximate (HLL, typical error <2%) in date-range mode. Null on
+   * retention. Approximate (typical error <2%) in date-range mode. Null on
    * aggregated rows where a distinct count cannot be computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
-   * Number of distinct conversations the user participated in. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * Number of distinct conversations the user participated in. Approximate (typical
+   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
+   * cannot be computed.
    */
   distinct_conversation_count: number | null;
 
@@ -397,7 +397,7 @@ export interface AnalyticsChatMetrics {
    * images Claude's tools return while it works, but usually not files Claude
    * delivers to them in Chat. An image or PDF uploaded to a chat while code
    * execution and file creation is on often counts as two files. Long text pasted
-   * into Chat usually counts as one file. Approximate (HLL, typical error <2%) in
+   * into Chat usually counts as one file. Approximate (typical error <2%) in
    * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
@@ -411,23 +411,21 @@ export interface AnalyticsChatMetrics {
   distinct_projects_created_count: number;
 
   /**
-   * Number of distinct projects used. Approximate (HLL, typical error <2%) in
-   * date-range mode. Null on aggregated rows where a distinct count cannot be
-   * computed.
+   * Number of distinct projects used. Approximate (typical error <2%) in date-range
+   * mode. Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_projects_used_count: number | null;
 
   /**
-   * Number of distinct shared artifacts the user viewed. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * Number of distinct shared artifacts the user viewed. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_shared_artifacts_viewed_count: number | null;
 
   /**
-   * Number of distinct skills used. Approximate (HLL, typical error <2%) in
-   * date-range mode. Null on aggregated rows where a distinct count cannot be
-   * computed.
+   * Number of distinct skills used. Approximate (typical error <2%) in date-range
+   * mode. Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -527,7 +525,7 @@ export interface AnalyticsConnectorActivity {
   /**
    * Number of distinct users who used the connector on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values.
+   * count over the window, never a sum of per-day values.
    */
   distinct_user_count: number;
 
@@ -657,7 +655,7 @@ export interface AnalyticsConnectorChatCoworkUnifiedChatMetrics {
   /**
    * Same measure as `chat_metrics.distinct_conversation_connector_used_count`, for
    * activity recorded while members had Chat and Cowork unified turned on.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_conversation_connector_used_count: number | null;
@@ -689,7 +687,7 @@ export interface AnalyticsConnectorChatCoworkUnifiedSessionsMetrics {
   /**
    * Same measure as `cowork_metrics.distinct_session_connector_used_count`, for
    * activity recorded while members had Chat and Cowork unified turned on.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
@@ -701,8 +699,8 @@ export interface AnalyticsConnectorChatCoworkUnifiedSessionsMetrics {
 export interface AnalyticsConnectorChatMetrics {
   /**
    * Number of distinct conversations in which the connector was used. Approximate
-   * (HLL, typical error <2%) in date-range mode. Null on aggregated rows where a
-   * distinct count cannot be computed.
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * count cannot be computed.
    */
   distinct_conversation_connector_used_count: number | null;
 }
@@ -713,7 +711,7 @@ export interface AnalyticsConnectorChatMetrics {
 export interface AnalyticsConnectorClaudeCodeMetrics {
   /**
    * Number of distinct Claude Code sessions in which the connector was used.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
@@ -725,8 +723,8 @@ export interface AnalyticsConnectorClaudeCodeMetrics {
 export interface AnalyticsConnectorCoworkMetrics {
   /**
    * Number of distinct Cowork sessions in which the connector was used. Approximate
-   * (HLL, typical error <2%) in date-range mode. Null on aggregated rows where a
-   * distinct count cannot be computed.
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
 }
@@ -773,7 +771,7 @@ export interface AnalyticsConnectorOfficeMetrics {
 export interface AnalyticsConnectorOfficeProductMetrics {
   /**
    * Number of distinct Office Agent sessions in which the connector was used.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
@@ -844,7 +842,7 @@ export interface AnalyticsCoworkMetrics {
   dispatch_turn_count: number;
 
   /**
-   * Number of distinct connectors used in Cowork sessions. Approximate (HLL, typical
+   * Number of distinct connectors used in Cowork sessions. Approximate (typical
    * error <2%) in date-range mode. Null on aggregated rows where a distinct count
    * cannot be computed.
    */
@@ -852,23 +850,23 @@ export interface AnalyticsCoworkMetrics {
 
   /**
    * Number of distinct plugins used in Cowork sessions. Null while Cowork plugin-use
-   * metrics are not enabled for this organization. Approximate (HLL, typical error
-   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
-   * be computed.
+   * metrics are not enabled for this organization. Approximate (typical error <2%)
+   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * computed.
    */
   distinct_plugins_used_count: number | null;
 
   /**
-   * Number of distinct Cowork sessions. Approximate (HLL, typical error <2%) in
+   * Number of distinct Cowork sessions. Approximate (typical error <2%) in
    * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
 
   /**
-   * Number of distinct skills used in Cowork sessions. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * Number of distinct skills used in Cowork sessions. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -911,7 +909,7 @@ export interface AnalyticsCoworkMetrics {
   /**
    * Number of distinct Cowork sessions with at least one successful file-edit tool
    * call. Null while the file-edit metrics are not enabled for this organization.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   sessions_with_file_edits_count: number | null;
@@ -940,15 +938,15 @@ export interface AnalyticsDesignMetrics {
   distinct_projects_created_count: number;
 
   /**
-   * Number of distinct Claude Design projects the user worked in. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * Number of distinct Claude Design projects the user worked in. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_projects_used_count: number | null;
 
   /**
-   * Number of distinct Claude Design sessions. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * Number of distinct Claude Design sessions. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
@@ -1015,23 +1013,22 @@ export interface AnalyticsOfficeProductMetrics {
   connectors_used_count: number;
 
   /**
-   * Number of distinct MCP connectors used. Approximate (HLL, typical error <2%) in
+   * Number of distinct MCP connectors used. Approximate (typical error <2%) in
    * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
-   * Number of distinct Office Agent sessions. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * Number of distinct Office Agent sessions. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
 
   /**
-   * Number of distinct skills used. Approximate (HLL, typical error <2%) in
-   * date-range mode. Null on aggregated rows where a distinct count cannot be
-   * computed.
+   * Number of distinct skills used. Approximate (typical error <2%) in date-range
+   * mode. Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -1077,14 +1074,14 @@ export interface AnalyticsPluginActivity {
    * Number of distinct users with recorded install or invocation activity for the
    * plugin on the requested day (install-only users count), or, in date-range mode,
    * over the requested window — recomputed as an exact distinct count over the
-   * window's per-member daily rows, never a sum of per-day values.
+   * window, never a sum of per-day values.
    */
   distinct_user_count: number;
 
   /**
    * Number of distinct users who installed the plugin on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values.
+   * count over the window, never a sum of per-day values.
    */
   install_count: number | null;
 
@@ -1212,7 +1209,7 @@ export interface AnalyticsProjectActivity {
   /**
    * Number of distinct users who used the project on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values.
+   * count over the window, never a sum of per-day values.
    */
   distinct_user_count: number;
 
@@ -1267,8 +1264,8 @@ export interface AnalyticsScienceMetrics {
   delegation_count: number;
 
   /**
-   * Number of distinct Claude Science sessions. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * Number of distinct Claude Science sessions. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
@@ -1587,12 +1584,12 @@ export interface AnalyticsSkillActivity {
   /**
    * Number of distinct users who used the skill on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values. A
-   * skill counts as used only when it is explicitly activated — the model (or the
-   * user, via the skill's slash command) invokes it, reading its instructions into
-   * context as part of that activation. Skills that are merely installed or listed
-   * as available, or whose content reaches the context without an activation
-   * (preloaded, hook-injected, or read as a plain file), are not counted.
+   * count over the window, never a sum of per-day values. A skill counts as used
+   * only when it is explicitly activated — the model (or the user, via the skill's
+   * slash command) invokes it, reading its instructions into context as part of that
+   * activation. Skills that are merely installed or listed as available, or whose
+   * content reaches the context without an activation (preloaded, hook-injected, or
+   * read as a plain file), are not counted.
    */
   distinct_user_count: number;
 
@@ -1755,7 +1752,7 @@ export interface AnalyticsSkillChatCoworkUnifiedChatMetrics {
   /**
    * Same measure as `chat_metrics.distinct_conversation_skill_used_count`, for
    * activity recorded while members had Chat and Cowork unified turned on.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_conversation_skill_used_count: number | null;
@@ -1786,8 +1783,8 @@ export interface AnalyticsSkillChatCoworkUnifiedMetrics {
 export interface AnalyticsSkillChatCoworkUnifiedSessionsMetrics {
   /**
    * Same measure as `cowork_metrics.distinct_session_skill_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
@@ -1803,9 +1800,9 @@ export interface AnalyticsSkillChatMetrics {
    * skill's slash command) invokes it, reading its instructions into context as part
    * of that activation. Skills that are merely installed or listed as available, or
    * whose content reaches the context without an activation (preloaded,
-   * hook-injected, or read as a plain file), are not counted. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * hook-injected, or read as a plain file), are not counted. Approximate (typical
+   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
+   * cannot be computed.
    */
   distinct_conversation_skill_used_count: number | null;
 }
@@ -1821,7 +1818,7 @@ export interface AnalyticsSkillClaudeCodeMetrics {
    * as part of that activation. Skills that are merely installed or listed as
    * available, or whose content reaches the context without an activation
    * (preloaded, hook-injected, or read as a plain file), are not counted.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
@@ -1837,9 +1834,9 @@ export interface AnalyticsSkillCoworkMetrics {
    * skill's slash command) invokes it, reading its instructions into context as part
    * of that activation. Skills that are merely installed or listed as available, or
    * whose content reaches the context without an activation (preloaded,
-   * hook-injected, or read as a plain file), are not counted. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * hook-injected, or read as a plain file), are not counted. Approximate (typical
+   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
+   * cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
 }
@@ -1891,7 +1888,7 @@ export interface AnalyticsSkillOfficeProductMetrics {
    * as part of that activation. Skills that are merely installed or listed as
    * available, or whose content reaches the context without an activation
    * (preloaded, hook-injected, or read as a plain file), are not counted.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
