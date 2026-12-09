@@ -224,10 +224,11 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
   distinct_connectors_used_count: number | null;
 
   /**
-   * Same measure as `chat_metrics.distinct_conversation_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * Number of distinct chat conversations the user participated in while they had
+   * Chat and Cowork unified turned on. A chat can be left out on a day when all its
+   * messages count in `sessions.message_count`. Approximate (HLL, typical error <2%)
+   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * computed.
    */
   distinct_conversation_count: number | null;
 
@@ -272,8 +273,11 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
   distinct_skills_used_count: number | null;
 
   /**
-   * Same measure as `chat_metrics.message_count`, for activity recorded while
-   * members had Chat and Cowork unified turned on.
+   * Number of chat messages sent while members had Chat and Cowork unified turned
+   * on. A chat can start counting as a Cowork session, for example when Claude runs
+   * code or edits a file in it. Later messages in that chat can then count in
+   * `sessions.message_count` instead of here. So don't compare this count directly
+   * with `chat_metrics.message_count`.
    */
   message_count: number;
 
@@ -284,8 +288,9 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
   shared_conversations_viewed_count: number;
 
   /**
-   * Same measure as `chat_metrics.thinking_message_count`, for activity recorded
-   * while members had Chat and Cowork unified turned on.
+   * Number of chat messages that used extended thinking while members had Chat and
+   * Cowork unified turned on. It leaves out messages that count in
+   * `sessions.message_count`, and `sessions` has no thinking count.
    */
   thinking_message_count: number;
 }
