@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { inspect } from 'node:util';
 import type { MockInstance } from 'vitest';
 import Anthropic, { type ClientOptions } from '@anthropic-ai/sdk';
+import type { Fetch } from '@anthropic-ai/sdk/internal/builtin-types';
 import type { AccessToken } from '@anthropic-ai/sdk/lib/credentials/types';
 import { OAUTH_API_BETA_HEADER } from '@anthropic-ai/sdk/lib/credentials/types';
 
@@ -376,7 +377,7 @@ describe('client credentials integration', () => {
     expect(exchanged).toBe(true);
   });
 
-  describe('a token request that fails to connect', () => {
+  describe('a token request', () => {
     const federation = (base_url: string): ClientOptions => {
       process.env['ANTHROPIC_IDENTITY_TOKEN'] = 'my-jwt';
       return {
@@ -413,7 +414,7 @@ describe('client credentials integration', () => {
       it.each<[string, ClientOptions]>([
         ['', {}],
         [' through middleware', { middleware: [(request, next) => next(request)] }],
-      ])('raises APIConnectionError%s, without a retry', async (_, options) => {
+      ])('that fails to connect raises APIConnectionError%s, without a retry', async (_, options) => {
         const testFetch = vi.fn(() => Promise.reject(reset));
         const client = new Anthropic({ ...credential('https://gw.invalid'), ...options, fetch: testFetch });
 
@@ -425,7 +426,7 @@ describe('client credentials integration', () => {
         expect(testFetch).toHaveBeenCalledTimes(1);
       });
 
-      it('leaves out a cause that may quote the password of the base URL', async () => {
+      it('that fails to connect leaves out a cause that may quote the password of the base URL', async () => {
         const client = new Anthropic({
           ...credential('https://user:pw-dummy@gw.invalid'),
           fetch: (url) => Promise.reject(new Error(`request to ${url} failed`)),
@@ -436,6 +437,26 @@ describe('client credentials integration', () => {
         await expect(request).rejects.toBeInstanceOf(Anthropic.APIConnectionError);
         await expect(request).rejects.toHaveProperty('message', 'Failed to reach token endpoint: Error');
         await expect(request).rejects.toSatisfy((error) => !inspect(error).includes('dummy'));
+      });
+
+      it('uses the `fetchOptions` of the client, except where it sets its own', async () => {
+        const dispatcher = {};
+        const fetchOptions: object = { dispatcher, redirect: 'follow', headers: { 'X-Api-Key': 'my-key' } };
+        const testFetch = vi.fn<Fetch>(async () =>
+          jsonResponse({ access_token: 'new-tok', expires_in: 3600 }),
+        );
+        const client = new Anthropic({
+          ...credential('https://gw.invalid'),
+          fetchOptions,
+          fetch: testFetch,
+        });
+
+        await client.get('/foo');
+
+        const [url, init] = testFetch.mock.calls[0]!;
+        expect(url).toBe('https://gw.invalid/v1/oauth/token');
+        expect(init).toMatchObject({ dispatcher, method: 'POST', redirect: 'manual' });
+        expect(getHeader(init, 'X-Api-Key')).toBeNull();
       });
     });
   });

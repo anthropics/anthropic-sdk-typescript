@@ -1297,7 +1297,7 @@ export class BaseAnthropic {
     const fetch: Fetch = async (url, init) => {
       try {
         // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
-        return await this.fetch.call(undefined, url, init);
+        return await this.fetch.call(undefined, url, { ...this.fetchOptions, ...init });
       } catch (err) {
         const error = castToError(err);
         throw new Errors.APIConnectionError({
