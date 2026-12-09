@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.5...vertex-sdk-v1.2.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
 ## [1.1.5](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.4...vertex-sdk-v1.1.5) (2026-12-03)
 
 ### Chores

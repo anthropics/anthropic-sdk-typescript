@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.1...bedrock-sdk-v1.3.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
 ## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.0...bedrock-sdk-v1.2.1) (2026-12-03)
 
 ### Chores

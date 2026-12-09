@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.5...google-cloud-sdk-v1.2.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
+
+### Bug Fixes
+
+* **google-cloud:** send compliance routes to the organization endpoint
+
 ## [1.1.5](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.4...google-cloud-sdk-v1.1.5) (2026-12-07)
 
 ### Bug Fixes
