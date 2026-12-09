@@ -32,7 +32,7 @@ const deriveBaseURL = (project: string, location: string, workspaceId: string): 
 const deriveOrganizationBaseURL = (project: string, location: string): string =>
   `${deriveLocationURL(project, location)}/claudeOrganization/invoke`;
 
-const ORGANIZATION_PATH = /^\/v1\/(?:organizations\/|user_profiles(?:[/?]|$))/;
+const ORGANIZATION_PATH = /^\/v1\/(?:organizations\/|compliance\/|user_profiles(?:[/?]|$))/;
 
 // A reserved, guaranteed-unroutable host (RFC 2606): a request that slips
 // past the gates while no base URL is derived can never carry the Google
@@ -80,8 +80,8 @@ export interface GoogleCloudClientOptions extends Omit<CoreClientOptions, Creden
 
   /**
    * The Anthropic workspace ID. Required when the base URL is derived, except
-   * for organization-level routes (`/v1/organizations/*` and the
-   * `/v1/user_profiles` routes).
+   * for organization-level routes (`/v1/organizations/*`, `/v1/compliance/*`
+   * and the `/v1/user_profiles` routes).
    *
    * @default process.env['ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID']
    */
