@@ -156,6 +156,8 @@ import {
   BetaGCPProjectNotVerifiedErrorDetails,
   BetaGatewayTimeoutError,
   BetaGatewayTimeoutErrorObject,
+  BetaIPNotInAllowedRangeError,
+  BetaIPNotInAllowedRangeErrorDetails,
   BetaInvalidRequestError,
   BetaInvalidRequestErrorObject,
   BetaMonetaryAmount,
@@ -2441,6 +2443,7 @@ Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Anthropic.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
   BetaGCPProjectControlledByAnotherOrganizationError;
@@ -3094,6 +3097,7 @@ export declare namespace Anthropic {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
@@ -3113,6 +3117,7 @@ export declare namespace Anthropic {
     type BetaGCPProjectControlledByAnotherOrganizationErrorDetails as BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
+    type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,

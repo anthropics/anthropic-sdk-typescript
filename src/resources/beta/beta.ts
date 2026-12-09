@@ -1177,6 +1177,18 @@ export class BetaUnsupportedCharsetError extends BadRequestError {
 }
 
 /**
+ * The organization's IP allowlist is enforced, and the request came from an
+ * address outside it or from an unknown address.
+ */
+export class BetaIPNotInAllowedRangeError extends PermissionDeniedError {
+  declare readonly errorCode: 'ip_not_in_allowed_range';
+  declare readonly details: BetaIPNotInAllowedRangeErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaIPNotInAllowedRangeError';
+}
+
+/**
  * Remote sessions are not enabled for the organization.
  */
 export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
@@ -1294,6 +1306,7 @@ export type AnthropicBeta =
   | 'skills-2025-10-02'
   | 'cache-diagnosis-2026-04-07'
   | 'ce-user-management-2026-07-13'
+  | 'admin-ip-allowlist-2026-10-22'
   | 'ce-claude-code-managed-settings-2026-10-06'
   | 'ce-connectors-2026-09-16'
   | 'efs-2026-10-01'
@@ -1442,6 +1455,14 @@ export interface BetaInvalidRequestErrorObject {
    * The broad category of the error.
    */
   type: 'invalid_request_error';
+}
+
+/**
+ * The organization's IP allowlist is enforced, and the request came from an
+ * address outside it or from an unknown address.
+ */
+export interface BetaIPNotInAllowedRangeErrorDetails {
+  error_code: 'ip_not_in_allowed_range';
 }
 
 /**
@@ -1631,6 +1652,7 @@ Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
@@ -1678,6 +1700,7 @@ export declare namespace Beta {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
@@ -1697,6 +1720,7 @@ export declare namespace Beta {
     type BetaGCPProjectControlledByAnotherOrganizationErrorDetails as BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
+    type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,

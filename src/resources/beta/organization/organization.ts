@@ -117,6 +117,37 @@ import {
   InviteListParams,
   Invites,
 } from './invites';
+import * as IPAllowlistAPI from './ip-allowlist';
+import {
+  BetaIPAllowlist,
+  BetaIPAllowlistAdminAccess,
+  BetaIPAllowlistAdminAccessAnyAddress,
+  BetaIPAllowlistAdminAccessListedAddressesOnly,
+  BetaIPAllowlistBusyError,
+  BetaIPAllowlistBusyErrorDetails,
+  BetaIPAllowlistCannotRemoveLastRangeError,
+  BetaIPAllowlistCannotRemoveLastRangeErrorDetails,
+  BetaIPAllowlistChangesDisabledError,
+  BetaIPAllowlistChangesDisabledErrorDetails,
+  BetaIPAllowlistDuplicateRangeError,
+  BetaIPAllowlistDuplicateRangeErrorDetails,
+  BetaIPAllowlistEnforcement,
+  BetaIPAllowlistEnforcementDisabled,
+  BetaIPAllowlistEnforcementEnabled,
+  BetaIPAllowlistRangeTooBroadError,
+  BetaIPAllowlistRangeTooBroadErrorDetails,
+  BetaIPAllowlistTooManyChangesError,
+  BetaIPAllowlistTooManyChangesErrorDetails,
+  BetaIPAllowlistTooManyRangesError,
+  BetaIPAllowlistTooManyRangesErrorDetails,
+  BetaIPAllowlistVersionMismatchError,
+  BetaIPAllowlistVersionMismatchErrorDetails,
+  BetaIPAllowlistWouldLockOutError,
+  BetaIPAllowlistWouldLockOutErrorDetails,
+  IPAllowlist,
+  IPAllowlistRetrieveParams,
+  IPAllowlistUpdateParams,
+} from './ip-allowlist';
 import * as PluginMarketplacesAPI from './plugin-marketplaces';
 import {
   BetaPluginMarketplace,
@@ -644,6 +675,7 @@ export class Organization extends APIResource {
   complianceSettings: ComplianceSettingsAPI.ComplianceSettings = new ComplianceSettingsAPI.ComplianceSettings(
     this._client,
   );
+  ipAllowlist: IPAllowlistAPI.IPAllowlist = new IPAllowlistAPI.IPAllowlist(this._client);
   analytics: AnalyticsAPI.Analytics = new AnalyticsAPI.Analytics(this._client);
   spendLimits: SpendLimitsAPI.SpendLimits = new SpendLimitsAPI.SpendLimits(this._client);
   rbacGroups: RBACGroupsAPI.RBACGroups = new RBACGroupsAPI.RBACGroups(this._client);
@@ -820,6 +852,16 @@ Organization.BetaTranscriptsStorageRequiredError = BetaTranscriptsStorageRequire
 Organization.BetaWorkspaceChangedConcurrentlyError = BetaWorkspaceChangedConcurrentlyError;
 Organization.RateLimits = RateLimits;
 Organization.ComplianceSettings = ComplianceSettings;
+Organization.IPAllowlist = IPAllowlist;
+Organization.BetaIPAllowlistCannotRemoveLastRangeError = BetaIPAllowlistCannotRemoveLastRangeError;
+Organization.BetaIPAllowlistDuplicateRangeError = BetaIPAllowlistDuplicateRangeError;
+Organization.BetaIPAllowlistRangeTooBroadError = BetaIPAllowlistRangeTooBroadError;
+Organization.BetaIPAllowlistTooManyChangesError = BetaIPAllowlistTooManyChangesError;
+Organization.BetaIPAllowlistTooManyRangesError = BetaIPAllowlistTooManyRangesError;
+Organization.BetaIPAllowlistWouldLockOutError = BetaIPAllowlistWouldLockOutError;
+Organization.BetaIPAllowlistChangesDisabledError = BetaIPAllowlistChangesDisabledError;
+Organization.BetaIPAllowlistBusyError = BetaIPAllowlistBusyError;
+Organization.BetaIPAllowlistVersionMismatchError = BetaIPAllowlistVersionMismatchError;
 Organization.Analytics = Analytics;
 Organization.SpendLimits = SpendLimits;
 Organization.BetaSpendLimitsAdminAPIWritesNotEnabledError = BetaSpendLimitsAdminAPIWritesNotEnabledError;
@@ -1074,6 +1116,37 @@ export declare namespace Organization {
     type BetaComplianceSettingsStateParam as BetaComplianceSettingsStateParam,
     type ComplianceSettingRetrieveParams as ComplianceSettingRetrieveParams,
     type ComplianceSettingUpdateParams as ComplianceSettingUpdateParams,
+  };
+
+  export {
+    IPAllowlist as IPAllowlist,
+    BetaIPAllowlistCannotRemoveLastRangeError as BetaIPAllowlistCannotRemoveLastRangeError,
+    BetaIPAllowlistDuplicateRangeError as BetaIPAllowlistDuplicateRangeError,
+    BetaIPAllowlistRangeTooBroadError as BetaIPAllowlistRangeTooBroadError,
+    BetaIPAllowlistTooManyChangesError as BetaIPAllowlistTooManyChangesError,
+    BetaIPAllowlistTooManyRangesError as BetaIPAllowlistTooManyRangesError,
+    BetaIPAllowlistWouldLockOutError as BetaIPAllowlistWouldLockOutError,
+    BetaIPAllowlistChangesDisabledError as BetaIPAllowlistChangesDisabledError,
+    BetaIPAllowlistBusyError as BetaIPAllowlistBusyError,
+    BetaIPAllowlistVersionMismatchError as BetaIPAllowlistVersionMismatchError,
+    type BetaIPAllowlist as BetaIPAllowlist,
+    type BetaIPAllowlistAdminAccess as BetaIPAllowlistAdminAccess,
+    type BetaIPAllowlistAdminAccessAnyAddress as BetaIPAllowlistAdminAccessAnyAddress,
+    type BetaIPAllowlistAdminAccessListedAddressesOnly as BetaIPAllowlistAdminAccessListedAddressesOnly,
+    type BetaIPAllowlistBusyErrorDetails as BetaIPAllowlistBusyErrorDetails,
+    type BetaIPAllowlistCannotRemoveLastRangeErrorDetails as BetaIPAllowlistCannotRemoveLastRangeErrorDetails,
+    type BetaIPAllowlistChangesDisabledErrorDetails as BetaIPAllowlistChangesDisabledErrorDetails,
+    type BetaIPAllowlistDuplicateRangeErrorDetails as BetaIPAllowlistDuplicateRangeErrorDetails,
+    type BetaIPAllowlistEnforcement as BetaIPAllowlistEnforcement,
+    type BetaIPAllowlistEnforcementDisabled as BetaIPAllowlistEnforcementDisabled,
+    type BetaIPAllowlistEnforcementEnabled as BetaIPAllowlistEnforcementEnabled,
+    type BetaIPAllowlistRangeTooBroadErrorDetails as BetaIPAllowlistRangeTooBroadErrorDetails,
+    type BetaIPAllowlistTooManyChangesErrorDetails as BetaIPAllowlistTooManyChangesErrorDetails,
+    type BetaIPAllowlistTooManyRangesErrorDetails as BetaIPAllowlistTooManyRangesErrorDetails,
+    type BetaIPAllowlistVersionMismatchErrorDetails as BetaIPAllowlistVersionMismatchErrorDetails,
+    type BetaIPAllowlistWouldLockOutErrorDetails as BetaIPAllowlistWouldLockOutErrorDetails,
+    type IPAllowlistRetrieveParams as IPAllowlistRetrieveParams,
+    type IPAllowlistUpdateParams as IPAllowlistUpdateParams,
   };
 
   export {

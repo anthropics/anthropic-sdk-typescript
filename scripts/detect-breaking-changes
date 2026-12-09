@@ -109,6 +109,7 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/workspaces/service-accounts.test.ts
 	tests/api-resources/beta/organization/rate-limits.test.ts
 	tests/api-resources/beta/organization/compliance-settings.test.ts
+	tests/api-resources/beta/organization/ip-allowlist.test.ts
 	tests/api-resources/beta/organization/analytics/analytics.test.ts
 	tests/api-resources/beta/organization/analytics/summaries.test.ts
 	tests/api-resources/beta/organization/analytics/users.test.ts

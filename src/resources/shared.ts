@@ -13,6 +13,7 @@ import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
 import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
+import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
 import * as BetaOrganizationAPI from './beta/organization/organization';
 import * as OrganizationUsersAPI from './beta/organization/users';
 import * as EligibilityListsAPI from './beta/user-profiles/eligibility-lists';
@@ -554,6 +555,16 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaStorageProfileStillRequiredErrorDetails
   | ExternalStorageAPI.BetaStorageChangedConcurrentlyErrorDetails
   | OrganizationWorkspacesAPI.BetaWorkspaceChangedConcurrentlyErrorDetails
+  | BetaAPI.BetaIPNotInAllowedRangeErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistCannotRemoveLastRangeErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistDuplicateRangeErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistRangeTooBroadErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistTooManyChangesErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistTooManyRangesErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistWouldLockOutErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistChangesDisabledErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistBusyErrorDetails
+  | IPAllowlistAPI.BetaIPAllowlistVersionMismatchErrorDetails
   | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
   | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails

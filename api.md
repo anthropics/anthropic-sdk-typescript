@@ -1228,6 +1228,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaInvalidRequestErrorObject</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaMonetaryAmount</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaNotFoundErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOrganizationNotEnrolledInBetaErrorDetails</a></code>
@@ -1261,6 +1262,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>
@@ -3248,6 +3250,41 @@ Methods:
 
 - <code title="get /v1/organizations/compliance_settings">client.beta.organization.complianceSettings.<a href="./src/resources/beta/organization/compliance-settings.ts">retrieve</a>({ ...params }) -> BetaComplianceSettings</code>
 - <code title="post /v1/organizations/compliance_settings">client.beta.organization.complianceSettings.<a href="./src/resources/beta/organization/compliance-settings.ts">update</a>({ ...params }) -> BetaComplianceSettings</code>
+
+### IPAllowlist
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlist</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistAdminAccess</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistAdminAccessAnyAddress</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistAdminAccessListedAddressesOnly</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistBusyErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistCannotRemoveLastRangeErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistChangesDisabledErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistDuplicateRangeErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistEnforcement</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistEnforcementDisabled</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistEnforcementEnabled</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistRangeTooBroadErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyChangesErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyRangesErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistVersionMismatchErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistWouldLockOutErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistCannotRemoveLastRangeError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistDuplicateRangeError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistRangeTooBroadError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyChangesError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistTooManyRangesError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistWouldLockOutError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistChangesDisabledError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistBusyError</a></code>
+- <code><a href="./src/resources/beta/organization/ip-allowlist.ts">BetaIPAllowlistVersionMismatchError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/ip_allowlist">client.beta.organization.ipAllowlist.<a href="./src/resources/beta/organization/ip-allowlist.ts">retrieve</a>({ ...params }) -> BetaIPAllowlist</code>
+- <code title="post /v1/organizations/ip_allowlist">client.beta.organization.ipAllowlist.<a href="./src/resources/beta/organization/ip-allowlist.ts">update</a>({ ...params }) -> BetaIPAllowlist</code>
 
 ### Analytics
 
