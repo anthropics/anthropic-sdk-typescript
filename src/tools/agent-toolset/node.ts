@@ -272,7 +272,8 @@ export interface AgentToolContext {
  *
  * Concurrency note: `client.beta.sessions.events.toolRunner` runs a session's
  * tool calls one at a time, unless `maxConcurrentCalls` lets the calls of different
- * session threads overlap. `client.beta.messages.toolRunner` starts a turn's `tool.run` calls
+ * session threads, or of a session with async tools, overlap.
+ * `client.beta.messages.toolRunner` starts a turn's `tool.run` calls
  * without waiting for one another: together once the reply is complete or, when
  * streaming, each as its call arrives. The toolset below is safe under either model —
  * {@link betaBashTool} serializes its persistent shell internally and the FS

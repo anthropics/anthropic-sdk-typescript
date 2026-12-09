@@ -414,6 +414,7 @@ export {
   type BetaUsage,
   type BetaUserLocation,
   type BetaUserMessageParam,
+  type BetaWaitTool20261101,
   type BetaWebFetchBlock,
   type BetaWebFetchBlockParam,
   type BetaWebFetchTool20250910,

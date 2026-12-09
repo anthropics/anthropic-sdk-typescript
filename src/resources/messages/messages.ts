@@ -5299,7 +5299,8 @@ export type MessageCountTokensTool =
   | WebSearchTool20260318
   | WebFetchTool20260318
   | ToolSearchToolBm25_20251119
-  | ToolSearchToolRegex20251119;
+  | ToolSearchToolRegex20251119
+  | WaitTool20261101;
 
 /**
  * Container identifier for reuse across requests.
@@ -6313,6 +6314,18 @@ export interface ToolResultBlockParam {
   is_error?: boolean;
 
   /**
+   * The state of the tool call after this result. `running` keeps the call open, so
+   * that later `user` messages can send more results for it. `running` works only
+   * for a call to a custom tool that the request defines, and only when the model
+   * made that call directly, not from code execution. The request must then declare
+   * the `wait_20261101` tool. `completed` and `failed` end the call, and `failed`
+   * means the same as `is_error: true`. `status` and `is_error` cannot be sent
+   * together. Without `status`, the call ends as `failed` if `is_error` is true, and
+   * as `completed` otherwise.
+   */
+  status?: 'running' | 'completed' | 'failed';
+
+  /**
    * For a toolset member tool_result, the toolset family of the paired tool_use.
    */
   toolset_name?: string | null;
@@ -6561,7 +6574,8 @@ export type ToolUnion =
   | WebSearchTool20260318
   | WebFetchTool20260318
   | ToolSearchToolBm25_20251119
-  | ToolSearchToolRegex20251119;
+  | ToolSearchToolRegex20251119
+  | WaitTool20261101;
 
 export interface ToolUseBlock {
   id: string;
@@ -6709,6 +6723,42 @@ export interface UserMessageParam {
   content: MessageContentParam;
 
   role: 'user';
+}
+
+/**
+ * The tool that the model calls when it has nothing to do until a running tool
+ * call has a result.
+ *
+ * Declare it from the first request of a conversation, so that `tools` does not
+ * change midway. A request must declare it once `messages` holds a `tool_result`
+ * whose `status` is `running`, or a later result for the same call.
+ *
+ * The API does not wait. After a `wait` call, send your next request when a result
+ * is ready, or when any `timeout_seconds` in the `wait` call's input or your
+ * `max_wait_seconds` has passed. In that request, answer the `wait` call with a
+ * `tool_result` of its own, and send each ready result as a `tool_result` with the
+ * `tool_use_id` of the call that it belongs to.
+ */
+export interface WaitTool20261101 {
+  /**
+   * Name of the tool.
+   *
+   * This is how the tool will be called by the model and in `tool_use` blocks.
+   */
+  name: 'wait';
+
+  type: 'wait_20261101';
+
+  /**
+   * Create a cache control breakpoint at this content block.
+   */
+  cache_control?: CacheControlEphemeral | null;
+
+  /**
+   * The longest that one wait may last, in seconds. The model is told this limit.
+   * The API does not enforce it, so your code must end the wait.
+   */
+  max_wait_seconds?: number;
 }
 
 export interface WebFetchBlock {
@@ -8697,6 +8747,7 @@ export declare namespace Messages {
     type Usage as Usage,
     type UserLocation as UserLocation,
     type UserMessageParam as UserMessageParam,
+    type WaitTool20261101 as WaitTool20261101,
     type WebFetchBlock as WebFetchBlock,
     type WebFetchBlockParam as WebFetchBlockParam,
     type WebFetchTool20250910 as WebFetchTool20250910,

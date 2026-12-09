@@ -378,6 +378,7 @@ export {
   type Usage,
   type UserLocation,
   type UserMessageParam,
+  type WaitTool20261101,
   type WebFetchBlock,
   type WebFetchBlockParam,
   type WebFetchTool20250910,

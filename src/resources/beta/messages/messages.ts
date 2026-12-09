@@ -6919,7 +6919,8 @@ export type BetaResponseToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaSearchResultBlockParam {
   content: Array<BetaTextBlockParam>;
@@ -8019,6 +8020,18 @@ export interface BetaToolResultBlockParam {
   is_error?: boolean;
 
   /**
+   * The state of the tool call after this result. `running` keeps the call open, so
+   * that later `user` messages can send more results for it. `running` works only
+   * for a call to a custom tool that the request defines, and only when the model
+   * made that call directly, not from code execution. The request must then declare
+   * the `wait_20261101` tool. `completed` and `failed` end the call, and `failed`
+   * means the same as `is_error: true`. `status` and `is_error` cannot be sent
+   * together. Without `status`, the call ends as `failed` if `is_error` is true, and
+   * as `completed` otherwise.
+   */
+  status?: 'running' | 'completed' | 'failed';
+
+  /**
    * For a toolset member tool_result, the toolset family of the paired tool_use.
    */
   toolset_name?: string | null;
@@ -8303,7 +8316,8 @@ export type BetaToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaToolUseBlock {
   id: string;
@@ -8497,6 +8511,42 @@ export interface BetaUserMessageParam {
   content: BetaMessageContentParam;
 
   role: 'user';
+}
+
+/**
+ * The tool that the model calls when it has nothing to do until a running tool
+ * call has a result.
+ *
+ * Declare it from the first request of a conversation, so that `tools` does not
+ * change midway. A request must declare it once `messages` holds a `tool_result`
+ * whose `status` is `running`, or a later result for the same call.
+ *
+ * The API does not wait. After a `wait` call, send your next request when a result
+ * is ready, or when any `timeout_seconds` in the `wait` call's input or your
+ * `max_wait_seconds` has passed. In that request, answer the `wait` call with a
+ * `tool_result` of its own, and send each ready result as a `tool_result` with the
+ * `tool_use_id` of the call that it belongs to.
+ */
+export interface BetaWaitTool20261101 {
+  /**
+   * Name of the tool.
+   *
+   * This is how the tool will be called by the model and in `tool_use` blocks.
+   */
+  name: 'wait';
+
+  type: 'wait_20261101';
+
+  /**
+   * Create a cache control breakpoint at this content block.
+   */
+  cache_control?: BetaCacheControlEphemeral | null;
+
+  /**
+   * The longest that one wait may last, in seconds. The model is told this limit.
+   * The API does not enforce it, so your code must end the wait.
+   */
+  max_wait_seconds?: number;
 }
 
 export interface BetaWebFetchBlock {
@@ -10212,6 +10262,7 @@ export interface MessageCountTokensParams {
     | BetaToolSearchToolBm25_20251119
     | BetaToolSearchToolRegex20251119
     | BetaMCPToolset
+    | BetaWaitTool20261101
   >;
 
   /**
@@ -10675,6 +10726,7 @@ export declare namespace Messages {
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
     type BetaUserMessageParam as BetaUserMessageParam,
+    type BetaWaitTool20261101 as BetaWaitTool20261101,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,

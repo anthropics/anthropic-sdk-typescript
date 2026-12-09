@@ -1,10 +1,9 @@
 /**
  * A fake Sessions API for one session, and `run`, which applies a schedule of server actions against a runner.
  *
- * The fake writes only event sequences and responses that the API can produce, unless `customPermissions` is
- * set. A schedule is a list of steps `[ms, action, ...args]`, where `action` names a method of `FakeSession`.
- * Steps at time 0 happen before the runner attaches. The runner talks to the fake through a real client, on a
- * virtual clock.
+ * The fake writes only event sequences and responses that the API can produce. A schedule is a list of steps
+ * `[ms, action, ...args]`, where `action` names a method of `FakeSession`. Steps at time 0 happen before the
+ * runner attaches. The runner talks to the fake through a real client, on a virtual clock.
  */
 import { once } from 'node:events';
 import { test, vi } from 'vitest';
@@ -30,7 +29,7 @@ export const IMAGE = {
   type: 'image',
   source: { type: 'base64', media_type: 'image/png', data: 'QUJD' },
 } as const;
-export const OWNED = ['bash', 'lookup'];
+export const OWNED = ['bash', 'lookup', 'read', 'write', 'edit'];
 
 const STREAM_INACTIVITY_LIMIT = 600_000;
 const CONFIRMATION = 'user.tool_confirmation';
@@ -182,6 +181,7 @@ function require(condition: unknown): asserts condition {
 export { require as requireEnabled };
 
 type StreamEnd = 'eof' | 'error' | 'reset';
+export type CustomResultType = 'user.custom_tool_result' | 'agent.tool_result';
 
 export class Connection {
   delivered = new Set<string>();
@@ -279,12 +279,21 @@ export class Connection {
 export interface FakeSessionOptions {
   latency?: number;
   pageSize?: number;
-  /** Plays a hypothetical API whose custom call events show a permission, to check that it is respected. */
+  /**
+   * Whether the events of custom calls show a permission.
+   *
+   * @default true
+   */
   customPermissions?: boolean;
   /** The history can leave pending input out. */
   listsPending?: boolean;
   /** A thread idles only for a confirmation or a custom call, and the server's results come after the clients'. */
   selfHosted?: boolean;
+  /**
+   * The `async_tools.type` of the session. With `enabled`, a thread other than the grader makes calls and takes
+   * input while other calls are open, and idles only once the server has nothing left to do.
+   */
+  asyncTools?: string | undefined;
 }
 
 export class FakeSession {
@@ -293,6 +302,7 @@ export class FakeSession {
   customPermissions: boolean;
   listsPending: boolean;
   selfHosted: boolean;
+  asyncTools: string | undefined;
   trace = new Trace();
   log: Event[] = [];
   pending: Event[] = [];
@@ -326,9 +336,14 @@ export class FakeSession {
   constructor(options: FakeSessionOptions = {}) {
     this.latency = options.latency ?? 0;
     this.pageSize = options.pageSize ?? 1000;
-    this.customPermissions = options.customPermissions ?? false;
+    this.customPermissions = options.customPermissions ?? true;
     this.listsPending = options.listsPending ?? true;
     this.selfHosted = options.selfHosted ?? false;
+    this.asyncTools = options.asyncTools;
+  }
+
+  isAsync(thread: ThreadId): boolean {
+    return this.asyncTools === 'enabled' && thread !== GRADER;
   }
 
   now(): number {
@@ -348,7 +363,8 @@ export class FakeSession {
     const primary = this.threads[PRIMARY];
     require(['new', 'turn_ended', 'retries_exhausted'].includes(t.status) && !t.batch.length);
     require(this.#canAct(thread));
-    require(thread === PRIMARY || (primary.status === 'running' && !primary.batch.length));
+    require(thread === PRIMARY || primary.status === 'running');
+    require(thread === PRIMARY || !primary.batch.length || this.isAsync(thread));
     if (thread === CHILD && t.status === 'new') {
       this.#append(this.#event('session.thread_created', { session_thread_id: thread, agent_name: 'child' }));
     }
@@ -362,7 +378,7 @@ export class FakeSession {
   emitCalls(...calls: Call[]): void {
     const { thread } = calls[0]!;
     const t = this.threads[thread];
-    require(t.status === 'running' && !t.batch.length && this.#canAct(thread));
+    require(t.status === 'running' && (!t.batch.length || this.isAsync(thread)) && this.#canAct(thread));
     require(thread !== GRADER || !calls.some((call) => call.custom));
     const events: Event[] = [];
     for (const call of calls) {
@@ -388,14 +404,15 @@ export class FakeSession {
   requireAction(thread: ThreadId = PRIMARY, ...otherIds: string[]): void {
     require(['running', 'rescheduled', 'retries_exhausted'].includes(this.threads[thread].status));
     require(this.#idlesOnCalls(thread) && this.#canAct(thread));
+    require(!this.isAsync(thread) || this.#blockedOn(thread).length === this.threads[thread].batch.length);
     this.#setStatus(thread, 'requires_action', { otherIds });
   }
 
   /** The thread runs again, even though it may still need results from clients. */
   resume(thread: ThreadId = PRIMARY): void {
     const t = this.threads[thread];
-    const serverWork = t.status === 'requires_action' && this.#blockedOn(thread).length < t.batch.length;
-    require((serverWork || t.status === 'rescheduled') && this.#canAct(thread));
+    const work = this.isAsync(thread) || this.#blockedOn(thread).length < t.batch.length;
+    require(((t.status === 'requires_action' && work) || t.status === 'rescheduled') && this.#canAct(thread));
     this.#setStatus(thread, 'running');
   }
 
@@ -403,7 +420,8 @@ export class FakeSession {
     const [id] = this.threads[thread].batch.filter((id) => !this.#blockedOn(thread).includes(id));
     require(id && this.threads[thread].status === 'running' && this.#canAct(thread));
     require(!this.selfHosted || !this.#blockedOn(thread).length);
-    this.#writeResult(id);
+    if (thread === PRIMARY) this.#writeResult(id);
+    else this.#resolve(id);
   }
 
   /** The thread takes one pending input, which moves to the log under the same ID. */
@@ -412,6 +430,7 @@ export class FakeSession {
     const blockedOn = this.#blockedOn(thread);
     require(blockedOn.length && ['running', 'requires_action', 'retries_exhausted'].includes(t.status));
     require(this.#canAct(thread));
+    if (this.isAsync(thread)) return this.#processInputOfAnyCall(thread);
     const head = this.stateOf(blockedOn[0]!);
     const confirming = !['allow', 'deny'].includes(head.call.permission) && !head.confirmed;
     const row = this.pending.find(
@@ -421,10 +440,7 @@ export class FakeSession {
         (target(row) === head.call.id || this.stateOf(target(row)).call.permission === 'allow'),
     );
     require(row);
-    this.#moveToLog(row);
-    if (!confirming) this.#resolve(target(row));
-    else if (row['result'] === 'allow') head.confirmed = true;
-    else this.#writeResult(head.call.id);
+    this.#take(row);
     const stillBlockedOn = this.#blockedOn(thread);
     if (
       t.status === 'retries_exhausted' ||
@@ -435,6 +451,32 @@ export class FakeSession {
         this.#idlesOnCalls(thread) && !head.call.byServer ? 'requires_action' : 'running',
       );
     }
+  }
+
+  #processInputOfAnyCall(thread: ThreadId): void {
+    const row = this.pending.find((row) => {
+      if (!this.#blockedOn(thread).includes(target(row))) return false;
+      const { call, confirmed } = this.stateOf(target(row));
+      return (row['type'] === CONFIRMATION) === (call.permission !== 'allow' && !confirmed);
+    });
+    require(row);
+    if (this.threads[thread].status !== 'running') this.#setStatus(thread, 'running');
+    this.#take(row);
+  }
+
+  #take(row: Event): void {
+    this.#moveToLog(row);
+    if (row['type'] !== CONFIRMATION) this.#resolve(target(row));
+    else if (row['result'] === 'allow') this.stateOf(target(row)).confirmed = true;
+    else this.#writeResult(target(row));
+  }
+
+  /** The script that made the call ends, or the server withdraws the call, while its thread keeps running. */
+  closeCall(id: string, customResultType: CustomResultType): void {
+    const thread = this.calls.get(id)?.call.thread;
+    require(thread && this.isAsync(thread) && this.threads[thread].batch.includes(id));
+    require(this.threads[thread].status === 'running' && this.#canAct(thread));
+    this.#writeResult(id, { customResultType });
   }
 
   reschedule(thread: ThreadId = PRIMARY): void {
@@ -452,6 +494,7 @@ export class FakeSession {
   continueWithoutResults(thread: ThreadId = PRIMARY): void {
     const t = this.threads[thread];
     require(t.batch.length && ['running', 'requires_action'].includes(t.status) && this.#canAct(thread));
+    require(!this.isAsync(thread));
     t.batch = [];
     this.#setStatus(thread, 'running');
   }
@@ -527,7 +570,10 @@ export class FakeSession {
           this.#moveToLog(result);
           this.#resolve(id);
         } else {
-          this.#writeResult(id, { interrupted: true });
+          const asUser = this.asyncTools === 'enabled';
+          this.#writeResult(id, {
+            customResultType: asUser ? 'user.custom_tool_result' : 'agent.tool_result',
+          });
         }
       }
       this.#moveToLog(...confirmations);
@@ -673,8 +719,9 @@ export class FakeSession {
     if (kind === 'get') {
       newest.sessionStatus = this.status();
       newest.retrievedAt = this.now() - this.latency / 2;
-      const session = { id: 'sesn_1', type: 'session', status: this.status(), ...this.retrievedFields };
-      return { status: 200, body: session };
+      const asyncTools = this.asyncTools && { async_tools: { type: this.asyncTools } };
+      const session = { id: 'sesn_1', type: 'session', status: this.status(), ...asyncTools };
+      return { status: 200, body: { ...session, ...this.retrievedFields } };
     }
     const start = Number(url.searchParams.get('page') ?? 0);
     const end = start + Math.min(Number(url.searchParams.get('limit') ?? 20), this.pageSize);
@@ -776,18 +823,20 @@ export class FakeSession {
     this.pending = this.pending.filter((row) => target(row) !== id);
   }
 
-  /** The log shows the server's result only for a call of the primary thread. */
-  #writeResult(id: string, { interrupted = false } = {}): void {
+  /** The log shows the result that closes a subagent's call only with async tools. */
+  #writeResult(id: string, options: { customResultType?: CustomResultType } = {}): void {
     const state = this.stateOf(id);
+    const { customResultType = state.shownPermission && 'user.custom_tool_result' } = options;
+    const { thread } = state.call;
     this.#resolve(id);
-    if (state.call.thread !== PRIMARY) return;
+    if (thread !== PRIMARY && !(this.isAsync(thread) && this.#logged(id))) return;
     const event =
-      state.call.custom && state.shownPermission && !interrupted ?
+      state.call.custom && customResultType === 'user.custom_tool_result' ?
         this.#event('user.custom_tool_result', { custom_tool_use_id: id })
       : state.call.extra === MCP ? this.#event('agent.mcp_tool_result', { mcp_tool_use_id: id })
       : this.#event('agent.tool_result', { tool_use_id: id });
     state.results.add(event['id']);
-    this.#append(event);
+    this.#append({ ...event, ...(thread !== PRIMARY && { session_thread_id: thread }) });
   }
 
   #setStatus(

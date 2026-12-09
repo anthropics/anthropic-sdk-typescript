@@ -219,8 +219,8 @@ export interface BetaManagedAgentsAgentAutoEvaluatedPermissionAsk {
 /**
  * The server judged the invocation high-risk, or reached no judgement and did not
  * hold it for client approval (for example, because the organization is out of
- * credits or has reached a spend limit); it does not execute and a synthetic error
- * tool result is appended.
+ * credits or has reached a spend limit): it is not executed, and an error tool
+ * result is appended in its place.
  */
 export interface BetaManagedAgentsAgentAutoEvaluatedPermissionDeny {
   /**
@@ -235,10 +235,19 @@ export interface BetaManagedAgentsAgentAutoEvaluatedPermissionDeny {
 }
 
 /**
- * Event emitted when the agent calls a custom tool. The session goes idle until
- * the client sends a `user.custom_tool_result` event with the result. The client
- * can send it as soon as this event arrives, without waiting for
- * `session.status_idle`.
+ * Event emitted when the agent calls a custom tool. When `evaluated_permission` is
+ * present, act on it as soon as this event arrives, without waiting for
+ * `session.status_idle`: on `allow`, run the tool and send
+ * `user.custom_tool_result`; on `ask`, send `user.tool_confirmation`; on `deny`,
+ * do not run the tool. The session stays `running` while it has other work to do,
+ * so an idle event for this call can come much later, or never. When
+ * `evaluated_permission` is absent, no decision is shown and the server may have
+ * refused the call: run it only once a `session.status_idle` lists its id in
+ * `stop_reason.event_ids`, even if that takes a long time or never happens. In
+ * either case, the server can close a call before the client answers it, for
+ * example at an interrupt: a result for this event's id that the client did not
+ * send then appears on the thread that made the call. The call is then over: do
+ * not start the tool, stop it if it is running, and send nothing more for this id.
  */
 export interface BetaManagedAgentsAgentCustomToolUseEvent {
   /**
@@ -262,6 +271,30 @@ export interface BetaManagedAgentsAgentCustomToolUseEvent {
   processed_at: string;
 
   type: 'agent.custom_tool_use';
+
+  /**
+   * The server's permission decision for this call. allow: the call waits for the
+   * client to run the tool and send `user.custom_tool_result`. ask: the call waits
+   * for a `user.tool_confirmation` naming this event's id; if the client allows the
+   * call, it then runs the tool and sends `user.custom_tool_result` for the same id,
+   * and no new `agent.custom_tool_use` event comes for it. deny: the call is not for
+   * the client to run; the server closes it with an error result itself, and any
+   * result the client sends for this id has no effect. Can be absent, for example on
+   * events recorded before custom tools carried a permission policy. An absent value
+   * is not a decision, and the server may have refused the call: run such a call
+   * only once a `session.status_idle` lists its id in `stop_reason.event_ids`. If
+   * `evaluated_permission` is present, do not wait for an idle event.
+   */
+  evaluated_permission?: BetaManagedAgentsAgentEvaluatedPermission;
+
+  /**
+   * Which resolved permission_policy produced evaluated_permission: always_allow,
+   * always_ask, or auto (with the server's per-invocation judgement). Absent when
+   * evaluated_permission is absent, and when the server refused the call before any
+   * policy applied (for example, the tool was removed from the session); such a
+   * refusal has evaluated_permission deny.
+   */
+  evaluation?: BetaManagedAgentsAgentToolEvaluation;
 
   /**
    * When set, this event was cross-posted from a subagent's thread to surface its
@@ -692,7 +725,10 @@ export interface BetaManagedAgentsBillingErrorObject {
  * The turn stopped because the context was compacted the maximum number of times
  * in a row without the model producing a message or a tool call, not because a
  * request failed. The thread goes idle with `stop_reason: retries_exhausted` (a
- * child thread then terminates); the next `user.message` starts a new turn.
+ * child thread then terminates); the next `user.message` starts a new turn. If the
+ * session has `async_tools` enabled, the thread can stay `running` first. It can
+ * also go idle with `requires_action`, without terminating, if a tool call still
+ * waits on the client.
  */
 export interface BetaManagedAgentsCompactionLimitReachedErrorObject {
   /**
@@ -1315,7 +1351,10 @@ export interface BetaManagedAgentsRepositoryNotFoundErrorObject {
 
 /**
  * This turn is dead; queued inputs are flushed and the session returns to idle.
- * Client may send a new prompt.
+ * Client may send a new prompt. If the session has `async_tools` enabled, it can
+ * stay `running` with no time limit. The client can send a new prompt before it
+ * goes idle, which can end open tool calls. It can also go idle with
+ * `requires_action` if a tool call still waits on the client.
  */
 export interface BetaManagedAgentsRetryStatusExhausted {
   type: 'exhausted';
@@ -1602,12 +1641,16 @@ export interface BetaManagedAgentsSessionRefusalStopDetails {
 /**
  * The agent is idle waiting on one or more blocking user-input events (tool
  * confirmation, custom tool result, etc.). Resolving all of them transitions the
- * session back to running.
+ * session back to running. If the session has `async_tools` enabled, it can also
+ * go back to running after some of them are resolved, after an accepted
+ * `user.message`, or with no input from the client.
  */
 export interface BetaManagedAgentsSessionRequiresAction {
   /**
    * The ids of events the agent is blocked on. Resolving fewer than all re-emits
-   * `session.status_idle` with the remainder.
+   * `session.status_idle` with the remainder. If the session has `async_tools`
+   * enabled, it can go to `running` first, and the next idle event can list other
+   * ids. Several idle events can list the same id, so execute each call only once.
    */
   event_ids: Array<string>;
 
@@ -2242,7 +2285,9 @@ export interface BetaManagedAgentsTimeoutWorkflowRunErrorObject {
  * context limit before the call is complete. None of those calls runs. `message`
  * states the limit that applied. The thread goes idle with
  * `stop_reason: retries_exhausted` (a child thread then terminates); the next
- * `user.message` starts a new turn.
+ * `user.message` starts a new turn. If the session has `async_tools` enabled, the
+ * thread can stay `running` first. It can also go idle with `requires_action`,
+ * without terminating, if a tool call still waits on the client.
  */
 export interface BetaManagedAgentsToolUseLimitReachedErrorObject {
   /**
@@ -2330,10 +2375,11 @@ export interface BetaManagedAgentsUserCustomToolResultEvent {
   id: string;
 
   /**
-   * The id of the `agent.custom_tool_use` event this result corresponds to. It is
-   * also listed in the last `session.status_idle`
+   * The id of the `agent.custom_tool_use` event this result corresponds to. A
+   * `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   custom_tool_use_id: string;
 
@@ -2371,10 +2417,11 @@ export interface BetaManagedAgentsUserCustomToolResultEvent {
  */
 export interface BetaManagedAgentsUserCustomToolResultEventParams {
   /**
-   * The id of the `agent.custom_tool_use` event this result corresponds to. It is
-   * also listed in the last `session.status_idle`
+   * The id of the `agent.custom_tool_use` event this result corresponds to. A
+   * `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   custom_tool_use_id: string;
 
@@ -2556,10 +2603,12 @@ export interface BetaManagedAgentsUserToolConfirmationEvent {
   result: 'allow' | 'deny';
 
   /**
-   * The id of the `agent.tool_use` or `agent.mcp_tool_use` event this result
-   * corresponds to, which can be found in the last `session.status_idle`
+   * The id of the `agent.tool_use`, `agent.mcp_tool_use` or `agent.custom_tool_use`
+   * event this confirmation answers. That event has `evaluated_permission` `ask`. A
+   * `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   tool_use_id: string;
 
@@ -2593,10 +2642,12 @@ export interface BetaManagedAgentsUserToolConfirmationEventParams {
   result: 'allow' | 'deny';
 
   /**
-   * The id of the `agent.tool_use` or `agent.mcp_tool_use` event this result
-   * corresponds to, which can be found in the last `session.status_idle`
+   * The id of the `agent.tool_use`, `agent.mcp_tool_use` or `agent.custom_tool_use`
+   * event this confirmation answers. That event has `evaluated_permission` `ask`.
+   * Answer as soon as it arrives. A `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   tool_use_id: string;
 
@@ -2619,7 +2670,10 @@ export interface BetaManagedAgentsUserToolResultEventParams {
    * The id of the `agent.tool_use` event this result corresponds to, which can be
    * found in the last `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field. If the session has `async_tools` enabled, the
+   * session may never enter the idle state, so watch for `agent.tool_use` events and
+   * not session status. Run a call only if its `evaluated_permission` is `allow`, or
+   * after a `user.tool_confirmation` allows it.
    */
   tool_use_id: string;
 
