@@ -55,6 +55,19 @@ async function postprocess() {
     // private like the top-level `internal`; a `null` target wins over the broader `./lib/*` patterns
     './lib/internal/*': null,
   };
+  if (!process.env['DIST_PATH']) {
+    newExports['./internal/builtins/node'] = {
+      node: {
+        import: './internal/builtins/node.mjs',
+        require: './internal/builtins/node.js',
+      },
+      module: './internal/builtins/node.mjs',
+      default: {
+        import: './internal/builtins/neutral.mjs',
+        require: './internal/builtins/neutral.js',
+      },
+    };
+  }
 
   for (const entry of await fs.promises.readdir(distDir, { withFileTypes: true })) {
     if (

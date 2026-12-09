@@ -36,7 +36,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: '^@anthropic-ai/sdk(/.*)?',
+              regex: '^@anthropic-ai/sdk(?!/internal/builtins/node$)(/.*)?',
               message: 'Use a relative import, not a package import.',
             },
           ],
