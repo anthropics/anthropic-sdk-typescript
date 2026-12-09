@@ -147,6 +147,11 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/telemetry-destinations/telemetry-destinations.test.ts
 	tests/api-resources/beta/organization/telemetry-destinations/workspaces.test.ts
 	tests/api-resources/beta/organization/webhooks.test.ts
+	tests/api-resources/beta/organization/apps/apps.test.ts
+	tests/api-resources/beta/organization/apps/project-tag-keys/project-tag-keys.test.ts
+	tests/api-resources/beta/organization/apps/project-tag-keys/values.test.ts
+	tests/api-resources/beta/organization/apps/projects/projects.test.ts
+	tests/api-resources/beta/organization/apps/projects/tags.test.ts
 	tests/api-resources/beta/organization/claude-code/claude-code.test.ts
 	tests/api-resources/beta/organization/claude-code/managed-settings/managed-settings.test.ts
 	tests/api-resources/beta/organization/claude-code/managed-settings/configuration.test.ts

@@ -26,6 +26,7 @@ import * as PluginsAPI from './beta/organization/plugins/plugins';
 import * as OrganizationRBACGroupsAPI from './beta/organization/rbac-groups/rbac-groups';
 import * as SpendLimitsAPI from './beta/organization/spend-limits/spend-limits';
 import * as OrganizationWorkspacesAPI from './beta/organization/workspaces/workspaces';
+import * as ProjectTagKeysAPI from './beta/organization/apps/project-tag-keys/project-tag-keys';
 import * as ManagedSettingsAPI from './beta/organization/claude-code/managed-settings/managed-settings';
 import {
   BadRequestError,
@@ -586,6 +587,14 @@ export type ErrorDetails =
   | ConnectorRequestBlocksAPI.BetaBlockNotRemovedErrorDetails
   | ConnectorRequestsAPI.BetaConnectorRequestApprovedErrorDetails
   | ConnectorRequestBlocksAPI.BetaBlockNotRecordedErrorDetails
+  | ProjectTagKeysAPI.BetaTagKeyNotListErrorDetails
+  | BetaOrganizationAPI.BetaInvalidTagValueErrorDetails
+  | ProjectTagKeysAPI.BetaTagKeyArchivedErrorDetails
+  | ProjectTagKeysAPI.BetaTooManyListedTagValuesErrorDetails
+  | ProjectTagKeysAPI.BetaTagValueArchivedErrorDetails
+  | ProjectTagKeysAPI.BetaTagValueNotOnListErrorDetails
+  | ProjectTagKeysAPI.BetaTooManyUnlistedTagValuesErrorDetails
+  | ProjectTagKeysAPI.BetaUnknownTagKeyErrorDetails
   | BetaAPI.BetaRequestBodyTimeoutErrorDetails
   | ManagedSettingsAPI.BetaSettingsDocumentLimitExceededErrorDetails
   | ManagedSettingsAPI.BetaSettingsHistoryLimitExceededErrorDetails
