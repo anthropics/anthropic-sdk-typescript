@@ -55,6 +55,7 @@ export class Targets extends APIResource {
         {
           route: '/v1/organizations/claude_tag/bundles/{bundle_id}/targets',
           attributes: { 'anthropic.organization.claude_tag.bundle.id': bundleID },
+          createdIDAttribute: 'anthropic.organization.claude_tag.bundle.target.id',
         },
       ),
     });
