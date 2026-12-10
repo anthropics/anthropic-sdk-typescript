@@ -1,7 +1,7 @@
 import { APIResource } from '../../../core/resource';
 import * as ServiceAccountsAPI from './service-accounts';
 import { ServiceAccountWorkspaceMembersPageCursor } from './service-accounts';
-import * as OrganizationWorkspacesAPI from '../workspaces/workspaces';
+import * as WorkspacesAPI from '../workspaces/workspaces';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
@@ -194,7 +194,7 @@ export interface WorkspaceAddParams {
   /**
    * Role to assign to the service account in this workspace.
    */
-  workspace_role: OrganizationWorkspacesAPI.NoBillingWorkspaceRole;
+  workspace_role: WorkspacesAPI.NoBillingWorkspaceRole;
 }
 
 export interface WorkspaceRemoveParams {

@@ -2,7 +2,7 @@ import { APIResource } from '../../../../core/resource';
 import * as BetaAPI from '../../beta';
 import * as ServiceAccountsAPI from './service-accounts';
 import { BetaServiceAccountWorkspaceMembersPageCursor } from './service-accounts';
-import * as OrganizationWorkspacesAPI from '../workspaces/workspaces';
+import * as WorkspacesAPI from '../workspaces/workspaces';
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
@@ -221,7 +221,7 @@ export interface WorkspaceAddParams {
   /**
    * Body param: Role to assign to the service account in this workspace.
    */
-  workspace_role: OrganizationWorkspacesAPI.BetaNoBillingWorkspaceRole;
+  workspace_role: WorkspacesAPI.BetaNoBillingWorkspaceRole;
 
   /**
    * Header param: Optional header to specify the beta version(s) you want to use.
