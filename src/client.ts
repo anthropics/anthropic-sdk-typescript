@@ -161,6 +161,8 @@ import {
   BetaIPNotInAllowedRangeErrorDetails,
   BetaInvalidRequestError,
   BetaInvalidRequestErrorObject,
+  BetaMCPServerNameInvalidError,
+  BetaMCPServerNameInvalidErrorDetails,
   BetaMonetaryAmount,
   BetaNotFoundError,
   BetaNotFoundErrorObject,
@@ -2457,6 +2459,7 @@ Anthropic.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Anthropic.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
 Anthropic.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
@@ -3112,6 +3115,7 @@ export declare namespace Anthropic {
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
@@ -3138,6 +3142,7 @@ export declare namespace Anthropic {
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
     type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
+    type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,

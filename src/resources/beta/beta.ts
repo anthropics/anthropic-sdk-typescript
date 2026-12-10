@@ -1125,6 +1125,19 @@ export class BetaGCPProjectNotVerifiedError extends BadRequestError {
 }
 
 /**
+ * The model does not accept the name of an MCP server that the request names, in
+ * `mcp_servers` or in an `mcp_tool_use` block. Rename the server everywhere the
+ * request names it, then retry.
+ */
+export class BetaMCPServerNameInvalidError extends BadRequestError {
+  declare readonly errorCode: 'mcp_server_name_invalid';
+  declare readonly details: BetaMCPServerNameInvalidErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaMCPServerNameInvalidError';
+}
+
+/**
  * The beta that the endpoint requires is not enabled for the organization. The
  * message names the beta value.
  */
@@ -1476,6 +1489,15 @@ export interface BetaIPNotInAllowedRangeErrorDetails {
 }
 
 /**
+ * The model does not accept the name of an MCP server that the request names, in
+ * `mcp_servers` or in an `mcp_tool_use` block. Rename the server everywhere the
+ * request names it, then retry.
+ */
+export interface BetaMCPServerNameInvalidErrorDetails {
+  error_code: 'mcp_server_name_invalid';
+}
+
+/**
  * A monetary amount in a specific currency.
  */
 export interface BetaMonetaryAmount {
@@ -1657,6 +1679,7 @@ Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Beta.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
 Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
@@ -1706,6 +1729,7 @@ export declare namespace Beta {
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
@@ -1732,6 +1756,7 @@ export declare namespace Beta {
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
     type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
+    type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,

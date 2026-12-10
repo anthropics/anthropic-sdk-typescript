@@ -514,6 +514,7 @@ export type ErrorDetails =
   | OrganizationTypeNotSupportedErrorDetails
   | ParentOrganizationRequiredErrorDetails
   | OrganizationAPI.RBACRoleNotFoundErrorDetails
+  | BetaAPI.BetaMCPServerNameInvalidErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails

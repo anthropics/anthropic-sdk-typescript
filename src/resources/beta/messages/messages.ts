@@ -89,6 +89,7 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
    * @throws {InferenceGeoRequiredError}
+   * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaDownloadFailedError}
    * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
@@ -261,6 +262,7 @@ export class Messages extends APIResource {
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {DocumentTextLimitExceededError}
+   * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
