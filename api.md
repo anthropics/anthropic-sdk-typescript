@@ -1113,6 +1113,10 @@ Methods:
 Types:
 
 - <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimit</a></code>
+- <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitAutoRaise</a></code>
+- <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitAutoRaiseRevertsTo</a></code>
+- <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitAutoRaiseRevertsToAmount</a></code>
+- <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitAutoRaiseRevertsToInherited</a></code>
 - <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitOrganizationScope</a></code>
 - <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitOrganizationServiceScope</a></code>
 - <code><a href="./src/resources/organization/spend-limits/spend-limits.ts">SpendLimitPeriod</a></code>
@@ -1137,6 +1141,9 @@ Types:
 
 - <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequest</a></code>
 - <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequestActor</a></code>
+- <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequestAutoApprovalResolution</a></code>
+- <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequestDecisionResolution</a></code>
+- <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequestResolution</a></code>
 - <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequestResolvedBy</a></code>
 - <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">SpendLimitIncreaseRequestStatus</a></code>
 - <code><a href="./src/resources/organization/spend-limits/increase-requests.ts">IncreaseRequestApproveResponse</a></code>
@@ -3497,6 +3504,10 @@ Methods:
 Types:
 
 - <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimit</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitAutoRaise</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitAutoRaiseRevertsTo</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitAutoRaiseRevertsToAmount</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitAutoRaiseRevertsToInherited</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitOrganizationScope</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitOrganizationServiceScope</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/spend-limits.ts">BetaSpendLimitPeriod</a></code>
@@ -3531,6 +3542,9 @@ Types:
 
 - <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequest</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequestActor</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequestAutoApprovalResolution</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequestDecisionResolution</a></code>
+- <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequestResolution</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequestResolvedBy</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">BetaSpendLimitIncreaseRequestStatus</a></code>
 - <code><a href="./src/resources/beta/organization/spend-limits/increase-requests.ts">IncreaseRequestApproveResponse</a></code>

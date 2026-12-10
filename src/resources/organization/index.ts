@@ -233,6 +233,10 @@ export {
 export {
   SpendLimits,
   type SpendLimit,
+  type SpendLimitAutoRaise,
+  type SpendLimitAutoRaiseRevertsTo,
+  type SpendLimitAutoRaiseRevertsToAmount,
+  type SpendLimitAutoRaiseRevertsToInherited,
   type SpendLimitOrganizationScope,
   type SpendLimitOrganizationServiceScope,
   type SpendLimitPeriod,

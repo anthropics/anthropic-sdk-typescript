@@ -476,6 +476,10 @@ import {
 import * as SpendLimitsAPI from './spend-limits/spend-limits';
 import {
   BetaSpendLimit,
+  BetaSpendLimitAutoRaise,
+  BetaSpendLimitAutoRaiseRevertsTo,
+  BetaSpendLimitAutoRaiseRevertsToAmount,
+  BetaSpendLimitAutoRaiseRevertsToInherited,
   BetaSpendLimitOrganizationScope,
   BetaSpendLimitOrganizationServiceScope,
   BetaSpendLimitPeriod,
@@ -1274,6 +1278,10 @@ export declare namespace Organization {
     SpendLimits as SpendLimits,
     BetaSpendLimitsAdminAPIWritesNotEnabledError as BetaSpendLimitsAdminAPIWritesNotEnabledError,
     type BetaSpendLimit as BetaSpendLimit,
+    type BetaSpendLimitAutoRaise as BetaSpendLimitAutoRaise,
+    type BetaSpendLimitAutoRaiseRevertsTo as BetaSpendLimitAutoRaiseRevertsTo,
+    type BetaSpendLimitAutoRaiseRevertsToAmount as BetaSpendLimitAutoRaiseRevertsToAmount,
+    type BetaSpendLimitAutoRaiseRevertsToInherited as BetaSpendLimitAutoRaiseRevertsToInherited,
     type BetaSpendLimitOrganizationScope as BetaSpendLimitOrganizationScope,
     type BetaSpendLimitOrganizationServiceScope as BetaSpendLimitOrganizationServiceScope,
     type BetaSpendLimitPeriod as BetaSpendLimitPeriod,

@@ -189,6 +189,10 @@ import {
 import * as SpendLimitsAPI from './spend-limits/spend-limits';
 import {
   SpendLimit,
+  SpendLimitAutoRaise,
+  SpendLimitAutoRaiseRevertsTo,
+  SpendLimitAutoRaiseRevertsToAmount,
+  SpendLimitAutoRaiseRevertsToInherited,
   SpendLimitOrganizationScope,
   SpendLimitOrganizationServiceScope,
   SpendLimitPeriod,
@@ -677,6 +681,10 @@ export declare namespace Organization {
   export {
     SpendLimits as SpendLimits,
     type SpendLimit as SpendLimit,
+    type SpendLimitAutoRaise as SpendLimitAutoRaise,
+    type SpendLimitAutoRaiseRevertsTo as SpendLimitAutoRaiseRevertsTo,
+    type SpendLimitAutoRaiseRevertsToAmount as SpendLimitAutoRaiseRevertsToAmount,
+    type SpendLimitAutoRaiseRevertsToInherited as SpendLimitAutoRaiseRevertsToInherited,
     type SpendLimitOrganizationScope as SpendLimitOrganizationScope,
     type SpendLimitOrganizationServiceScope as SpendLimitOrganizationServiceScope,
     type SpendLimitPeriod as SpendLimitPeriod,
