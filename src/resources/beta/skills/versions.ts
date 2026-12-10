@@ -17,6 +17,7 @@ export class Versions extends APIResource {
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
    * @throws {OrganizationOnHoldError}
+   * @throws {StorageQuotaExceededError}
    * @throws {CMEKContextUnavailableError}
    *
    * @example

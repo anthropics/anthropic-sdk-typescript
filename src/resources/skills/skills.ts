@@ -42,6 +42,7 @@ export class Skills extends APIResource {
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
    * @throws {OrganizationOnHoldError}
+   * @throws {StorageQuotaExceededError}
    * @throws {CMEKContextUnavailableError}
    *
    * @example
