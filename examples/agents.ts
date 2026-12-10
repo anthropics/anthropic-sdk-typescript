@@ -25,24 +25,29 @@ async function main() {
   });
   console.log('Created session:', session.id);
 
-  // Send a user message
-  await client.beta.sessions.events.send(session.id, {
-    events: [
-      {
-        type: 'user.message',
-        content: [{ type: 'text', text: 'Hello Claude!' }],
-      },
-    ],
-  });
-
-  // Stream events until the session goes idle
-  console.log('Streaming events:');
+  // Subscribe before sending so a fast response is included in the live stream.
   const stream = await client.beta.sessions.events.stream(session.id);
-  for await (const event of stream) {
-    console.log(JSON.stringify(event, null, 2));
-    if (event.type === 'session.status_idle') {
-      break;
+  try {
+    // Send a user message
+    await client.beta.sessions.events.send(session.id, {
+      events: [
+        {
+          type: 'user.message',
+          content: [{ type: 'text', text: 'Hello Claude!' }],
+        },
+      ],
+    });
+
+    // Stream events until the session goes idle
+    console.log('Streaming events:');
+    for await (const event of stream) {
+      console.log(JSON.stringify(event, null, 2));
+      if (event.type === 'session.status_idle') {
+        break;
+      }
     }
+  } finally {
+    stream.controller.abort();
   }
 }
 
