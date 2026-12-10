@@ -4,7 +4,7 @@ import * as AnalyticsAPI from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Cost extends APIResource {
   /**
@@ -49,7 +49,7 @@ export class Cost extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.cost.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.cost.list', options, {
           route: '/v1/organizations/analytics/cost',
           queryParams: [
             'actor_ids',

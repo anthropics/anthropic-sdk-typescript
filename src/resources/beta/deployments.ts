@@ -8,7 +8,7 @@ import { APIPromise } from '../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagination';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class Deployments extends APIResource {
@@ -52,7 +52,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.create', options, {
         route: '/v1/deployments',
         createdIDAttribute: 'anthropic.deployment.id',
       }),
@@ -86,7 +86,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.retrieve', options, {
         route: '/v1/deployments/{deployment_id}',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -122,7 +122,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.update', options, {
         route: '/v1/deployments/{deployment_id}',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -156,7 +156,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.list', options, {
         route: '/v1/deployments',
         queryParams: [
           'agent_id',
@@ -198,7 +198,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.archive', options, {
         route: '/v1/deployments/{deployment_id}/archive',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -232,7 +232,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.pause', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.pause', options, {
         route: '/v1/deployments/{deployment_id}/pause',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -266,7 +266,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.run', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.run', options, {
         route: '/v1/deployments/{deployment_id}/run',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -300,7 +300,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.unpause', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.unpause', options, {
         route: '/v1/deployments/{deployment_id}/unpause',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),

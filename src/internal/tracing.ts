@@ -11,12 +11,12 @@
  *   attempt. The application's HTTP instrumentation, when it has one, emits each "attempt span"
  *   as a child of the call span.
  *
- * Each SDK method starts the call span of the API call it makes (`startApiCallSpan`) and passes it
+ * Each SDK method starts the call span of the API call it makes (`startAPICallSpan`) and passes it
  * down in the call's request options (`__span`), so every part of the call records on it as things
  * happen. The client sends its trace context with each attempt (`injectTraceHeaders`), unless the
  * `propagation` option is off, and ends it with the call's result: at once when the call fails or
- * the response body has been parsed (`endApiCallSpan`), or, for a streamed body, when the
- * application has read or closed the stream (`endApiCallSpanWhenStreamEnds`).
+ * the response body has been parsed (`endAPICallSpan`), or, for a streamed body, when the
+ * application has read or closed the stream (`endAPICallSpanWhenStreamEnds`).
  */
 
 import {
@@ -286,7 +286,7 @@ export function guardTracing<Result>(
  * The call span of an API call, with its name and start time, which a `Span` does not expose. It
  * travels in the call's request options, as `__span`.
  */
-export interface ApiCallSpan extends Omit<ApiCallSpanSettings, 'request'> {
+export interface APICallSpan extends Omit<APICallSpanSettings, 'request'> {
   span: Span;
   /** The span's name, which says which SDK method makes the API call. */
   name: string;
@@ -309,7 +309,7 @@ export interface ApiCallSpan extends Omit<ApiCallSpanSettings, 'request'> {
 /**
  * What an SDK method says of its API call when it starts the call span, besides the span's name.
  */
-export interface ApiCallSpanSettings {
+export interface APICallSpanSettings {
   /**
    * The endpoint's path as the API's description gives it, with the names of its parameters in
    * braces, for `http.route`.
@@ -363,12 +363,12 @@ export interface ApiCallSpanSettings {
  * with a valid context counts as propagating: it is the active span during the attempts, which the
  * application's HTTP instrumentation continues.
  */
-export function startApiCallSpan(
+export function startAPICallSpan(
   client: BaseAnthropic,
   name: string,
   options?: RequestOptions | undefined,
-  settings?: ApiCallSpanSettings | undefined,
-): ApiCallSpan | undefined {
+  settings?: APICallSpanSettings | undefined,
+): APICallSpan | undefined {
   if (options?.__span) {
     return options.__span;
   }
@@ -413,7 +413,7 @@ export function startApiCallSpan(
  * object from `data`, the call's parsed response: its `id`, or the field that the method named.
  * Does nothing for any other call, or when `data` has no string there.
  */
-export function setCreatedIDAttribute(call: ApiCallSpan, data: unknown): void {
+export function setCreatedIDAttribute(call: APICallSpan, data: unknown): void {
   if (call.createdIDAttribute === undefined || typeof data !== 'object' || data === null) {
     return;
   }
@@ -647,7 +647,7 @@ function serverAttributes(url: string): Attributes {
  * `recordsContent` is true.
  */
 export function recordAttempt(
-  call: ApiCallSpan,
+  call: APICallSpan,
   method: string,
   url: string,
   recordsContent: boolean = false,
@@ -731,7 +731,7 @@ export function injectTraceHeaders(span: Span, headers: HeadersLike): Headers {
 /**
  * The result of an API call made with `options`, as far as the call got.
  */
-export type ApiCallResult =
+export type APICallResult =
   | {
       /** `response` arrived. */
       status: 'success';
@@ -754,7 +754,7 @@ export type ApiCallResult =
  * `http.response.status_code` when a response arrived, and its status: `ERROR` with `error.type`
  * when the call failed, none when the application aborted it, and `OK` otherwise. The span of a
  * streamed body that the application has yet to read ends through
- * {@link endApiCallSpanWhenStreamEnds} instead.
+ * {@link endAPICallSpanWhenStreamEnds} instead.
  *
  * The span also gets the attributes that come from the response's headers
  * ({@link setResponseHeaderAttributes}).
@@ -765,7 +765,7 @@ export type ApiCallResult =
  * The span ends even when one of these steps throws. Does nothing to a span that is not recording,
  * such as one that already ended.
  */
-export function endApiCallSpan(span: Span, result: ApiCallResult): void {
+export function endAPICallSpan(span: Span, result: APICallResult): void {
   if (!span.isRecording()) {
     return;
   }
@@ -877,7 +877,7 @@ export function observeStream<Item>(
  * body `stream` ends. Server-sent events have no end event, so the server ending them is not `OK`;
  * any other body is complete at its end.
  */
-export function endApiCallSpanWhenStreamEnds(
+export function endAPICallSpanWhenStreamEnds(
   span: Span,
   stream: AsyncIterable<unknown>,
   props: APIResponseProps,
@@ -901,7 +901,7 @@ export function endApiCallSpanWhenStreamEnds(
  * Sets `http.response.status_code` on the call span from the response in `result`, or from its
  * error when that is an error response.
  */
-function setResponseStatusCode(span: Span, result: ApiCallResult): void {
+function setResponseStatusCode(span: Span, result: APICallResult): void {
   const status =
     result.response?.status ??
     (result.status === 'error' && result.error instanceof APIError ? result.error.status : undefined);

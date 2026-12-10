@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsArtifactActivitiesPageCursor } from './analytics';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Artifacts extends APIResource {
   /**
@@ -35,7 +35,7 @@ export class Artifacts extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.artifacts.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.artifacts.list', options, {
           route: '/v1/organizations/analytics/artifacts',
           queryParams: ['date', 'filter', 'group_by', 'limit', 'page'],
         }),

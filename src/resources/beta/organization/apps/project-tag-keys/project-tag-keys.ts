@@ -13,7 +13,7 @@ import { BadRequestError } from '../../../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 /**
@@ -143,7 +143,7 @@ export class ProjectTagKeys extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.apps.project_tag_keys.retrieve',
         options,
@@ -191,7 +191,7 @@ export class ProjectTagKeys extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.apps.project_tag_keys.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.apps.project_tag_keys.list', options, {
         route: '/v1/organizations/apps/project_tag_keys',
         queryParams: ['include_archived', 'limit', 'page'],
       }),

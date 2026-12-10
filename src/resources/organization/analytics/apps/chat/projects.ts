@@ -3,7 +3,7 @@ import * as AnalyticsAPI from '../../analytics';
 import { AnalyticsProjectActivitiesPageCursor } from '../../analytics';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 
 export class Projects extends APIResource {
   /**
@@ -33,7 +33,7 @@ export class Projects extends APIResource {
       {
         query,
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.analytics.apps.chat.projects.list',
           options,

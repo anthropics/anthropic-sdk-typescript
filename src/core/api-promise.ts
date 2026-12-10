@@ -8,9 +8,9 @@ import {
   defaultParseResponse,
   addResponseIDs,
 } from '../internal/parse';
-import { endApiCallSpan, guardTracing, setCreatedIDAttribute, type ApiCallResult } from '../internal/tracing';
+import { endAPICallSpan, guardTracing, setCreatedIDAttribute, type APICallResult } from '../internal/tracing';
 import { isAsyncIterable } from '../internal/uploads';
-import { endAnthropicApiCallSpanWhenStreamEnds } from '../lib/internal/tracing';
+import { endAnthropicAPICallSpanWhenStreamEnds } from '../lib/internal/tracing';
 
 /**
  * A subclass of `Promise` providing additional helper methods
@@ -67,8 +67,8 @@ export class APIPromise<T> extends Promise<WithRequestID<T>> {
       // of its body has begun, may never be parsed, so its span ends now, without the body.
       const span = props.options.__span?.span;
       if (span && !this.parsedPromise) {
-        const result: ApiCallResult = { status: 'success', ...props, data: undefined };
-        guardTracing(this.#client, () => endApiCallSpan(span, result));
+        const result: APICallResult = { status: 'success', ...props, data: undefined };
+        guardTracing(this.#client, () => endAPICallSpan(span, result));
       }
       return props.response;
     });
@@ -146,18 +146,18 @@ export class APIPromise<T> extends Promise<WithRequestID<T>> {
     try {
       data = await this.parseResponseRetrying(props);
     } catch (error) {
-      const result: ApiCallResult = { status: 'error', ...props, error };
-      guardTracing(this.#client, () => endApiCallSpan(span, result));
+      const result: APICallResult = { status: 'error', ...props, error };
+      guardTracing(this.#client, () => endAPICallSpan(span, result));
       throw error;
     }
-    const result: ApiCallResult = { status: 'success', ...props, data };
+    const result: APICallResult = { status: 'success', ...props, data };
     guardTracing(this.#client, () => setCreatedIDAttribute(call, data));
     if (props.options.stream && isAsyncIterable(data)) {
       guardTracing(this.#client, () =>
-        endAnthropicApiCallSpanWhenStreamEnds(this.#client, span, data, props),
+        endAnthropicAPICallSpanWhenStreamEnds(this.#client, span, data, props),
       );
     } else {
-      guardTracing(this.#client, () => endApiCallSpan(span, result));
+      guardTracing(this.#client, () => endAPICallSpan(span, result));
     }
     return data;
   }

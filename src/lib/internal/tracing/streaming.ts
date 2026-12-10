@@ -5,14 +5,14 @@ import { Stream } from '../../../core/streaming';
 import type { APIResponseProps } from '../../../internal/parse';
 import {
   ATTR_HTTP_RESPONSE_STATUS_CODE,
-  endApiCallSpanWhenStreamEnds,
+  endAPICallSpanWhenStreamEnds,
   guardTracing,
   observeStream,
   setErrorStatus,
   setResponseAttributes,
   setResponseHeaderAttributes,
   SPAN_ATTRIBUTES,
-  type ApiCallSpan,
+  type APICallSpan,
 } from '../../../internal/tracing';
 import { loggerFor } from '../../../internal/utils/log';
 import { checkNever, isObj } from '../../../internal/utils/values';
@@ -27,7 +27,7 @@ import type { AnyMessage, AnyStreamEvent, MessageCreateBody, MessagesCreateSpan 
  */
 export function recordStreamedMessageContent(
   client: BaseAnthropic,
-  call: ApiCallSpan,
+  call: APICallSpan,
   body: MessageCreateBody,
   message: AnyMessage,
 ): void {
@@ -45,7 +45,7 @@ export function recordStreamedMessageContent(
  * Ends `span` when the application's read of `stream` ends. Only the stream of `messages.create`
  * has events that the span records.
  */
-export function endAnthropicApiCallSpanWhenStreamEnds(
+export function endAnthropicAPICallSpanWhenStreamEnds(
   client: BaseAnthropic,
   span: Span,
   stream: AsyncIterable<unknown>,
@@ -54,7 +54,7 @@ export function endAnthropicApiCallSpanWhenStreamEnds(
   if (props.options.__span?.name === 'anthropic.messages.create' && stream instanceof Stream) {
     endMessagesCreateSpanWhenStreamEnds(client, span, stream, props);
   } else {
-    endApiCallSpanWhenStreamEnds(span, stream, props);
+    endAPICallSpanWhenStreamEnds(span, stream, props);
   }
 }
 

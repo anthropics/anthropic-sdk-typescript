@@ -3,7 +3,7 @@ import * as SpendLimitsAPI from './spend-limits';
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class IncreaseRequests extends APIResource {
@@ -30,7 +30,7 @@ export class IncreaseRequests extends APIResource {
       {
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.spend_limits.increase_requests.retrieve',
           options,
@@ -70,7 +70,7 @@ export class IncreaseRequests extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.spend_limits.increase_requests.list',
           options,
@@ -112,7 +112,7 @@ export class IncreaseRequests extends APIResource {
         body,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.spend_limits.increase_requests.approve',
           options,
@@ -156,7 +156,7 @@ export class IncreaseRequests extends APIResource {
         body,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.spend_limits.increase_requests.deny',
           options,

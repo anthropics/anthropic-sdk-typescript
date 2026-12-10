@@ -248,7 +248,7 @@ import {
   ServiceUnavailableError,
 } from '../../core/error';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 
 /**
  * The organization has reached the member limit that Anthropic set for it. Pending
@@ -344,7 +344,7 @@ export class Organization extends APIResource {
   retrieve(options?: RequestOptions): APIPromise<OrganizationInfo> {
     return this._client.get('/v1/organizations/me', {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.retrieve', options, {
         route: '/v1/organizations/me',
       }),
     });

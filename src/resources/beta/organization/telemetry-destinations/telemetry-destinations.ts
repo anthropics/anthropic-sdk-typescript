@@ -14,7 +14,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class TelemetryDestinations extends APIResource {
@@ -54,7 +54,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.create',
         options,
@@ -94,7 +94,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.retrieve',
         options,
@@ -146,7 +146,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.update',
         options,
@@ -190,7 +190,7 @@ export class TelemetryDestinations extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.telemetry_destinations.list',
           options,
@@ -235,7 +235,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.delete',
         options,
@@ -278,7 +278,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.telemetry_destinations.test', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.telemetry_destinations.test', options, {
         route: '/v1/organizations/telemetry_destinations/{destination_id}/test',
         attributes: { 'anthropic.organization.telemetry_destination.id': destinationID },
       }),

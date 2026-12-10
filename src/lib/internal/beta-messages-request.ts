@@ -3,12 +3,12 @@ import { AnthropicError } from '../../error';
 import { buildHeaders } from '../../internal/headers';
 import type { RequestOptions } from '../../internal/request-options';
 import { stainlessHelperHeader } from '../../internal/stainless-helper-header';
-import { startApiCallSpan, type ApiCallSpan } from '../../internal/tracing';
 import type {
   MessageCountTokensParams,
   MessageCreateParams,
   MessageCreateParamsBase,
 } from '../../resources/beta/messages/messages';
+import { startAPICallSpan, type APICallSpan } from '../../internal/tracing';
 import { messagesCreateSpanSettings } from './tracing';
 
 /**
@@ -37,12 +37,12 @@ export function startMessagesStreamSpan(
   client: BaseAnthropic,
   body: MessageCreateParamsBase,
   options: RequestOptions | undefined,
-): ApiCallSpan | undefined {
+): APICallSpan | undefined {
   if (!client._tracer) return undefined;
   // Built here too, where no span is open yet: the helper's `create()` call builds them again
   // from the same input, so it cannot throw once the span is open.
   const headers = messagesCreateHeaders(body, options);
-  return startApiCallSpan(
+  return startAPICallSpan(
     client,
     'anthropic.messages.create',
     options,

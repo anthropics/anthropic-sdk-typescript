@@ -4,7 +4,7 @@ import * as ReviewAPI from './review';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Notices extends APIResource {
   /**
@@ -40,7 +40,7 @@ export class Notices extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.compliance.review.notices.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.compliance.review.notices.list', options, {
         route: '/v1/compliance/review/notices',
         queryParams: [
           'case_id',

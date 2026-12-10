@@ -5,7 +5,7 @@ import * as WorkspacesAPI from './workspaces';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class ServiceAccounts extends APIResource {
@@ -42,7 +42,7 @@ export class ServiceAccounts extends APIResource {
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
       {
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.retrieve',
           options,
@@ -97,7 +97,7 @@ export class ServiceAccounts extends APIResource {
       {
         body,
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.update',
           options,
@@ -148,7 +148,7 @@ export class ServiceAccounts extends APIResource {
       {
         query,
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.list',
           options,
@@ -200,7 +200,7 @@ export class ServiceAccounts extends APIResource {
     return this._client.post(path`/v1/organizations/workspaces/${workspaceID}/service_accounts`, {
       body,
       ...options,
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.workspaces.service_accounts.add',
         options,
@@ -249,7 +249,7 @@ export class ServiceAccounts extends APIResource {
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
       {
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.remove',
           options,

@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsCostReportTimeBucketsReportPageCursor } from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class CostReport extends APIResource {
   /**
@@ -45,7 +45,7 @@ export class CostReport extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.cost_report.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.cost_report.list', options, {
           route: '/v1/organizations/analytics/cost_report',
           queryParams: [
             'bucket_width',

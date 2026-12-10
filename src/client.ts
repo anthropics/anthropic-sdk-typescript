@@ -16,13 +16,13 @@ import * as Shims from './internal/shims';
 import * as Opts from './internal/request-options';
 import {
   contextManager,
-  endApiCallSpan,
+  endAPICallSpan,
   getTracer,
   guardTracing,
   injectTraceHeaders,
   recordAttempt,
   resolveOpenTelemetryOptions,
-  type ApiCallResult,
+  type APICallResult,
   type OpenTelemetryOptions,
   type ResolvedOpenTelemetryOptions,
   type Tracer,
@@ -1716,8 +1716,8 @@ export class BaseAnthropic {
     try {
       return await contextManager().with(trace.setSpan(contextManager().active(), span), request);
     } catch (error) {
-      const result: ApiCallResult = { status: 'error', options, error };
-      guardTracing(this, () => endApiCallSpan(span, result));
+      const result: APICallResult = { status: 'error', options, error };
+      guardTracing(this, () => endAPICallSpan(span, result));
       throw error;
     }
   }

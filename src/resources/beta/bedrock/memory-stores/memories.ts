@@ -6,7 +6,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class BedrockMemories extends APIResource {
@@ -28,7 +28,7 @@ export class BedrockMemories extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memories.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memories.create', options, {
         route: '/v1/memory_stores/{memory_store_id}/memories',
         queryParams: ['view'],
         attributes: { 'gen_ai.memory.store.id': memoryStoreID },
@@ -54,7 +54,7 @@ export class BedrockMemories extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memories.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memories.retrieve', options, {
         route: '/v1/memory_stores/{memory_store_id}/memories/{memory_id}',
         queryParams: ['view'],
         attributes: { 'gen_ai.memory.store.id': memory_store_id, 'gen_ai.memory.record.id': memoryID },
@@ -80,7 +80,7 @@ export class BedrockMemories extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memories.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memories.update', options, {
         route: '/v1/memory_stores/{memory_store_id}/memories/{memory_id}',
         queryParams: ['view'],
         attributes: { 'gen_ai.memory.store.id': memory_store_id, 'gen_ai.memory.record.id': memoryID },
@@ -108,7 +108,7 @@ export class BedrockMemories extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memories.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memories.list', options, {
           route: '/v1/memory_stores/{memory_store_id}/memories',
           queryParams: ['depth', 'limit', 'page', 'path_prefix', 'view'],
           contentQueryParams: ['page'],
@@ -135,7 +135,7 @@ export class BedrockMemories extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memories.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memories.delete', options, {
         route: '/v1/memory_stores/{memory_store_id}/memories/{memory_id}',
         queryParams: ['expected_content_sha256'],
         attributes: { 'gen_ai.memory.store.id': memory_store_id, 'gen_ai.memory.record.id': memoryID },

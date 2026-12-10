@@ -29,7 +29,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Bundles extends APIResource {
@@ -67,7 +67,7 @@ export class Bundles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.claude_tag.bundles.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.retrieve', options, {
         route: '/v1/organizations/claude_tag/bundles/{bundle_id}',
         attributes: { 'anthropic.organization.claude_tag.bundle.id': bundleID },
       }),
@@ -112,7 +112,7 @@ export class Bundles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.claude_tag.bundles.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.update', options, {
         route: '/v1/organizations/claude_tag/bundles/{bundle_id}',
         attributes: { 'anthropic.organization.claude_tag.bundle.id': bundleID },
       }),
@@ -149,7 +149,7 @@ export class Bundles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.claude_tag.bundles.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.list', options, {
         route: '/v1/organizations/claude_tag/bundles',
         queryParams: ['limit', 'page'],
       }),

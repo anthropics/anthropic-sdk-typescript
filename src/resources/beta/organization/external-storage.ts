@@ -5,7 +5,7 @@ import { BadRequestError, ConflictError } from '../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -221,7 +221,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.create', options, {
         route: '/v1/organizations/external_storage',
         createdIDAttribute: 'anthropic.organization.external_storage.id',
       }),
@@ -254,7 +254,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.retrieve', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -290,7 +290,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.update', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -321,7 +321,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.list', options, {
         route: '/v1/organizations/external_storage',
         queryParams: ['limit', 'page', 'user_profile_ids'],
       }),
@@ -362,7 +362,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.delete', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -403,7 +403,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.activate', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.activate', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}/activate',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),

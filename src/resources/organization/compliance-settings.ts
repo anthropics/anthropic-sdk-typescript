@@ -2,7 +2,7 @@ import { APIResource } from '../../core/resource';
 import { APIPromise } from '../../core/api-promise';
 import { BadRequestError } from '../../core/error';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 
 /**
  * The Compliance API can't be disabled because the organization has a feature that
@@ -35,7 +35,7 @@ export class ComplianceSettings extends APIResource {
   retrieve(options?: RequestOptions): APIPromise<OrganizationComplianceSettings> {
     return this._client.get('/v1/organizations/compliance_settings', {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.compliance_settings.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.compliance_settings.retrieve', options, {
         route: '/v1/organizations/compliance_settings',
       }),
     });
@@ -76,7 +76,7 @@ export class ComplianceSettings extends APIResource {
     return this._client.post('/v1/organizations/compliance_settings', {
       body,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.compliance_settings.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.compliance_settings.update', options, {
         route: '/v1/organizations/compliance_settings',
       }),
     });

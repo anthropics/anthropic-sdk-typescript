@@ -28,7 +28,7 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core
 import { type Uploadable } from '../../../../core/uploads';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { multipartFormRequestOptions } from '../../../../internal/uploads';
 import { path } from '../../../../internal/utils/path';
 
@@ -165,7 +165,7 @@ export class Plugins extends APIResource {
             options?.headers,
           ]),
           __qualifiers: { beta: 'true' },
-          __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.create', options, {
+          __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.create', options, {
             route: '/v1/organizations/plugins',
             createdIDAttribute: 'anthropic.organization.plugin.id',
           }),
@@ -211,7 +211,7 @@ export class Plugins extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.retrieve', options, {
         route: '/v1/organizations/plugins/{plugin_id}',
         queryParams: ['organization_id'],
         attributes: { 'anthropic.organization.plugin.id': pluginID },
@@ -287,7 +287,7 @@ export class Plugins extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.update', options, {
         route: '/v1/organizations/plugins/{plugin_id}',
         attributes: { 'anthropic.organization.plugin.id': pluginID },
       }),
@@ -336,7 +336,7 @@ export class Plugins extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.list', options, {
         route: '/v1/organizations/plugins',
         queryParams: [
           'created_at[gt]',
@@ -403,7 +403,7 @@ export class Plugins extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.delete', options, {
         route: '/v1/organizations/plugins/{plugin_id}',
         attributes: { 'anthropic.organization.plugin.id': pluginID },
       }),

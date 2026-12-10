@@ -6,7 +6,7 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core
 import { type Uploadable } from '../../../../core/uploads';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { multipartFormRequestOptions } from '../../../../internal/uploads';
 import { path } from '../../../../internal/utils/path';
 
@@ -75,7 +75,7 @@ export class Versions extends APIResource {
             options?.headers,
           ]),
           __qualifiers: { beta: 'true' },
-          __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.create', options, {
+          __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.create', options, {
             route: '/v1/organizations/plugins/{plugin_id}/versions',
             attributes: { 'anthropic.organization.plugin.id': pluginID },
             createdIDAttribute: 'anthropic.organization.plugin.version.id',
@@ -123,7 +123,7 @@ export class Versions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.retrieve', options, {
         route: '/v1/organizations/plugins/{plugin_id}/versions/{version}',
         queryParams: ['organization_id'],
         attributes: {
@@ -178,7 +178,7 @@ export class Versions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.list', options, {
           route: '/v1/organizations/plugins/{plugin_id}/versions',
           queryParams: ['limit', 'organization_id', 'page'],
           attributes: { 'anthropic.organization.plugin.id': pluginID },
@@ -250,7 +250,7 @@ export class Versions extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __binaryResponse: true,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.download', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.download', options, {
         route: '/v1/organizations/plugins/{plugin_id}/versions/{version}/content',
         queryParams: ['organization_id'],
         attributes: {

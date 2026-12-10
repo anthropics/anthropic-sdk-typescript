@@ -4,7 +4,7 @@ import { Stream } from '../../core/streaming';
 import { DEPRECATED_MODELS, MODELS_TO_WARN_WITH_THINKING_ENABLED } from '../../internal/data';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import {
   messagesCreateSpanSettings,
   recordMessagesCreateRequest,
@@ -414,7 +414,7 @@ export class Messages extends APIResource {
     // A client whose spans are disabled computes nothing for one, and returns its request as it is.
     const call =
       this._client._tracer &&
-      startApiCallSpan(
+      startAPICallSpan(
         this._client,
         'anthropic.messages.create',
         options,
@@ -547,7 +547,7 @@ export class Messages extends APIResource {
     };
     return this._client.post('/v1/messages/count_tokens', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.messages.count_tokens', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.count_tokens', options, {
         route: '/v1/messages/count_tokens',
         request,
       }),

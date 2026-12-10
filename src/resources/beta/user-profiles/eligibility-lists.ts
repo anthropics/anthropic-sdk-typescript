@@ -5,7 +5,7 @@ import { NotFoundError } from '../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -63,7 +63,7 @@ export class EligibilityLists extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.eligibility_lists.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.eligibility_lists.retrieve', options, {
         route: '/v1/user_profiles/eligibility_lists/{eligibility_list_id}',
         attributes: { 'anthropic.user_profile.eligibility_list.id': eligibilityListID },
       }),
@@ -104,7 +104,7 @@ export class EligibilityLists extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.eligibility_lists.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.eligibility_lists.list', options, {
         route: '/v1/user_profiles/eligibility_lists',
         queryParams: ['limit', 'page', 'policy'],
       }),
@@ -150,7 +150,7 @@ export class EligibilityLists extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __binaryResponse: true,
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.eligibility_lists.download', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.eligibility_lists.download', options, {
         route: '/v1/user_profiles/eligibility_lists/{eligibility_list_id}/content',
         attributes: { 'anthropic.user_profile.eligibility_list.id': eligibilityListID },
       }),

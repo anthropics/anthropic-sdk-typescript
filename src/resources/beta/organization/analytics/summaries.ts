@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsSingleDayActivitySummariesPageCursor } from './analytics';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Summaries extends APIResource {
   /**
@@ -43,7 +43,7 @@ export class Summaries extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.summaries.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.summaries.list', options, {
           route: '/v1/organizations/analytics/summaries',
           queryParams: ['ending_date', 'filter', 'limit', 'page', 'starting_date'],
         }),

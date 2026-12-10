@@ -5,7 +5,7 @@ import { BetaManagedAgentsAgentsPageCursor } from './agents';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class Versions extends APIResource {
@@ -43,7 +43,7 @@ export class Versions extends APIResource {
         ]),
         __qualifiers: { beta: 'true' },
         __sensitiveProperties: [['data', 'mcp_servers', 'url']],
-        __span: startApiCallSpan(this._client, 'anthropic.agents.versions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.agents.versions.list', options, {
           route: '/v1/agents/{agent_id}/versions',
           queryParams: ['limit', 'page'],
           attributes: { 'gen_ai.agent.id': agentID },

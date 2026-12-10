@@ -4,7 +4,7 @@ export {
   recordMessagesCreateResponse,
   sessionsCreateSpanAttributes,
 } from './tracing/api-call';
-export { endAnthropicApiCallSpanWhenStreamEnds, recordStreamedMessageContent } from './tracing/streaming';
+export { endAnthropicAPICallSpanWhenStreamEnds, recordStreamedMessageContent } from './tracing/streaming';
 export {
   endEnvironmentWorkSpan,
   failEnvironmentWorkSpan,

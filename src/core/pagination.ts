@@ -4,7 +4,7 @@ import { defaultParseResponse, WithRequestID } from '../internal/parse';
 import { type BaseAnthropic } from '../client';
 import { APIPromise } from './api-promise';
 import { type APIResponseProps } from '../internal/parse';
-import { startApiCallSpan } from '../internal/tracing';
+import { startAPICallSpan } from '../internal/tracing';
 import { maybeObj } from '../internal/utils/values';
 
 export type PageRequestOptions = Pick<FinalRequestOptions, 'query' | 'headers' | 'body' | 'path' | 'method'>;
@@ -48,7 +48,7 @@ export abstract class AbstractPage<Item> implements AsyncIterable<Item> {
       ...nextOptions,
       __span:
         span &&
-        startApiCallSpan(
+        startAPICallSpan(
           this.#client,
           span.name,
           { openTelemetry: this.options.openTelemetry },

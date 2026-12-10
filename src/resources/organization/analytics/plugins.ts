@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { AnalyticsPluginActivitiesPageCursor } from './analytics';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 
 export class Plugins extends APIResource {
   /**
@@ -52,7 +52,7 @@ export class Plugins extends APIResource {
       {
         query,
         ...options,
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.plugins.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.plugins.list', options, {
           route: '/v1/organizations/analytics/plugins',
           queryParams: [
             'date',

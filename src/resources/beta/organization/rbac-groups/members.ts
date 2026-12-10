@@ -2,7 +2,7 @@ import { APIResource } from '../../../../core/resource';
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Members extends APIResource {
@@ -33,7 +33,7 @@ export class Members extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.members.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.members.list', options, {
           route: '/v1/organizations/rbac_groups/{rbac_group_id}/members',
           queryParams: ['limit', 'page'],
           attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
@@ -66,7 +66,7 @@ export class Members extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.members.add', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.members.add', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}/members',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
         createdIDAttribute: 'anthropic.organization.rbac_group.member.id',
@@ -103,7 +103,7 @@ export class Members extends APIResource {
     return this._client.delete(path`/v1/organizations/rbac_groups/${rbac_group_id}/members/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.members.remove', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.members.remove', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}/members/{user_id}',
         attributes: {
           'anthropic.organization.rbac_group.id': rbac_group_id,

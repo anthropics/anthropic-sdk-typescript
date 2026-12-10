@@ -23,7 +23,7 @@ import { PermissionDeniedError } from '../../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 /**
@@ -61,7 +61,7 @@ export class SpendLimits extends APIResource {
     return this._client.get(path`/v1/organizations/spend_limits/${spendLimitID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.spend_limits.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.spend_limits.retrieve', options, {
         route: '/v1/organizations/spend_limits/{spend_limit_id}',
         attributes: { 'anthropic.organization.spend_limit.id': spendLimitID },
       }),
@@ -101,7 +101,7 @@ export class SpendLimits extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.spend_limits.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.spend_limits.list', options, {
         route: '/v1/organizations/spend_limits',
         queryParams: ['limit', 'page', 'scope_type', 'workspace_id'],
       }),
@@ -133,7 +133,7 @@ export class SpendLimits extends APIResource {
     return this._client.delete(path`/v1/organizations/spend_limits/${spendLimitID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.spend_limits.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.spend_limits.delete', options, {
         route: '/v1/organizations/spend_limits/{spend_limit_id}',
         attributes: { 'anthropic.organization.spend_limit.id': spendLimitID },
       }),
@@ -175,7 +175,7 @@ export class SpendLimits extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.spend_limits.set', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.spend_limits.set', options, {
         route: '/v1/organizations/spend_limits',
         createdIDAttribute: 'anthropic.organization.spend_limit.id',
       }),

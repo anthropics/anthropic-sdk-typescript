@@ -5,7 +5,7 @@ import { APIPromise } from '../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagination';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class DeploymentRuns extends APIResource {
@@ -36,7 +36,7 @@ export class DeploymentRuns extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployment_runs.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployment_runs.retrieve', options, {
         route: '/v1/deployment_runs/{deployment_run_id}',
         attributes: { 'anthropic.deployment_run.id': deploymentRunID },
       }),
@@ -70,7 +70,7 @@ export class DeploymentRuns extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployment_runs.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployment_runs.list', options, {
         route: '/v1/deployment_runs',
         queryParams: [
           'created_at[gt]',

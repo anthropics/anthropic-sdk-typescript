@@ -3,7 +3,7 @@ import * as BetaAPI from '../../../beta';
 import { APIPromise } from '../../../../../core/api-promise';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Tags extends APIResource {
@@ -46,7 +46,7 @@ export class Tags extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.apps.projects.tags.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.apps.projects.tags.retrieve', options, {
         route: '/v1/organizations/apps/projects/{claude_project_id}/tags',
         attributes: { 'anthropic.organization.app.project.id': claudeProjectID },
       }),
@@ -110,7 +110,7 @@ export class Tags extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.apps.projects.tags.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.apps.projects.tags.update', options, {
         route: '/v1/organizations/apps/projects/{claude_project_id}/tags',
         attributes: { 'anthropic.organization.app.project.id': claudeProjectID },
       }),
