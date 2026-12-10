@@ -293,9 +293,15 @@ export type BetaTelemetryDestinationsPageCursor = PageCursor<BetaTelemetryDestin
  */
 export interface BetaDeletedTelemetryDestination {
   /**
-   * ID of the deleted destination (`tdst_...`).
+   * @deprecated Use `telemetry_destination_id` instead; `id` always has the same
+   * value.
    */
   id: string;
+
+  /**
+   * ID of the deleted destination (`tdst_...`).
+   */
+  telemetry_destination_id: string;
 
   type: 'telemetry_destination_deleted';
 }
