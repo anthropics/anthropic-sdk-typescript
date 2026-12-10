@@ -156,6 +156,8 @@ export class AnthropicVertex extends BaseAnthropic {
       this._auth =
         opts.googleAuth ?? new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
       this._authClientPromise = this._auth.getClient();
+      // Suppress unhandledRejection; the error surfaces on the first request.
+      this._authClientPromise.catch(() => {});
     }
   }
 
