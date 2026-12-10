@@ -2,6 +2,7 @@ import type { RequestInit, RequestInfo, BodyInit } from './internal/builtin-type
 import type { HTTPMethod, PromiseOrValue, MergedRequestInit, FinalizedRequestInit } from './internal/types';
 import { validatePositiveInteger, isAbsoluteURL, safeJSON } from './internal/utils/values';
 import { sleep } from './internal/utils/sleep';
+import { withTimeout } from './internal/utils/timeout';
 export type { Logger, LogLevel } from './internal/utils/log';
 import { castToError, describeFetchFailure, isAbortError, toFetchOriginError } from './internal/errors';
 import type { APIResponseProps } from './internal/parse';
@@ -861,7 +862,8 @@ export interface ClientOptions {
 
   /**
    * The maximum amount of time (in milliseconds) that the client should wait for a response
-   * from the server before timing out a single request.
+   * from the server before timing out a single request. This includes the response's body, except
+   * that of a stream, a binary response or `asResponse()`.
    *
    * Note that request timeouts are retried by default, so in a worst-case scenario you may wait
    * much longer than this timeout before the promise succeeds or fails.
@@ -1297,7 +1299,7 @@ export class BaseAnthropic {
     const fetch: Fetch = async (url, init) => {
       try {
         // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
-        return await this.fetch.call(undefined, url, init);
+        return await this.fetch.call(undefined, url, { ...this.fetchOptions, ...init });
       } catch (err) {
         const error = castToError(err);
         throw new Errors.APIConnectionError({
@@ -1756,10 +1758,17 @@ export class BaseAnthropic {
     }
 
     const controller = new AbortController();
-    const response = await this.fetchWithTimeout(url, req, timeout, controller, options, {
-      requestLogID,
-      retryOfRequestLogID,
-    }).catch(castToError);
+    let bodyTimeout = timeout;
+    const onFetched = (ms: number) => (bodyTimeout = timeout - ms);
+    const response = await this.fetchWithTimeout(
+      url,
+      req,
+      timeout,
+      controller,
+      options,
+      { requestLogID, retryOfRequestLogID },
+      onFetched,
+    ).catch(castToError);
     const headersTime = Date.now();
     if (continuedCalls.has(options)) retriesRemaining = 0;
 
@@ -1874,7 +1883,12 @@ export class BaseAnthropic {
 
       loggerFor(this).info(`${responseInfo} - ${retryMessage}`);
 
-      const errText = await response.text().catch((err: any) => castToError(err).message);
+      const errText = await withTimeout(
+        response.text(),
+        bodyTimeout,
+        controller,
+        'Timed out reading the response body.',
+      ).catch((err: any) => castToError(err).message);
       const errJSON = safeJSON(errText) as any;
       const errMessage = errJSON ? undefined : errText;
 
@@ -1926,6 +1940,7 @@ export class BaseAnthropic {
       requestLogID,
       retryOfRequestLogID,
       startTime,
+      bodyTimeout,
       streamIdleTimeout:
         options.streamIdleTimeout === undefined ? this.streamIdleTimeout : options.streamIdleTimeout,
       errorOptions,
@@ -1968,6 +1983,7 @@ export class BaseAnthropic {
     controller: AbortController,
     requestOptions?: FinalRequestOptions | undefined,
     logCtx?: { requestLogID: string; retryOfRequestLogID?: string | undefined } | undefined,
+    onFetched?: ((ms: number) => void) | undefined,
   ): Promise<Response> {
     const { signal, method, ...options } = init || {};
     // Avoid creating a closure over `this`, `init`, or `options` to prevent memory leaks.
@@ -2014,6 +2030,7 @@ export class BaseAnthropic {
         innerInit = { ...innerInit, signal: attempt.signal as any };
       }
       const timeout = setTimeout(abortAttempt, ms);
+      const fetchStart = performance.now();
       try {
         // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
         return await baseFetch.call(undefined, innerUrl, innerInit);
@@ -2021,6 +2038,7 @@ export class BaseAnthropic {
         throw toFetchOriginError(err);
       } finally {
         clearTimeout(timeout);
+        onFetched?.(performance.now() - fetchStart);
       }
     };
 

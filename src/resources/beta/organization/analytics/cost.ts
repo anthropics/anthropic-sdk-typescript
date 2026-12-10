@@ -56,6 +56,7 @@ export class Cost extends APIResource {
             'actor_types',
             'agent_ids',
             'api_key_ids',
+            'claude_project_ids',
             'claude_tag_categories',
             'claude_tag_user_ids',
             'context_windows',
@@ -78,6 +79,7 @@ export class Cost extends APIResource {
             'slack_channel_ids',
             'speeds',
             'starting_at',
+            'tags',
             'time_bucket_width',
             'user_profile_ids',
             'workspace_ids',
@@ -123,6 +125,25 @@ export interface BetaAnalyticsCostGroup {
    * `group_by[]`; null for usage not authenticated by an API key.
    */
   api_key_id: string | null;
+
+  /**
+   * claude.ai Project the usage ran in, as its Project ID (for example
+   * `claude_proj_...` or `chan_...`), never the Project name. Claude Enterprise
+   * organizations only: where the organization can't use this dimension, a request
+   * that groups or filters by it gets a 400. Null unless `claude_project_id` is in
+   * `group_by[]`; also null for usage outside a Project, for products that do not
+   * record a Project, for most usage from before Project IDs were captured, and for
+   * some usage that had no Project assigned when it ran. Grouping by it cannot be
+   * combined with `group_by[]=rbac_group_id` or the `rbac_group_ids[]` filter.
+   * Grouped only by it, by Project tags, or by both (on `/cost`, `cost_type` and
+   * `token_type` don't count as other dimensions), the date range may span at most 3
+   * days with `time_bucket_width` "1h" and at most 6 hours with "1m"; a parent
+   * organization's API key can group by it only with daily buckets or none, and
+   * can't group by a Project tag. Grouping by it or a Project tag with any other
+   * dimension needs daily buckets or none, an `ending_at`, and a date range of at
+   * most 3 days; a parent organization's API key can't group that way.
+   */
+  claude_project_id: string | null;
 
   /**
    * Claude Tag (Claude in Slack) spend category: `engaged` (a person addressed
@@ -246,6 +267,14 @@ export interface BetaAnalyticsCostGroup {
   speed: AnalyticsAPI.BetaAnalyticsSpeed | null;
 
   /**
+   * The row's value for each tag in `group_by[]`, under its namespace, as in
+   * `{"claude_project": {"cost_code": "CC4410"}}`. A value is null for usage with no
+   * value for that key. Project tag keys match ignoring case, so a row's key can
+   * differ in case from the key you sent. Null unless a tag is in `group_by[]`.
+   */
+  tags: { [key: string]: { [key: string]: string | null } } | null;
+
+  /**
    * Token type when `cost_type` is `tokens`; null otherwise.
    */
   token_type: AnalyticsAPI.BetaAnalyticsTokenType | null;
@@ -271,6 +300,7 @@ export type BetaAnalyticsCostGroupBy =
   | 'actor_type'
   | 'agent_id'
   | 'api_key_id'
+  | 'claude_project_id'
   | 'claude_tag_category'
   | 'claude_tag_user_id'
   | 'context_window'
@@ -351,8 +381,9 @@ export type BetaAnalyticsCostOrderBy = 'amount' | 'list_amount' | 'time';
 
 export interface CostListParams extends ReportPageCursorParams {
   /**
-   * Query param: Start of range, inclusive. RFC 3339 tz-aware. Must be within the
-   * last 365 days and no earlier than 2026-01-01T00:00:00Z.
+   * Query param: Start of range, inclusive. RFC 3339 tz-aware. Must be no earlier
+   * than 2026-01-01T00:00:00Z and, on the first page, on a UTC day no more than 456
+   * days before the current UTC day.
    */
   starting_at: string;
 
@@ -388,6 +419,14 @@ export interface CostListParams extends ReportPageCursorParams {
   api_key_ids?: Array<string> | null;
 
   /**
+   * Query param: Filter to usage in specific claude.ai Projects, by Project ID (for
+   * example `claude_proj_...` or `chan_...`), matched exactly. Usage outside a
+   * Project never matches. Use `group_by[]=claude_project_id` to break out
+   * per-Project values.
+   */
+  claude_project_ids?: Array<string> | null;
+
+  /**
    * Query param: Filter to Claude Tag (Claude in Slack) usage in specific spend
    * categories. Usage with no category never matches. Use
    * `group_by[]=claude_tag_category` to break out per-category values.
@@ -419,7 +458,9 @@ export interface CostListParams extends ReportPageCursorParams {
   /**
    * Query param: End of range, exclusive. Required when `time_bucket_width` is set.
    * Without `time_bucket_width`, defaults to the earlier of now and `starting_at` +
-   * 31 days. The range may span at most 31 days.
+   * 31 days. The range may span at most 31 days. With `claude_project_id` or a
+   * Project tag in `group_by[]`, the limit can be lower and `ending_at` can be
+   * required: see the `claude_project_id` row field.
    */
   ending_at?: string | null;
 
@@ -448,9 +489,16 @@ export interface CostListParams extends ReportPageCursorParams {
    * Managed Agents session time); `token_type` returns one row per token type, each
    * with `cost_type: "tokens"`; combining both returns the per-token-type rows plus
    * the web-search, code-execution and session-usage rows. When omitted, a single
-   * row aggregates the whole range.
+   * row aggregates the whole range. Also takes up to 5 claude.ai Project tags, as
+   * `tags.claude_project[<key>]`, such as `tags.claude_project[cost_code]`; these
+   * don't count toward the 5 dimensions. With `time_bucket_width` "1h" or "1m" it
+   * takes only 1 tag. Grouping by a tag has the date-range limits given on the
+   * `claude_project_id` row field, and cannot be combined with
+   * `group_by[]=rbac_group_id` or the `rbac_group_ids[]` filter. For a parent
+   * organization's API key, or where the organization can't use Project tags, a
+   * request that groups by one gets a 400.
    */
-  group_by?: Array<BetaAnalyticsCostGroupBy> | null;
+  group_by?: Array<BetaAnalyticsCostGroupBy | (string & {})> | null;
 
   /**
    * Query param: Filter to specific inference regions. `not_available` matches rows
@@ -536,12 +584,24 @@ export interface CostListParams extends ReportPageCursorParams {
   speeds?: Array<AnalyticsAPI.BetaAnalyticsSpeed> | null;
 
   /**
+   * Query param: Filters by the tags of the claude.ai Project the usage ran in, such
+   * as `tags[claude_project][cost_code][]=CC4410`. Values for one key combine with
+   * OR, and different keys combine with AND. An empty value matches usage with no
+   * value for that key. A request may hold at most 20 values across all keys. A
+   * filter's keys and values are part of the URL, so they can appear in request
+   * logs. For a parent organization's API key, or where the organization can't use
+   * Project tags, a request with this filter gets a 400.
+   */
+  tags?: CostListParams.Tags;
+
+  /**
    * Query param: Time-bucket granularity. When set, rows are returned per time
    * bucket (one per bucket and dimension combination with usage) and each row's
    * `starting_at` and `ending_at` are that bucket's bounds; the time bucket counts
    * toward `limit`. `ending_at` is required when `time_bucket_width` is set, and
-   * with `time_bucket_width="1m"` the range may span at most 24 hours. When omitted,
-   * each row aggregates the requested range with `starting_at` and `ending_at` each
+   * with `time_bucket_width="1m"` the range may span at most 24 hours, or 6 hours
+   * when `group_by[]` has `claude_project_id` or a Project tag. When omitted, each
+   * row aggregates the requested range with `starting_at` and `ending_at` each
    * rounded down to the hour.
    */
   time_bucket_width?: AnalyticsAPI.BetaAnalyticsTimeBucketWidth | null;
@@ -564,6 +624,21 @@ export interface CostListParams extends ReportPageCursorParams {
    * `analytics-usage-cost-2026-08-24` in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
+}
+
+export namespace CostListParams {
+  /**
+   * Filters by the tags of the claude.ai Project the usage ran in, such as
+   * `tags[claude_project][cost_code][]=CC4410`. Values for one key combine with OR,
+   * and different keys combine with AND. An empty value matches usage with no value
+   * for that key. A request may hold at most 20 values across all keys. A filter's
+   * keys and values are part of the URL, so they can appear in request logs. For a
+   * parent organization's API key, or where the organization can't use Project tags,
+   * a request with this filter gets a 400.
+   */
+  export interface Tags {
+    claude_project?: { [key: string]: Array<string> };
+  }
 }
 
 export declare namespace Cost {

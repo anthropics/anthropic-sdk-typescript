@@ -110,9 +110,11 @@ export {
   type BetaAnalyticsCostReportTimeBucketsReportPageCursor,
   type BetaAnalyticsCostUsersItemsReportPageCursor,
 } from './analytics/index';
+export { Apps } from './apps/index';
 export {
   BetaApprovalRequiredError,
   BetaHumanReviewNotAvailableError,
+  BetaInvalidTagValueError,
   BetaLegalAttestationRequiredError,
   BetaOrganizationNotEligibleError,
   BetaReportPageTooLargeError,
@@ -122,6 +124,7 @@ export {
   type BetaApprovalRequiredErrorDetails,
   type BetaAuthorizationCheckUnavailableErrorDetails,
   type BetaHumanReviewNotAvailableErrorDetails,
+  type BetaInvalidTagValueErrorDetails,
   type BetaLegalAttestationRequiredErrorDetails,
   type BetaOrganization,
   type BetaOrganizationNotEligibleErrorDetails,
@@ -534,6 +537,7 @@ export {
   type BetaTelemetryDestinationDisabledReasonInvalidAddress,
   type BetaTelemetryDestinationDisabledReasonRedirect,
   type BetaTelemetryDestinationDisabledReasonSustainedFailure,
+  type BetaTelemetryDestinationSignalDeliveryHealth,
   type BetaTelemetryDestinationState,
   type BetaTelemetryDestinationStateDisabled,
   type BetaTelemetryDestinationStateDisabledParams,

@@ -305,6 +305,8 @@ import {
   BetaAnalyticsUserActor,
   BetaAnalyticsUserGroupBy,
 } from './analytics/analytics';
+import * as AppsAPI from './apps/apps';
+import { Apps } from './apps/apps';
 import * as ClaudeCodeAPI from './claude-code/claude-code';
 import { ClaudeCode } from './claude-code/claude-code';
 import * as ClaudeTagAPI from './claude-tag/claude-tag';
@@ -504,6 +506,7 @@ import {
   BetaTelemetryDestinationDisabledReasonInvalidAddress,
   BetaTelemetryDestinationDisabledReasonRedirect,
   BetaTelemetryDestinationDisabledReasonSustainedFailure,
+  BetaTelemetryDestinationSignalDeliveryHealth,
   BetaTelemetryDestinationState,
   BetaTelemetryDestinationStateDisabled,
   BetaTelemetryDestinationStateDisabledParams,
@@ -596,6 +599,20 @@ export class BetaHumanReviewNotAvailableError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaHumanReviewNotAvailableError';
+}
+
+/**
+ * A tag value is not a string of 1 to 256 characters with no leading or trailing
+ * whitespace, no `anthropic:` prefix in any letter case, and no control,
+ * line-break, invisible or blank-looking characters. A project's tags also take
+ * `null`, which removes a key's value.
+ */
+export class BetaInvalidTagValueError extends BadRequestError {
+  declare readonly errorCode: 'invalid_tag_value';
+  declare readonly details: BetaInvalidTagValueErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaInvalidTagValueError';
 }
 
 /**
@@ -693,6 +710,7 @@ export class Organization extends APIResource {
   telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
     new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
   webhooks: WebhooksAPI.Webhooks = new WebhooksAPI.Webhooks(this._client);
+  apps: AppsAPI.Apps = new AppsAPI.Apps(this._client);
   claudeCode: ClaudeCodeAPI.ClaudeCode = new ClaudeCodeAPI.ClaudeCode(this._client);
   claudeTag: ClaudeTagAPI.ClaudeTag = new ClaudeTagAPI.ClaudeTag(this._client);
 
@@ -745,6 +763,16 @@ export interface BetaAuthorizationCheckUnavailableErrorDetails {
  */
 export interface BetaHumanReviewNotAvailableErrorDetails {
   error_code: 'human_review_not_available';
+}
+
+/**
+ * A tag value is not a string of 1 to 256 characters with no leading or trailing
+ * whitespace, no `anthropic:` prefix in any letter case, and no control,
+ * line-break, invisible or blank-looking characters. A project's tags also take
+ * `null`, which removes a key's value.
+ */
+export interface BetaInvalidTagValueErrorDetails {
+  error_code: 'invalid_tag_value';
 }
 
 /**
@@ -813,6 +841,7 @@ export interface BetaTooManyReportGroupsErrorDetails {
 
 Organization.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Organization.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Organization.BetaInvalidTagValueError = BetaInvalidTagValueError;
 Organization.BetaLegalAttestationRequiredError = BetaLegalAttestationRequiredError;
 Organization.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
 Organization.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
@@ -889,6 +918,7 @@ Organization.BetaBlockNotRecordedError = BetaBlockNotRecordedError;
 Organization.BetaBlockNotRemovedError = BetaBlockNotRemovedError;
 Organization.TelemetryDestinations = TelemetryDestinations;
 Organization.Webhooks = Webhooks;
+Organization.Apps = Apps;
 Organization.ClaudeCode = ClaudeCode;
 Organization.ClaudeTag = ClaudeTag;
 Organization.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
@@ -911,6 +941,7 @@ export declare namespace Organization {
   export {
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaInvalidTagValueError as BetaInvalidTagValueError,
     BetaLegalAttestationRequiredError as BetaLegalAttestationRequiredError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
     BetaReportPageTooLargeError as BetaReportPageTooLargeError,
@@ -919,6 +950,7 @@ export declare namespace Organization {
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
     type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaInvalidTagValueErrorDetails as BetaInvalidTagValueErrorDetails,
     type BetaLegalAttestationRequiredErrorDetails as BetaLegalAttestationRequiredErrorDetails,
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
@@ -1394,6 +1426,7 @@ export declare namespace Organization {
     type BetaTelemetryDestinationDisabledReasonInvalidAddress as BetaTelemetryDestinationDisabledReasonInvalidAddress,
     type BetaTelemetryDestinationDisabledReasonRedirect as BetaTelemetryDestinationDisabledReasonRedirect,
     type BetaTelemetryDestinationDisabledReasonSustainedFailure as BetaTelemetryDestinationDisabledReasonSustainedFailure,
+    type BetaTelemetryDestinationSignalDeliveryHealth as BetaTelemetryDestinationSignalDeliveryHealth,
     type BetaTelemetryDestinationState as BetaTelemetryDestinationState,
     type BetaTelemetryDestinationStateDisabled as BetaTelemetryDestinationStateDisabled,
     type BetaTelemetryDestinationStateDisabledParams as BetaTelemetryDestinationStateDisabledParams,
@@ -1438,6 +1471,8 @@ export declare namespace Organization {
     type WebhookDeleteParams as WebhookDeleteParams,
     type WebhookRegenerateSigningSecretParams as WebhookRegenerateSigningSecretParams,
   };
+
+  export { Apps as Apps };
 
   export { ClaudeCode as ClaudeCode };
 

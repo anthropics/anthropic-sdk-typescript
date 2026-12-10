@@ -273,12 +273,14 @@ class Oracle implements Observer {
   yielded(session: FakeSession, call: DispatchedToolCall): void {
     const id = call.toolUseId;
     const state = session.stateOf(id);
-    const permission = permissionOf(session, state);
+    const ran = unyielded(session).includes(id);
+    // A call that ran was allowed, even if the history no longer has its confirmation.
+    const permission = ran ? 'allow' : permissionOf(session, state);
     const confirmation = (state.shownPermission ?? 'allow') === 'allow' ? undefined : permission;
     let expected = { result: undefined as Event | undefined, isError: false, posted: false, confirmation };
     this.#check(session, call.event.id === id && call.name === state.call.name, `wrong event for ${id}`);
     this.#check(session, session.trace.aborted === undefined, `yielded ${id} after an abort`);
-    if (unyielded(session).includes(id)) {
+    if (ran) {
       const posts = session.trace.postsOf(id);
       const terminated = threadTerminated(session, state);
       this.#check(session, posts.length > 0 || terminated, `did not post the result of ${id}`);
@@ -949,6 +951,13 @@ describe('the oracle', () => {
 
   test('expects no yield for a denial that follows the result of the call', async () => {
     expect(await violations([...DENIED_A, [0, 'interrupt'], [1_000, 'sendMessage']], yielding([]))).toBe('');
+  });
+
+  test('expects the confirmation that a call ran with once the history has lost it', async () => {
+    const confirmed: Step[] = [...requiringAction([{ ...ASK_A, ms: 10_000 }]), [0, 'confirm', 'a', 'allow']];
+    const lost = timed(1_000, [['resume'], ['closeCall', 'a', 'agent.tool_result'], ['closeStream']]);
+
+    expect(await violations([...confirmed, ...lost], { asyncTools: 'enabled', maxIdleMs: 20_000 })).toBe('');
   });
 
   test.each<[violation: string, steps: Step[], options: RunOptions<unknown>]>([

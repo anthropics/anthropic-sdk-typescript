@@ -76,7 +76,7 @@ jobs:
           node-version: '24'
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        run: corepack enable pnpm
 
       - name: Install dependencies
         run: |

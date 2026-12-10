@@ -2866,6 +2866,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaAuthorizationCheckUnavailableErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaInvalidTagValueErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaLegalAttestationRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganization</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleErrorDetails</a></code>
@@ -2874,6 +2875,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaTooManyReportGroupsErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaApprovalRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaHumanReviewNotAvailableError</a></code>
+- <code><a href="./src/resources/beta/organization/organization.ts">BetaInvalidTagValueError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaLegalAttestationRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaOrganizationNotEligibleError</a></code>
 - <code><a href="./src/resources/beta/organization/organization.ts">BetaReportPageTooLargeError</a></code>
@@ -3782,6 +3784,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationDisabledReasonInvalidAddress</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationDisabledReasonRedirect</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationDisabledReasonSustainedFailure</a></code>
+- <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationSignalDeliveryHealth</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationState</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationStateDisabled</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationStateDisabledParams</a></code>
@@ -3843,6 +3846,57 @@ Methods:
 - <code title="get /v1/organizations/webhooks">client.beta.organization.webhooks.<a href="./src/resources/beta/organization/webhooks.ts">list</a>({ ...params }) -> BetaOrganizationWebhookEndpointsPage</code>
 - <code title="delete /v1/organizations/webhooks/{webhook_endpoint_id}">client.beta.organization.webhooks.<a href="./src/resources/beta/organization/webhooks.ts">delete</a>(webhookEndpointID, { ...params }) -> BetaDeletedOrganizationWebhookEndpoint</code>
 - <code title="post /v1/organizations/webhooks/{webhook_endpoint_id}/regenerate_signing_secret">client.beta.organization.webhooks.<a href="./src/resources/beta/organization/webhooks.ts">regenerateSigningSecret</a>(webhookEndpointID, { ...params }) -> BetaOrganizationWebhookEndpointSigningSecret</code>
+
+### Apps
+
+#### ProjectTagKeys
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaProjectTagKey</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagKeyArchivedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagKeyNotListErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagValueArchivedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagValueNotOnListErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTooManyListedTagValuesErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTooManyUnlistedTagValuesErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaUnknownTagKeyErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagKeyArchivedError</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagKeyNotListError</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagValueArchivedError</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTagValueNotOnListError</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTooManyListedTagValuesError</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaTooManyUnlistedTagValuesError</a></code>
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">BetaUnknownTagKeyError</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/apps/project_tag_keys/{project_tag_key_id}">client.beta.organization.apps.projectTagKeys.<a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">retrieve</a>(projectTagKeyID, { ...params }) -> BetaProjectTagKey</code>
+- <code title="get /v1/organizations/apps/project_tag_keys">client.beta.organization.apps.projectTagKeys.<a href="./src/resources/beta/organization/apps/project-tag-keys/project-tag-keys.ts">list</a>({ ...params }) -> BetaProjectTagKeysPageCursor</code>
+
+##### Values
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/apps/project-tag-keys/values.ts">BetaProjectTagValue</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/apps/project_tag_keys/{project_tag_key_id}/values">client.beta.organization.apps.projectTagKeys.values.<a href="./src/resources/beta/organization/apps/project-tag-keys/values.ts">create</a>(projectTagKeyID, { ...params }) -> BetaProjectTagValue</code>
+- <code title="get /v1/organizations/apps/project_tag_keys/{project_tag_key_id}/values">client.beta.organization.apps.projectTagKeys.values.<a href="./src/resources/beta/organization/apps/project-tag-keys/values.ts">list</a>(projectTagKeyID, { ...params }) -> BetaProjectTagValuesPageCursor</code>
+
+#### Projects
+
+##### Tags
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/apps/projects/tags.ts">BetaProjectTags</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/apps/projects/{claude_project_id}/tags">client.beta.organization.apps.projects.tags.<a href="./src/resources/beta/organization/apps/projects/tags.ts">retrieve</a>(claudeProjectID, { ...params }) -> BetaProjectTags</code>
+- <code title="post /v1/organizations/apps/projects/{claude_project_id}/tags">client.beta.organization.apps.projects.tags.<a href="./src/resources/beta/organization/apps/projects/tags.ts">update</a>(claudeProjectID, { ...params }) -> BetaProjectTags</code>
 
 ### ClaudeCode
 
