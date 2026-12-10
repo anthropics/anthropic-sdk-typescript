@@ -739,7 +739,6 @@ import {
   loggerFor,
   parseLogLevel,
 } from './internal/utils/log';
-import { isEmptyObj } from './internal/utils/values';
 import { checkNever, CREDENTIAL_OPTIONS, type CredentialOption } from './internal/utils/values';
 
 /**
@@ -1534,19 +1533,58 @@ export class BaseAnthropic {
     defaultBaseURL?: string | undefined,
   ): string {
     const baseURL = (!this.#baseURLOverridden() && defaultBaseURL) || this.baseURL;
-    const url =
-      isAbsoluteURL(path) ?
-        new URL(path)
-      : new URL(baseURL + (baseURL.endsWith('/') && path.startsWith('/') ? path.slice(1) : path));
+    const absolutePath = isAbsoluteURL(path);
+    const url = new URL(absolutePath ? path : baseURL);
 
-    const defaultQuery = this.defaultQuery();
-    const pathQuery = Object.fromEntries(url.searchParams);
-    if (!isEmptyObj(defaultQuery) || !isEmptyObj(pathQuery)) {
-      query = { ...pathQuery, ...defaultQuery, ...query };
+    // Query values are merged as raw `&`-separated segments so that repeated names, empty values
+    // and the caller's percent-encoding survive. Only names this call overrides are replaced.
+    const mergeQuery = (rawQuery: string, replacedNames: Iterable<string>) => {
+      const names = new Set(replacedNames);
+      if (!names.size && !rawQuery) {
+        return;
+      }
+      const retained = url.search
+        .slice(1)
+        .split('&')
+        .filter((segment) => {
+          if (!segment) {
+            return false;
+          }
+          const name = new URLSearchParams(`&${segment}`).keys().next().value ?? '';
+          return !names.has(name);
+        });
+      const segments = rawQuery ? [...retained, rawQuery] : retained;
+      // The setter drops one leading `?`; a parameter name that itself starts with one needs the prefix kept.
+      url.search = segments.length ? `?${segments.join('&')}` : '';
+    };
+
+    if (!absolutePath) {
+      const queryIndex = path.indexOf('?');
+      const hashIndex = path.indexOf('#');
+      const pathnameEnd = Math.min(
+        queryIndex < 0 ? path.length : queryIndex,
+        hashIndex < 0 ? path.length : hashIndex,
+      );
+      const pathname = path.slice(0, pathnameEnd);
+      const dropSlash = url.pathname.endsWith('/') && pathname.startsWith('/');
+      url.pathname = url.pathname + (dropSlash ? pathname.slice(1) : pathname);
+
+      if (queryIndex >= 0 && (hashIndex < 0 || queryIndex < hashIndex)) {
+        const rawQuery = path.slice(queryIndex + 1, hashIndex < 0 ? undefined : hashIndex);
+        mergeQuery(rawQuery, new URLSearchParams(`&${rawQuery}`).keys());
+      }
+      if (hashIndex >= 0) {
+        url.hash = path.slice(hashIndex);
+      }
     }
 
+    // Defaults apply even when the request passes no query of its own.
+    const overrides: Record<string, unknown> = { ...this.defaultQuery() };
     if (typeof query === 'object' && query && !Array.isArray(query)) {
-      url.search = this.stringifyQuery(query);
+      Object.assign(overrides, query);
+    }
+    if (Object.keys(overrides).length) {
+      mergeQuery(this.stringifyQuery(overrides), Object.keys(overrides));
     }
 
     return url.toString();
