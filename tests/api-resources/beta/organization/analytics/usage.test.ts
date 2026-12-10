@@ -27,6 +27,7 @@ describe('resource usage', () => {
       actor_types: ['service_account_actor'],
       agent_ids: ['agent_01VHd3EAGJ6PLkP9LM7DDu3f'],
       api_key_ids: ['apikey_01BcDeFgHjKmNpQrStUvWxYz'],
+      claude_project_ids: ['claude_proj_01Nm7PqRsTuVwXyZaBcDeFgH'],
       claude_tag_categories: ['engaged'],
       claude_tag_user_ids: ['U0123ABCDEF'],
       context_windows: ['0-200k'],

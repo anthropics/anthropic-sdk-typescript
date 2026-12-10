@@ -57,6 +57,7 @@ export class Usage extends APIResource {
             'actor_types',
             'agent_ids',
             'api_key_ids',
+            'claude_project_ids',
             'claude_tag_categories',
             'claude_tag_user_ids',
             'context_windows',
@@ -255,6 +256,24 @@ export interface BetaAnalyticsUsageGroup {
    * workspace, which is its only workspace.
    */
   workspace_id: string | null;
+
+  /**
+   * claude.ai Project the usage ran in, as its Project ID (for example
+   * `claude_proj_...`), never the Project name. Claude Enterprise organizations
+   * only: where the organization can't use this dimension, rows leave the field out,
+   * and a request that groups or filters by it gets a 400. Null unless
+   * `claude_project_id` is in `group_by[]`; also null for usage outside a Project,
+   * for products that do not record a Project, and for usage from before Project IDs
+   * were captured. Grouping by it cannot be combined with `group_by[]=rbac_group_id`
+   * or the `rbac_group_ids[]` filter. Grouped by it alone (on `/cost`, `cost_type`
+   * and `token_type` don't count as other dimensions), the date range may span at
+   * most 3 days with `time_bucket_width` "1h" and at most 6 hours with "1m"; a
+   * parent organization's API key can group by it only with daily buckets or none.
+   * Grouping by it with any other dimension needs daily buckets or none, an
+   * `ending_at`, and a date range of at most 3 days; a parent organization's API key
+   * can't group that way.
+   */
+  claude_project_id?: string | null;
 }
 
 export type BetaAnalyticsUsageGroupBy =
@@ -262,6 +281,7 @@ export type BetaAnalyticsUsageGroupBy =
   | 'actor_type'
   | 'agent_id'
   | 'api_key_id'
+  | 'claude_project_id'
   | 'claude_tag_category'
   | 'claude_tag_user_id'
   | 'context_window'
@@ -395,6 +415,13 @@ export interface UsageListParams extends ReportPageCursorParams {
    * without a key has a null `api_key_id`.
    */
   api_key_ids?: Array<string> | null;
+
+  /**
+   * Query param: Filter to usage in specific claude.ai Projects, by Project ID (for
+   * example `claude_proj_...`), matched exactly. Usage outside a Project never
+   * matches. Use `group_by[]=claude_project_id` to break out per-Project values.
+   */
+  claude_project_ids?: Array<string> | null;
 
   /**
    * Query param: Filter to Claude Tag (Claude in Slack) usage in specific spend
