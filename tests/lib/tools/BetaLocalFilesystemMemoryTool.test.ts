@@ -2,7 +2,7 @@ import { promises } from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { BetaLocalFilesystemMemoryTool } from '../../../src/tools/memory/node';
+import { BetaLocalFilesystemMemoryTool, betaMemoryTool } from '../../../src/tools/memory/node';
 
 async function getDirectorySnapshot(basePath: string): Promise<Record<string, string>> {
   const snapshot: Record<string, string> = {};
@@ -522,6 +522,70 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       await expect(rename).rejects.not.toThrow(tempDir);
       expect(await fs.readdir(path.join(tempDir, 'memories'))).toEqual([]);
     });
+  });
+
+  describe('calls made at the same time', () => {
+    const file = '/memories/shared.txt';
+
+    it('should keep every edit to one file', async () => {
+      await tool.create({ command: 'create', file_text: 'a\nb\nc', path: file });
+
+      await Promise.all([
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'a', new_str: 'A' }),
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'b', new_str: 'B' }),
+        tool.insert({ command: 'insert', path: file, insert_line: 3, insert_text: 'd' }),
+      ]);
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/shared.txt': 'A\nB\nc\nd' });
+    });
+
+    it('should change files in the order the calls were made', async () => {
+      await Promise.all([
+        tool.create({ command: 'create', file_text: 'a', path: file }),
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'a', new_str: 'A' }),
+        tool.rename({ command: 'rename', old_path: file, new_path: '/memories/renamed.txt' }),
+        tool.create({ command: 'create', file_text: 'b', path: file }),
+        tool.insert({ command: 'insert', path: '/memories/renamed.txt', insert_line: 1, insert_text: 'c' }),
+        tool.delete({ command: 'delete', path: file }),
+      ]);
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/renamed.txt': 'A\nc' });
+    });
+
+    it('should run the calls that follow one that fails', async () => {
+      await tool.create({ command: 'create', file_text: 'a', path: file });
+
+      const results = await Promise.allSettled([
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'missing', new_str: 'A' }),
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'a', new_str: 'A' }),
+      ]);
+
+      expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/shared.txt': 'A' });
+    });
+  });
+
+  it.each([
+    { name: 'a Proxy of the tool', wrap: () => new Proxy(tool, {}) },
+    { name: 'an object that inherits from the tool', wrap: (): typeof tool => Object.create(tool) },
+  ])('should change files through $name', async ({ wrap }) => {
+    const memory = betaMemoryTool(wrap());
+
+    await memory.run({ command: 'create', file_text: 'a', path: '/memories/wrapped.txt' });
+    await memory.run({ command: 'str_replace', path: '/memories/wrapped.txt', old_str: 'a', new_str: 'A' });
+
+    expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/wrapped.txt': 'A' });
+  });
+
+  it('should refuse a command that is not a memory command', async () => {
+    await tool.create({ command: 'create', file_text: 'a', path: '/memories/kept.txt' });
+    const memory = betaMemoryTool(tool);
+
+    expect(() => memory.run(memory.parse({ command: 'runDelete', path: '/memories/kept.txt' }))).toThrow(
+      'runDelete not implemented',
+    );
+
+    expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/kept.txt': 'a' });
   });
 
   describe('path validation', () => {

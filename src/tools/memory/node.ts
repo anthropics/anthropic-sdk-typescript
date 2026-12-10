@@ -6,6 +6,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import type { MemoryToolHandlers } from '../../helpers/beta/memory';
 import { openRegularFile } from '../../internal/file-store';
+import { CallQueue } from '../../lib/internal/toolsets/core';
 import {
   BetaMemoryTool20250818CreateCommand,
   BetaMemoryTool20250818DeleteCommand,
@@ -131,6 +132,8 @@ const LINE_NUMBER_WIDTH = String(MAX_LINES).length;
 export class BetaLocalFilesystemMemoryTool implements MemoryToolHandlers {
   private basePath: string;
   private memoryRoot: string;
+  /** Calls that change files run one at a time, in the order they were made. */
+  private readonly changeQueue = new CallQueue();
 
   constructor(basePath: string = './memory') {
     this.basePath = basePath;
@@ -252,160 +255,170 @@ export class BetaLocalFilesystemMemoryTool implements MemoryToolHandlers {
     }
   }
 
-  async create(command: BetaMemoryTool20250818CreateCommand): Promise<string> {
-    const { fullPath } = await this.validatePath(command.path);
+  create(command: BetaMemoryTool20250818CreateCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const { fullPath } = await this.validatePath(command.path);
 
-    await fs.mkdir(path.dirname(fullPath), { recursive: true, mode: DIR_CREATE_MODE });
+      await fs.mkdir(path.dirname(fullPath), { recursive: true, mode: DIR_CREATE_MODE });
 
-    let handle: fs.FileHandle | undefined;
-    try {
-      handle = await fs.open(fullPath, 'wx', FILE_CREATE_MODE);
-      await handle.writeFile(command.file_text, 'utf-8');
-      await handle.sync();
-    } catch (err: any) {
-      if (err?.code === 'EEXIST') {
-        throw new Error(`File ${command.path} already exists`);
+      let handle: fs.FileHandle | undefined;
+      try {
+        handle = await fs.open(fullPath, 'wx', FILE_CREATE_MODE);
+        await handle.writeFile(command.file_text, 'utf-8');
+        await handle.sync();
+      } catch (err: any) {
+        if (err?.code === 'EEXIST') {
+          throw new Error(`File ${command.path} already exists`);
+        }
+        throw err;
+      } finally {
+        await handle?.close().catch(() => {});
       }
-      throw err;
-    } finally {
-      await handle?.close().catch(() => {});
-    }
 
-    return `File created successfully at: ${command.path}`;
-  }
-
-  async str_replace(command: BetaMemoryTool20250818StrReplaceCommand): Promise<string> {
-    const { fullPath, realPath } = await this.validatePath(command.path);
-
-    let stat;
-    try {
-      stat = await fs.stat(fullPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
-      }
-      throw err;
-    }
-
-    if (!stat.isFile()) {
-      throw new Error(`The path ${command.path} is not a file.`);
-    }
-
-    const content = await readFileContent(realPath, command.path);
-    const lines = content.split('\n');
-
-    const matchingLines: number[] = [];
-    lines.forEach((line, index) => {
-      if (line.includes(command.old_str)) {
-        matchingLines.push(index + 1);
-      }
+      return `File created successfully at: ${command.path}`;
     });
+  }
 
-    if (matchingLines.length === 0) {
-      throw new Error(
-        `No replacement was performed, old_str \`${command.old_str}\` did not appear verbatim in ${command.path}.`,
-      );
-    } else if (matchingLines.length > 1) {
-      throw new Error(
-        `No replacement was performed. Multiple occurrences of old_str \`${
-          command.old_str
-        }\` in lines: ${matchingLines.join(', ')}. Please ensure it is unique`,
-      );
-    }
+  str_replace(command: BetaMemoryTool20250818StrReplaceCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const { fullPath, realPath } = await this.validatePath(command.path);
 
-    const newContent = content.replace(command.old_str, () => command.new_str);
-    await atomicWriteFile(fullPath, newContent);
+      let stat;
+      try {
+        stat = await fs.stat(fullPath);
+      } catch (err: any) {
+        if (err.code === 'ENOENT') {
+          throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
+        }
+        throw err;
+      }
 
-    const newLines = newContent.split('\n');
-    const changedLineIndex = matchingLines[0]! - 1;
-    const contextStart = Math.max(0, changedLineIndex - 2);
-    const contextEnd = Math.min(newLines.length, changedLineIndex + 3);
-    const snippet = newLines.slice(contextStart, contextEnd).map((line, i) => {
-      const lineNum = contextStart + i + 1;
-      return `${String(lineNum).padStart(LINE_NUMBER_WIDTH, ' ')}\t${line}`;
+      if (!stat.isFile()) {
+        throw new Error(`The path ${command.path} is not a file.`);
+      }
+
+      const content = await readFileContent(realPath, command.path);
+      const lines = content.split('\n');
+
+      const matchingLines: number[] = [];
+      lines.forEach((line, index) => {
+        if (line.includes(command.old_str)) {
+          matchingLines.push(index + 1);
+        }
+      });
+
+      if (matchingLines.length === 0) {
+        throw new Error(
+          `No replacement was performed, old_str \`${command.old_str}\` did not appear verbatim in ${command.path}.`,
+        );
+      } else if (matchingLines.length > 1) {
+        throw new Error(
+          `No replacement was performed. Multiple occurrences of old_str \`${
+            command.old_str
+          }\` in lines: ${matchingLines.join(', ')}. Please ensure it is unique`,
+        );
+      }
+
+      const newContent = content.replace(command.old_str, () => command.new_str);
+      await atomicWriteFile(fullPath, newContent);
+
+      const newLines = newContent.split('\n');
+      const changedLineIndex = matchingLines[0]! - 1;
+      const contextStart = Math.max(0, changedLineIndex - 2);
+      const contextEnd = Math.min(newLines.length, changedLineIndex + 3);
+      const snippet = newLines.slice(contextStart, contextEnd).map((line, i) => {
+        const lineNum = contextStart + i + 1;
+        return `${String(lineNum).padStart(LINE_NUMBER_WIDTH, ' ')}\t${line}`;
+      });
+
+      return `The memory file has been edited. Here is the snippet showing the change (with line numbers):\n${snippet.join(
+        '\n',
+      )}`;
     });
-
-    return `The memory file has been edited. Here is the snippet showing the change (with line numbers):\n${snippet.join(
-      '\n',
-    )}`;
   }
 
-  async insert(command: BetaMemoryTool20250818InsertCommand): Promise<string> {
-    const { fullPath, realPath } = await this.validatePath(command.path);
+  insert(command: BetaMemoryTool20250818InsertCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const { fullPath, realPath } = await this.validatePath(command.path);
 
-    let stat;
-    try {
-      stat = await fs.stat(fullPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
+      let stat;
+      try {
+        stat = await fs.stat(fullPath);
+      } catch (err: any) {
+        if (err.code === 'ENOENT') {
+          throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
+        }
+        throw err;
       }
-      throw err;
-    }
 
-    if (!stat.isFile()) {
-      throw new Error(`The path ${command.path} is not a file.`);
-    }
+      if (!stat.isFile()) {
+        throw new Error(`The path ${command.path} is not a file.`);
+      }
 
-    const content = await readFileContent(realPath, command.path);
-    const lines = content.split('\n');
+      const content = await readFileContent(realPath, command.path);
+      const lines = content.split('\n');
 
-    if (command.insert_line < 0 || command.insert_line > lines.length) {
-      throw new Error(
-        `Invalid \`insert_line\` parameter: ${command.insert_line}. It should be within the range of lines of the file: [0, ${lines.length}]`,
-      );
-    }
+      if (command.insert_line < 0 || command.insert_line > lines.length) {
+        throw new Error(
+          `Invalid \`insert_line\` parameter: ${command.insert_line}. It should be within the range of lines of the file: [0, ${lines.length}]`,
+        );
+      }
 
-    lines.splice(command.insert_line, 0, command.insert_text.replace(/\n$/, ''));
-    await atomicWriteFile(fullPath, lines.join('\n'));
-    return `The file ${command.path} has been edited.`;
+      lines.splice(command.insert_line, 0, command.insert_text.replace(/\n$/, ''));
+      await atomicWriteFile(fullPath, lines.join('\n'));
+      return `The file ${command.path} has been edited.`;
+    });
   }
 
-  async delete(command: BetaMemoryTool20250818DeleteCommand): Promise<string> {
-    const { fullPath } = await this.validatePath(command.path);
+  delete(command: BetaMemoryTool20250818DeleteCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const { fullPath } = await this.validatePath(command.path);
 
-    if (fullPath === path.resolve(this.memoryRoot)) {
-      throw new Error('Cannot delete the /memories directory itself');
-    }
-
-    try {
-      await fs.rm(fullPath, { recursive: true, force: false });
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist`);
+      if (fullPath === path.resolve(this.memoryRoot)) {
+        throw new Error('Cannot delete the /memories directory itself');
       }
-      throw err;
-    }
 
-    return `Successfully deleted ${command.path}`;
+      try {
+        await fs.rm(fullPath, { recursive: true, force: false });
+      } catch (err: any) {
+        if (err.code === 'ENOENT') {
+          throw new Error(`The path ${command.path} does not exist`);
+        }
+        throw err;
+      }
+
+      return `Successfully deleted ${command.path}`;
+    });
   }
 
-  async rename(command: BetaMemoryTool20250818RenameCommand): Promise<string> {
-    const { fullPath: oldFullPath } = await this.validatePath(command.old_path);
-    const { fullPath: newFullPath } = await this.validatePath(command.new_path);
+  rename(command: BetaMemoryTool20250818RenameCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const { fullPath: oldFullPath } = await this.validatePath(command.old_path);
+      const { fullPath: newFullPath } = await this.validatePath(command.new_path);
 
-    if (oldFullPath === path.resolve(this.memoryRoot)) {
-      throw new Error('Cannot rename the /memories directory itself');
-    }
-
-    // POSIX rename() silently overwrites existing files without error,
-    // so we can't catch this atomically. Best-effort check to warn user.
-    if (await exists(newFullPath)) {
-      throw new Error(`The destination ${command.new_path} already exists`);
-    }
-
-    const newDir = path.dirname(newFullPath);
-    await fs.mkdir(newDir, { recursive: true, mode: DIR_CREATE_MODE });
-
-    try {
-      await fs.rename(oldFullPath, newFullPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.old_path} does not exist`);
+      if (oldFullPath === path.resolve(this.memoryRoot)) {
+        throw new Error('Cannot rename the /memories directory itself');
       }
-      throw err;
-    }
 
-    return `Successfully renamed ${command.old_path} to ${command.new_path}`;
+      // POSIX rename() silently overwrites existing files without error,
+      // so we can't catch this atomically. Best-effort check to warn user.
+      if (await exists(newFullPath)) {
+        throw new Error(`The destination ${command.new_path} already exists`);
+      }
+
+      const newDir = path.dirname(newFullPath);
+      await fs.mkdir(newDir, { recursive: true, mode: DIR_CREATE_MODE });
+
+      try {
+        await fs.rename(oldFullPath, newFullPath);
+      } catch (err: any) {
+        if (err.code === 'ENOENT') {
+          throw new Error(`The path ${command.old_path} does not exist`);
+        }
+        throw err;
+      }
+
+      return `Successfully renamed ${command.old_path} to ${command.new_path}`;
+    });
   }
 }
