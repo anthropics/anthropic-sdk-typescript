@@ -1034,4 +1034,52 @@ describe('options', () => {
 
     expect(() => new EnvironmentWorker({ client, maxConcurrentCalls: 0 })).toThrow(RangeError);
   });
+
+  test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'invalid toolTimeoutMs %s is rejected with RangeError',
+    (toolTimeoutMs) => {
+      const client = new Anthropic({ apiKey: 'key' });
+
+      expect(() => new EnvironmentWorker({ client, toolTimeoutMs })).toThrow(RangeError);
+    },
+  );
+
+  test('toolTimeoutMs is forwarded to AgentToolContext.maxBashTimeoutMs and SessionToolRunner', async () => {
+    const contexts: AgentToolContext[] = [];
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-timeout-'));
+    try {
+      await run([...ENDED_TURN, [70_000, 'message']], {
+        workdir: tmp,
+        toolTimeoutMs: 600_000,
+        maxIdleMs: 1_000,
+        tools: capturing(contexts),
+      });
+
+      expect(contexts).toMatchObject(
+        Array(2).fill({ workdir: tmp, maxBashTimeoutMs: 600_000, session: { id: SESSION } }),
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('toolTimeoutMs controls when long-running calls are stopped by the worker runner', async () => {
+    const allowed = await run(requiringAction([call('a', { ms: 500_000 })]), {
+      ...HANDLING,
+      toolTimeoutMs: 600_000,
+      until: 700_000,
+    });
+
+    expect(allowed.timesRoughly('send')).toEqual([500_000]);
+    expect(allowed.of('send')[0]!.init.body).toContain('ran a');
+
+    const capped = await run(requiringAction([call('a', { ms: 500_000, abortable: true })]), {
+      ...HANDLING,
+      toolTimeoutMs: 400_000,
+      until: 700_000,
+    });
+
+    expect(capped.timesRoughly('send')).toEqual([400_000]);
+    expect(capped.of('send')[0]!.init.body).toContain('timed out');
+  });
 });
