@@ -23,7 +23,11 @@ async function main() {
   console.log('=== Full Message ===');
   console.log(JSON.stringify(message, null, 2));
   console.log('=== Parsed Output ===');
-  console.log('\nPrime numbers:', message.parsed_output!.primes);
+  if (message.parsed_output === null) {
+    console.log(`No parsed output (stop reason: ${message.stop_reason}).`);
+    return;
+  }
+  console.log('\nPrime numbers:', message.parsed_output.primes);
 }
 
 main();
