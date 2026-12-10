@@ -225,6 +225,7 @@ export function wrapFetchWithMiddleware(
 function createMiddlewareContext(
   options: FinalRequestOptions | undefined,
   client: BaseAnthropic | undefined,
+  requestURL: string,
 ): MiddlewareContext {
   // Keyed on the Response so each `next()` call's response (e.g. with custom
   // retries, or a middleware swapping in a replacement) parses independently,
@@ -239,11 +240,11 @@ function createMiddlewareContext(
       // Streams are single-consumer, so caching one would hand later callers
       // an already-consumed stream; every call gets a fresh clone-backed one.
       if (options?.stream && response.ok) {
-        return parseMiddlewareResponse(response, options, client) as Promise<T>;
+        return parseMiddlewareResponse(response, options, client, requestURL) as Promise<T>;
       }
       let parsed = cache.get(response);
       if (!parsed) {
-        parsed = parseMiddlewareResponse(response, options, client);
+        parsed = parseMiddlewareResponse(response, options, client, requestURL);
         cache.set(response, parsed);
       }
       return parsed as Promise<T>;
@@ -289,6 +290,7 @@ async function parseMiddlewareResponse(
   response: Response,
   options: FinalRequestOptions | undefined,
   client: BaseAnthropic | undefined,
+  requestURL: string,
 ): Promise<unknown> {
   if (response.bodyUsed || response.body?.locked) {
     throw new AnthropicError(
@@ -300,10 +302,14 @@ async function parseMiddlewareResponse(
   // Error responses parse as JSON/text below — the SDK only stream-parses
   // successful responses, and middleware typically wants the error body.
   if (options?.stream && !options.__binaryResponse && response.ok) {
+    const { origin, pathname } = new URL(response.url || requestURL, requestURL);
+    const errorOptions = {
+      request: { method: options.method, url: origin + pathname + new URL(requestURL).search },
+    };
     // A fresh controller rather than the request's own: aborting (or
     // `break`ing out of) the middleware's stream must not cancel the
     // in-flight request the client is still reading.
-    return Stream.fromSSEResponse(response.clone(), new AbortController(), client);
+    return Stream.fromSSEResponse(response.clone(), new AbortController(), client, errorOptions);
   }
 
   // fetch refuses to read the body when the status code is 204.
@@ -339,21 +345,20 @@ export function applyMiddleware(
   client?: BaseAnthropic | undefined,
 ): MiddlewareNext {
   // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
-  let next: MiddlewareNext = async ({ url, ...init }) => fetchFn.call(undefined, url, init);
-
-  let built: Headers;
-  const ctx = createMiddlewareContext(options, client);
-  if (client && options) {
-    ctx._request = (request, next) => requestThroughNext(client, options, built, request, next);
-  }
-  for (let i = middleware.length - 1; i >= 0; i--) {
-    const mw = middleware[i]!;
-    const nextInner = next;
-    next = async (request) => mw(request, nextInner, ctx);
-  }
+  const fetchStep: MiddlewareNext = async ({ url, ...init }) => fetchFn.call(undefined, url, init);
 
   return async (request) => {
-    built = new Headers(request.headers);
+    const built = new Headers(request.headers);
+    const ctx = createMiddlewareContext(options, client, request.url);
+    if (client && options) {
+      ctx._request = (request, next) => requestThroughNext(client, options, built, request, next);
+    }
+    let next = fetchStep;
+    for (let i = middleware.length - 1; i >= 0; i--) {
+      const mw = middleware[i]!;
+      const nextInner = next;
+      next = async (req) => mw(req, nextInner, ctx);
+    }
     return next(request);
   };
 }

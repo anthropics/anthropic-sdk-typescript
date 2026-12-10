@@ -1175,6 +1175,44 @@ describe('middleware', () => {
     },
     5000,
   );
+
+  test.each(['', 'https://example.com:8443/qux?token=my-fake-token'])(
+    'ctx.parse() of a stream throws the same error as the client for a response with the URL %j',
+    async (responseURL) => {
+      const failure = async (stream: AsyncIterable<unknown>) => {
+        const read = (async () => {
+          for await (const _ of stream);
+        })();
+        const { message, request } = await read.catch((err) => err);
+        return { message, request };
+      };
+      const errorFetch = async () => {
+        const response = new Response('event: error\ndata: {"message":"failed"}\n\n');
+        Object.defineProperty(response, 'url', { value: responseURL });
+        return response;
+      };
+      let parsed: Promise<unknown> | undefined;
+      const middleware: Middleware = async (request, next, ctx) => {
+        const response = await next({ ...request, url: request.url.replace('/foo', '/bar') });
+        parsed = failure(await ctx.parse(response));
+        return response;
+      };
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        baseURL: 'http://localhost:5000/',
+        fetch: errorFetch,
+        middleware: [middleware],
+      });
+
+      const stream = await client.post<AsyncIterable<unknown>>('/foo', {
+        query: { bar: 'baz' },
+        stream: true,
+      });
+      const thrown = await failure(stream);
+
+      expect(await parsed).toEqual(thrown);
+    },
+  );
 });
 
 describe('retries', () => {
