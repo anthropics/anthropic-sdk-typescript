@@ -3784,6 +3784,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationDisabledReasonInvalidAddress</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationDisabledReasonRedirect</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationDisabledReasonSustainedFailure</a></code>
+- <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationSignalDeliveryHealth</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationState</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationStateDisabled</a></code>
 - <code><a href="./src/resources/beta/organization/telemetry-destinations/telemetry-destinations.ts">BetaTelemetryDestinationStateDisabledParams</a></code>

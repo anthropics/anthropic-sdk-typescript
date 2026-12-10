@@ -537,6 +537,7 @@ export {
   type BetaTelemetryDestinationDisabledReasonInvalidAddress,
   type BetaTelemetryDestinationDisabledReasonRedirect,
   type BetaTelemetryDestinationDisabledReasonSustainedFailure,
+  type BetaTelemetryDestinationSignalDeliveryHealth,
   type BetaTelemetryDestinationState,
   type BetaTelemetryDestinationStateDisabled,
   type BetaTelemetryDestinationStateDisabledParams,
