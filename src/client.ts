@@ -912,6 +912,9 @@ export interface ClientOptions {
    * The maximum number of times that the client will retry a request in case of a
    * temporary failure, like a network error or a 5XX error from the server.
    *
+   * The client disables retries for streaming request bodies because they can only
+   * be read once. Requests that stream only the response use the configured retry policy.
+   *
    * @default 2
    */
   maxRetries?: number | undefined;

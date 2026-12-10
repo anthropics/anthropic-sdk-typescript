@@ -1637,6 +1637,26 @@ describe('retries', () => {
     expect((capturedRequest!.headers as Headers).get('x-stainless-retry-count')).toEqual('42');
   });
 
+  test.each([
+    { source: 'client', clientRetries: 3, requestOptions: {} },
+    { source: 'request', clientRetries: 0, requestOptions: { maxRetries: 3 } },
+  ])(
+    'does not retry a streaming request body with retries configured on the $source',
+    async ({ clientRetries, requestOptions }) => {
+      const fetch = vi.fn(async () => new Response(null, { status: 429 }));
+      const client = new Anthropic({ apiKey: 'my-anthropic-api-key', fetch, maxRetries: clientRetries });
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1]));
+          controller.close();
+        },
+      });
+
+      await expect(client.post('/foo', { ...requestOptions, body })).rejects.toMatchObject({ status: 429 });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test('retry on 429 with retry-after', async () => {
     let count = 0;
     const testFetch = async (
