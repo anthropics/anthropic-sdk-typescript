@@ -165,13 +165,12 @@ export class PluginMarketplaces extends APIResource {
    * Repository.
    *
    * The report says whether `marketplace.json` is well-formed, which plugins a
-   * synchronization would skip and why, and which plugins would synchronize only in
-   * part, with some files left out. An archive that cannot be read as a marketplace
-   * is reported, not refused: the response is a report with `valid: false`. Plugin
-   * sources outside the marketplace are fetched anonymously from GitHub, so a
-   * private one is reported as not found or as needing a GitHub sign-in; a source on
-   * any other host is not fetched here, and the report notes that it will be checked
-   * when the marketplace actually synchronizes.
+   * synchronization would skip and why, and which plugins have warnings. An archive
+   * that cannot be read as a marketplace is reported, not refused: the response is a
+   * report with `valid: false`. Plugin sources outside the marketplace are fetched
+   * anonymously from GitHub, so a private one is reported as not found or as needing
+   * a GitHub sign-in; a source on any other host is not fetched here, and the report
+   * notes that it will be checked when the marketplace actually synchronizes.
    *
    * Nothing is recorded on the Compliance API activity feed.
    *
@@ -237,13 +236,13 @@ export class PluginMarketplaces extends APIResource {
    * Marketplace Archive.
    *
    * The report says whether `marketplace.json` is well-formed, which plugins a
-   * synchronization would skip and why, and which plugins would synchronize only in
-   * part, with some files left out. A repository that is missing, private, or has no
-   * such branch or commit is reported, not refused: the response is a report with
-   * `valid: false`. Plugin sources outside the marketplace are fetched anonymously
-   * from GitHub, so a private one is reported as not found or as needing a GitHub
-   * sign-in; a source on any other host is not fetched here, and the report notes
-   * that it will be checked when the marketplace actually synchronizes.
+   * synchronization would skip and why, and which plugins have warnings. A
+   * repository that is missing, private, or has no such branch or commit is
+   * reported, not refused: the response is a report with `valid: false`. Plugin
+   * sources outside the marketplace are fetched anonymously from GitHub, so a
+   * private one is reported as not found or as needing a GitHub sign-in; a source on
+   * any other host is not fetched here, and the report notes that it will be checked
+   * when the marketplace actually synchronizes.
    *
    * Nothing is recorded on the Compliance API activity feed.
    *
@@ -401,7 +400,7 @@ export interface BetaPluginMarketplaceValidationPluginWarning {
   error_code: string;
 
   /**
-   * What would be left out, and why.
+   * What the warning is about, such as what would be left out and why.
    */
   message: string;
 }
@@ -413,7 +412,7 @@ export interface BetaPluginMarketplaceValidationPluginWarnings {
   name: string;
 
   /**
-   * The parts of the plugin a synchronization would leave out.
+   * The plugin's warnings.
    */
   warnings: Array<BetaPluginMarketplaceValidationPluginWarning>;
 }
@@ -448,8 +447,8 @@ export interface BetaPluginMarketplaceValidationReport {
   plugin_errors: Array<BetaPluginMarketplaceValidationPluginErrorObject>;
 
   /**
-   * One entry per plugin that would synchronize with some of its contents left out,
-   * keyed by the plugin's name in marketplace.json.
+   * One entry per plugin that has warnings, keyed by the plugin's name in
+   * marketplace.json.
    */
   plugin_warnings: Array<BetaPluginMarketplaceValidationPluginWarnings>;
 
