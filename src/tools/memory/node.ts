@@ -298,28 +298,33 @@ export class BetaLocalFilesystemMemoryTool implements MemoryToolHandlers {
       }
 
       const content = await readFileContent(realPath, command.path);
-      const lines = content.split('\n');
 
       const matchingLines: number[] = [];
-      lines.forEach((line, index) => {
-        if (line.includes(command.old_str)) {
-          matchingLines.push(index + 1);
-        }
-      });
+      let line = 1;
+      let previousMatch = 0;
+      let searchFrom = 0;
+      while (searchFrom <= content.length) {
+        const match = content.indexOf(command.old_str, searchFrom);
+        if (match === -1) break;
+        line += content.slice(previousMatch, match).split('\n').length - 1;
+        matchingLines.push(line);
+        previousMatch = match;
+        // An empty old_str matches at every position.
+        searchFrom = match + Math.max(command.old_str.length, 1);
+      }
 
       if (matchingLines.length === 0) {
         throw new Error(
           `No replacement was performed, old_str \`${command.old_str}\` did not appear verbatim in ${command.path}.`,
         );
       } else if (matchingLines.length > 1) {
+        const lines = [...new Set(matchingLines)].join(', ');
         throw new Error(
-          `No replacement was performed. Multiple occurrences of old_str \`${
-            command.old_str
-          }\` in lines: ${matchingLines.join(', ')}. Please ensure it is unique`,
+          `No replacement was performed. Multiple occurrences of old_str \`${command.old_str}\` in lines: ${lines}. Please ensure it is unique`,
         );
       }
 
-      const newContent = content.replace(command.old_str, () => command.new_str);
+      const newContent = content.replace(command.old_str, () => command.new_str ?? '');
       await atomicWriteFile(fullPath, newContent);
 
       const newLines = newContent.split('\n');

@@ -235,6 +235,76 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       });
     });
 
+    it.each([
+      {
+        name: 'an old_str that spans lines',
+        file_text: 'Line 1\nLine 2\nLine 3',
+        old_str: 'Line 1\nLine 2',
+        expected: 'New\nLine 3',
+      },
+      {
+        name: 'an old_str that spans CRLF lines',
+        file_text: 'Line 1\r\nLine 2\r\nLine 3',
+        old_str: 'Line 1\r\nLine 2',
+        expected: 'New\r\nLine 3',
+      },
+      { name: 'an old_str that is only a line break', file_text: 'a\nb', old_str: '\n', expected: 'aNewb' },
+      { name: 'an old_str that overlaps itself', file_text: 'aaa', old_str: 'aa', expected: 'Newa' },
+      { name: 'an empty old_str in an empty file', file_text: '', old_str: '', expected: 'New' },
+    ])('should replace $name', async ({ file_text, old_str, expected }) => {
+      await tool.create({ command: 'create', file_text, path: '/memories/replace_test.txt' });
+
+      await tool.str_replace({
+        command: 'str_replace',
+        path: '/memories/replace_test.txt',
+        old_str,
+        new_str: 'New',
+      });
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/replace_test.txt': expected });
+    });
+
+    it('should show the snippet around the line where a multi-line old_str started', async () => {
+      await tool.create({
+        command: 'create',
+        file_text: 'Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7',
+        path: '/memories/replace_test.txt',
+      });
+
+      const result = await tool.str_replace({
+        command: 'str_replace',
+        path: '/memories/replace_test.txt',
+        old_str: 'Line 4\nLine 5',
+        new_str: 'New Text',
+      });
+
+      expect(result).toMatchInlineSnapshot(`
+"The memory file has been edited. Here is the snippet showing the change (with line numbers):
+     2	Line 2
+     3	Line 3
+     4	New Text
+     5	Line 6
+     6	Line 7"
+`);
+    });
+
+    it('should delete old_str when the model leaves new_str out', async () => {
+      await tool.create({
+        command: 'create',
+        file_text: 'Line 1\nOld Text\nLine 3',
+        path: '/memories/replace_test.txt',
+      });
+
+      const memory = betaMemoryTool(tool);
+      await memory.run(
+        memory.parse({ command: 'str_replace', path: '/memories/replace_test.txt', old_str: 'Old ' }),
+      );
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({
+        'memories/replace_test.txt': 'Line 1\nText\nLine 3',
+      });
+    });
+
     it('should throw error when string not found', async () => {
       await tool.create({
         command: 'create',
@@ -254,23 +324,29 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       );
     });
 
-    it('should throw error when string appears multiple times', async () => {
-      await tool.create({
-        command: 'create',
-        file_text: 'Hello\nMiddle\nHello',
-        path: '/memories/replace_test.txt',
-      });
+    it.each([
+      { name: 'on separate lines', file_text: 'Hello\nMiddle\nHello', old_str: 'Hello', lines: '1, 3' },
+      { name: 'on one line', file_text: 'Hello Hello', old_str: 'Hello', lines: '1' },
+      { name: 'on one line and another', file_text: 'Hello Hello\nHello', old_str: 'Hello', lines: '1, 2' },
+      { name: 'spanning lines', file_text: 'a\nb\nc\na\nb', old_str: 'a\nb', lines: '1, 4' },
+      { name: 'side by side', file_text: 'aaaa', old_str: 'aa', lines: '1' },
+      { name: 'of an empty old_str in one line', file_text: 'abc', old_str: '', lines: '1' },
+      { name: 'of an empty old_str in several lines', file_text: 'a\nb', old_str: '', lines: '1, 2' },
+    ])('should throw error for multiple occurrences $name', async ({ file_text, old_str, lines }) => {
+      await tool.create({ command: 'create', file_text, path: '/memories/replace_test.txt' });
 
       await expect(
         tool.str_replace({
           command: 'str_replace',
           path: '/memories/replace_test.txt',
-          old_str: 'Hello',
+          old_str,
           new_str: 'Hi',
         }),
       ).rejects.toThrow(
-        'No replacement was performed. Multiple occurrences of old_str `Hello` in lines: 1, 3. Please ensure it is unique',
+        `No replacement was performed. Multiple occurrences of old_str \`${old_str}\` in lines: ${lines}. Please ensure it is unique`,
       );
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/replace_test.txt': file_text });
     });
 
     it('should throw error for non-existent file', async () => {
