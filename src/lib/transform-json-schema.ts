@@ -83,6 +83,12 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
     strictSchema['type'] = type;
   }
 
+  // A list beside anyOf, oneOf or allOf isn't sent, so its keywords go into the description.
+  const types =
+    !Array.isArray(type) ? [type]
+    : 'type' in strictSchema ? type
+    : [];
+
   const description = pop(jsonSchema, 'description');
   if (description !== undefined) {
     strictSchema['description'] = description;
@@ -93,7 +99,7 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
     strictSchema['title'] = title;
   }
 
-  if (type === 'object') {
+  if (types.includes('object')) {
     const properties = pop(jsonSchema, 'properties') || {};
 
     strictSchema['properties'] = Object.fromEntries(
@@ -110,15 +116,20 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
     if (required !== undefined) {
       strictSchema['required'] = required;
     }
-  } else if (type === 'string') {
+  }
+
+  if (types.includes('string')) {
     const format = pop(jsonSchema, 'format');
     if (format !== undefined && SUPPORTED_STRING_FORMATS.has(format)) {
       strictSchema['format'] = format;
     } else if (format !== undefined) {
       jsonSchema['format'] = format;
     }
-  } else if (type === 'array') {
-    const items = pop(jsonSchema, 'items');
+  }
+
+  if (types.includes('array')) {
+    // The API accepts a list with its items only described. Sending them could reject or narrow that request.
+    const items = Array.isArray(type) ? undefined : pop(jsonSchema, 'items');
     if (items !== undefined) {
       strictSchema['items'] = _transformJSONSchema(items as JSONSchema);
     }

@@ -422,6 +422,60 @@ describe('transformJsonSchema', () => {
 `);
   });
 
+  it.each([
+    [
+      'object',
+      {
+        type: ['object', 'null'],
+        properties: { city: { type: ['string', 'null'], minLength: 1 } },
+        required: ['city'],
+        additionalProperties: true,
+      },
+      {
+        type: ['object', 'null'],
+        properties: { city: { type: ['string', 'null'], description: '{minLength: 1}' } },
+        required: ['city'],
+        additionalProperties: false,
+      },
+    ],
+    ['string', { type: ['string', 'null'], format: 'email' }, { type: ['string', 'null'], format: 'email' }],
+    ['array', { type: ['array', 'null'], minItems: 1 }, { type: ['array', 'null'], minItems: 1 }],
+    [
+      'string and array',
+      { type: ['string', 'array'], format: 'date', minItems: 0 },
+      { type: ['string', 'array'], format: 'date', minItems: 0 },
+    ],
+  ])('should keep the keywords of %s in a list of types', (_, input, expected) => {
+    expect(transformJSONSchema(input)).toEqual(expected);
+  });
+
+  it.each([
+    ['anyOf', 'anyOf'],
+    ['oneOf', 'anyOf'],
+    ['allOf', 'allOf'],
+  ])('should move the keywords of a list of types beside %s into the description', (union, expectedUnion) => {
+    const input = { type: ['object', 'string', 'null'], [union]: [{ type: 'string' }], format: 'email' };
+
+    expect(transformJSONSchema(input)).toEqual({
+      [expectedUnion]: [{ type: 'string' }],
+      description: '{format: "email"}',
+    });
+  });
+
+  it.each([
+    ['a type', { type: 'string' }],
+    ['no type', {}],
+    ['no properties', { type: 'object' }],
+    ['additional properties', { type: 'object', additionalProperties: { type: 'string' } }],
+    ['a $ref', { $ref: '#/definitions/Item' }],
+    ['a type beside anyOf', { type: 'object', properties: {}, anyOf: [{ type: 'object', properties: {} }] }],
+  ])('should move items with %s under a list of types into the description', (_, items) => {
+    expect(transformJSONSchema({ type: ['array', 'null'], items })).toEqual({
+      type: ['array', 'null'],
+      description: `{items: ${JSON.stringify(items)}}`,
+    });
+  });
+
   it('should preserve const and enum', () => {
     const input = {
       anyOf: [
@@ -507,15 +561,28 @@ describe('transformJsonSchema', () => {
     [
       'an enum with an object value',
       { type: ['string', 'object'], enum: ['a', { x: 1 }] },
-      { type: ['string', 'object'], description: '{enum: ["a",{"x":1}]}' },
+      {
+        type: ['string', 'object'],
+        properties: {},
+        additionalProperties: false,
+        description: '{enum: ["a",{"x":1}]}',
+      },
     ],
     ['an empty enum', { type: 'string', enum: [] }, { type: 'string', description: '{enum: []}' }],
+    [
+      'the keywords of a type that is not in the list',
+      { type: ['integer', 'null'], format: 'email', minItems: 1, required: ['city'] },
+      { type: ['integer', 'null'], description: '{format: "email", minItems: 1, required: ["city"]}' },
+    ],
   ])('should move %s into the description', (_, input, expected) => {
     expect(transformJSONSchema(input)).toEqual(expected);
   });
 
-  it('should report a boolean subschema as a schema with no type', () => {
-    expect(() => transformJSONSchema({ type: 'array', items: true })).toThrow('must have a type defined');
+  it.each([
+    ['a boolean subschema', { type: 'array', items: true }],
+    ['a property of a list of types', { type: ['object', 'null'], properties: { a: {} } }],
+  ])('should report %s as a schema with no type', (_, input) => {
+    expect(() => transformJSONSchema(input)).toThrow('must have a type defined');
   });
 
   it('should remove unsupported string formats', () => {
