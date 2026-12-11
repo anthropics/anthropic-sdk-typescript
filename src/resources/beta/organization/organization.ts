@@ -357,6 +357,8 @@ import {
   BetaRepositoryReadOnlyErrorDetails,
   BetaRepositoryRenamedError,
   BetaRepositoryRenamedErrorDetails,
+  BetaRepositoryWritableError,
+  BetaRepositoryWritableErrorDetails,
   BetaSlackChannelSetUpEnvironmentNotFoundError,
   BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
   BetaSlackChannelSetUpSettingsConflictError,
@@ -933,6 +935,7 @@ Organization.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError
 Organization.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
 Organization.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
 Organization.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
+Organization.BetaRepositoryWritableError = BetaRepositoryWritableError;
 Organization.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 Organization.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
 Organization.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
@@ -1494,6 +1497,7 @@ export declare namespace Organization {
     BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
     BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
     BetaRepositoryRenamedError as BetaRepositoryRenamedError,
+    BetaRepositoryWritableError as BetaRepositoryWritableError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
@@ -1535,6 +1539,7 @@ export declare namespace Organization {
     type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
     type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
     type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
+    type BetaRepositoryWritableErrorDetails as BetaRepositoryWritableErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,

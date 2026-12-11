@@ -621,7 +621,8 @@ export type ErrorDetails =
   | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
-  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails;
+  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails
+  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject
