@@ -256,6 +256,7 @@ export class Connection {
       if (this.filteredOut.has(item['id']) && item['type'].startsWith('session.status_'))
         this.inOrder = false;
       if (!session.firstSeen.has(item['id'])) session.firstSeen.set(item['id'], session.now());
+      if (!session.usableSince.has(item['id'])) session.usableSince.set(item['id'], session.now());
       session.recordMustStop(['session.status_terminated', 'session.deleted'].includes(item['type']));
       chunk += sse(item['type'], item);
       if (!(session.inOneChunk && typeof this.queue[0] === 'object')) {
@@ -314,6 +315,11 @@ export class FakeSession {
   /** The latest connection whose history was read to the end. */
   view: Connection | undefined;
   firstSeen = new Map<string, number>();
+  /**
+   * When the runner could first act on each event. It acts on a history once it has read all of it, and never on
+   * one that shows that the session ended.
+   */
+  usableSince = new Map<string, number>();
   /** When the history was last read to the end after the session was retrieved with a status other than idle. */
   activeAt = 0;
   /** When the runner was told that the session ended, or a read of it was refused permanently. */
@@ -742,12 +748,14 @@ export class FakeSession {
 
     this.view = newest;
     const terminated = newest.listed.some((event) => event['type'] === 'session.status_terminated');
-    this.recordMustStop(newest.sessionStatus === 'terminated' || terminated);
+    const ended = newest.sessionStatus === 'terminated' || terminated;
+    this.recordMustStop(ended);
     newest.listedAt = this.now();
     if (newest.sessionStatus !== 'idle') this.activeAt = this.now();
     for (const { id } of newest.listed) {
       newest.delivered.add(id);
       if (!this.firstSeen.has(id)) this.firstSeen.set(id, newest.pagedAt.get(id)!);
+      if (!ended && !this.usableSince.has(id)) this.usableSince.set(id, this.now());
     }
   }
 
