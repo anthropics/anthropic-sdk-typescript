@@ -38,25 +38,22 @@ describe('resource webhooks', () => {
     }).toThrow('No matching signature found');
     expect(() => {
       const badSig = wh.sign(msgID, timestamp, 'some other payload');
-      client
-        .withOptions({ webhookKey: key })
-        .beta.webhooks.unwrap(payload, { headers: { ...headers, 'webhook-signature': badSig } });
+      const badHeaders = { ...headers, 'webhook-signature': badSig };
+      client.withOptions({ webhookKey: key }).beta.webhooks.unwrap(payload, { headers: badHeaders });
     }).toThrow('No matching signature found');
     expect(() => {
       client.beta.webhooks.unwrap(payload, { headers: { ...headers, 'webhook-timestamp': '5' }, key });
     }).toThrow('Message timestamp too old');
     expect(() => {
-      client
-        .withOptions({ webhookKey: key })
-        .beta.webhooks.unwrap(payload, { headers: { ...headers, 'webhook-timestamp': '5' } });
+      const badHeaders = { ...headers, 'webhook-timestamp': '5' };
+      client.withOptions({ webhookKey: key }).beta.webhooks.unwrap(payload, { headers: badHeaders });
     }).toThrow('Message timestamp too old');
     expect(() => {
       client.beta.webhooks.unwrap(payload, { headers: { ...headers, 'webhook-id': 'wrong' }, key });
     }).toThrow('No matching signature found');
     expect(() => {
-      client
-        .withOptions({ webhookKey: key })
-        .beta.webhooks.unwrap(payload, { headers: { ...headers, 'webhook-id': 'wrong' } });
+      const badHeaders = { ...headers, 'webhook-id': 'wrong' };
+      client.withOptions({ webhookKey: key }).beta.webhooks.unwrap(payload, { headers: badHeaders });
     }).toThrow('No matching signature found');
     expect(() => {
       // @ts-expect-error headers is required by the type; omitting it at runtime must still throw, never skip verification

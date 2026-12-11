@@ -103,11 +103,9 @@ export function defaultLogger(): Logger {
   const envLevel = readEnv('ANTHROPIC_LOG');
   if (!cachedDefaultLogger || envLevel !== lastEnvLevel) {
     lastEnvLevel = envLevel;
-    cachedDefaultLogger = filterLogger(
-      console,
-      parseLogLevel(envLevel, "process.env['ANTHROPIC_LOG']", filterLogger(console, defaultLogLevel)) ??
-        defaultLogLevel,
-    );
+    const logger = filterLogger(console, defaultLogLevel);
+    const level = parseLogLevel(envLevel, "process.env['ANTHROPIC_LOG']", logger);
+    cachedDefaultLogger = filterLogger(console, level ?? defaultLogLevel);
   }
   return cachedDefaultLogger;
 }

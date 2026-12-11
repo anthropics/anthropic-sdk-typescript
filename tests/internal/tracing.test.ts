@@ -179,8 +179,9 @@ const FAILURES: Record<
   },
 };
 
-const makeClient = (option?: ClientOptions['openTelemetry'], Client = Anthropic) =>
-  new Client({ apiKey: 'my-anthropic-api-key', openTelemetry: option });
+function makeClient(option?: ClientOptions['openTelemetry'], Client = Anthropic) {
+  return new Client({ apiKey: 'my-anthropic-api-key', openTelemetry: option });
+}
 
 type Handler = () => Response | Promise<Response>;
 
@@ -237,18 +238,20 @@ function makeRetriedClient(openTelemetry: ClientOptions['openTelemetry'], failur
 }
 
 /** Makes an API call the way a generated method does. */
-const get = <Rsp>(client: Anthropic, options?: Anthropic.RequestOptions) =>
-  client.get<Rsp>('/cards/card_1', { ...options, __span: startAPICallSpan(client, 'test', options) });
+function get<Rsp>(client: Anthropic, options?: Anthropic.RequestOptions) {
+  return client.get<Rsp>('/cards/card_1', { ...options, __span: startAPICallSpan(client, 'test', options) });
+}
 
 const json =
   (body: unknown, status = 200) =>
   () =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const sse = (events: unknown[]) => () =>
-  new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
-    headers: { 'Content-Type': 'text/event-stream' },
-  });
+const sse = (events: unknown[]) => () => {
+  const prefix = 'data: ';
+  const body = events.map((event) => prefix + JSON.stringify(event) + '\n\n').join('');
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+};
 
 type Card = { id: string };
 

@@ -198,18 +198,15 @@ export function resolveOpenTelemetryOptions(
 
 /** What the environment variables give, for a client that is given no `openTelemetry` option. */
 function optionFromEnv(): OpenTelemetryOptions {
+  const contentMode = readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE')?.toLowerCase();
+  const maxContentBytes = readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_MAX_CONTENT_BYTES') ?? '';
   return {
     propagation: readEnv('ANTHROPIC_OPEN_TELEMETRY_PROPAGATION')?.toLowerCase() !== 'false',
     traces: {
       enabled: readEnv('ANTHROPIC_OPEN_TELEMETRY')?.toLowerCase() !== 'false',
-      contentMode:
-        readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE')?.toLowerCase() === 'content' ?
-          'content'
-        : 'metadata_only',
+      contentMode: contentMode === 'content' ? 'content' : 'metadata_only',
       // The variable holds decimal digits only: `1e3` and `0x10` are not sizes.
-      maxContentBytes: Number(
-        /^\d+$/.exec(readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_MAX_CONTENT_BYTES') ?? '')?.[0] ?? NaN,
-      ),
+      maxContentBytes: Number(/^\d+$/.exec(maxContentBytes)?.[0] ?? NaN),
     },
   };
 }
