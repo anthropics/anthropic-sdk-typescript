@@ -50,10 +50,8 @@ export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider 
     let creds: AnthropicCredentials;
     try {
       creds = JSON.parse(raw);
-    } catch (err) {
-      throw new WorkloadIdentityError(
-        `Credentials file at ${config.credentialsPath} is not valid JSON: ${err}`,
-      );
+    } catch {
+      throw new WorkloadIdentityError(`Credentials file at ${config.credentialsPath} is not valid JSON`);
     }
 
     const accessToken = creds.access_token;
