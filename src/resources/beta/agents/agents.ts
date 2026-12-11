@@ -702,7 +702,7 @@ export interface BetaManagedAgentsCustomToolParams {
   /**
    * JSON Schema defining the expected input parameters for the tool.
    */
-  input_schema: BetaManagedAgentsCustomToolInputSchema;
+  input_schema: BetaManagedAgentsCustomToolInputSchema | { [key: string]: unknown };
 
   /**
    * Unique name for the tool. 1-128 characters; letters, digits, underscores, and
