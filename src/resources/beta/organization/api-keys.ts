@@ -91,6 +91,32 @@ export class APIKeys extends APIResource {
       }),
     });
   }
+
+  /**
+   * Only an Admin API key can be deleted. Archive any other API key instead.
+   *
+   * Requires an API key that acts as a user or service account.
+   *
+   * @throws {SandboxEgressRestrictedError}
+   *
+   * @example
+   * ```ts
+   * const betaDeletedAPIKey =
+   *   await client.beta.organization.apiKeys.delete(
+   *     'api_key_id',
+   *   );
+   * ```
+   */
+  delete(apiKeyID: string, options?: RequestOptions): APIPromise<BetaDeletedAPIKey> {
+    return this._client.delete(path`/v1/organizations/api_keys/${apiKeyID}`, {
+      ...options,
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.organization.api_keys.delete', options, {
+        route: '/v1/organizations/api_keys/{api_key_id}',
+        attributes: { 'anthropic.organization.api_key.id': apiKeyID },
+      }),
+    });
+  }
 }
 
 export type BetaAPIKeysPage = Page<BetaAPIKey>;
@@ -231,6 +257,21 @@ export interface BetaAPIKeyWorkspaceScope {
   workspace_id: string;
 }
 
+/**
+ * A deleted Admin API key.
+ */
+export interface BetaDeletedAPIKey {
+  /**
+   * ID of the deleted API key.
+   */
+  api_key_id: string;
+
+  /**
+   * Deleted object type. Always `"api_key_deleted"`.
+   */
+  type: 'api_key_deleted';
+}
+
 export interface APIKeyUpdateParams {
   /**
    * Name of the API key.
@@ -280,6 +321,7 @@ export declare namespace APIKeys {
     type BetaAPIKeyType as BetaAPIKeyType,
     type BetaAPIKeyUserActor as BetaAPIKeyUserActor,
     type BetaAPIKeyWorkspaceScope as BetaAPIKeyWorkspaceScope,
+    type BetaDeletedAPIKey as BetaDeletedAPIKey,
     type BetaAPIKeysPage as BetaAPIKeysPage,
     type APIKeyUpdateParams as APIKeyUpdateParams,
     type APIKeyListParams as APIKeyListParams,

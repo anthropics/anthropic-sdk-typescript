@@ -165,6 +165,7 @@ export {
   type APIKeyType,
   type APIKeyUserActor,
   type APIKeyWorkspaceScope,
+  type DeletedAPIKey,
   type OrgAPIKeyLimitExceededErrorDetails,
   type WorkspaceAPIKeyLimitExceededErrorDetails,
   type APIKeyUpdateParams,

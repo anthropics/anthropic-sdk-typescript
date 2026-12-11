@@ -12,6 +12,7 @@ import {
   BetaAPIKeyUserActor,
   BetaAPIKeyWorkspaceScope,
   BetaAPIKeysPage,
+  BetaDeletedAPIKey,
 } from './api-keys';
 import * as ComplianceSettingsAPI from './compliance-settings';
 import {
@@ -976,6 +977,7 @@ export declare namespace Organization {
     type BetaAPIKeyType as BetaAPIKeyType,
     type BetaAPIKeyUserActor as BetaAPIKeyUserActor,
     type BetaAPIKeyWorkspaceScope as BetaAPIKeyWorkspaceScope,
+    type BetaDeletedAPIKey as BetaDeletedAPIKey,
     type BetaAPIKeysPage as BetaAPIKeysPage,
     type APIKeyUpdateParams as APIKeyUpdateParams,
     type APIKeyListParams as APIKeyListParams,

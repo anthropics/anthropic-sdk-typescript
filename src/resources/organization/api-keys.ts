@@ -109,6 +109,29 @@ export class APIKeys extends APIResource {
       }),
     });
   }
+
+  /**
+   * Only an Admin API key can be deleted. Archive any other API key instead.
+   *
+   * Requires an API key that acts as a user or service account.
+   *
+   * @throws {SandboxEgressRestrictedError}
+   *
+   * @example
+   * ```ts
+   * const deletedAPIKey =
+   *   await client.organization.apiKeys.delete('api_key_id');
+   * ```
+   */
+  delete(apiKeyID: string, options?: RequestOptions): APIPromise<DeletedAPIKey> {
+    return this._client.delete(path`/v1/organizations/api_keys/${apiKeyID}`, {
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.api_keys.delete', options, {
+        route: '/v1/organizations/api_keys/{api_key_id}',
+        attributes: { 'anthropic.organization.api_key.id': apiKeyID },
+      }),
+    });
+  }
 }
 
 export type APIKeysPage = Page<APIKey>;
@@ -250,6 +273,21 @@ export interface APIKeyWorkspaceScope {
 }
 
 /**
+ * A deleted Admin API key.
+ */
+export interface DeletedAPIKey {
+  /**
+   * ID of the deleted API key.
+   */
+  api_key_id: string;
+
+  /**
+   * Deleted object type. Always `"api_key_deleted"`.
+   */
+  type: 'api_key_deleted';
+}
+
+/**
  * The organization has reached its limit of active API keys.
  */
 export interface OrgAPIKeyLimitExceededErrorDetails {
@@ -317,6 +355,7 @@ export declare namespace APIKeys {
     type APIKeyType as APIKeyType,
     type APIKeyUserActor as APIKeyUserActor,
     type APIKeyWorkspaceScope as APIKeyWorkspaceScope,
+    type DeletedAPIKey as DeletedAPIKey,
     type OrgAPIKeyLimitExceededErrorDetails as OrgAPIKeyLimitExceededErrorDetails,
     type WorkspaceAPIKeyLimitExceededErrorDetails as WorkspaceAPIKeyLimitExceededErrorDetails,
     type APIKeysPage as APIKeysPage,
