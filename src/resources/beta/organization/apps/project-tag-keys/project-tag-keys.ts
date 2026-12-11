@@ -218,6 +218,12 @@ export interface BetaProjectTagKey {
   allow_any_value: boolean;
 
   /**
+   * Whether the tag key is also allowed on chats and sessions. Always `false` while
+   * the key is archived.
+   */
+  allow_on_chats_and_sessions: boolean;
+
+  /**
    * RFC 3339 datetime at which the tag key was archived, or `null` while it is
    * active.
    */
