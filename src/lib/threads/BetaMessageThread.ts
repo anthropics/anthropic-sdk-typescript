@@ -161,7 +161,10 @@ export class BetaMessageThread<ParsedT = null> {
     );
   }
 
-  /** Like `send()`, and returns the reply's stream. The turn is in progress until the stream ends or is aborted. */
+  /**
+   * Like `send()`, and returns the reply's stream. The turn is in progress until the stream ends or is aborted.
+   * Pass `signal: null` to clear the thread's default signal for this turn.
+   */
   stream(
     messages?: BetaMessageThreadInput,
     params: BetaMessageThreadSendParams = {},
@@ -219,7 +222,7 @@ export class BetaMessageThread<ParsedT = null> {
     stream._start(
       createTurn,
       this._state.params as MessageCreateParamsBase,
-      { signal: turnOptions.signal ?? this._state.options.signal },
+      { signal: turnOptions.signal === undefined ? this._state.options.signal : turnOptions.signal },
       endEarly,
     );
   }
