@@ -4,6 +4,7 @@ export {
   type BetaAPIKeyCreatedBy,
   type BetaAPIKeyOrganizationScope,
   type BetaAPIKeyServiceAccountActor,
+  type BetaAPIKeyType,
   type BetaAPIKeyUserActor,
   type BetaAPIKeyWorkspaceScope,
   type APIKeyUpdateParams,

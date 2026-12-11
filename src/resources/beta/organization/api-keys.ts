@@ -78,7 +78,16 @@ export class APIKeys extends APIResource {
       __qualifiers: { beta: 'true' },
       __span: startAPICallSpan(this._client, 'anthropic.organization.api_keys.list', options, {
         route: '/v1/organizations/api_keys',
-        queryParams: ['after_id', 'before_id', 'created_by_user_id', 'limit', 'status', 'workspace_id'],
+        queryParams: [
+          'after_id',
+          'before_id',
+          'created_by_user_id',
+          'key_types',
+          'limit',
+          'principal_ids',
+          'status',
+          'workspace_id',
+        ],
       }),
     });
   }
@@ -111,6 +120,18 @@ export interface BetaAPIKey {
   expires_at: string | null;
 
   /**
+   * Type of the API key.
+   *
+   * - `"user"` or `"service_account"`: acts as the user or service account in
+   *   `principal`.
+   * - `"legacy_workspace"`: has a Workspace and no `principal`.
+   * - `"legacy_admin"`: an Admin API key, which has no Workspace and no `principal`.
+   *
+   * No type will ever need more data, because `principal` and `scope` hold it.
+   */
+  key_type: BetaAPIKeyType;
+
+  /**
    * Name of the API key.
    */
   name: string;
@@ -130,8 +151,8 @@ export interface BetaAPIKey {
    * Where the API key belongs: its Workspace
    * (`{"type": "workspace", "workspace_id": "wrkspc_..."}`, with the Workspace's
    * real ID even when it is the organization's default Workspace), or the
-   * organization (`{"type": "organization"}`) for a principal-bound API key that has
-   * no Workspace.
+   * organization (`{"type": "organization"}`) for an Admin API key or a
+   * principal-bound API key that has no Workspace.
    */
   scope: BetaAPIKeyOrganizationScope | BetaAPIKeyWorkspaceScope;
 
@@ -163,7 +184,7 @@ export interface BetaAPIKeyCreatedBy {
 export interface BetaAPIKeyOrganizationScope {
   /**
    * Scope type. Always `"organization"`: the API key has no Workspace. Only a
-   * principal-bound API key can have this scope.
+   * principal-bound API key or an Admin API key can have this scope.
    */
   type: 'organization';
 }
@@ -179,6 +200,11 @@ export interface BetaAPIKeyServiceAccountActor {
    */
   type: 'service_account_actor';
 }
+
+/**
+ * Type of an API key.
+ */
+export type BetaAPIKeyType = 'legacy_admin' | 'legacy_workspace' | 'service_account' | 'user';
 
 export interface BetaAPIKeyUserActor {
   /**
@@ -224,6 +250,17 @@ export interface APIKeyListParams extends PageParams {
   created_by_user_id?: string | null;
 
   /**
+   * Filter by type of API key. Admin API keys are listed only if you ask for them.
+   */
+  key_types?: Array<BetaAPIKeyType>;
+
+  /**
+   * Filter by the ID of the user or service account that the API key acts as. An
+   * empty value matches the API keys that act as neither.
+   */
+  principal_ids?: Array<string>;
+
+  /**
    * Filter by API key status.
    */
   status?: 'active' | 'archived' | 'expired' | 'inactive' | null;
@@ -240,6 +277,7 @@ export declare namespace APIKeys {
     type BetaAPIKeyCreatedBy as BetaAPIKeyCreatedBy,
     type BetaAPIKeyOrganizationScope as BetaAPIKeyOrganizationScope,
     type BetaAPIKeyServiceAccountActor as BetaAPIKeyServiceAccountActor,
+    type BetaAPIKeyType as BetaAPIKeyType,
     type BetaAPIKeyUserActor as BetaAPIKeyUserActor,
     type BetaAPIKeyWorkspaceScope as BetaAPIKeyWorkspaceScope,
     type BetaAPIKeysPage as BetaAPIKeysPage,

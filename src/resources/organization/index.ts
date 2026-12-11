@@ -162,6 +162,7 @@ export {
   type APIKeyCreatedBy,
   type APIKeyOrganizationScope,
   type APIKeyServiceAccountActor,
+  type APIKeyType,
   type APIKeyUserActor,
   type APIKeyWorkspaceScope,
   type OrgAPIKeyLimitExceededErrorDetails,
