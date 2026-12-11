@@ -878,7 +878,7 @@ export interface TelemetryDestinationCreateParams {
    * Body param: The settings for the traces that the destination receives. If you
    * leave it out, every setting takes its default.
    */
-  traces?: BetaTelemetryDestinationTracesParams;
+  traces?: BetaTelemetryDestinationTracesParams | null;
 
   /**
    * Header param: This endpoint is in beta: requests must send
