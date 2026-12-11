@@ -268,10 +268,7 @@ function registered():
  * so what `step` throws goes to the logger of `client`, when there is one, and the result is then
  * `undefined`: the SDK goes on as if tracing were off for that step.
  */
-export function guardTracing<Result>(
-  client: BaseAnthropic | undefined,
-  step: () => Result,
-): Result | undefined {
+export function guardTracing<T>(client: BaseAnthropic | undefined, step: () => T): T | undefined {
   try {
     return step();
   } catch (problem) {
@@ -517,11 +514,7 @@ export const SPAN_ATTRIBUTES: { readonly [spanName: string]: SpanAttributes } = 
  * the attribute's type, gives nothing. Neither does a read that throws ({@link guardTracing}): a
  * property of the body costs the span its own attribute, and the headers cost it theirs.
  */
-function requestAttributes(
-  client: BaseAnthropic,
-  name: string,
-  request: RequestOptions | undefined,
-): Attributes {
+function requestAttributes(client: BaseAnthropic, name: string, request?: RequestOptions): Attributes {
   const table = SPAN_ATTRIBUTES[name];
   if (!table) {
     return {};

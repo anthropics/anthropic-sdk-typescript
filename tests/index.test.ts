@@ -1217,12 +1217,13 @@ describe('middleware', () => {
 
 describe('retries', () => {
   test('maxRetries must be a non-negative integer', async () => {
-    expect(() => new Anthropic({ apiKey: 'my-anthropic-api-key', maxRetries: -1 })).toThrow(
-      'maxRetries must be',
-    );
-    expect(() => new Anthropic({ apiKey: 'my-anthropic-api-key', maxRetries: 1.5 })).toThrow(
-      'maxRetries must be',
-    );
+    const construct = (maxRetries: number) =>
+      new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        maxRetries,
+      });
+    expect(() => construct(-1)).toThrow('maxRetries must be');
+    expect(() => construct(1.5)).toThrow('maxRetries must be');
 
     const testFetch = async (): Promise<Response> =>
       new Response(JSON.stringify({ a: 1 }), { headers: { 'Content-Type': 'application/json' } });
