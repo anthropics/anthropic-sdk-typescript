@@ -298,13 +298,16 @@ describe('instantiate client', () => {
       expect(warnMock).not.toHaveBeenCalled();
     });
 
-    test('stream parse errors are logged through the custom logger', async () => {
+    test('stream parse errors are logged through the custom logger, with the data only at debug', async () => {
       const errorMock = vi.fn();
+      const debugMock = vi.fn();
+      const data = '{"type":"content_block_delta","delta":{"text":"invented-token-123';
       const client = new Anthropic({
-        logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: errorMock },
+        logger: { debug: debugMock, info: vi.fn(), warn: vi.fn(), error: errorMock },
+        logLevel: 'debug',
         apiKey: 'my-anthropic-api-key',
         fetch: async () =>
-          new Response('event: message_start\ndata: {malformed\n\n', {
+          new Response(`event: content_block_delta\ndata: ${data}\n\n`, {
             headers: { 'Content-Type': 'text/event-stream' },
           }),
       });
@@ -321,7 +324,11 @@ describe('instantiate client', () => {
           }
         })(),
       ).rejects.toThrow();
-      expect(errorMock).toHaveBeenCalledWith('Could not parse message into JSON:', '{malformed');
+      expect(errorMock).toHaveBeenCalledWith(
+        `Could not parse the data of a content_block_delta event into JSON (${data.length} characters)`,
+      );
+      expect(JSON.stringify(errorMock.mock.calls)).not.toContain('invented-token-123');
+      expect(debugMock).toHaveBeenCalledWith('Could not parse message into JSON:', data);
     });
   });
 

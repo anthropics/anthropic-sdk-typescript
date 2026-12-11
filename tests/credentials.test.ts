@@ -454,6 +454,16 @@ describe('credentials', () => {
     await expect(loadCredentials()).rejects.toThrow('unsupported type "api_key"');
   });
 
+  test.each(['{"access_token": invented-token-123}', 'invented-token-123'])(
+    "loadCredentials keeps the file's text out of the error for a file that is not JSON: %s",
+    async (contents) => {
+      writeTestFile('credentials/default.json', contents);
+
+      const error = await loadCredentials().catch((err) => err);
+      expect(error.message).toMatch(/^credentials file .*default\.json is not valid JSON$/);
+    },
+  );
+
   test('loadCredentials tolerates missing type (treats as oauth_token)', async () => {
     writeTestFile('credentials/default.json', JSON.stringify({ access_token: 'x' }));
 

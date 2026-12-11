@@ -190,6 +190,18 @@ describe('userOAuthProvider', () => {
     await expect(provider()).rejects.toThrow("must include 'access_token'");
   });
 
+  it.each(['{"access_token": invented-token-123}', 'invented-token-123'])(
+    "keeps the file's text out of the error for credentials that are not JSON: %s",
+    async (contents) => {
+      writeCreds(contents);
+
+      const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: vi.fn() });
+      const error = await provider().catch((err) => err);
+      expect(error).toBeInstanceOf(WorkloadIdentityError);
+      expect(error.message).toBe(`Credentials file at ${credPath} is not valid JSON`);
+    },
+  );
+
   it('throws WorkloadIdentityError on corrupt credentials JSON', async () => {
     writeCreds('{not json');
 
