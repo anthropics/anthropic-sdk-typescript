@@ -48,29 +48,32 @@ describe('request id', () => {
     expect(JSON.stringify(message)).toBe('{"id":"bar"}');
   });
 
-  test('object response', async () => {
-    const client = new Anthropic({
-      apiKey: 'dummy',
-      fetch: async () =>
-        new Response(JSON.stringify({ id: 'bar' }), {
-          headers: {
-            'request-id': 'req_xxx',
-            'anthropic-workspace-id': 'wrkspc_xxx',
-            'content-type': 'application/json',
-          },
-        }),
-    });
+  test.each(['application/json', 'Application/JSON; charset=utf-8', 'application/vnd.example+JSON'])(
+    'object response with content type %s',
+    async (contentType) => {
+      const client = new Anthropic({
+        apiKey: 'dummy',
+        fetch: async () =>
+          new Response(JSON.stringify({ id: 'bar' }), {
+            headers: {
+              'request-id': 'req_xxx',
+              'anthropic-workspace-id': 'wrkspc_xxx',
+              'content-type': contentType,
+            },
+          }),
+      });
 
-    const rsp = await client.messages.create({
-      messages: [],
-      model: 'claude-opus-4-8',
-      max_tokens: 1024,
-    });
-    expect(rsp.id).toBe('bar');
-    expect(rsp._request_id).toBe('req_xxx');
-    expect(rsp._workspace_id).toBe('wrkspc_xxx');
-    expect(JSON.stringify(rsp)).toBe('{"id":"bar"}');
-  });
+      const rsp = await client.messages.create({
+        messages: [],
+        model: 'claude-opus-4-8',
+        max_tokens: 1024,
+      });
+      expect(rsp.id).toBe('bar');
+      expect(rsp._request_id).toBe('req_xxx');
+      expect(rsp._workspace_id).toBe('wrkspc_xxx');
+      expect(JSON.stringify(rsp)).toBe('{"id":"bar"}');
+    },
+  );
 
   test('envelope response', async () => {
     const promise = new APIPromise<{ data: { foo: string } }>(
