@@ -279,7 +279,7 @@ export type BetaOrganizationWebhookEndpointsPage = Page<BetaOrganizationWebhookE
  */
 export interface BetaDeletedOrganizationWebhookEndpoint {
   /**
-   * ID of the deleted webhook endpoint.
+   * @deprecated Use `webhook_endpoint_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -287,6 +287,11 @@ export interface BetaDeletedOrganizationWebhookEndpoint {
    * Always `webhook_endpoint_deleted`.
    */
   type: 'webhook_endpoint_deleted';
+
+  /**
+   * ID of the deleted webhook endpoint.
+   */
+  webhook_endpoint_id: string;
 }
 
 /**

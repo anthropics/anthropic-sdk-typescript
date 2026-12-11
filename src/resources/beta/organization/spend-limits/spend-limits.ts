@@ -506,7 +506,15 @@ export interface BetaSpendSummary {
 }
 
 export interface SpendLimitDeleteResponse {
+  /**
+   * @deprecated Use `spend_limit_id` instead; `id` always has the same value.
+   */
   id: string;
+
+  /**
+   * ID of the deleted spend limit.
+   */
+  spend_limit_id: string;
 
   type: 'spend_limit_deleted';
 }

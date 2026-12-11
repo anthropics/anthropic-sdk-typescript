@@ -246,9 +246,14 @@ export interface OrganizationInvite {
 
 export interface InviteDeleteResponse {
   /**
-   * ID of the Invite.
+   * @deprecated Use `invite_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the Invite.
+   */
+  invite_id: string;
 
   /**
    * Deleted object type.

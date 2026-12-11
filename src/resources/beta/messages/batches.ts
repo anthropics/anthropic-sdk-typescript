@@ -310,9 +310,14 @@ export type BetaMessageBatchesPage = Page<BetaMessageBatch>;
 
 export interface BetaDeletedMessageBatch {
   /**
-   * ID of the Message Batch.
+   * @deprecated Use `message_batch_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the Message Batch.
+   */
+  message_batch_id: string;
 
   /**
    * Deleted object type.

@@ -453,9 +453,14 @@ export interface BetaEnvironmentCreateDisabledErrorDetails {
  */
 export interface BetaEnvironmentDeleteResponse {
   /**
-   * Environment identifier
+   * @deprecated Use `environment_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * Environment identifier
+   */
+  environment_id: string;
 
   /**
    * The type of response

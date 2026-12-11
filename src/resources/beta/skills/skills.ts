@@ -182,11 +182,14 @@ export type BetaSkillsPageCursor = PageCursor<BetaSkill>;
 
 export interface BetaDeletedSkill {
   /**
-   * Unique identifier for the skill.
-   *
-   * The format and length of IDs may change over time.
+   * @deprecated Use `skill_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the deleted Skill.
+   */
+  skill_id: string;
 
   /**
    * Deleted object type.

@@ -329,9 +329,14 @@ export interface BetaGCPExternalKeyConfig {
 
 export interface ExternalKeyDeleteResponse {
   /**
-   * ID of the deleted External Key.
+   * @deprecated Use `external_key_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the deleted External Key.
+   */
+  external_key_id: string;
 
   type: 'external_key_deleted';
 }

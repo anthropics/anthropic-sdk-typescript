@@ -285,9 +285,14 @@ export type MessageBatchesPage = Page<MessageBatch>;
 
 export interface DeletedMessageBatch {
   /**
-   * ID of the Message Batch.
+   * @deprecated Use `message_batch_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the Message Batch.
+   */
+  message_batch_id: string;
 
   /**
    * Deleted object type.

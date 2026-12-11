@@ -498,12 +498,17 @@ export interface BetaAWSExternalStorageConfigParam {
 
 export interface BetaDeletedExternalStorage {
   /**
+   * @deprecated Use `external_storage_id` instead; `id` always has the same value.
+   */
+  id: string;
+
+  /**
    * The External Storage ID, which starts with `estrg_`. Through Claude Platform on
    * AWS, storage whose `provider_config.type` is `aws` has its bucket ARN as its ID
    * instead: `arn:<partition>:s3:::<bucket_name>`, where `<partition>` is the
    * partition of the bucket's region.
    */
-  id: string;
+  external_storage_id: string;
 
   type: 'external_storage_deleted';
 }

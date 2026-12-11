@@ -415,9 +415,14 @@ export type BetaPluginsPageCursor = PageCursor<BetaPlugin>;
 
 export interface BetaDeletedPlugin {
   /**
-   * The deleted Plugin's ID.
+   * @deprecated Use `plugin_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * The deleted Plugin's ID.
+   */
+  plugin_id: string;
 
   /**
    * Always `plugin_deleted`.

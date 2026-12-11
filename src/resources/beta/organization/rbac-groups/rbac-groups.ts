@@ -177,9 +177,14 @@ export type BetaRBACGroupsPageCursor = PageCursor<BetaRBACGroup>;
 
 export interface BetaDeletedRBACGroup {
   /**
-   * ID of the RBAC Group.
+   * @deprecated Use `rbac_group_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the RBAC Group.
+   */
+  rbac_group_id: string;
 
   /**
    * Deleted object type.

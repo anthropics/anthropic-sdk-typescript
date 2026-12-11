@@ -215,10 +215,14 @@ export type BetaSkillVersionsPageCursor = PageCursor<BetaSkillVersion>;
 
 export interface BetaDeletedSkillVersion {
   /**
-   * Unique identifier for this Skill Version. The id addresses the version in paths
-   * and pins it in references.
+   * @deprecated Use `skill_version_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the deleted Skill Version.
+   */
+  skill_version_id: string;
 
   /**
    * Deleted object type.

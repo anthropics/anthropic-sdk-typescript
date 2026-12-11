@@ -328,7 +328,7 @@ export interface BetaOrganizationUser {
 
 export interface UserRemoveResponse {
   /**
-   * ID of the User.
+   * @deprecated Use `user_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -338,6 +338,11 @@ export interface UserRemoveResponse {
    * For Users, this is always `"user_deleted"`.
    */
   type: 'user_deleted';
+
+  /**
+   * ID of the User.
+   */
+  user_id: string;
 }
 
 export interface UserUpdateParams {
