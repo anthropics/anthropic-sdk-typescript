@@ -87,6 +87,26 @@ describe('AnthropicBedrockMantle', () => {
       expect(getRequestUrl()).toBe('https://bedrock-mantle.us-west-2.api.aws/anthropic/v1/messages');
     });
 
+    test('a copy re-derives its base URL after an awsRegion override', async () => {
+      const client = new AnthropicBedrockMantle({ apiKey: 'test-key', awsRegion: 'us-east-1' });
+
+      await makeRequest(client.withOptions({ awsRegion: 'eu-west-1' }));
+
+      expect(getRequestUrl()).toBe('https://bedrock-mantle.eu-west-1.api.aws/anthropic/v1/messages');
+    });
+
+    test('a copy keeps an explicit base URL after an awsRegion override', async () => {
+      const client = new AnthropicBedrockMantle({
+        apiKey: 'test-key',
+        awsRegion: 'us-east-1',
+        baseURL: 'https://custom.mantle.example.com',
+      });
+
+      await makeRequest(client.withOptions({ awsRegion: 'eu-west-1' }));
+
+      expect(getRequestUrl()).toBe('https://custom.mantle.example.com/v1/messages');
+    });
+
     test('uses ANTHROPIC_BEDROCK_MANTLE_BASE_URL env var', () => {
       process.env['ANTHROPIC_BEDROCK_MANTLE_BASE_URL'] = 'https://custom.mantle.example.com';
 
