@@ -1126,6 +1126,10 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       } else {
         if (count > 1)
           throw new ToolError(`edit: old_string appears ${count} times in ${file_path} (must be unique)`);
+        // split skips overlapping matches, such as "aba" at both ends of "ababa".
+        const first = data.indexOf(old_string);
+        if (data.indexOf(old_string, first + 1) !== -1)
+          throw new ToolError(`edit: old_string has overlapping matches in ${file_path} (must be unique)`);
         // Callback form so `$&`/`$1`/`` $` `` in new_string are inserted
         // literally instead of expanded as replacement patterns.
         updated = data.replace(old_string, () => new_string);

@@ -562,6 +562,25 @@ describe('fs tools (read/write/edit)', () => {
     ).rejects.toThrow(/appears 2 times/);
   });
 
+  test('edit refuses overlapping matches without changing the file', async () => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), 'ababa');
+    await expect(
+      betaEditTool(env).run({ file_path: 'f.txt', old_string: 'aba', new_string: 'X' }),
+    ).rejects.toThrow(/must be unique/);
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe('ababa');
+  });
+
+  test('edit with replace_all still replaces non-overlapping matches', async () => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), 'ababa');
+    await betaEditTool(env).run({
+      file_path: 'f.txt',
+      old_string: 'aba',
+      new_string: 'X',
+      replace_all: true,
+    });
+    expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe('Xba');
+  });
+
   test('edit with replace_all replaces every occurrence', async () => {
     fs.writeFileSync(path.join(dir, 'f.txt'), 'a a a');
     await betaEditTool(env).run({ file_path: 'f.txt', old_string: 'a', new_string: 'b', replace_all: true });
