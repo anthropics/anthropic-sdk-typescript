@@ -1,4 +1,5 @@
 import { AnthropicError } from '../../core/error';
+import { iterBody } from '../../internal/shims';
 
 export type AccessToken = {
   token: string;
@@ -50,8 +51,7 @@ export const OAUTH_API_BETA_HEADER = 'oauth-2025-04-20';
 
 /**
  * `anthropic-beta` value required on jwt-bearer exchanges against the token
- * endpoint. It routes the request to the federation service; it must NOT be
- * sent on `refresh_token` grants, which are handled by a different backend.
+ * endpoint. It must NOT be sent on `refresh_token` grants.
  */
 export const FEDERATION_BETA_HEADER = 'oidc-federation-2026-04-01';
 
@@ -71,6 +71,11 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
   try {
     u = new URL(baseURL);
   } catch (err) {
+    if (baseURL.includes('@')) {
+      throw new WorkloadIdentityError(
+        'Invalid token endpoint base URL (the URL is left out because it may hold a password)',
+      );
+    }
     throw new WorkloadIdentityError(`Invalid token endpoint base URL "${baseURL}": ${err}`);
   }
   if (u.protocol === 'https:') return;
@@ -79,6 +84,11 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
   if (u.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1' || host === '::1')) {
     return;
   }
+  if (baseURL.includes('@')) {
+    throw new WorkloadIdentityError(
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    );
+  }
   throw new WorkloadIdentityError(`Refusing to send credential over non-https token endpoint "${baseURL}"`);
 }
 
@@ -86,7 +96,8 @@ export function requireSecureTokenEndpoint(baseURL: string): void {
  * Reads the response body as text, parses it as a token-endpoint JSON
  * response, validates `access_token` is present, and rejects a non-Bearer
  * `token_type` when one is provided. Reads at most
- * {@link MAX_TOKEN_RESPONSE_BYTES} from the body stream.
+ * {@link MAX_TOKEN_RESPONSE_BYTES} from the body stream. A connection that
+ * drops part-way through the body raises an `APIConnectionError`.
  */
 export async function parseTokenResponse(
   resp: Response,
@@ -246,16 +257,12 @@ async function readLimitedText(resp: Response): Promise<string> {
   if (!resp.body) {
     return '';
   }
-  const reader = resp.body.getReader();
   const chunks: Uint8Array[] = [];
   let received = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
+  for await (const value of iterBody<Uint8Array>(resp.body)) {
     if (received + value.length > MAX_TOKEN_RESPONSE_BYTES) {
       const remaining = MAX_TOKEN_RESPONSE_BYTES - received;
       if (remaining > 0) chunks.push(value.subarray(0, remaining));
-      await reader.cancel();
       break;
     }
     chunks.push(value);
@@ -291,4 +298,7 @@ export class WorkloadIdentityError extends AnthropicError {
     this.body = body;
     this.requestId = requestId;
   }
+
+  /** @internal */
+  static override readonly _errorName: string = 'WorkloadIdentityError';
 }

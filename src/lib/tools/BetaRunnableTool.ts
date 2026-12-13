@@ -1,16 +1,6 @@
 import {
-  BetaMemoryTool20250818,
-  BetaTool,
-  BetaToolBash20241022,
-  BetaToolBash20250124,
-  BetaToolComputerUse20241022,
-  BetaToolComputerUse20250124,
-  BetaToolComputerUse20251124,
+  BetaClientToolUnion,
   BetaToolResultContentBlockParam,
-  BetaToolTextEditor20241022,
-  BetaToolTextEditor20250124,
-  BetaToolTextEditor20250429,
-  BetaToolTextEditor20250728,
   BetaToolUnion,
   BetaToolUseBlock,
 } from '../../resources/beta';
@@ -19,22 +9,12 @@ import type {
   BetaManagedAgentsAgentToolUseEvent,
 } from '../../resources/beta/sessions/events';
 import { ToolError } from './ToolError';
+import { thrownErrorText } from '../internal/toolsets/sanitize';
 
 export type Promisable<T> = T | Promise<T>;
 
 /** Tools that run on the client. Server-side tools (code execution, web search, MCP toolsets) are not included. */
-export type BetaClientRunnableToolType =
-  | BetaTool
-  | BetaMemoryTool20250818
-  | BetaToolBash20241022
-  | BetaToolBash20250124
-  | BetaToolComputerUse20241022
-  | BetaToolComputerUse20250124
-  | BetaToolComputerUse20251124
-  | BetaToolTextEditor20241022
-  | BetaToolTextEditor20250124
-  | BetaToolTextEditor20250429
-  | BetaToolTextEditor20250728;
+export type BetaClientRunnableToolType = Extract<BetaClientToolUnion, { name: string }>;
 
 /**
  * The tool call being served: a Messages `tool_use` block, or a session
@@ -51,11 +31,17 @@ export type BetaToolRunContext = {
   /** @deprecated Use `toolUse`. */
   toolUseBlock: BetaToolUse;
   /**
-   * Aborted when the runner is aborted or, in the session runner, when the
-   * per-tool timeout fires. The runner still waits for `run` to return, so
-   * check it in long-running work.
+   * Aborted when the runner is aborted or, in the session runner, when it stops,
+   * when the session no longer accepts the result, or when the per-tool timeout
+   * fires. Nothing else stops `run`, so check it in long-running work.
    */
   signal?: AbortSignal | null | undefined;
+  /**
+   * @internal
+   * `key` names the session and its thread. `signal` is aborted when the thread has terminated and none
+   * of its calls runs, or when the runner has stopped. A thread that runs again gets a new one.
+   */
+  _sessionThread?: { key: string; signal: AbortSignal };
 };
 
 /** A tool definition plus the `run` and `parse` the tool runners call. */
@@ -63,7 +49,8 @@ export type BetaRunnableTool<Input = any> = BetaClientRunnableToolType & {
   /**
    * Runs on the event loop: a body that blocks synchronously stalls the runner
    * and, in an `EnvironmentWorker`, the lease heartbeat. Await async work or
-   * move it to a worker thread.
+   * move it to a worker thread. A streaming `client.beta.messages.toolRunner`
+   * can call it while the reply is still streaming.
    */
   run: (
     args: Input,
@@ -88,7 +75,7 @@ export function toolName(tool: BetaToolUnion | BetaRunnableTool): string {
 
 /** Tool-result content for a thrown value: a {@link ToolError}'s own content, otherwise `Error: <message>`. */
 export function toolErrorContent(e: unknown): string | Array<BetaToolResultContentBlockParam> {
-  return e instanceof ToolError ? e.content : `Error: ${e instanceof Error ? e.message : String(e)}`;
+  return e instanceof ToolError ? e.content : thrownErrorText(e);
 }
 
 /** What a tool run produced, and whether it failed. */

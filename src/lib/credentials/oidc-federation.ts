@@ -10,6 +10,7 @@ import {
   redactSensitive,
   requireSecureTokenEndpoint,
 } from './types';
+import { APIConnectionError } from '../../core/error';
 import { nowAsSeconds } from '../../internal/utils/time';
 import { VERSION } from '../../version';
 
@@ -82,6 +83,7 @@ export function oidcFederationProvider(config: OIDCFederationConfig): AccessToke
     try {
       resp = await config.fetch(url, {
         method: 'POST',
+        redirect: 'manual',
         headers: {
           'Content-Type': 'application/json',
           'anthropic-beta': `${OAUTH_API_BETA_HEADER},${FEDERATION_BETA_HEADER}`,
@@ -90,6 +92,13 @@ export function oidcFederationProvider(config: OIDCFederationConfig): AccessToke
         body: JSON.stringify(body),
       });
     } catch (err) {
+      // The client's `fetch` raises this when the connection fails.
+      if (err instanceof APIConnectionError) throw err;
+      if (config.baseURL.includes('@')) {
+        throw new WorkloadIdentityError(
+          'Failed to reach token endpoint (the URL and the reason are left out because the URL may hold a password)',
+        );
+      }
       throw new WorkloadIdentityError(`Failed to reach token endpoint ${url}: ${err}`);
     }
 

@@ -310,7 +310,60 @@ export type BetaWebhookEventData =
   | BetaWebhookMemoryStoreCreatedEventData
   | BetaWebhookMemoryStoreArchivedEventData
   | BetaWebhookMemoryStoreDeletedEventData
-  | BetaWebhookSessionBudgetReachedEventData;
+  | BetaWebhookSessionBudgetReachedEventData
+  | BetaWebhookUserProfileEnforcementActionOpenedEventData
+  | BetaWebhookUserProfileEnforcementActionResolvedEventData
+  | BetaWebhookUserProfileProgramStatusUpdatedEventData
+  | BetaWebhookExternalKeyFailedEventData
+  | BetaWebhookExternalKeyRecoveredEventData
+  | BetaWebhookExternalStorageFailedEventData
+  | BetaWebhookExternalStorageRecoveredEventData;
+
+export interface BetaWebhookExternalKeyFailedEventData {
+  /**
+   * ID (`ekey_...`) of the external key that stopped working or works again.
+   */
+  id: string;
+
+  organization_id: string;
+
+  type: 'external_key.failed';
+}
+
+export interface BetaWebhookExternalKeyRecoveredEventData {
+  /**
+   * ID (`ekey_...`) of the external key that stopped working or works again.
+   */
+  id: string;
+
+  organization_id: string;
+
+  type: 'external_key.recovered';
+}
+
+export interface BetaWebhookExternalStorageFailedEventData {
+  /**
+   * ID (`estrg_...`) of the External Storage whose bucket failed Anthropic's check
+   * or passes it again.
+   */
+  id: string;
+
+  organization_id: string;
+
+  type: 'external_storage.failed';
+}
+
+export interface BetaWebhookExternalStorageRecoveredEventData {
+  /**
+   * ID (`estrg_...`) of the External Storage whose bucket failed Anthropic's check
+   * or passes it again.
+   */
+  id: string;
+
+  organization_id: string;
+
+  type: 'external_storage.recovered';
+}
 
 export interface BetaWebhookMemoryStoreArchivedEventData {
   /**
@@ -587,6 +640,49 @@ export interface BetaWebhookSessionUpdatedEventData {
   workspace_id: string;
 }
 
+export interface BetaWebhookUserProfileEnforcementActionOpenedEventData {
+  /**
+   * ID of the user profile the enforcement action is on.
+   */
+  id: string;
+
+  /**
+   * ID (`enac_...`) of the enforcement action that was opened or resolved.
+   */
+  enforcement_action_id: string;
+
+  organization_id: string;
+
+  type: 'user_profile.enforcement_action_opened';
+}
+
+export interface BetaWebhookUserProfileEnforcementActionResolvedEventData {
+  /**
+   * ID of the user profile the enforcement action is on.
+   */
+  id: string;
+
+  /**
+   * ID (`enac_...`) of the enforcement action that was opened or resolved.
+   */
+  enforcement_action_id: string;
+
+  organization_id: string;
+
+  type: 'user_profile.enforcement_action_resolved';
+}
+
+export interface BetaWebhookUserProfileProgramStatusUpdatedEventData {
+  /**
+   * ID of the user profile that triggered the event.
+   */
+  id: string;
+
+  organization_id: string;
+
+  type: 'user_profile.program_status_updated';
+}
+
 export interface BetaWebhookVaultArchivedEventData {
   /**
    * ID of the vault that triggered the event.
@@ -724,6 +820,10 @@ export declare namespace Webhooks {
     type BetaWebhookEnvironmentUpdatedEventData as BetaWebhookEnvironmentUpdatedEventData,
     type BetaWebhookEvent as BetaWebhookEvent,
     type BetaWebhookEventData as BetaWebhookEventData,
+    type BetaWebhookExternalKeyFailedEventData as BetaWebhookExternalKeyFailedEventData,
+    type BetaWebhookExternalKeyRecoveredEventData as BetaWebhookExternalKeyRecoveredEventData,
+    type BetaWebhookExternalStorageFailedEventData as BetaWebhookExternalStorageFailedEventData,
+    type BetaWebhookExternalStorageRecoveredEventData as BetaWebhookExternalStorageRecoveredEventData,
     type BetaWebhookMemoryStoreArchivedEventData as BetaWebhookMemoryStoreArchivedEventData,
     type BetaWebhookMemoryStoreCreatedEventData as BetaWebhookMemoryStoreCreatedEventData,
     type BetaWebhookMemoryStoreDeletedEventData as BetaWebhookMemoryStoreDeletedEventData,
@@ -744,6 +844,9 @@ export declare namespace Webhooks {
     type BetaWebhookSessionThreadIdledEventData as BetaWebhookSessionThreadIdledEventData,
     type BetaWebhookSessionThreadTerminatedEventData as BetaWebhookSessionThreadTerminatedEventData,
     type BetaWebhookSessionUpdatedEventData as BetaWebhookSessionUpdatedEventData,
+    type BetaWebhookUserProfileEnforcementActionOpenedEventData as BetaWebhookUserProfileEnforcementActionOpenedEventData,
+    type BetaWebhookUserProfileEnforcementActionResolvedEventData as BetaWebhookUserProfileEnforcementActionResolvedEventData,
+    type BetaWebhookUserProfileProgramStatusUpdatedEventData as BetaWebhookUserProfileProgramStatusUpdatedEventData,
     type BetaWebhookVaultArchivedEventData as BetaWebhookVaultArchivedEventData,
     type BetaWebhookVaultCreatedEventData as BetaWebhookVaultCreatedEventData,
     type BetaWebhookVaultCredentialArchivedEventData as BetaWebhookVaultCredentialArchivedEventData,

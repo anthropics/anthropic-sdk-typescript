@@ -13,10 +13,14 @@ function unavailable<T extends object>(module: string): T {
   });
 }
 
+export const buffer: typeof node.buffer = /* @__PURE__ */ unavailable('buffer');
 export const child_process: typeof node.child_process = /* @__PURE__ */ unavailable('child_process');
 export const crypto: typeof node.crypto = /* @__PURE__ */ unavailable('crypto');
+export const events: typeof node.events = /* @__PURE__ */ unavailable('events');
 export const fs: typeof node.fs = /* @__PURE__ */ unavailable('fs');
 export const os: typeof node.os = /* @__PURE__ */ unavailable('os');
 export const path: typeof node.path = /* @__PURE__ */ unavailable('path');
+export const readline: typeof node.readline = /* @__PURE__ */ unavailable('readline');
 export const stream: typeof node.stream = /* @__PURE__ */ unavailable('stream');
 export const util: typeof node.util = /* @__PURE__ */ unavailable('util');
+export const worker_threads: typeof node.worker_threads = /* @__PURE__ */ unavailable('worker_threads');

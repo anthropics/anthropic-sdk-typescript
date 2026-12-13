@@ -1,19 +1,29 @@
 type Token = {
   type: string;
   value: string;
+  /** set on a number that runs to the very end of the input, so more digits may follow */
+  unterminated?: boolean;
 };
 
-const tokenize = (input: string): Token[] => {
+// Completes truncated JSON (drops a partial trailing token, closes open brackets) for
+// JSON.parse. Input that contains anything other than truncated JSON — an unknown word
+// or character outside a string, a mismatched or unopened closing bracket — is handed
+// to JSON.parse unchanged so that it still throws rather than being repaired.
+
+const LITERALS = ['true', 'false', 'null'];
+
+const isWhitespace = (char: string | undefined): boolean =>
+    char === ' ' || char === '\t' || char === '\n' || char === '\r',
+  // a literal cut off by the end of the text, e.g. `nul`
+  isTruncatedLiteral = (word: string, rest: string): boolean =>
+    LITERALS.some((literal) => literal !== word && literal.startsWith(word)) && [...rest].every(isWhitespace),
+  // null when the input holds anything other than JSON tokens and whitespace outside its strings
+  tokenize = (input: string): Token[] | null => {
     let current = 0;
     let tokens: Token[] = [];
 
     while (current < input.length) {
       let char = input[current];
-
-      if (char === '\\') {
-        current++;
-        continue;
-      }
 
       if (char === '{') {
         tokens.push({
@@ -76,44 +86,41 @@ const tokenize = (input: string): Token[] => {
       }
 
       if (char === '"') {
-        let value = '';
+        // a `"` closes the string only after an even number of backslashes; escapes are kept verbatim
+        const start = current + 1;
+        let end = start;
         let danglingQuote = false;
 
-        char = input[++current];
-
-        while (char !== '"') {
-          if (current === input.length) {
+        while (true) {
+          end = input.indexOf('"', end);
+          if (end === -1) {
             danglingQuote = true;
             break;
           }
 
-          if (char === '\\') {
-            current++;
-            if (current === input.length) {
-              danglingQuote = true;
-              break;
-            }
-            value += char + input[current];
-            char = input[++current];
-          } else {
-            value += char;
-            char = input[++current];
+          let backslashes = 0;
+          let i = end - 1;
+          while (i >= start && input[i] === '\\') {
+            backslashes++;
+            i--;
           }
+          if (backslashes % 2 === 0) break;
+          end++;
         }
 
-        char = input[++current];
-
-        if (!danglingQuote) {
+        if (danglingQuote) {
+          current = input.length;
+        } else {
           tokens.push({
             type: 'string',
-            value,
+            value: input.slice(start, end),
           });
+          current = end + 1;
         }
         continue;
       }
 
-      let WHITESPACE = /\s/;
-      if (char && WHITESPACE.test(char)) {
+      if (isWhitespace(char)) {
         current++;
         continue;
       }
@@ -145,6 +152,7 @@ const tokenize = (input: string): Token[] => {
         tokens.push({
           type: 'number',
           value,
+          unterminated: current === input.length,
         });
         continue;
       }
@@ -161,85 +169,94 @@ const tokenize = (input: string): Token[] => {
           char = input[++current];
         }
 
-        if (value == 'true' || value == 'false' || value === 'null') {
+        if (LITERALS.includes(value)) {
           tokens.push({
             type: 'name',
             value,
           });
-        } else {
-          // unknown token, e.g. `nul` which isn't quite `null`
-          current++;
-          continue;
+        } else if (!isTruncatedLiteral(value, input.slice(current))) {
+          return null;
         }
         continue;
       }
 
-      current++;
+      return null;
     }
 
     return tokens;
   },
   strip = (tokens: Token[]): Token[] => {
-    if (tokens.length === 0) {
-      return tokens;
+    let open: string[] = [];
+
+    for (const token of tokens) {
+      if (token.type === 'brace' || token.type === 'paren') {
+        if (token.value === '{' || token.value === '[') {
+          open.push(token.value);
+        } else {
+          open.pop();
+        }
+      }
     }
 
-    let lastToken = tokens[tokens.length - 1]!;
+    // brackets are never stripped, so this holds for every token looked at below
+    let innermostOpenBracket = open[open.length - 1];
+    let length = tokens.length;
+    let JSON_NUMBER = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][-+]?[0-9]+)?$/;
 
-    switch (lastToken.type) {
-      case 'separator':
-        tokens = tokens.slice(0, tokens.length - 1);
-        return strip(tokens);
-        break;
-      case 'number':
-        let lastCharacterOfLastToken = lastToken.value[lastToken.value.length - 1];
-        if (
-          lastCharacterOfLastToken === '.' ||
-          lastCharacterOfLastToken === '-' ||
-          lastCharacterOfLastToken === '+' ||
-          lastCharacterOfLastToken === 'e' ||
-          lastCharacterOfLastToken === 'E'
-        ) {
-          tokens = tokens.slice(0, tokens.length - 1);
-          return strip(tokens);
-        }
-      case 'string':
-        let tokenBeforeTheLastToken = tokens[tokens.length - 2];
-        if (tokenBeforeTheLastToken?.type === 'delimiter') {
-          tokens = tokens.slice(0, tokens.length - 1);
-          return strip(tokens);
-        } else if (tokenBeforeTheLastToken?.type === 'brace' && tokenBeforeTheLastToken.value === '{') {
-          tokens = tokens.slice(0, tokens.length - 1);
-          return strip(tokens);
-        }
-        break;
-      case 'delimiter':
-        tokens = tokens.slice(0, tokens.length - 1);
-        return strip(tokens);
-        break;
+    while (length > 0) {
+      let lastToken = tokens[length - 1]!;
+
+      switch (lastToken.type) {
+        case 'separator':
+          length--;
+          continue;
+        case 'number':
+          // more digits may follow a number that runs to the end of the input, and one that
+          // something else cuts short, e.g. `1.` or `1e-`, will never be a number
+          if (lastToken.unterminated || !JSON_NUMBER.test(lastToken.value)) {
+            length--;
+            continue;
+          }
+          break;
+        case 'string':
+          // in an object this is a key without a value yet, in an array it is a complete item
+          let tokenBeforeTheLastToken = tokens[length - 2];
+          if (
+            innermostOpenBracket === '{' &&
+            (tokenBeforeTheLastToken?.type === 'delimiter' ||
+              (tokenBeforeTheLastToken?.type === 'brace' && tokenBeforeTheLastToken.value === '{'))
+          ) {
+            length--;
+            continue;
+          }
+          break;
+        case 'delimiter':
+          // whatever precedes a comma is complete
+          length--;
+          break;
+      }
+
+      break;
     }
 
-    return tokens;
+    return tokens.slice(0, length);
   },
-  unstrip = (tokens: Token[]): Token[] => {
+  // null when a closer does not match the innermost open bracket
+  unstrip = (tokens: Token[]): Token[] | null => {
     let tail: string[] = [];
 
-    tokens.map((token) => {
-      if (token.type === 'brace') {
-        if (token.value === '{') {
-          tail.push('}');
-        } else {
-          tail.splice(tail.lastIndexOf('}'), 1);
-        }
+    for (const token of tokens) {
+      if (token.type !== 'brace' && token.type !== 'paren') {
+        continue;
       }
-      if (token.type === 'paren') {
-        if (token.value === '[') {
-          tail.push(']');
-        } else {
-          tail.splice(tail.lastIndexOf(']'), 1);
-        }
+      if (token.value === '{') {
+        tail.push('}');
+      } else if (token.value === '[') {
+        tail.push(']');
+      } else if (tail.pop() !== token.value) {
+        return null;
       }
-    });
+    }
 
     if (tail.length > 0) {
       tail.reverse().map((item) => {
@@ -259,10 +276,16 @@ const tokenize = (input: string): Token[] => {
 
     return tokens;
   },
+  isScalar = (token: Token | undefined): boolean =>
+    token?.type === 'string' || token?.type === 'number' || token?.type === 'name',
   generate = (tokens: Token[]): string => {
     let output = '';
 
-    tokens.map((token) => {
+    tokens.map((token, index) => {
+      // keep adjacent scalars apart so malformed input like `12 3` still fails the strict parse
+      if (isScalar(tokens[index - 1]) && isScalar(token)) {
+        output += ' ';
+      }
       switch (token.type) {
         case 'string':
           output += '"' + token.value + '"';
@@ -275,6 +298,10 @@ const tokenize = (input: string): Token[] => {
 
     return output;
   },
-  partialParse = (input: string): unknown => JSON.parse(generate(unstrip(strip(tokenize(input)))));
+  partialParse = (input: string): unknown => {
+    const tokens = tokenize(input);
+    const completed = tokens && unstrip(strip(tokens));
+    return JSON.parse(completed ? generate(completed) : input);
+  };
 
 export { partialParse };

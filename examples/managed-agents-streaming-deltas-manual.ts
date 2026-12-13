@@ -19,7 +19,7 @@ async function main() {
 
   const agent = await client.beta.agents.create({
     name: 'streaming-deltas-manual-example',
-    model: 'claude-sonnet-4-6',
+    model: 'claude-sonnet-5-5',
   });
   console.log('Created agent:', agent.id);
 
@@ -86,9 +86,9 @@ async function main() {
         break;
 
       case 'session.status_idle':
-        if (ev.stop_reason.type === 'end_turn') {
-          stream.controller.abort();
-        }
+        // The session is no longer doing work (whatever the stop reason) and the
+        // stream stays open, so stop reading.
+        stream.controller.abort();
         break;
 
       case 'session.error':

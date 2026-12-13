@@ -3,6 +3,7 @@ import Anthropic, { toFile } from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource versions', () => {
@@ -22,7 +23,7 @@ describe('resource versions', () => {
   test('create: required and optional params', async () => {
     const response = await client.beta.skills.versions.create('skill_id', {
       files: [await toFile(Buffer.from('Example data'), 'README.md')],
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });
@@ -41,7 +42,7 @@ describe('resource versions', () => {
   test('retrieve: required and optional params', async () => {
     const response = await client.beta.skills.versions.retrieve('version', {
       skill_id: 'skill_id',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });
@@ -65,7 +66,7 @@ describe('resource versions', () => {
         {
           limit: 1,
           page: 'page',
-          betas: ['message-batches-2024-09-24'],
+          betas: ['computer-use-2024-10-22'],
           workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
         },
         { path: '/_stainless_unknown_path' },
@@ -87,7 +88,7 @@ describe('resource versions', () => {
   test('delete: required and optional params', async () => {
     const response = await client.beta.skills.versions.delete('version', {
       skill_id: 'skill_id',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });
@@ -95,7 +96,7 @@ describe('resource versions', () => {
   test('download: required and optional params', async () => {
     const response = await client.beta.skills.versions.download('version', {
       skill_id: 'skill_id',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });

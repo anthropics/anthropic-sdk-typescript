@@ -12,6 +12,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
+import { startApiCallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Rules extends APIResource {
@@ -38,14 +39,16 @@ export class Rules extends APIResource {
    * only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const betaFederationRule =
    *   await client.beta.organization.federation.rules.create({
-   *     issuer_id: 'issuer_id',
+   *     issuer_id: 'fdis_01SDCCSbTxrXDpWc1phhtcfK',
    *     match: {},
-   *     name: 'x',
-   *     oauth_scope: 'x',
+   *     name: 'prod-deploy-pipeline',
+   *     oauth_scope: 'workspace:developer',
    *     target: {
    *       service_account_id: 'svac_01SDCCSbTxrXDpWc1phhtcfK',
    *       type: 'service_account',
@@ -55,13 +58,18 @@ export class Rules extends APIResource {
    */
   create(params: RuleCreateParams, options?: RequestOptions): APIPromise<BetaFederationRule> {
     const { betas, ...body } = params;
-    return this._client.post('/v1/organizations/federation_rules?beta=true', {
+    return this._client.post('/v1/organizations/federation_rules', {
       body,
       ...options,
       headers: buildHeaders([
         { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.create', options, {
+        route: '/v1/organizations/federation_rules',
+        createdIDAttribute: 'anthropic.organization.federation_rule.id',
+      }),
     });
   }
 
@@ -87,12 +95,17 @@ export class Rules extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaFederationRule> {
     const { betas } = params ?? {};
-    return this._client.get(path`/v1/organizations/federation_rules/${federationRuleID}?beta=true`, {
+    return this._client.get(path`/v1/organizations/federation_rules/${federationRuleID}`, {
       ...options,
       headers: buildHeaders([
         { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.retrieve', options, {
+        route: '/v1/organizations/federation_rules/{federation_rule_id}',
+        attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+      }),
     });
   }
 
@@ -119,11 +132,14 @@ export class Rules extends APIResource {
    * `workspace:developer` or `workspace:inference`; other scopes require a Console
    * session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const betaFederationRule =
    *   await client.beta.organization.federation.rules.update(
    *     'federation_rule_id',
+   *     {},
    *   );
    * ```
    */
@@ -133,13 +149,18 @@ export class Rules extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaFederationRule> {
     const { betas, ...body } = params;
-    return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}?beta=true`, {
+    return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}`, {
       body,
       ...options,
       headers: buildHeaders([
         { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.update', options, {
+        route: '/v1/organizations/federation_rules/{federation_rule_id}',
+        attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+      }),
     });
   }
 
@@ -167,18 +188,19 @@ export class Rules extends APIResource {
     options?: RequestOptions,
   ): PagePromise<BetaFederationRulesPageCursor, BetaFederationRule> {
     const { betas, ...query } = params ?? {};
-    return this._client.getAPIList(
-      '/v1/organizations/federation_rules?beta=true',
-      PageCursor<BetaFederationRule>,
-      {
-        query,
-        ...options,
-        headers: buildHeaders([
-          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
-          options?.headers,
-        ]),
-      },
-    );
+    return this._client.getAPIList('/v1/organizations/federation_rules', PageCursor<BetaFederationRule>, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
+        options?.headers,
+      ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.list', options, {
+        route: '/v1/organizations/federation_rules',
+        queryParams: ['include_archived', 'issuer_id', 'limit', 'page'],
+      }),
+    });
   }
 
   /**
@@ -196,6 +218,8 @@ export class Rules extends APIResource {
    * only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const betaFederationRule =
@@ -210,12 +234,17 @@ export class Rules extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaFederationRule> {
     const { betas } = params ?? {};
-    return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}/archive?beta=true`, {
+    return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}/archive`, {
       ...options,
       headers: buildHeaders([
         { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.archive', options, {
+        route: '/v1/organizations/federation_rules/{federation_rule_id}/archive',
+        attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+      }),
     });
   }
 }
@@ -305,8 +334,9 @@ export interface BetaFederationRule {
   oauth_scope: string;
 
   /**
-   * Identity that tokens minted via this rule act as. Currently always a
-   * `service_account` target.
+   * What this rule targets. Check `type` before reading the other fields. Tokens
+   * minted via a rule whose target `type` is `service_account` act as that service
+   * account.
    */
   target: BetaServiceAccountTarget;
 
@@ -348,7 +378,9 @@ export interface BetaFederationRule {
  *
  * All populated fields must pass; omitted fields are skipped. At least one of
  * `subject_prefix` (other than a wildcard-only value like `*`), `claims`, or
- * `condition` is required; `audience` alone is not sufficient.
+ * `condition` is required; `audience` alone is not sufficient, and neither is an
+ * `iss` entry in `claims` that equals the issuer's own `issuer_url`, which narrows
+ * nothing.
  */
 export interface BetaFederationRuleMatch {
   /**
@@ -435,7 +467,8 @@ export interface RuleCreateParams {
   /**
    * Body param: Conditions the verified JWT must satisfy for this rule to apply. At
    * least one of `subject_prefix` (other than a wildcard-only value like `*`),
-   * `claims`, or `condition` is required; `audience` alone is not sufficient.
+   * `claims`, or `condition` is required; `audience` alone is not sufficient, and
+   * neither is an `iss` entry in `claims` that equals the issuer's own `issuer_url`.
    */
   match: BetaFederationRuleMatch;
 
@@ -525,11 +558,8 @@ export interface RuleUpdateParams {
   description?: string | null;
 
   /**
-   * Body param: Does the incoming JWT qualify?
-   *
-   * All populated fields must pass; omitted fields are skipped. At least one of
-   * `subject_prefix` (other than a wildcard-only value like `*`), `claims`, or
-   * `condition` is required; `audience` alone is not sufficient.
+   * Body param: Replaces the entire match object. All populated matcher fields must
+   * pass.
    */
   match?: BetaFederationRuleMatch | null;
 
@@ -547,7 +577,8 @@ export interface RuleUpdateParams {
   oauth_scope?: string | null;
 
   /**
-   * Body param: Bind to a fixed service account by ID.
+   * Body param: Replaces the entire target object. Currently always a
+   * `service_account` target.
    */
   target?: BetaServiceAccountTarget | null;
 

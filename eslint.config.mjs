@@ -23,7 +23,7 @@ export default tseslint.config(
       parserOptions: { sourceType: 'module' },
     },
     files: ['**/*.ts', '**/*.mts', '**/*.cts', '**/*.js', '**/*.mjs', '**/*.cjs'],
-    ignores: ['dist/'],
+    ignores: ['dist/', 'dist-internal/'],
     plugins: {
       '@typescript-eslint': tseslint.plugin,
       'unused-imports': unusedImports,
@@ -36,7 +36,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              regex: '^@anthropic-ai/sdk(/.*)?',
+              regex: '^@anthropic-ai/sdk(?!/internal/builtins/node$)(/.*)?',
               message: 'Use a relative import, not a package import.',
             },
           ],

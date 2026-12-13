@@ -71,7 +71,7 @@ async function main() {
   //    tool, then a session and the initial prompt.
   const agent = await client.beta.agents.create({
     name: 'observe-tool-calls-example',
-    model: 'claude-haiku-4-5',
+    model: 'claude-haiku-5-5',
     system: 'You are running in a sandbox. Use the available tools to answer.',
     tools: [
       { type: 'agent_toolset_20260401' },
@@ -120,7 +120,7 @@ async function main() {
     //    locally, posts the result back, and yields one `DispatchedToolCall` per
     //    completed call. `tools` is the standard set bound to `ctx` plus our
     //    custom tool. The runner stops on its own once the session goes idle
-    //    (`maxIdleMs` after an `end_turn`); the timeout signal is just a hard
+    //    (`maxIdleMs` after its turn ends); the timeout signal is just a hard
     //    cap for the demo. `toolRunner` does NOT touch any work-item lease.
     console.log('\n--- tool calls ---');
     for await (const call of client.beta.sessions.events.toolRunner(session.id, {
@@ -157,19 +157,11 @@ async function main() {
 async function observeAsSelfHostedWorker(): Promise<void> {
   const environmentKey = requireEnv('ANTHROPIC_ENVIRONMENT_KEY');
 
-  // Every per-session call (the `toolRunner` event stream, the lease heartbeat,
-  // the force-stop) authenticates with the environment key. `apiKey: null`
-  // clears the parent client's `X-Api-Key` — without it, both `X-Api-Key`
-  // AND `Authorization: Bearer …` would land on the wire and the server
-  // rejects the dual auth on the events stream with 401.
-  const sessionClient = client.withOptions({
-    apiKey: null,
-    authToken: environmentKey,
-    credentials: undefined,
-  });
+  // The environment key replaces the parent client's credential on this copy.
+  const sessionClient = client.withOptions({ authToken: environmentKey });
 
-  // The work poller claims items and yields them; it ack's each one and posts
-  // `work.stop` after the loop body returns.
+  // The work poller claims items and yields them; it ack's each one and
+  // force-stops it after the loop body returns.
   for await (const work of client.beta.environments.work.poller({ environmentId, environmentKey })) {
     const sessionId = work.data.id;
     console.log('claimed work', work.id, 'for session', sessionId);
@@ -197,10 +189,6 @@ async function observeAsSelfHostedWorker(): Promise<void> {
       ctrl.abort();
       await heartbeatTask;
       await cleanupSkills().catch(() => {});
-      // Force-stop the work item — `toolRunner` will not do it for you.
-      await sessionClient.beta.environments.work
-        .stop(work.id, { environment_id: work.environment_id, force: true })
-        .catch(() => {});
     }
   }
 }
@@ -210,7 +198,7 @@ async function observeAsSelfHostedWorker(): Promise<void> {
  * {@link observeAsSelfHostedWorker}. Beats on a fixed 30s interval; the first
  * beat uses the `NO_HEARTBEAT` sentinel, each later one echoes the server's
  * previous `last_heartbeat`. Returns (letting the shared controller abort the
- * `toolRunner` loop) as soon as the control plane reports the work is
+ * `toolRunner` loop) as soon as the API reports the work is
  * stopping/stopped or the lease was not extended.
  */
 async function heartbeatLease(

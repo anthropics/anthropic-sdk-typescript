@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { APIConnectionError } from '@anthropic-ai/sdk';
 import type { Fetch } from '@anthropic-ai/sdk/internal/builtin-types';
 import { userOAuthProvider } from '@anthropic-ai/sdk/lib/credentials/user-oauth';
 import {
@@ -113,6 +114,7 @@ describe('userOAuthProvider', () => {
 
     const [url, init] = (mockFetch as Mock).mock.calls[0]!;
     expect(url).toBe('https://api.anthropic.com/v1/oauth/token');
+    expect(init.redirect).toBe('manual');
     const body = JSON.parse(init.body);
     expect(body.grant_type).toBe('refresh_token');
     expect(body.refresh_token).toBe('refresh-tok');
@@ -214,16 +216,110 @@ describe('userOAuthProvider', () => {
     await expect(provider()).rejects.toThrow(WorkloadIdentityError);
   });
 
-  it('rejects non-https token endpoint on refresh', async () => {
+  const nodeFetch: Fetch = async (url, init) => {
+    const response = fetch(url, init);
+    await expect(response).rejects.toThrow('URL that includes credentials');
+    return response;
+  };
+
+  it.each<[string, string, Fetch, string]>([
+    [
+      "Node's own fetch",
+      'https://user:pw-dummy@gw.invalid',
+      nodeFetch,
+      'User OAuth refresh failed to reach token endpoint (the reason is left out because the URL may hold a password)',
+    ],
+    [
+      'a fetch that quotes the URL',
+      'https://user:pw-dummy@gw.invalid',
+      () => Promise.reject(new Error('request to https://user:pw-dummy@gw.invalid/v1/oauth/token failed')),
+      'User OAuth refresh failed to reach token endpoint (the reason is left out because the URL may hold a password)',
+    ],
+    [
+      'a password that holds an "@"',
+      'https://user:a@b/dummy@gw.invalid',
+      () => Promise.reject(new Error('network down')),
+      'User OAuth refresh failed to reach token endpoint (the reason is left out because the URL may hold a password)',
+    ],
+    [
+      'a URL with no "@"',
+      'https://api.anthropic.com',
+      () => Promise.reject(new Error('network down')),
+      'User OAuth refresh failed to reach token endpoint: Error: network down',
+    ],
+  ])('wraps any other error that its fetch throws, with %s', async (_, baseURL, testFetch, message) => {
+    writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
+
+    const token = userOAuthProvider({
+      ...baseConfig,
+      baseURL,
+      credentialsPath: credPath,
+      fetch: testFetch,
+    })();
+
+    await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
+    await expect(token).rejects.toHaveProperty('message', message);
+  });
+
+  const refreshWith = (testFetch: Fetch) => {
+    writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
+    return userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: testFetch })();
+  };
+
+  it('passes on an APIConnectionError that its fetch throws', async () => {
+    const error = new APIConnectionError({});
+
+    await expect(refreshWith(() => Promise.reject(error))).rejects.toBe(error);
+  });
+
+  const cutOff = (status: number) =>
+    new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }), { status });
+
+  it('throws APIConnectionError when the connection drops part-way through the token', async () => {
+    const token = refreshWith(async () => cutOff(200));
+
+    await expect(token).rejects.toBeInstanceOf(APIConnectionError);
+    await expect(token).rejects.toHaveProperty('cause', new TypeError('terminated'));
+  });
+
+  it('keeps the status of a refusal whose body is cut off', async () => {
+    const token = refreshWith(async () => cutOff(400));
+
+    await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
+    await expect(token).rejects.toHaveProperty('statusCode', 400);
+  });
+
+  it.each([
+    [
+      'http://api.example.com',
+      'Refusing to send credential over non-https token endpoint "http://api.example.com"',
+    ],
+    [
+      'http://user:pw-dummy@gw.invalid',
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    ],
+    [
+      'http://user:a@b/dummy@gw.invalid',
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    ],
+    [
+      'http://gw.invalid:notaport',
+      'Invalid token endpoint base URL "http://gw.invalid:notaport": TypeError: Invalid URL',
+    ],
+    [
+      'http://user:pw#dummy@gw.invalid',
+      'Invalid token endpoint base URL (the URL is left out because it may hold a password)',
+    ],
+  ])('rejects token endpoint %s on refresh', async (baseURL, message) => {
     writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
 
     const provider = userOAuthProvider({
       ...baseConfig,
-      baseURL: 'http://api.example.com',
+      baseURL,
       credentialsPath: credPath,
       fetch: vi.fn(),
     });
-    await expect(provider()).rejects.toThrow('non-https token endpoint');
+    await expect(provider()).rejects.toHaveProperty('message', message);
   });
 
   it('rejects non-Bearer token_type on refresh', async () => {

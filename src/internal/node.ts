@@ -1,14 +1,17 @@
 /**
- * The one module under `src/` that may import Node built-ins (eslint enforces this).
- * The package.json `browser` field swaps it for `./node.browser`, so only touch its
- * exports on code paths that run on Node-compatible runtimes.
+ * Where code under `src/` gets Node built-ins (eslint enforces this). Other runtimes get stand-ins that throw on
+ * use, through the package.json `browser` field or, because this imports by package name, `exports` conditions.
  */
-import * as child_process from 'node:child_process';
-import * as crypto from 'node:crypto';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
-import * as stream from 'node:stream';
-import * as util from 'node:util';
-
-export { child_process, crypto, fs, os, path, stream, util };
+export {
+  buffer,
+  child_process,
+  crypto,
+  events,
+  fs,
+  os,
+  path,
+  readline,
+  stream,
+  util,
+  worker_threads,
+} from '@anthropic-ai/sdk/internal/builtins/node';

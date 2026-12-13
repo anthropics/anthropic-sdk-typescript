@@ -5,6 +5,7 @@ import { Stream } from '../core/streaming';
 import type { Middleware } from '../core/middleware';
 import type { HTTPMethod, MergedRequestInit } from './types';
 import { type HeadersLike } from './headers';
+import type { ApiCallSpan, OpenTelemetryRequestOptions } from './tracing';
 
 export type FinalRequestOptions = RequestOptions & { method: HTTPMethod; path: string };
 
@@ -29,19 +30,8 @@ export class BetaFallbackState {
 /**
  * Options for an individual API request.
  *
- * Declared as an interface so it can be extended via declaration merging, e.g.
- * to thread custom per-request context through to {@link Middleware}:
- *
- * ```ts
- * declare module '@anthropic-ai/sdk/internal/request-options' {
- *   interface RequestOptions {
- *     myContext?: string;
- *   }
- * }
- * ```
- *
- * The SDK ignores properties it doesn't know about; they are visible to
- * middleware on `ctx.options`.
+ * The SDK ignores properties it doesn't know about. Middleware sees them on
+ * `ctx.options`.
  */
 export interface RequestOptions {
   /**
@@ -83,11 +73,20 @@ export interface RequestOptions {
 
   /**
    * The maximum amount of time (in milliseconds) that the client should wait for a response
-   * from the server before timing out a single request.
+   * from the server before timing out a single request. This includes the response's body, except
+   * that of a stream, a binary response or `asResponse()`.
    *
    * @unit milliseconds
    */
   timeout?: number;
+
+  /**
+   * The maximum amount of time (in milliseconds) that a stream can go without receiving any
+   * data, or `null` for no limit. Defaults to the client's `streamIdleTimeout`.
+   *
+   * @unit milliseconds
+   */
+  streamIdleTimeout?: number | null | undefined;
 
   /**
    * Additional `RequestInit` options to be passed to the underlying `fetch` call.
@@ -127,7 +126,37 @@ export interface RequestOptions {
    */
   defaultBaseURL?: string | undefined;
 
+  /**
+   * OpenTelemetry settings for the call span of the API call made with these options.
+   */
+  openTelemetry?: OpenTelemetryRequestOptions | undefined;
+
+  /**
+   * The call span of the API call made with these options. Set by the SDK method that makes the
+   * API call, or by the helper that calls that method; not a public option.
+   * @internal
+   */
+  __span?: ApiCallSpan | undefined;
+  /**
+   * Replaces all other middleware of the request.
+   * @internal
+   */
+  __middleware?: ReadonlyArray<Middleware> | undefined;
   __binaryResponse?: boolean | undefined;
+
+  /**
+   * The query pairs that tell the operation apart from the others with its path in the OpenAPI
+   * document. Set by the SDK method that makes the API call; not a public option.
+   * @internal
+   */
+  __qualifiers?: Record<string, string> | undefined;
+
+  /**
+   * The path to each property of the response that holds a secret. Set by the SDK method that
+   * makes the API call; not a public option.
+   * @internal
+   */
+  __sensitiveProperties?: string[][] | undefined;
   __streamClass?: typeof Stream;
 }
 

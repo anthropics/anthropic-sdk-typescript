@@ -7,6 +7,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
+import { startApiCallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Workspaces extends APIResource {
@@ -50,7 +51,7 @@ export class Workspaces extends APIResource {
   > {
     const { betas, ...query } = params ?? {};
     return this._client.getAPIList(
-      path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces?beta=true`,
+      path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces`,
       PageCursor<ServiceAccountsAPI.BetaServiceAccountWorkspaceMember>,
       {
         query,
@@ -59,6 +60,17 @@ export class Workspaces extends APIResource {
           { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
+        __qualifiers: { beta: 'true' },
+        __span: startApiCallSpan(
+          this._client,
+          'anthropic.organization.service_accounts.workspaces.list',
+          options,
+          {
+            route: '/v1/organizations/service_accounts/{service_account_id}/workspaces',
+            queryParams: ['limit', 'page'],
+            attributes: { 'anthropic.organization.service_account.id': serviceAccountID },
+          },
+        ),
       },
     );
   }
@@ -76,6 +88,8 @@ export class Workspaces extends APIResource {
    * already an explicit member of the workspace, its `workspace_role` is replaced
    * with the value supplied here. Archived workspaces return 400. Archived service
    * accounts cannot be added and are rejected.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -95,17 +109,26 @@ export class Workspaces extends APIResource {
     options?: RequestOptions,
   ): APIPromise<ServiceAccountsAPI.BetaServiceAccountWorkspaceMember> {
     const { betas, ...body } = params;
-    return this._client.post(
-      path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces?beta=true`,
-      {
-        body,
-        ...options,
-        headers: buildHeaders([
-          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
-          options?.headers,
-        ]),
-      },
-    );
+    return this._client.post(path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces`, {
+      body,
+      ...options,
+      headers: buildHeaders([
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
+        options?.headers,
+      ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(
+        this._client,
+        'anthropic.organization.service_accounts.workspaces.add',
+        options,
+        {
+          route: '/v1/organizations/service_accounts/{service_account_id}/workspaces',
+          attributes: { 'anthropic.organization.service_account.id': serviceAccountID },
+          createdIDAttribute: 'anthropic.organization.service_account.workspace.id',
+          createdIDField: 'workspace_id',
+        },
+      ),
+    });
   }
 
   /**
@@ -124,6 +147,8 @@ export class Workspaces extends APIResource {
    * persists; deleting an explicit default-workspace row reverts to the implicit
    * `workspace_user` membership. Archived workspaces return 400.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const workspace =
@@ -140,13 +165,26 @@ export class Workspaces extends APIResource {
   ): APIPromise<WorkspaceRemoveResponse> {
     const { service_account_id, betas } = params;
     return this._client.delete(
-      path`/v1/organizations/service_accounts/${service_account_id}/workspaces/${workspaceID}?beta=true`,
+      path`/v1/organizations/service_accounts/${service_account_id}/workspaces/${workspaceID}`,
       {
         ...options,
         headers: buildHeaders([
           { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
+        __qualifiers: { beta: 'true' },
+        __span: startApiCallSpan(
+          this._client,
+          'anthropic.organization.service_accounts.workspaces.remove',
+          options,
+          {
+            route: '/v1/organizations/service_accounts/{service_account_id}/workspaces/{workspace_id}',
+            attributes: {
+              'anthropic.organization.service_account.id': service_account_id,
+              'anthropic.organization.service_account.workspace.id': workspaceID,
+            },
+          },
+        ),
       },
     );
   }

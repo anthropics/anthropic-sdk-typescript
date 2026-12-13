@@ -49,6 +49,10 @@ describe('line decoder', () => {
     expect(decodeChunks(['foo\r', 'bar'], { flush: true })).toEqual(['foo', 'bar']);
   });
 
+  test('leading \\r', () => {
+    expect(decodeChunks(['\rfoo\n'])).toEqual(['', 'foo']);
+  });
+
   test('double \\r', () => {
     expect(decodeChunks(['foo\r', 'bar\r'], { flush: true })).toEqual(['foo', 'bar']);
     expect(decodeChunks(['foo\r', '\r', 'bar'], { flush: true })).toEqual(['foo', '', 'bar']);

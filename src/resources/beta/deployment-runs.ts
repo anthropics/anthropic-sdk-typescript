@@ -5,6 +5,7 @@ import { APIPromise } from '../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagination';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
+import { startApiCallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class DeploymentRuns extends APIResource {
@@ -25,7 +26,7 @@ export class DeploymentRuns extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaManagedAgentsDeploymentRun> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.get(path`/v1/deployment_runs/${deploymentRunID}?beta=true`, {
+    return this._client.get(path`/v1/deployment_runs/${deploymentRunID}`, {
       ...options,
       headers: buildHeaders([
         {
@@ -34,6 +35,11 @@ export class DeploymentRuns extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.deployment_runs.retrieve', options, {
+        route: '/v1/deployment_runs/{deployment_run_id}',
+        attributes: { 'anthropic.deployment_run.id': deploymentRunID },
+      }),
     });
   }
 
@@ -53,21 +59,32 @@ export class DeploymentRuns extends APIResource {
     options?: RequestOptions,
   ): PagePromise<BetaManagedAgentsDeploymentRunsPageCursor, BetaManagedAgentsDeploymentRun> {
     const { betas, workspace_id, ...query } = params ?? {};
-    return this._client.getAPIList(
-      '/v1/deployment_runs?beta=true',
-      PageCursor<BetaManagedAgentsDeploymentRun>,
-      {
-        query,
-        ...options,
-        headers: buildHeaders([
-          {
-            'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
-            ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
-          },
-          options?.headers,
-        ]),
-      },
-    );
+    return this._client.getAPIList('/v1/deployment_runs', PageCursor<BetaManagedAgentsDeploymentRun>, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        {
+          'anthropic-beta': [...(betas ?? []), 'managed-agents-2026-04-01'].toString(),
+          ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined),
+        },
+        options?.headers,
+      ]),
+      __qualifiers: { beta: 'true' },
+      __span: startApiCallSpan(this._client, 'anthropic.deployment_runs.list', options, {
+        route: '/v1/deployment_runs',
+        queryParams: [
+          'created_at[gt]',
+          'created_at[gte]',
+          'created_at[lt]',
+          'created_at[lte]',
+          'deployment_id',
+          'has_error',
+          'limit',
+          'page',
+          'trigger_type',
+        ],
+      }),
+    });
   }
 }
 
@@ -76,7 +93,7 @@ export type BetaManagedAgentsDeploymentRunsPageCursor = PageCursor<BetaManagedAg
 /**
  * The deployment's agent was archived.
  */
-export interface BetaManagedAgentsAgentArchivedRunError {
+export interface BetaManagedAgentsAgentArchivedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -96,12 +113,13 @@ export interface BetaManagedAgentsDeploymentRun {
   id: string;
 
   /**
-   * A resolved agent reference with a concrete version.
+   * Snapshot of the agent at fire time. Always fully resolved — deployments pin
+   * agent + version.
    */
   agent: AgentsAPI.BetaManagedAgentsAgentReference;
 
   /**
-   * A timestamp in RFC 3339 format
+   * Time this run record was persisted.
    */
   created_at: string;
 
@@ -111,26 +129,26 @@ export interface BetaManagedAgentsDeploymentRun {
   deployment_id: string;
 
   /**
-   * Why the run failed to create a session. The type identifies the failure; message
-   * is human-readable detail.
+   * Populated on creation failure. Null on success. Exactly one of `session_id` or
+   * `error` is non-null.
    */
   error:
-    | BetaManagedAgentsEnvironmentArchivedRunError
-    | BetaManagedAgentsAgentArchivedRunError
-    | BetaManagedAgentsEnvironmentNotFoundRunError
-    | BetaManagedAgentsVaultNotFoundRunError
-    | BetaManagedAgentsVaultArchivedRunError
-    | BetaManagedAgentsFileNotFoundRunError
-    | BetaManagedAgentsMemoryStoreArchivedRunError
-    | BetaManagedAgentsSkillNotFoundRunError
-    | BetaManagedAgentsSessionResourceNotFoundRunError
-    | BetaManagedAgentsWorkspaceArchivedRunError
-    | BetaManagedAgentsOrganizationDisabledRunError
-    | BetaManagedAgentsSessionRateLimitedRunError
-    | BetaManagedAgentsSessionCreationRejectedRunError
-    | BetaManagedAgentsUnknownRunError
-    | BetaManagedAgentsSelfHostedResourcesUnsupportedRunError
-    | BetaManagedAgentsMCPEgressBlockedRunError
+    | BetaManagedAgentsEnvironmentArchivedRunErrorObject
+    | BetaManagedAgentsAgentArchivedRunErrorObject
+    | BetaManagedAgentsEnvironmentNotFoundRunErrorObject
+    | BetaManagedAgentsVaultNotFoundRunErrorObject
+    | BetaManagedAgentsVaultArchivedRunErrorObject
+    | BetaManagedAgentsFileNotFoundRunErrorObject
+    | BetaManagedAgentsMemoryStoreArchivedRunErrorObject
+    | BetaManagedAgentsSkillNotFoundRunErrorObject
+    | BetaManagedAgentsSessionResourceNotFoundRunErrorObject
+    | BetaManagedAgentsWorkspaceArchivedRunErrorObject
+    | BetaManagedAgentsOrganizationDisabledRunErrorObject
+    | BetaManagedAgentsSessionRateLimitedRunErrorObject
+    | BetaManagedAgentsSessionCreationRejectedRunErrorObject
+    | BetaManagedAgentsUnknownRunErrorObject
+    | BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject
+    | BetaManagedAgentsMCPEgressBlockedRunErrorObject
     | null;
 
   /**
@@ -140,7 +158,7 @@ export interface BetaManagedAgentsDeploymentRun {
   session_id: string | null;
 
   /**
-   * Describes what triggered a deployment run, with trigger-specific metadata.
+   * What triggered this run and trigger-specific metadata.
    */
   trigger_context: BetaManagedAgentsTriggerContext;
 
@@ -150,7 +168,7 @@ export interface BetaManagedAgentsDeploymentRun {
 /**
  * The deployment's environment was archived.
  */
-export interface BetaManagedAgentsEnvironmentArchivedRunError {
+export interface BetaManagedAgentsEnvironmentArchivedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -162,7 +180,7 @@ export interface BetaManagedAgentsEnvironmentArchivedRunError {
 /**
  * The deployment's environment no longer exists.
  */
-export interface BetaManagedAgentsEnvironmentNotFoundRunError {
+export interface BetaManagedAgentsEnvironmentNotFoundRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -174,7 +192,7 @@ export interface BetaManagedAgentsEnvironmentNotFoundRunError {
 /**
  * A file resource referenced by the deployment no longer exists.
  */
-export interface BetaManagedAgentsFileNotFoundRunError {
+export interface BetaManagedAgentsFileNotFoundRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -195,7 +213,7 @@ export interface BetaManagedAgentsManualTriggerContext {
  * An MCP server host used by the deployment's agent is blocked by the
  * environment's network policy.
  */
-export interface BetaManagedAgentsMCPEgressBlockedRunError {
+export interface BetaManagedAgentsMCPEgressBlockedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -207,7 +225,7 @@ export interface BetaManagedAgentsMCPEgressBlockedRunError {
 /**
  * A memory store referenced by the deployment is archived.
  */
-export interface BetaManagedAgentsMemoryStoreArchivedRunError {
+export interface BetaManagedAgentsMemoryStoreArchivedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -219,7 +237,7 @@ export interface BetaManagedAgentsMemoryStoreArchivedRunError {
 /**
  * The deployment's organization is disabled.
  */
-export interface BetaManagedAgentsOrganizationDisabledRunError {
+export interface BetaManagedAgentsOrganizationDisabledRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -233,7 +251,9 @@ export interface BetaManagedAgentsOrganizationDisabledRunError {
  */
 export interface BetaManagedAgentsScheduleTriggerContext {
   /**
-   * A timestamp in RFC 3339 format
+   * The UTC instant at which the cron expression matched in the configured timezone,
+   * before jitter is applied. At most one run is recorded per (`deployment_id`,
+   * `scheduled_at`) pair.
    */
   scheduled_at: string;
 
@@ -244,7 +264,7 @@ export interface BetaManagedAgentsScheduleTriggerContext {
  * The deployment configures resources, but its environment is self-hosted and
  * cannot mount them.
  */
-export interface BetaManagedAgentsSelfHostedResourcesUnsupportedRunError {
+export interface BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -256,7 +276,7 @@ export interface BetaManagedAgentsSelfHostedResourcesUnsupportedRunError {
 /**
  * The session create request was rejected with a non-retryable validation error.
  */
-export interface BetaManagedAgentsSessionCreationRejectedRunError {
+export interface BetaManagedAgentsSessionCreationRejectedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -269,7 +289,7 @@ export interface BetaManagedAgentsSessionCreationRejectedRunError {
  * Session creation was rejected due to rate limiting. The schedule keeps firing;
  * subsequent runs may succeed.
  */
-export interface BetaManagedAgentsSessionRateLimitedRunError {
+export interface BetaManagedAgentsSessionRateLimitedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -281,7 +301,7 @@ export interface BetaManagedAgentsSessionRateLimitedRunError {
 /**
  * A referenced resource no longer exists and its kind was not reported.
  */
-export interface BetaManagedAgentsSessionResourceNotFoundRunError {
+export interface BetaManagedAgentsSessionResourceNotFoundRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -293,7 +313,7 @@ export interface BetaManagedAgentsSessionResourceNotFoundRunError {
 /**
  * A skill referenced by the deployment's agent no longer exists.
  */
-export interface BetaManagedAgentsSkillNotFoundRunError {
+export interface BetaManagedAgentsSkillNotFoundRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -322,7 +342,7 @@ export type BetaManagedAgentsTriggerType = 'schedule' | 'manual';
  * An unknown or unexpected error caused the run to fail. A fallback variant;
  * clients that do not recognize a new error type can match on message alone.
  */
-export interface BetaManagedAgentsUnknownRunError {
+export interface BetaManagedAgentsUnknownRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -334,7 +354,7 @@ export interface BetaManagedAgentsUnknownRunError {
 /**
  * A vault referenced by the deployment is archived.
  */
-export interface BetaManagedAgentsVaultArchivedRunError {
+export interface BetaManagedAgentsVaultArchivedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -346,7 +366,7 @@ export interface BetaManagedAgentsVaultArchivedRunError {
 /**
  * A vault referenced by the deployment no longer exists.
  */
-export interface BetaManagedAgentsVaultNotFoundRunError {
+export interface BetaManagedAgentsVaultNotFoundRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -358,7 +378,7 @@ export interface BetaManagedAgentsVaultNotFoundRunError {
 /**
  * The deployment's workspace was archived.
  */
-export interface BetaManagedAgentsWorkspaceArchivedRunError {
+export interface BetaManagedAgentsWorkspaceArchivedRunErrorObject {
   /**
    * Human-readable error description.
    */
@@ -367,9 +387,94 @@ export interface BetaManagedAgentsWorkspaceArchivedRunError {
   type: 'workspace_archived_error';
 }
 
+/**
+ * @deprecated BetaManagedAgentsEnvironmentArchivedRunError has been renamed to BetaManagedAgentsEnvironmentArchivedRunErrorObject
+ */
+export type BetaManagedAgentsEnvironmentArchivedRunError = BetaManagedAgentsEnvironmentArchivedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsAgentArchivedRunError has been renamed to BetaManagedAgentsAgentArchivedRunErrorObject
+ */
+export type BetaManagedAgentsAgentArchivedRunError = BetaManagedAgentsAgentArchivedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsEnvironmentNotFoundRunError has been renamed to BetaManagedAgentsEnvironmentNotFoundRunErrorObject
+ */
+export type BetaManagedAgentsEnvironmentNotFoundRunError = BetaManagedAgentsEnvironmentNotFoundRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsVaultNotFoundRunError has been renamed to BetaManagedAgentsVaultNotFoundRunErrorObject
+ */
+export type BetaManagedAgentsVaultNotFoundRunError = BetaManagedAgentsVaultNotFoundRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsVaultArchivedRunError has been renamed to BetaManagedAgentsVaultArchivedRunErrorObject
+ */
+export type BetaManagedAgentsVaultArchivedRunError = BetaManagedAgentsVaultArchivedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsFileNotFoundRunError has been renamed to BetaManagedAgentsFileNotFoundRunErrorObject
+ */
+export type BetaManagedAgentsFileNotFoundRunError = BetaManagedAgentsFileNotFoundRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMemoryStoreArchivedRunError has been renamed to BetaManagedAgentsMemoryStoreArchivedRunErrorObject
+ */
+export type BetaManagedAgentsMemoryStoreArchivedRunError = BetaManagedAgentsMemoryStoreArchivedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSkillNotFoundRunError has been renamed to BetaManagedAgentsSkillNotFoundRunErrorObject
+ */
+export type BetaManagedAgentsSkillNotFoundRunError = BetaManagedAgentsSkillNotFoundRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSessionResourceNotFoundRunError has been renamed to BetaManagedAgentsSessionResourceNotFoundRunErrorObject
+ */
+export type BetaManagedAgentsSessionResourceNotFoundRunError =
+  BetaManagedAgentsSessionResourceNotFoundRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsWorkspaceArchivedRunError has been renamed to BetaManagedAgentsWorkspaceArchivedRunErrorObject
+ */
+export type BetaManagedAgentsWorkspaceArchivedRunError = BetaManagedAgentsWorkspaceArchivedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsOrganizationDisabledRunError has been renamed to BetaManagedAgentsOrganizationDisabledRunErrorObject
+ */
+export type BetaManagedAgentsOrganizationDisabledRunError =
+  BetaManagedAgentsOrganizationDisabledRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSessionRateLimitedRunError has been renamed to BetaManagedAgentsSessionRateLimitedRunErrorObject
+ */
+export type BetaManagedAgentsSessionRateLimitedRunError = BetaManagedAgentsSessionRateLimitedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSessionCreationRejectedRunError has been renamed to BetaManagedAgentsSessionCreationRejectedRunErrorObject
+ */
+export type BetaManagedAgentsSessionCreationRejectedRunError =
+  BetaManagedAgentsSessionCreationRejectedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsUnknownRunError has been renamed to BetaManagedAgentsUnknownRunErrorObject
+ */
+export type BetaManagedAgentsUnknownRunError = BetaManagedAgentsUnknownRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSelfHostedResourcesUnsupportedRunError has been renamed to BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject
+ */
+export type BetaManagedAgentsSelfHostedResourcesUnsupportedRunError =
+  BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMCPEgressBlockedRunError has been renamed to BetaManagedAgentsMCPEgressBlockedRunErrorObject
+ */
+export type BetaManagedAgentsMCPEgressBlockedRunError = BetaManagedAgentsMCPEgressBlockedRunErrorObject;
+
 export interface DeploymentRunRetrieveParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `managed-agents-2026-04-01` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -424,7 +529,8 @@ export interface DeploymentRunListParams extends PageCursorParams {
   trigger_type?: BetaManagedAgentsTriggerType;
 
   /**
-   * Header param: Optional header to specify the beta version(s) you want to use.
+   * Header param: This endpoint is in beta: requests must send
+   * `managed-agents-2026-04-01` in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -441,27 +547,43 @@ export interface DeploymentRunListParams extends PageCursorParams {
 
 export declare namespace DeploymentRuns {
   export {
-    type BetaManagedAgentsAgentArchivedRunError as BetaManagedAgentsAgentArchivedRunError,
+    type BetaManagedAgentsAgentArchivedRunErrorObject as BetaManagedAgentsAgentArchivedRunErrorObject,
     type BetaManagedAgentsDeploymentRun as BetaManagedAgentsDeploymentRun,
-    type BetaManagedAgentsEnvironmentArchivedRunError as BetaManagedAgentsEnvironmentArchivedRunError,
-    type BetaManagedAgentsEnvironmentNotFoundRunError as BetaManagedAgentsEnvironmentNotFoundRunError,
-    type BetaManagedAgentsFileNotFoundRunError as BetaManagedAgentsFileNotFoundRunError,
+    type BetaManagedAgentsEnvironmentArchivedRunErrorObject as BetaManagedAgentsEnvironmentArchivedRunErrorObject,
+    type BetaManagedAgentsEnvironmentNotFoundRunErrorObject as BetaManagedAgentsEnvironmentNotFoundRunErrorObject,
+    type BetaManagedAgentsFileNotFoundRunErrorObject as BetaManagedAgentsFileNotFoundRunErrorObject,
     type BetaManagedAgentsManualTriggerContext as BetaManagedAgentsManualTriggerContext,
-    type BetaManagedAgentsMCPEgressBlockedRunError as BetaManagedAgentsMCPEgressBlockedRunError,
-    type BetaManagedAgentsMemoryStoreArchivedRunError as BetaManagedAgentsMemoryStoreArchivedRunError,
-    type BetaManagedAgentsOrganizationDisabledRunError as BetaManagedAgentsOrganizationDisabledRunError,
+    type BetaManagedAgentsMCPEgressBlockedRunErrorObject as BetaManagedAgentsMCPEgressBlockedRunErrorObject,
+    type BetaManagedAgentsMemoryStoreArchivedRunErrorObject as BetaManagedAgentsMemoryStoreArchivedRunErrorObject,
+    type BetaManagedAgentsOrganizationDisabledRunErrorObject as BetaManagedAgentsOrganizationDisabledRunErrorObject,
     type BetaManagedAgentsScheduleTriggerContext as BetaManagedAgentsScheduleTriggerContext,
-    type BetaManagedAgentsSelfHostedResourcesUnsupportedRunError as BetaManagedAgentsSelfHostedResourcesUnsupportedRunError,
-    type BetaManagedAgentsSessionCreationRejectedRunError as BetaManagedAgentsSessionCreationRejectedRunError,
-    type BetaManagedAgentsSessionRateLimitedRunError as BetaManagedAgentsSessionRateLimitedRunError,
-    type BetaManagedAgentsSessionResourceNotFoundRunError as BetaManagedAgentsSessionResourceNotFoundRunError,
-    type BetaManagedAgentsSkillNotFoundRunError as BetaManagedAgentsSkillNotFoundRunError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject as BetaManagedAgentsSelfHostedResourcesUnsupportedRunErrorObject,
+    type BetaManagedAgentsSessionCreationRejectedRunErrorObject as BetaManagedAgentsSessionCreationRejectedRunErrorObject,
+    type BetaManagedAgentsSessionRateLimitedRunErrorObject as BetaManagedAgentsSessionRateLimitedRunErrorObject,
+    type BetaManagedAgentsSessionResourceNotFoundRunErrorObject as BetaManagedAgentsSessionResourceNotFoundRunErrorObject,
+    type BetaManagedAgentsSkillNotFoundRunErrorObject as BetaManagedAgentsSkillNotFoundRunErrorObject,
     type BetaManagedAgentsTriggerContext as BetaManagedAgentsTriggerContext,
     type BetaManagedAgentsTriggerType as BetaManagedAgentsTriggerType,
-    type BetaManagedAgentsUnknownRunError as BetaManagedAgentsUnknownRunError,
-    type BetaManagedAgentsVaultArchivedRunError as BetaManagedAgentsVaultArchivedRunError,
+    type BetaManagedAgentsUnknownRunErrorObject as BetaManagedAgentsUnknownRunErrorObject,
+    type BetaManagedAgentsVaultArchivedRunErrorObject as BetaManagedAgentsVaultArchivedRunErrorObject,
+    type BetaManagedAgentsVaultNotFoundRunErrorObject as BetaManagedAgentsVaultNotFoundRunErrorObject,
+    type BetaManagedAgentsWorkspaceArchivedRunErrorObject as BetaManagedAgentsWorkspaceArchivedRunErrorObject,
+    type BetaManagedAgentsEnvironmentArchivedRunError as BetaManagedAgentsEnvironmentArchivedRunError,
+    type BetaManagedAgentsAgentArchivedRunError as BetaManagedAgentsAgentArchivedRunError,
+    type BetaManagedAgentsEnvironmentNotFoundRunError as BetaManagedAgentsEnvironmentNotFoundRunError,
     type BetaManagedAgentsVaultNotFoundRunError as BetaManagedAgentsVaultNotFoundRunError,
+    type BetaManagedAgentsVaultArchivedRunError as BetaManagedAgentsVaultArchivedRunError,
+    type BetaManagedAgentsFileNotFoundRunError as BetaManagedAgentsFileNotFoundRunError,
+    type BetaManagedAgentsMemoryStoreArchivedRunError as BetaManagedAgentsMemoryStoreArchivedRunError,
+    type BetaManagedAgentsSkillNotFoundRunError as BetaManagedAgentsSkillNotFoundRunError,
+    type BetaManagedAgentsSessionResourceNotFoundRunError as BetaManagedAgentsSessionResourceNotFoundRunError,
     type BetaManagedAgentsWorkspaceArchivedRunError as BetaManagedAgentsWorkspaceArchivedRunError,
+    type BetaManagedAgentsOrganizationDisabledRunError as BetaManagedAgentsOrganizationDisabledRunError,
+    type BetaManagedAgentsSessionRateLimitedRunError as BetaManagedAgentsSessionRateLimitedRunError,
+    type BetaManagedAgentsSessionCreationRejectedRunError as BetaManagedAgentsSessionCreationRejectedRunError,
+    type BetaManagedAgentsUnknownRunError as BetaManagedAgentsUnknownRunError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedRunError as BetaManagedAgentsSelfHostedResourcesUnsupportedRunError,
+    type BetaManagedAgentsMCPEgressBlockedRunError as BetaManagedAgentsMCPEgressBlockedRunError,
     type BetaManagedAgentsDeploymentRunsPageCursor as BetaManagedAgentsDeploymentRunsPageCursor,
     type DeploymentRunRetrieveParams as DeploymentRunRetrieveParams,
     type DeploymentRunListParams as DeploymentRunListParams,

@@ -2,6 +2,7 @@ import { transformJSONSchema } from '../lib/transform-json-schema';
 import * as z from 'zod/v4';
 import { AnthropicError } from '../core/error';
 import { AutoParseableOutputFormat } from '../lib/parser';
+import { zodToJSONSchema } from '../lib/internal/zod';
 
 /**
  * Creates a JSON schema output format object from the given Zod schema.
@@ -15,7 +16,7 @@ import { AutoParseableOutputFormat } from '../lib/parser';
 export function zodOutputFormat<ZodInput extends z.ZodType>(
   zodObject: ZodInput,
 ): AutoParseableOutputFormat<z.infer<ZodInput>> {
-  const jsonSchema = transformJSONSchema(z.toJSONSchema(zodObject, { reused: 'ref' }));
+  const jsonSchema = transformJSONSchema(zodToJSONSchema(zodObject));
 
   return {
     type: 'json_schema',

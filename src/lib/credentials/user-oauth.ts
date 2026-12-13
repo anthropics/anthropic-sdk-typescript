@@ -13,6 +13,7 @@ import {
   requireSecureTokenEndpoint,
   writeCredentialsFileAtomic,
 } from './types';
+import { APIConnectionError } from '../../core/error';
 import { nowAsSeconds } from '../../internal/utils/time';
 import { VERSION } from '../../version';
 
@@ -94,6 +95,7 @@ export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider 
     try {
       resp = await config.fetch(url, {
         method: 'POST',
+        redirect: 'manual',
         headers: {
           'Content-Type': 'application/json',
           'anthropic-beta': OAUTH_API_BETA_HEADER,
@@ -102,6 +104,13 @@ export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider 
         body: JSON.stringify(body),
       });
     } catch (err) {
+      // The client's `fetch` raises this when the connection fails.
+      if (err instanceof APIConnectionError) throw err;
+      if (config.baseURL.includes('@')) {
+        throw new WorkloadIdentityError(
+          'User OAuth refresh failed to reach token endpoint (the reason is left out because the URL may hold a password)',
+        );
+      }
       throw new WorkloadIdentityError(`User OAuth refresh failed to reach token endpoint: ${err}`);
     }
 

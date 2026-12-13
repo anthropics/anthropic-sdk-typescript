@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc && node build-esbuild.mjs && rollup -c && webpack && vite build",
-    "test": "node run-bundle.mjs dist/esbuild && node run-bundle.mjs dist/rollup && node run-bundle.mjs dist/webpack && node run-bundle.mjs dist/vite"
+    "test": "node run-bundle.mjs dist/esbuild && node run-bundle.mjs dist/esbuild-neutral && node run-bundle.mjs dist/rollup && node run-bundle.mjs dist/webpack && node run-bundle.mjs dist/vite"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "29.0.3",

@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource messages', () => {
@@ -10,7 +11,7 @@ describe('resource messages', () => {
     const responsePromise = client.beta.messages.create({
       max_tokens: 1024,
       messages: [{ content: 'Hello, world', role: 'user' }],
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -24,15 +25,9 @@ describe('resource messages', () => {
   test('create: required and optional params', async () => {
     const response = await client.beta.messages.create({
       max_tokens: 1024,
-      messages: [
-        {
-          content: 'Hello, world',
-          role: 'user',
-          clear_at: 'next_user_message',
-          output_config: { effort: 'low' },
-        },
-      ],
-      model: 'claude-opus-5',
+      messages: [{ content: 'Hello, world', role: 'user' }],
+      model: 'claude-opus-5-5',
+      billing_policy: { type: 'billing_policy', bill_to: 'self' },
       cache_control: { type: 'ephemeral', ttl: '5m' },
       compaction: { type: 'summarize', instructions: 'instructions' },
       container: {
@@ -104,18 +99,21 @@ describe('resource messages', () => {
           ],
         },
       ],
-      temperature: 1,
       thinking: {
         type: 'adaptive',
         block_binding: { prefix_mismatch_behavior: 'error' },
         display: 'summarized',
       },
+      thread: { type: 'create' },
       tool_choice: { type: 'auto', disable_parallel_tool_use: true },
       tools: [
         {
           input_schema: {
             type: 'object',
-            properties: { location: 'bar', unit: 'bar' },
+            properties: {
+              location: { description: 'The city and state, e.g. San Francisco, CA', type: 'string' },
+              unit: { description: 'Unit for the output - one of (celsius, fahrenheit)', type: 'string' },
+            },
             required: ['location'],
           },
           name: 'name',
@@ -129,9 +127,7 @@ describe('resource messages', () => {
           type: 'custom',
         },
       ],
-      top_k: 5,
-      top_p: 0.7,
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       user_profile_id: 'anthropic-user-profile-id',
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
@@ -140,7 +136,7 @@ describe('resource messages', () => {
   test('countTokens: only required params', async () => {
     const responsePromise = client.beta.messages.countTokens({
       messages: [{ content: 'Hello, world', role: 'user' }],
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -153,15 +149,9 @@ describe('resource messages', () => {
 
   test('countTokens: required and optional params', async () => {
     const response = await client.beta.messages.countTokens({
-      messages: [
-        {
-          content: 'Hello, world',
-          role: 'user',
-          clear_at: 'next_user_message',
-          output_config: { effort: 'low' },
-        },
-      ],
-      model: 'claude-opus-5',
+      messages: [{ content: 'Hello, world', role: 'user' }],
+      model: 'claude-opus-5-5',
+      billing_policy: { type: 'billing_policy', bill_to: 'self' },
       cache_control: { type: 'ephemeral', ttl: '5m' },
       compaction: { type: 'summarize', instructions: 'instructions' },
       context_management: {
@@ -225,7 +215,10 @@ describe('resource messages', () => {
         {
           input_schema: {
             type: 'object',
-            properties: { location: 'bar', unit: 'bar' },
+            properties: {
+              location: { description: 'The city and state, e.g. San Francisco, CA', type: 'string' },
+              unit: { description: 'Unit for the output - one of (celsius, fahrenheit)', type: 'string' },
+            },
             required: ['location'],
           },
           name: 'name',
@@ -239,7 +232,7 @@ describe('resource messages', () => {
           type: 'custom',
         },
       ],
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       user_profile_id: 'anthropic-user-profile-id',
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
@@ -273,7 +266,7 @@ describe('create: non-streaming timeout', () => {
 
   // max_tokens large enough that the estimated non-streaming duration exceeds the 10 minute default
   const longParams = {
-    model: 'claude-sonnet-4-5',
+    model: 'claude-sonnet-5-5',
     max_tokens: 128_000,
     messages: [{ role: 'user' as const, content: 'hi' }],
   };
