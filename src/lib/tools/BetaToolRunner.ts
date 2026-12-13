@@ -178,6 +178,7 @@ export class BetaToolRunner<Stream extends boolean> {
     this.#consumed = true;
     this.#mutated = true;
     this.#toolResponse = undefined;
+    let finished = false;
 
     const toolRunnerSpan = guardTracing(this.#thread._client, () =>
       startToolRunnerSpan(this.#thread._client, this.params, this.#options.openTelemetry?.conversationId),
@@ -273,8 +274,10 @@ export class BetaToolRunner<Stream extends boolean> {
       }
 
       this.#completion.resolve(await this.#message);
+      finished = true;
       guardTracing(this.#thread._client, () => toolRunnerSpan?.setStatus({ code: SpanStatusCode.OK }));
     } catch (error) {
+      finished = true;
       if (toolRunnerSpan) {
         guardTracing(this.#thread._client, () => setErrorStatus(toolRunnerSpan, error));
       }
@@ -286,6 +289,11 @@ export class BetaToolRunner<Stream extends boolean> {
       this.#completion = promiseWithResolvers();
       throw error;
     } finally {
+      if (!finished) {
+        // Returning from the iterator skips the normal completion path.
+        this.#completion.promise.catch(() => {});
+        this.#completion.reject(new AnthropicError('ToolRunner iteration ended before completion'));
+      }
       // Ends with no status when the application closed the iterator: a cancellation.
       guardTracing(this.#thread._client, () => toolRunnerSpan?.end());
       this.#toolRunnerOtelContext = undefined;
@@ -727,6 +735,7 @@ export class BetaToolRunner<Stream extends boolean> {
   /**
    * Wait for the async iterator to complete. This works even if the async iterator hasn't yet started, and
    * will wait for an instance to start and go to completion.
+   * Rejects if an iterator that has started is closed before completing, including by breaking out of its loop.
    *
    * @returns A promise that resolves to the final BetaMessage when the iterator completes
    *
@@ -751,7 +760,7 @@ export class BetaToolRunner<Stream extends boolean> {
    * * If the iterator has been consumed, waits for it to complete and returns the final message.
    *
    * @returns A promise that resolves to the final BetaMessage from the conversation
-   * @throws {AnthropicError} If no messages were processed during the conversation
+   * @throws {AnthropicError} If no messages were processed or iteration was closed before completion
    *
    * @example
    * const finalMessage = await runner.runUntilDone();
