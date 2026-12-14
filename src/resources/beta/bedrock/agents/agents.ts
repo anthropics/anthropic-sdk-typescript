@@ -436,9 +436,32 @@ export type BetaManagedAgentsBedrockMultiagentRosterEntryParams =
   | AgentsAPI.BetaManagedAgentsMultiagentSelfParams;
 
 /**
- * The caller that made a request: a person or an IAM role.
+ * The caller that made a request: a person, an IAM role, an IAM user or an AWS
+ * account's root user. Treat a `type` you don't know as an unknown caller.
  */
-export type BetaManagedAgentsCallerIdentity = BetaManagedAgentsPersonActor | BetaManagedAgentsRoleActor;
+export type BetaManagedAgentsCallerIdentity =
+  | BetaManagedAgentsPersonActor
+  | BetaManagedAgentsRoleActor
+  | BetaManagedAgentsIAMUserActor
+  | BetaManagedAgentsRootUserActor;
+
+/**
+ * An IAM user.
+ */
+export interface BetaManagedAgentsIAMUserActor {
+  /**
+   * The IAM user's ARN at the time of the request. Renaming the user changes its ARN
+   * and not its ID.
+   */
+  arn: string;
+
+  /**
+   * The IAM user's unique ID.
+   */
+  iam_user_id: string;
+
+  type: 'iam_user_actor';
+}
 
 /**
  * Configuration for a specific memory tool, with every default filled in.
@@ -582,6 +605,18 @@ export interface BetaManagedAgentsRoleActor {
   role_id: string;
 
   type: 'role_actor';
+}
+
+/**
+ * The root user of an AWS account.
+ */
+export interface BetaManagedAgentsRootUserActor {
+  /**
+   * The root user's ARN.
+   */
+  arn: string;
+
+  type: 'root_user_actor';
 }
 
 /**
@@ -919,6 +954,7 @@ export declare namespace BedrockAgents {
     type BetaManagedAgentsBedrockMultiagentCoordinatorParams as BetaManagedAgentsBedrockMultiagentCoordinatorParams,
     type BetaManagedAgentsBedrockMultiagentRosterEntryParams as BetaManagedAgentsBedrockMultiagentRosterEntryParams,
     type BetaManagedAgentsCallerIdentity as BetaManagedAgentsCallerIdentity,
+    type BetaManagedAgentsIAMUserActor as BetaManagedAgentsIAMUserActor,
     type BetaManagedAgentsMemoryToolConfig as BetaManagedAgentsMemoryToolConfig,
     type BetaManagedAgentsMemoryToolConfigParams as BetaManagedAgentsMemoryToolConfigParams,
     type BetaManagedAgentsMemoryToolName as BetaManagedAgentsMemoryToolName,
@@ -926,6 +962,7 @@ export declare namespace BedrockAgents {
     type BetaManagedAgentsMemoryToolset20261030Params as BetaManagedAgentsMemoryToolset20261030Params,
     type BetaManagedAgentsPersonActor as BetaManagedAgentsPersonActor,
     type BetaManagedAgentsRoleActor as BetaManagedAgentsRoleActor,
+    type BetaManagedAgentsRootUserActor as BetaManagedAgentsRootUserActor,
     type BetaManagedAgentsS3MountSkill as BetaManagedAgentsS3MountSkill,
     type BetaManagedAgentsS3MountSkillParams as BetaManagedAgentsS3MountSkillParams,
     type BetaManagedAgentsSandboxPathSkill as BetaManagedAgentsSandboxPathSkill,
