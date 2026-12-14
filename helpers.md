@@ -16,6 +16,9 @@ object for you).
 
 If you need to cancel a stream, you can `break` from a `for await` loop or call `stream.abort()`.
 
+If the stream fails, a `for await` loop yields the events that arrived before the failure and then throws the
+error.
+
 See an example of streaming helpers in action in [`examples/streaming.ts`](examples/streaming.ts).
 
 ## MessageStream API
@@ -549,6 +552,9 @@ const weatherTool = betaZodTool({
 #### `BetaToolRunner.done()`
 
 Waits for the conversation to complete and returns the final message.
+
+The promise rejects if the run fails, which includes leaving the loop over a stream that has failed. The runner can
+then be iterated again, and a later `done()` call returns the promise for that next run.
 
 ```ts
 // Start consuming the iterator

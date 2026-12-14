@@ -11,7 +11,8 @@
  * `toolu_a`, and `text('...')`. The first describe block is the behavior in short.
  */
 
-import Anthropic, { APIUserAbortError } from '@anthropic-ai/sdk';
+import Anthropic, { AnthropicError, APIConnectionError, APIUserAbortError } from '@anthropic-ai/sdk';
+import { promiseWithResolvers } from '@anthropic-ai/sdk/internal/utils/promise';
 import { BetaMessageStream } from '@anthropic-ai/sdk/lib/BetaMessageStream';
 import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
 import type { BetaRunnableToolset } from '@anthropic-ai/sdk/lib/tools/BetaRunnableToolset';
@@ -1010,6 +1011,160 @@ describe('a reply that is cut off', () => {
     expect(timeline).toEqual(['lookup(a) STARTS']);
     expect(signals[0]?.aborted).toBe(true);
   });
+
+  describe.each([
+    ['with `runToolsEagerly`', setup],
+    ['without `runToolsEagerly`', setupWithoutOption],
+  ])('when the connection drops during a `for await` over the stream, %s', (_, setupRunner) => {
+    it.each([
+      ['is busy', true],
+      ['waits for the next event', false],
+    ])('fails the loop and the run, which can start again, if the loop %s', async (_, busy) => {
+      const { promise: dropped, resolve: drop } = promiseWithResolvers<void>();
+      const { runner, timeline, see } = setupRunner([droppedReply(dropped), done()]);
+      const completion = runner.done();
+
+      const run = (async () => {
+        for await (const stream of runner) {
+          for await (const event of stream) {
+            see(event);
+            if (event.type !== 'content_block_delta') continue;
+            drop();
+            if (busy) await stream.done().catch(() => {});
+          }
+          timeline.push('loop over the stream ends');
+        }
+      })();
+
+      await expect(run).rejects.toThrow(APIConnectionError);
+      await expect(completion).rejects.toBe(await run.catch((error: unknown) => error));
+      expect(timeline).toEqual(['message_start', 'text: content_block_start', 'text: content_block_delta']);
+
+      await expect(runner.runUntilDone()).resolves.toMatchObject({ stop_reason: 'end_turn' });
+    });
+  });
+
+  it('fails the run, but not the loop, when the caller handles the dropped connection and leaves the loop', async () => {
+    const { runner } = setup([droppedReply()]);
+    const completion = runner.done();
+
+    for await (const stream of runner) {
+      await expect(stream.finalMessage()).rejects.toThrow(APIConnectionError);
+      break;
+    }
+
+    await expect(completion).rejects.toThrow(APIConnectionError);
+  });
+
+  it.each([
+    ['breaks out of the loop', false],
+    ['throws out of the loop', true],
+  ])('keeps a message pushed over the dropped connection when the caller %s', async (_, throws) => {
+    const { runner, requests } = setup([droppedReply(), done()]);
+    const sent = runner.params.messages;
+    const pushed: BetaMessageParam = { role: 'user', content: 'Try again.' };
+
+    const run = (async () => {
+      for await (const stream of runner) {
+        await expect(stream.done()).rejects.toThrow(APIConnectionError);
+        runner.pushMessages(pushed);
+        if (throws) await stream.done();
+        break;
+      }
+    })();
+    await (throws ? expect(run).rejects.toThrow(APIConnectionError) : run);
+
+    expect(runner.params.messages).toEqual([...sent, pushed]);
+
+    await runner.runUntilDone();
+    expect(requests[1]!.body.messages).toEqual([...sent, pushed]);
+  });
+
+  it('sends a queued tool change with the message pushed over the dropped connection of a resumed turn', async () => {
+    const { runner, requests } = setup([replyEnding('pause_turn', text('Looking.')), droppedReply(), done()]);
+
+    let replies = 0;
+    for await (const stream of runner) {
+      await stream.done().catch(() => {});
+      if (++replies < 2) continue;
+      runner.removeTools('lookup');
+      runner.pushMessages({ role: 'user', content: 'Try again.' });
+      break;
+    }
+    await runner.runUntilDone();
+
+    expect(requests[2]!.body.messages.slice(-2)).toEqual([
+      { role: 'user', content: 'Try again.' },
+      {
+        role: 'system',
+        content: [{ type: 'tool_removal', tool: { type: 'tool_reference', name: 'lookup' } }],
+      },
+    ]);
+  });
+
+  it.each<[string, (stream: BetaMessageStream) => Promise<void>]>([
+    ['has not failed', async () => {}],
+    [
+      'the caller has aborted',
+      async (stream) => {
+        stream.abort();
+        await expect(stream.done()).rejects.toThrow(APIUserAbortError);
+      },
+    ],
+  ])('does not fail the run when the caller leaves the loop over a stream that %s', async (_, handle) => {
+    const { runner } = setup([pauseBefore(done(), 'message_stop').reply]);
+    const completion = runner.done();
+
+    for await (const stream of runner) {
+      await handle(stream);
+      break;
+    }
+
+    await expect(Promise.race([completion, 'pending'])).resolves.toBe('pending');
+    await expect(runner[Symbol.asyncIterator]().next()).rejects.toThrow(AnthropicError);
+  });
+
+  it("lets the caller leave the loop over a stream that never ends, because the caller's `error` listener throws", async () => {
+    const { runner } = setup([droppedReply()]);
+    const completion = runner.done();
+    const thrown = new Error('from the listener');
+    // Nothing can catch what the listener throws, and a rejection that has a listener doesn't fail the test run.
+    const { promise: rejection, resolve: onRejection } = promiseWithResolvers<unknown>();
+    process.on('unhandledRejection', onRejection);
+    onTestFinished(() => void process.off('unhandledRejection', onRejection));
+
+    const loop = (async () => {
+      for await (const stream of runner) {
+        stream.on('error', () => {
+          throw thrown;
+        });
+        await rejection;
+        expect(stream).toMatchObject({ errored: true, ended: false });
+        break;
+      }
+      return 'left';
+    })();
+
+    await expect(rejection).resolves.toBe(thrown);
+    const stillInTheLoop = new Promise((resolve) => setImmediate(resolve, 'still in the loop'));
+    await expect(Promise.race([loop, stillInTheLoop])).resolves.toBe('left');
+    await expect(Promise.race([completion, 'pending'])).resolves.toBe('pending');
+    await expect(runner[Symbol.asyncIterator]().next()).rejects.toThrow(AnthropicError);
+  });
+
+  it('goes on with the run when the caller handles the dropped connection and takes over the history', async () => {
+    const { runner } = setup([droppedReply(), done()]);
+    const completion = runner.done();
+
+    let replies = 0;
+    for await (const stream of runner) {
+      if (replies++ > 0) continue;
+      await expect(stream.finalMessage()).rejects.toThrow(APIConnectionError);
+      runner.pushMessages({ role: 'user', content: 'Try again.' });
+    }
+
+    await expect(completion).resolves.toMatchObject({ stop_reason: 'end_turn' });
+  });
 });
 
 describe('a call that has started', () => {
@@ -1793,6 +1948,13 @@ function toMessage({ blocks, stopReason }: Reply): BetaMessage {
     return block.type === 'text' ? [{ type: 'text', text: block.text, citations: null }] : [];
   });
   return { ...emptyMessage(), content, stop_reason: stopReason };
+}
+
+/** A reply whose connection drops partway, once `dropped` resolves. */
+async function* droppedReply(dropped?: Promise<void>): AsyncGenerator<StreamEvent> {
+  yield* toEvents(done()).slice(0, 3);
+  await dropped;
+  throw new TypeError('terminated');
 }
 
 /** Sends the reply up to the event named `label`, and the rest after `resume()`, as a server still generating would. */

@@ -1442,6 +1442,49 @@ describe('OpenTelemetry spans', () => {
       expect(toolRunnerSpan.attributes['error.type']).toBe('overloaded_error');
     });
 
+    test.each<[string, (stream: AsyncIterable<unknown> & { done(): Promise<void> }) => Promise<void>]>([
+      [
+        'reads its stream with a `for await`',
+        async (stream) => {
+          for await (const _ of stream) {
+          }
+        },
+      ],
+      ['only waits for its stream to end', (stream) => stream.done().catch(() => {})],
+    ])(
+      'a streamed API call that fails fails the loop with its error type, when the application %s',
+      async (_, read) => {
+        const { client } = makeClient([
+          sse([...STREAM_EVENTS.slice(0, 3), { type: 'error', error: { type: 'overloaded_error' } }]),
+          sse(STREAM_EVENTS),
+        ]);
+
+        const runner = client.beta.messages.toolRunner({
+          ...PARAMS,
+          stream: true,
+          tools: [weatherTool(async () => 'sunny')],
+        });
+        const nextLoop = runner.done().catch(() => runner.runUntilDone());
+        await expect(async () => {
+          for await (const stream of runner) {
+            await read(stream);
+          }
+        }).rejects.toBeInstanceOf(Anthropic.APIError);
+        await nextLoop;
+
+        const toolRunnerSpans = spans('anthropic.messages.tool_runner');
+        expect(toolRunnerSpans.map((span) => span.status.code)).toEqual([
+          SpanStatusCode.ERROR,
+          SpanStatusCode.OK,
+        ]);
+        expect(toolRunnerSpans[0]!.attributes['error.type']).toBe('overloaded_error');
+        // The loop that starts as soon as the first has failed keeps its own span.
+        expect(spans('anthropic.messages.create').map(parentId)).toEqual(
+          toolRunnerSpans.map((span) => span.spanContext().spanId),
+        );
+      },
+    );
+
     describe.each([
       ['on', undefined],
       ['off', false as const],
