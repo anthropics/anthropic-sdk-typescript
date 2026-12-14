@@ -1129,7 +1129,8 @@ describe('middleware', () => {
     };
     const parsed: unknown[] = [];
     const middleware: Middleware = async (_request, _next, ctx) => {
-      const response = new Response('event: unhandled\ndata: {"n":1}\n\n', {
+      const event = 'event: unhandled\ndata: {"n":1}\n\n';
+      const response = new Response(event, {
         headers: { 'content-type': 'text/event-stream' },
       });
       parsed.push(await collect(await ctx.parse(response)));

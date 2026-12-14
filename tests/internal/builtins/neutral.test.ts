@@ -2,7 +2,7 @@ import * as real from '@anthropic-ai/sdk/internal/builtins/node';
 
 const importNeutral = () => {
   vi.resetModules();
-  return import('@anthropic-ai/sdk/internal/builtins/neutral');
+  return import('../../../src/internal/builtins/neutral');
 };
 
 afterEach(() => vi.unstubAllGlobals());
