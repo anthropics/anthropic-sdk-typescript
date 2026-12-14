@@ -291,7 +291,7 @@ export interface BetaManagedAgentsBedrockAgentWithOverridesParams {
   /**
    * Replacement tool list. Full replacement: the provided array becomes the tool
    * configuration. Send an empty array or null to clear; omit to preserve the
-   * agent's tools. Maximum 128. `web_fetch` and `web_search` are not supported on
+   * agent's tools. Maximum 256. `web_fetch` and `web_search` are not supported on
    * Amazon Bedrock: a `configs` entry that names either fails with a 400 error.
    */
   tools?: Array<BedrockAgentsAPI.BetaManagedAgentsBedrockAgentToolParams> | null;
@@ -1190,9 +1190,9 @@ export interface BedrockSessionCreateParams {
    * session. Every model the session can run (the agent's model and the model of
    * each agent in its `multiagent` roster) must have a list price, or the request
    * fails with a 400 error. If the service does not support this field, the request
-   * fails with a 400 error that says `budget` is an unknown field, and the session
-   * is not created. A retry does not help. A session created without this field has
-   * no spend ceiling, so send the request again without it only if you accept that.
+   * fails with a 400 error that names `budget`, and the session is not created. A
+   * retry does not help. A session created without this field has no spend ceiling,
+   * so send the request again without it only if you accept that.
    */
   budget?: SessionsAPI.BetaManagedAgentsBudgetLimit;
 
@@ -1298,10 +1298,10 @@ export interface BedrockSessionUpdateParams {
    * sandbox if none is running. If the sandbox does not start, the update still
    * succeeds. In such a session, `session.error` events report a failed mount or
    * copy, or a `working_directory` that cannot be created, and can report other
-   * causes. If the service does not support this field, the request fails, even with
-   * `null`, with a 400 error that says `budget` is an unknown field, and nothing is
-   * saved. A retry does not help. To make the other changes, send the request again
-   * without this field. The session's budget then stays as it was.
+   * causes. If the service does not support this field, the request fails with a 400
+   * error that names `budget`, even with `null`, and nothing is saved. A retry does
+   * not help. To make the other changes, send the request again without this field.
+   * The session's budget then stays as it was.
    */
   budget?: SessionsAPI.BetaManagedAgentsBudgetLimit | null;
 
@@ -1315,7 +1315,7 @@ export interface BedrockSessionUpdateParams {
   metadata?: { [key: string]: string | null } | null;
 
   /**
-   * Body param: Human-readable session title.
+   * Body param: Human-readable session title. Null leaves the title unchanged.
    */
   title?: string | null;
 
