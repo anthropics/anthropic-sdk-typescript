@@ -208,10 +208,10 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.beta.messages.parse({
-   *   model: 'claude-3-5-sonnet-20241022',
+   *   model: 'claude-sonnet-5-5',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
-   *   output_format: zodOutputFormat(z.object({ answer: z.number() }), 'math'),
+   *   output_format: zodOutputFormat(z.object({ answer: z.number() })),
    * });
    *
    * console.log(message.parsed_output?.answer); // 4
