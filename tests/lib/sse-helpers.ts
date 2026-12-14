@@ -29,3 +29,14 @@ export async function parseSSEFixture(sseContent: string): Promise<unknown[]> {
 
   return events;
 }
+
+/** An SSE response that sends `events` and then, given `failure`, drops the connection. */
+export function sseResponse(events: any[], failure?: Error): Response {
+  async function* body() {
+    for (const event of events) {
+      yield new TextEncoder().encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+    if (failure) throw failure;
+  }
+  return new Response(ReadableStreamFrom(body()), { headers: { 'content-type': 'text/event-stream' } });
+}

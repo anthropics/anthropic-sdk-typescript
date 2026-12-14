@@ -456,13 +456,13 @@ describe('instantiate client', () => {
     });
 
     test('empty env variable', () => {
-      process.env['ANTHROPIC_BASE_URL'] = ''; // empty
+      process.env['ANTHROPIC_BASE_URL'] = '';
       const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
       expect(client.baseURL).toEqual('https://api.anthropic.com');
     });
 
     test('blank env variable', () => {
-      process.env['ANTHROPIC_BASE_URL'] = '  '; // blank
+      process.env['ANTHROPIC_BASE_URL'] = '  ';
       const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
       expect(client.baseURL).toEqual('https://api.anthropic.com');
     });
@@ -1129,7 +1129,8 @@ describe('middleware', () => {
     };
     const parsed: unknown[] = [];
     const middleware: Middleware = async (_request, _next, ctx) => {
-      const response = new Response('event: unhandled\ndata: {"n":1}\n\n', {
+      const event = 'event: unhandled\ndata: {"n":1}\n\n';
+      const response = new Response(event, {
         headers: { 'content-type': 'text/event-stream' },
       });
       parsed.push(await collect(await ctx.parse(response)));
@@ -1217,12 +1218,13 @@ describe('middleware', () => {
 
 describe('retries', () => {
   test('maxRetries must be a non-negative integer', async () => {
-    expect(() => new Anthropic({ apiKey: 'my-anthropic-api-key', maxRetries: -1 })).toThrow(
-      'maxRetries must be',
-    );
-    expect(() => new Anthropic({ apiKey: 'my-anthropic-api-key', maxRetries: 1.5 })).toThrow(
-      'maxRetries must be',
-    );
+    const construct = (maxRetries: number) =>
+      new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        maxRetries,
+      });
+    expect(() => construct(-1)).toThrow('maxRetries must be');
+    expect(() => construct(1.5)).toThrow('maxRetries must be');
 
     const testFetch = async (): Promise<Response> =>
       new Response(JSON.stringify({ a: 1 }), { headers: { 'Content-Type': 'application/json' } });
@@ -1268,11 +1270,12 @@ describe('retries', () => {
 
     beforeEach(async () => {
       requests = 0;
+      const noRetryURL = '/no-retry';
       server = http.createServer((req, res) => {
         res.writeHead(200, {
           'content-type': 'application/json',
           'x-attempt': String(++requests),
-          ...(req.url === '/no-retry' ? { 'x-should-retry': 'false' } : {}),
+          ...(req.url === noRetryURL ? { 'x-should-retry': 'false' } : {}),
         });
         if (requests <= drops) res.write('{"a":', () => res.destroy());
         else res.end('{"a":1}');
@@ -1442,12 +1445,14 @@ describe('retries', () => {
 
     beforeEach(async () => {
       requests = 0;
+      const errorURL = '/error';
+      const endingURL = '/ends-when-retried';
       server = http.createServer((req, res) => {
         requests++;
-        res.writeHead(req.url === '/error' ? 400 : 200, { 'content-type': req.headers['accept'] });
+        res.writeHead(req.url === errorURL ? 400 : 200, { 'content-type': req.headers['accept'] });
         // The rest of the body never comes.
         res.write('data: 1\n\n');
-        if (req.url === '/ends-when-retried' && requests > 1) res.end();
+        if (req.url === endingURL && requests > 1) res.end();
       });
       await new Promise<void>((resolve) => server.listen(0, resolve));
       baseURL = `http://localhost:${(server.address() as AddressInfo).port}`;

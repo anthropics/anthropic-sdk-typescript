@@ -2,7 +2,7 @@ import { promises } from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
-import { BetaLocalFilesystemMemoryTool } from '../../../src/tools/memory/node';
+import { BetaLocalFilesystemMemoryTool, betaMemoryTool } from '../../../src/tools/memory/node';
 
 async function getDirectorySnapshot(basePath: string): Promise<Record<string, string>> {
   const snapshot: Record<string, string> = {};
@@ -235,6 +235,76 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       });
     });
 
+    it.each([
+      {
+        name: 'an old_str that spans lines',
+        file_text: 'Line 1\nLine 2\nLine 3',
+        old_str: 'Line 1\nLine 2',
+        expected: 'New\nLine 3',
+      },
+      {
+        name: 'an old_str that spans CRLF lines',
+        file_text: 'Line 1\r\nLine 2\r\nLine 3',
+        old_str: 'Line 1\r\nLine 2',
+        expected: 'New\r\nLine 3',
+      },
+      { name: 'an old_str that is only a line break', file_text: 'a\nb', old_str: '\n', expected: 'aNewb' },
+      { name: 'an old_str that overlaps itself', file_text: 'aaa', old_str: 'aa', expected: 'Newa' },
+      { name: 'an empty old_str in an empty file', file_text: '', old_str: '', expected: 'New' },
+    ])('should replace $name', async ({ file_text, old_str, expected }) => {
+      await tool.create({ command: 'create', file_text, path: '/memories/replace_test.txt' });
+
+      await tool.str_replace({
+        command: 'str_replace',
+        path: '/memories/replace_test.txt',
+        old_str,
+        new_str: 'New',
+      });
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/replace_test.txt': expected });
+    });
+
+    it('should show the snippet around the line where a multi-line old_str started', async () => {
+      await tool.create({
+        command: 'create',
+        file_text: 'Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6\nLine 7',
+        path: '/memories/replace_test.txt',
+      });
+
+      const result = await tool.str_replace({
+        command: 'str_replace',
+        path: '/memories/replace_test.txt',
+        old_str: 'Line 4\nLine 5',
+        new_str: 'New Text',
+      });
+
+      expect(result).toMatchInlineSnapshot(`
+"The memory file has been edited. Here is the snippet showing the change (with line numbers):
+     2	Line 2
+     3	Line 3
+     4	New Text
+     5	Line 6
+     6	Line 7"
+`);
+    });
+
+    it('should delete old_str when the model leaves new_str out', async () => {
+      await tool.create({
+        command: 'create',
+        file_text: 'Line 1\nOld Text\nLine 3',
+        path: '/memories/replace_test.txt',
+      });
+
+      const memory = betaMemoryTool(tool);
+      await memory.run(
+        memory.parse({ command: 'str_replace', path: '/memories/replace_test.txt', old_str: 'Old ' }),
+      );
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({
+        'memories/replace_test.txt': 'Line 1\nText\nLine 3',
+      });
+    });
+
     it('should throw error when string not found', async () => {
       await tool.create({
         command: 'create',
@@ -254,23 +324,29 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       );
     });
 
-    it('should throw error when string appears multiple times', async () => {
-      await tool.create({
-        command: 'create',
-        file_text: 'Hello\nMiddle\nHello',
-        path: '/memories/replace_test.txt',
-      });
+    it.each([
+      { name: 'on separate lines', file_text: 'Hello\nMiddle\nHello', old_str: 'Hello', lines: '1, 3' },
+      { name: 'on one line', file_text: 'Hello Hello', old_str: 'Hello', lines: '1' },
+      { name: 'on one line and another', file_text: 'Hello Hello\nHello', old_str: 'Hello', lines: '1, 2' },
+      { name: 'spanning lines', file_text: 'a\nb\nc\na\nb', old_str: 'a\nb', lines: '1, 4' },
+      { name: 'side by side', file_text: 'aaaa', old_str: 'aa', lines: '1' },
+      { name: 'of an empty old_str in one line', file_text: 'abc', old_str: '', lines: '1' },
+      { name: 'of an empty old_str in several lines', file_text: 'a\nb', old_str: '', lines: '1, 2' },
+    ])('should throw error for multiple occurrences $name', async ({ file_text, old_str, lines }) => {
+      await tool.create({ command: 'create', file_text, path: '/memories/replace_test.txt' });
 
       await expect(
         tool.str_replace({
           command: 'str_replace',
           path: '/memories/replace_test.txt',
-          old_str: 'Hello',
+          old_str,
           new_str: 'Hi',
         }),
       ).rejects.toThrow(
-        'No replacement was performed. Multiple occurrences of old_str `Hello` in lines: 1, 3. Please ensure it is unique',
+        `No replacement was performed. Multiple occurrences of old_str \`${old_str}\` in lines: ${lines}. Please ensure it is unique`,
       );
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/replace_test.txt': file_text });
     });
 
     it('should throw error for non-existent file', async () => {
@@ -522,6 +598,70 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       await expect(rename).rejects.not.toThrow(tempDir);
       expect(await fs.readdir(path.join(tempDir, 'memories'))).toEqual([]);
     });
+  });
+
+  describe('calls made at the same time', () => {
+    const file = '/memories/shared.txt';
+
+    it('should keep every edit to one file', async () => {
+      await tool.create({ command: 'create', file_text: 'a\nb\nc', path: file });
+
+      await Promise.all([
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'a', new_str: 'A' }),
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'b', new_str: 'B' }),
+        tool.insert({ command: 'insert', path: file, insert_line: 3, insert_text: 'd' }),
+      ]);
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/shared.txt': 'A\nB\nc\nd' });
+    });
+
+    it('should change files in the order the calls were made', async () => {
+      await Promise.all([
+        tool.create({ command: 'create', file_text: 'a', path: file }),
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'a', new_str: 'A' }),
+        tool.rename({ command: 'rename', old_path: file, new_path: '/memories/renamed.txt' }),
+        tool.create({ command: 'create', file_text: 'b', path: file }),
+        tool.insert({ command: 'insert', path: '/memories/renamed.txt', insert_line: 1, insert_text: 'c' }),
+        tool.delete({ command: 'delete', path: file }),
+      ]);
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/renamed.txt': 'A\nc' });
+    });
+
+    it('should run the calls that follow one that fails', async () => {
+      await tool.create({ command: 'create', file_text: 'a', path: file });
+
+      const results = await Promise.allSettled([
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'missing', new_str: 'A' }),
+        tool.str_replace({ command: 'str_replace', path: file, old_str: 'a', new_str: 'A' }),
+      ]);
+
+      expect(results.map((result) => result.status)).toEqual(['rejected', 'fulfilled']);
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/shared.txt': 'A' });
+    });
+  });
+
+  it.each([
+    { name: 'a Proxy of the tool', wrap: () => new Proxy(tool, {}) },
+    { name: 'an object that inherits from the tool', wrap: (): typeof tool => Object.create(tool) },
+  ])('should change files through $name', async ({ wrap }) => {
+    const memory = betaMemoryTool(wrap());
+
+    await memory.run({ command: 'create', file_text: 'a', path: '/memories/wrapped.txt' });
+    await memory.run({ command: 'str_replace', path: '/memories/wrapped.txt', old_str: 'a', new_str: 'A' });
+
+    expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/wrapped.txt': 'A' });
+  });
+
+  it('should refuse a command that is not a memory command', async () => {
+    await tool.create({ command: 'create', file_text: 'a', path: '/memories/kept.txt' });
+    const memory = betaMemoryTool(tool);
+
+    expect(() => memory.run(memory.parse({ command: 'runDelete', path: '/memories/kept.txt' }))).toThrow(
+      'runDelete not implemented',
+    );
+
+    expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/kept.txt': 'a' });
   });
 
   describe('path validation', () => {

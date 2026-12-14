@@ -1,4 +1,4 @@
-import { AnthropicError } from '@anthropic-ai/sdk/core/error';
+import { AnthropicError as SDKError } from '@anthropic-ai/sdk/core/error';
 import * as real from '@anthropic-ai/sdk/internal/node';
 import * as stub from '@anthropic-ai/sdk/internal/node.browser';
 
@@ -9,7 +9,7 @@ describe('internal/node.browser', () => {
 
   test('throws on use', () => {
     expect(real.path.join('a', 'b')).toEqual(expect.any(String));
-    expect(() => stub.path.join).toThrow(AnthropicError);
+    expect(() => stub.path.join).toThrow(SDKError);
     expect(() => stub.fs.readFileSync).toThrow('`fs.readFileSync` is not available in this environment');
   });
 });

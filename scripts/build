@@ -56,8 +56,3 @@ then
   ./node_modules/.bin/tsc -p tsconfig.build.json --emitDeclarationOnly --stripInternal false --declarationMap false --outDir dist-internal
 fi
 
-if [ -e ./scripts/build-deno ]
-then
-  ./scripts/build-deno
-fi
-

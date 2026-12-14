@@ -4,7 +4,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { Page, type PageParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class Webhooks extends APIResource {
@@ -51,7 +51,7 @@ export class Webhooks extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['signing_secret'], ['url']],
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.create', options, {
         route: '/v1/organizations/webhooks',
         createdIDAttribute: 'anthropic.organization.webhook.id',
       }),
@@ -90,7 +90,7 @@ export class Webhooks extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['url']],
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.retrieve', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
       }),
@@ -131,7 +131,7 @@ export class Webhooks extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['url']],
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.update', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
       }),
@@ -174,7 +174,7 @@ export class Webhooks extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['data', 'url']],
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.list', options, {
         route: '/v1/organizations/webhooks',
         queryParams: ['after_id', 'before_id', 'limit', 'order'],
       }),
@@ -214,7 +214,7 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.delete', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
       }),
@@ -258,7 +258,7 @@ export class Webhooks extends APIResource {
         ]),
         __qualifiers: { beta: 'true' },
         __sensitiveProperties: [['signing_secret']],
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.webhooks.regenerate_signing_secret',
           options,
@@ -279,7 +279,7 @@ export type BetaOrganizationWebhookEndpointsPage = Page<BetaOrganizationWebhookE
  */
 export interface BetaDeletedOrganizationWebhookEndpoint {
   /**
-   * ID of the deleted webhook endpoint.
+   * @deprecated Use `webhook_endpoint_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -287,6 +287,11 @@ export interface BetaDeletedOrganizationWebhookEndpoint {
    * Always `webhook_endpoint_deleted`.
    */
   type: 'webhook_endpoint_deleted';
+
+  /**
+   * ID of the deleted webhook endpoint.
+   */
+  webhook_endpoint_id: string;
 }
 
 /**

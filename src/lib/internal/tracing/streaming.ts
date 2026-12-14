@@ -5,14 +5,14 @@ import { Stream } from '../../../core/streaming';
 import type { APIResponseProps } from '../../../internal/parse';
 import {
   ATTR_HTTP_RESPONSE_STATUS_CODE,
-  endApiCallSpanWhenStreamEnds,
+  endAPICallSpanWhenStreamEnds,
   guardTracing,
   observeStream,
   setErrorStatus,
   setResponseAttributes,
   setResponseHeaderAttributes,
   SPAN_ATTRIBUTES,
-  type ApiCallSpan,
+  type APICallSpan,
 } from '../../../internal/tracing';
 import { loggerFor } from '../../../internal/utils/log';
 import { checkNever, isObj } from '../../../internal/utils/values';
@@ -27,7 +27,7 @@ import type { AnyMessage, AnyStreamEvent, MessageCreateBody, MessagesCreateSpan 
  */
 export function recordStreamedMessageContent(
   client: BaseAnthropic,
-  call: ApiCallSpan,
+  call: APICallSpan,
   body: MessageCreateBody,
   message: AnyMessage,
 ): void {
@@ -45,7 +45,7 @@ export function recordStreamedMessageContent(
  * Ends `span` when the application's read of `stream` ends. Only the stream of `messages.create`
  * has events that the span records.
  */
-export function endAnthropicApiCallSpanWhenStreamEnds(
+export function endAnthropicAPICallSpanWhenStreamEnds(
   client: BaseAnthropic,
   span: Span,
   stream: AsyncIterable<unknown>,
@@ -54,7 +54,7 @@ export function endAnthropicApiCallSpanWhenStreamEnds(
   if (props.options.__span?.name === 'anthropic.messages.create' && stream instanceof Stream) {
     endMessagesCreateSpanWhenStreamEnds(client, span, stream, props);
   } else {
-    endApiCallSpanWhenStreamEnds(span, stream, props);
+    endAPICallSpanWhenStreamEnds(span, stream, props);
   }
 }
 
@@ -121,6 +121,9 @@ function endMessagesCreateSpanWhenStreamEnds(
               }
               if (event.delta.stop_reason != null) {
                 message['stop_reason'] = event.delta.stop_reason;
+              }
+              if (event.delta.stop_details != null) {
+                message['stop_details'] = event.delta.stop_details;
               }
               sawMessageDelta = true;
             }
@@ -193,13 +196,14 @@ function endMessagesCreateSpanWhenStreamEnds(
  */
 export const FINAL_FROM_MESSAGE_DELTA: ReadonlyArray<readonly string[]> = [
   ['stop_reason'],
+  ['stop_details'],
   ['usage', 'output_tokens'],
   ['usage', 'output_tokens_details'],
 ];
 
 /**
  * The totals in the usage of `message_delta`, besides `output_tokens`, that replace those of
- * `message_start`. Of the rest of the event, the span records the stop reason alone.
+ * `message_start`. Of the rest of the event, the span records the stop reason and its details.
  */
 export const TOTALS_IN_MESSAGE_DELTA = [
   'input_tokens',

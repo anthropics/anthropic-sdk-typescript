@@ -6,7 +6,7 @@ import { BadRequestError, PermissionDeniedError } from '../../../core/error';
 import { Page, type PageParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -95,7 +95,7 @@ export class Users extends APIResource {
     return this._client.get(path`/v1/organizations/users/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.retrieve', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -120,7 +120,7 @@ export class Users extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.update', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -146,7 +146,7 @@ export class Users extends APIResource {
       query,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.list', options, {
         route: '/v1/organizations/users',
         queryParams: ['after_id', 'before_id', 'email', 'limit', 'roles'],
       }),
@@ -172,7 +172,7 @@ export class Users extends APIResource {
     return this._client.delete(path`/v1/organizations/users/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.remove', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.remove', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -234,7 +234,7 @@ export class Users extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.sign_out', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.sign_out', options, {
         route: '/v1/organizations/users/{user_id}/sign_out',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -328,7 +328,7 @@ export interface BetaOrganizationUser {
 
 export interface UserRemoveResponse {
   /**
-   * ID of the User.
+   * @deprecated Use `user_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -338,6 +338,11 @@ export interface UserRemoveResponse {
    * For Users, this is always `"user_deleted"`.
    */
   type: 'user_deleted';
+
+  /**
+   * ID of the User.
+   */
+  user_id: string;
 }
 
 export interface UserUpdateParams {

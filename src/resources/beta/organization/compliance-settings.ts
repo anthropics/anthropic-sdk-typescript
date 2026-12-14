@@ -3,7 +3,7 @@ import * as BetaAPI from '../beta';
 import { APIPromise } from '../../../core/api-promise';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 
 export class ComplianceSettings extends APIResource {
   /**
@@ -32,7 +32,7 @@ export class ComplianceSettings extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.compliance_settings.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.compliance_settings.retrieve', options, {
         route: '/v1/organizations/compliance_settings',
       }),
     });
@@ -79,7 +79,7 @@ export class ComplianceSettings extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.compliance_settings.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.compliance_settings.update', options, {
         route: '/v1/organizations/compliance_settings',
       }),
     });

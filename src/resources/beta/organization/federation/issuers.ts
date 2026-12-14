@@ -4,7 +4,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Issuers extends APIResource {
@@ -48,7 +48,7 @@ export class Issuers extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.issuers.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.issuers.create', options, {
         route: '/v1/organizations/federation_issuers',
         createdIDAttribute: 'anthropic.organization.federation_issuer.id',
       }),
@@ -84,7 +84,7 @@ export class Issuers extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.issuers.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.issuers.retrieve', options, {
         route: '/v1/organizations/federation_issuers/{federation_issuer_id}',
         attributes: { 'anthropic.organization.federation_issuer.id': federationIssuerID },
       }),
@@ -130,7 +130,7 @@ export class Issuers extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.issuers.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.issuers.update', options, {
         route: '/v1/organizations/federation_issuers/{federation_issuer_id}',
         attributes: { 'anthropic.organization.federation_issuer.id': federationIssuerID },
       }),
@@ -168,7 +168,7 @@ export class Issuers extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.issuers.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.issuers.list', options, {
         route: '/v1/organizations/federation_issuers',
         queryParams: ['include_archived', 'limit', 'page'],
       }),
@@ -211,7 +211,7 @@ export class Issuers extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.issuers.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.issuers.archive', options, {
         route: '/v1/organizations/federation_issuers/{federation_issuer_id}/archive',
         attributes: { 'anthropic.organization.federation_issuer.id': federationIssuerID },
       }),

@@ -183,6 +183,18 @@ export class BetaToolRunner<Stream extends boolean> {
       startToolRunnerSpan(this.#thread._client, this.params, this.#options.openTelemetry?.conversationId),
     );
     this.#toolRunnerOtelContext = toolRunnerSpan && trace.setSpan(contextManager().active(), toolRunnerSpan);
+    let failedReply: Promise<BetaMessage> | undefined;
+    const fail = (error: unknown) => {
+      if (toolRunnerSpan) {
+        guardTracing(this.#thread._client, () => setErrorStatus(toolRunnerSpan, error));
+      }
+      this.#consumed = false;
+      this.#messagesWithoutReply = undefined;
+      // Silence unhandled promise errors
+      this.#completion.promise.catch(() => {});
+      this.#completion.reject(error);
+      this.#completion = promiseWithResolvers();
+    };
 
     try {
       while (true) {
@@ -262,6 +274,9 @@ export class BetaToolRunner<Stream extends boolean> {
             break;
           }
         } finally {
+          // A stream that has failed never ends if one of its `error` listeners throws, and its reply never settles.
+          failedReply =
+            this.#stream?.ended && this.#stream.errored && !this.#stream.aborted ? this.#message : undefined;
           this.#stream?.abort();
           this.#stream = undefined;
         }
@@ -275,17 +290,22 @@ export class BetaToolRunner<Stream extends boolean> {
       this.#completion.resolve(await this.#message);
       guardTracing(this.#thread._client, () => toolRunnerSpan?.setStatus({ code: SpanStatusCode.OK }));
     } catch (error) {
-      if (toolRunnerSpan) {
-        guardTracing(this.#thread._client, () => setErrorStatus(toolRunnerSpan, error));
-      }
-      this.#consumed = false;
-      this.#messagesWithoutReply = undefined;
-      // Silence unhandled promise errors
-      this.#completion.promise.catch(() => {});
-      this.#completion.reject(error);
-      this.#completion = promiseWithResolvers();
+      failedReply = undefined;
+      fail(error);
       throw error;
     } finally {
+      // An application that leaves the loop over a stream that has failed hasn't cancelled the run.
+      if (failedReply) {
+        try {
+          await failedReply;
+        } catch (error) {
+          if (this.#mutated && this.#messagesWithoutReply) {
+            this.#lastStopReason = null;
+            this.#thread._state.setMessages(this.#messagesWithoutReply);
+          }
+          fail(error);
+        }
+      }
       // Ends with no status when the application closed the iterator: a cancellation.
       guardTracing(this.#thread._client, () => toolRunnerSpan?.end());
       this.#toolRunnerOtelContext = undefined;
@@ -727,6 +747,9 @@ export class BetaToolRunner<Stream extends boolean> {
   /**
    * Wait for the async iterator to complete. This works even if the async iterator hasn't yet started, and
    * will wait for an instance to start and go to completion.
+   *
+   * The promise rejects if the run fails, which includes leaving the loop over a stream that has failed. The
+   * runner can then be iterated again, and a later `done()` call returns the promise for that next run.
    *
    * @returns A promise that resolves to the final BetaMessage when the iterator completes
    *

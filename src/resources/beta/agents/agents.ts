@@ -7,7 +7,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class Agents extends APIResource {
@@ -43,7 +43,7 @@ export class Agents extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['mcp_servers', 'url']],
-      __span: startApiCallSpan(this._client, 'anthropic.agents.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.create', options, {
         route: '/v1/agents',
         createdIDAttribute: 'gen_ai.agent.id',
       }),
@@ -79,7 +79,7 @@ export class Agents extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['mcp_servers', 'url']],
-      __span: startApiCallSpan(this._client, 'anthropic.agents.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.retrieve', options, {
         route: '/v1/agents/{agent_id}',
         queryParams: ['version'],
         attributes: { 'gen_ai.agent.id': agentID },
@@ -117,7 +117,7 @@ export class Agents extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['mcp_servers', 'url']],
-      __span: startApiCallSpan(this._client, 'anthropic.agents.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.update', options, {
         route: '/v1/agents/{agent_id}',
         attributes: { 'gen_ai.agent.id': agentID },
       }),
@@ -152,7 +152,7 @@ export class Agents extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['data', 'mcp_servers', 'url']],
-      __span: startApiCallSpan(this._client, 'anthropic.agents.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.list', options, {
         route: '/v1/agents',
         queryParams: ['created_at[gte]', 'created_at[lte]', 'include_archived', 'limit', 'page'],
       }),
@@ -187,7 +187,7 @@ export class Agents extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['mcp_servers', 'url']],
-      __span: startApiCallSpan(this._client, 'anthropic.agents.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.archive', options, {
         route: '/v1/agents/{agent_id}/archive',
         attributes: { 'gen_ai.agent.id': agentID },
       }),
@@ -702,7 +702,7 @@ export interface BetaManagedAgentsCustomToolParams {
   /**
    * JSON Schema defining the expected input parameters for the tool.
    */
-  input_schema: BetaManagedAgentsCustomToolInputSchema;
+  input_schema: BetaManagedAgentsCustomToolInputSchema | { [key: string]: unknown };
 
   /**
    * Unique name for the tool. 1-128 characters; letters, digits, underscores, and

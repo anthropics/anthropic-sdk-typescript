@@ -16,13 +16,13 @@ import * as Shims from './internal/shims';
 import * as Opts from './internal/request-options';
 import {
   contextManager,
-  endApiCallSpan,
+  endAPICallSpan,
   getTracer,
   guardTracing,
   injectTraceHeaders,
   recordAttempt,
   resolveOpenTelemetryOptions,
-  type ApiCallResult,
+  type APICallResult,
   type OpenTelemetryOptions,
   type ResolvedOpenTelemetryOptions,
   type Tracer,
@@ -125,7 +125,9 @@ import {
   RequestBodyTooLargeAfterDecodingError,
   RequestJSONValuesLimitExceededError,
   SandboxEgressRestrictedError,
+  SkillNameTakenError,
   StorageNotReadyError,
+  UnsupportedCharsetError,
   WorkspaceHumanReviewDisabledError,
 } from './resources/shared';
 import {
@@ -161,6 +163,8 @@ import {
   BetaIPNotInAllowedRangeErrorDetails,
   BetaInvalidRequestError,
   BetaInvalidRequestErrorObject,
+  BetaMCPServerNameInvalidError,
+  BetaMCPServerNameInvalidErrorDetails,
   BetaMonetaryAmount,
   BetaNotFoundError,
   BetaNotFoundErrorObject,
@@ -182,8 +186,6 @@ import {
   BetaStorageInUseErrorDetails,
   BetaStorageNotApprovedError,
   BetaStorageNotApprovedErrorDetails,
-  BetaUnsupportedCharsetError,
-  BetaUnsupportedCharsetErrorDetails,
 } from './resources/beta/beta';
 import {
   AssistantMessageParam,
@@ -1714,8 +1716,8 @@ export class BaseAnthropic {
     try {
       return await contextManager().with(trace.setSpan(contextManager().active(), span), request);
     } catch (error) {
-      const result: ApiCallResult = { status: 'error', options, error };
-      guardTracing(this, () => endApiCallSpan(span, result));
+      const result: APICallResult = { status: 'error', options, error };
+      guardTracing(this, () => endAPICallSpan(span, result));
       throw error;
     }
   }
@@ -2457,11 +2459,11 @@ Anthropic.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Anthropic.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
 Anthropic.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
-Anthropic.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
 Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
@@ -2479,11 +2481,13 @@ Anthropic.ParentOrganizationRequiredError = ParentOrganizationRequiredError;
 Anthropic.RequestBodyEncodingInvalidError = RequestBodyEncodingInvalidError;
 Anthropic.RequestBodyEncodingUnsupportedError = RequestBodyEncodingUnsupportedError;
 Anthropic.RequestJSONValuesLimitExceededError = RequestJSONValuesLimitExceededError;
+Anthropic.UnsupportedCharsetError = UnsupportedCharsetError;
 Anthropic.WorkspaceHumanReviewDisabledError = WorkspaceHumanReviewDisabledError;
 Anthropic.LinkedOrganizationBillingUnavailableError = LinkedOrganizationBillingUnavailableError;
 Anthropic.LinkedOrganizationSpendLimitReachedError = LinkedOrganizationSpendLimitReachedError;
 Anthropic.LinkedBillingRequiredError = LinkedBillingRequiredError;
 Anthropic.SandboxEgressRestrictedError = SandboxEgressRestrictedError;
+Anthropic.SkillNameTakenError = SkillNameTakenError;
 Anthropic.RequestBodyTooLargeAfterDecodingError = RequestBodyTooLargeAfterDecodingError;
 Anthropic.ContractSpendLimitReachedError = ContractSpendLimitReachedError;
 Anthropic.EnforcedSpendLimitReachedError = EnforcedSpendLimitReachedError;
@@ -3112,11 +3116,11 @@ export declare namespace Anthropic {
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
-    BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
@@ -3138,6 +3142,7 @@ export declare namespace Anthropic {
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
     type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
+    type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
@@ -3149,7 +3154,6 @@ export declare namespace Anthropic {
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
-    type BetaUnsupportedCharsetErrorDetails as BetaUnsupportedCharsetErrorDetails,
     type BetaError as BetaError,
     type BetaAPIError as BetaAPIError,
     type BetaAuthenticationError as BetaAuthenticationError,
@@ -3175,11 +3179,13 @@ export declare namespace Anthropic {
     RequestBodyEncodingInvalidError as RequestBodyEncodingInvalidError,
     RequestBodyEncodingUnsupportedError as RequestBodyEncodingUnsupportedError,
     RequestJSONValuesLimitExceededError as RequestJSONValuesLimitExceededError,
+    UnsupportedCharsetError as UnsupportedCharsetError,
     WorkspaceHumanReviewDisabledError as WorkspaceHumanReviewDisabledError,
     LinkedOrganizationBillingUnavailableError as LinkedOrganizationBillingUnavailableError,
     LinkedOrganizationSpendLimitReachedError as LinkedOrganizationSpendLimitReachedError,
     LinkedBillingRequiredError as LinkedBillingRequiredError,
     SandboxEgressRestrictedError as SandboxEgressRestrictedError,
+    SkillNameTakenError as SkillNameTakenError,
     RequestBodyTooLargeAfterDecodingError as RequestBodyTooLargeAfterDecodingError,
     ContractSpendLimitReachedError as ContractSpendLimitReachedError,
     EnforcedSpendLimitReachedError as EnforcedSpendLimitReachedError,
@@ -3226,7 +3232,9 @@ export declare namespace Anthropic {
   export type RequestBodyTooLargeAfterDecodingErrorDetails = API.RequestBodyTooLargeAfterDecodingErrorDetails;
   export type RequestJSONValuesLimitExceededErrorDetails = API.RequestJSONValuesLimitExceededErrorDetails;
   export type SandboxEgressRestrictedErrorDetails = API.SandboxEgressRestrictedErrorDetails;
+  export type SkillNameTakenErrorDetails = API.SkillNameTakenErrorDetails;
   export type StorageNotReadyErrorDetails = API.StorageNotReadyErrorDetails;
+  export type UnsupportedCharsetErrorDetails = API.UnsupportedCharsetErrorDetails;
   export type WorkspaceHumanReviewDisabledErrorDetails = API.WorkspaceHumanReviewDisabledErrorDetails;
   export type AuthenticationError = API.AuthenticationError;
   export type InvalidRequestError = API.InvalidRequestError;

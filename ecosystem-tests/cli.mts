@@ -221,6 +221,32 @@ async function buildAndPack(opts: { skipBuild: boolean; skipPack: boolean }) {
   console.log(`packed ${filename} -> ${path.relative(ROOT, TARBALL)}`);
 }
 
+function packDependencies(packDir: string): Record<string, string> {
+  const list = spawnSync('pnpm', ['ls', '--prod', '--depth', 'Infinity', '--parseable'], {
+    cwd: ROOT,
+    env: CHILD_ENV,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  if (list.status !== 0) fail('pnpm ls failed');
+  const [, ...installed] = list.stdout.trim().split('\n');
+  const staged = path.join(packDir, 'package');
+  const pins: Record<string, string> = {};
+  for (const dir of installed) {
+    const manifest = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
+    const { name, version } = JSON.parse(manifest) as { name: string; version: string };
+    if (pins[name]) fail(`the SDK depends on two versions of ${name}, which one override cannot pin`);
+    const filename = `${name.replace('@', '').replace('/', '-')}-${version}.tgz`;
+    fs.cpSync(dir, staged, { recursive: true });
+    const { status } = spawnSync('tar', ['-czf', filename, 'package'], { cwd: packDir, stdio: 'inherit' });
+    if (status !== 0) fail(`tar failed for ${name}`);
+    fs.rmSync(staged, { recursive: true });
+    pins[name] = `file:../.pack/${filename}`;
+    console.log(`packed ${filename}`);
+  }
+  return pins;
+}
+
 interface MockServer {
   url: string;
   close(): void;
@@ -245,9 +271,9 @@ function startMockServer(): Promise<MockServer> {
 const TGZ = '../.pack/anthropic-ai-sdk.tgz';
 // a frozen install from the committed lockfile, then the packed SDK on top; only the temp copy's
 // package.json/lockfile see the SDK, so a lockfile never pins a previous build's integrity hash.
-// The SDK's own dependencies resolve unpinned in that second step. Neither step runs dependency
-// lifecycle scripts: everything these projects need ships as plain JS or as prebuilt binaries in
-// optionalDependencies.
+// Between them, that package.json overrides the SDK's own dependencies with the root lockfile's
+// copies, so none resolves unpinned. Neither step runs dependency lifecycle scripts: everything
+// these projects need ships as plain JS or as prebuilt binaries in optionalDependencies.
 const INSTALL: Record<ProjectConfig['packageManager'], string[][]> = {
   npm: [
     ['npm', 'ci', '--no-audit', '--no-fund', '--ignore-scripts'],
@@ -276,6 +302,7 @@ const INSTALL: Record<ProjectConfig['packageManager'], string[][]> = {
 async function execute(
   config: ProjectConfig,
   dir: string,
+  pins: Record<string, string>,
   nodeBin: string | undefined,
   log: (s: string) => void,
   capture: boolean,
@@ -298,7 +325,15 @@ async function execute(
     if (nodeBin) env['PATH'] = `${nodeBin}${path.delimiter}${env['PATH'] ?? ''}`;
 
     const install = INSTALL[config.packageManager];
+    const [, addSDK] = install;
     for (const step of [...install, ...config.steps]) {
+      if (step === addSDK) {
+        const manifestPath = path.join(dir, 'package.json');
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        const field = config.packageManager === 'npm' ? 'overrides' : 'resolutions';
+        manifest[field] = { ...manifest[field], ...pins };
+        fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+      }
       const code = await run(step, { cwd: dir, env, log, capture });
       if (code !== 0) {
         log(red(`exited with ${code}`) + '\n');
@@ -322,7 +357,7 @@ interface Run {
 
 async function runProject(
   { id, name, config, nodeMajor }: Run,
-  opts: { runDir: string; explicit: boolean; capture: boolean; keep: boolean },
+  opts: { runDir: string; pins: Record<string, string>; explicit: boolean; capture: boolean; keep: boolean },
 ): Promise<{ status: Status; output: string }> {
   let output = '';
   const log = opts.capture ? (s: string) => void (output += s) : (s: string) => void process.stdout.write(s);
@@ -363,7 +398,7 @@ async function runProject(
   fs.cpSync(path.join(ECO, 'shared'), path.join(dir, 'shared'), { recursive: true });
   log(`in ${dir}${nodeBin ? ` with ${nodeBin}` : ''}\n`);
 
-  const outcome = await execute(config, dir, nodeBin, log, opts.capture);
+  const outcome = await execute(config, dir, opts.pins, nodeBin, log, opts.capture);
   let status: Status = outcome === 'INSTALL_FAIL' ? 'FAIL' : outcome;
   if (config.knownFailure !== undefined && outcome !== 'INSTALL_FAIL') {
     status = status === 'FAIL' ? 'XFAIL' : 'XPASS';
@@ -395,6 +430,7 @@ async function main() {
   // the install step and some projects refer to ../.pack/anthropic-ai-sdk.tgz, which must resolve from the copy
   fs.mkdirSync(path.join(runDir, '.pack'));
   fs.copyFileSync(TARBALL, path.join(runDir, '.pack', path.basename(TARBALL)));
+  const pins = packDependencies(path.join(runDir, '.pack'));
 
   const runs: Run[] = selected.flatMap((name) => {
     const config = all.get(name)!;
@@ -418,7 +454,13 @@ async function main() {
       const started = Date.now();
       let result: { status: Status; output: string };
       try {
-        result = await runProject(next, { runDir, explicit: named.has(name), capture, keep: args.keep });
+        result = await runProject(next, {
+          runDir,
+          pins,
+          explicit: named.has(name),
+          capture,
+          keep: args.keep,
+        });
       } catch (err) {
         result = { status: 'FAIL', output: red(String((err as Error)?.stack ?? err)) + '\n' };
         if (!capture) process.stdout.write(result.output);

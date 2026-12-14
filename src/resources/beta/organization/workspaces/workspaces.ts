@@ -38,7 +38,7 @@ import { BadRequestError, ConflictError } from '../../../../core/error';
 import { Page, type PageParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 /**
@@ -134,7 +134,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.create', options, {
         route: '/v1/organizations/workspaces',
         createdIDAttribute: 'anthropic.organization.workspace.id',
       }),
@@ -165,7 +165,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.retrieve', options, {
         route: '/v1/organizations/workspaces/{workspace_id}',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
       }),
@@ -226,7 +226,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.update', options, {
         route: '/v1/organizations/workspaces/{workspace_id}',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
       }),
@@ -257,7 +257,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
         route: '/v1/organizations/workspaces',
         queryParams: [
           'after_id',
@@ -299,7 +299,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.archive', options, {
         route: '/v1/organizations/workspaces/{workspace_id}/archive',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
       }),

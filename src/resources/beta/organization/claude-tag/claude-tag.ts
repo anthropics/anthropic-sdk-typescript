@@ -101,8 +101,8 @@ export class BetaRepositoryNotAvailableError extends BadRequestError {
 }
 
 /**
- * An added entry would raise read-only access that the Bundle grants. Read-only
- * access is changed in claude.ai.
+ * An added entry of `repositories` would raise read-only access that the Bundle
+ * grants, and the request leaves `read_only_repositories` out.
  */
 export class BetaRepositoryReadOnlyError extends BadRequestError {
   declare readonly errorCode: 'repository_read_only';
@@ -122,6 +122,18 @@ export class BetaRepositoryRenamedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaRepositoryRenamedError';
+}
+
+/**
+ * An added entry of `read_only_repositories` names a repository that the Bundle
+ * grants write access to, and the request leaves `repositories` out.
+ */
+export class BetaRepositoryWritableError extends BadRequestError {
+  declare readonly errorCode: 'repository_writable';
+  declare readonly details: BetaRepositoryWritableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryWritableError';
 }
 
 /**
@@ -665,8 +677,8 @@ export interface BetaRepositoryNotAvailableErrorDetails {
 }
 
 /**
- * An added entry would raise read-only access that the Bundle grants. Read-only
- * access is changed in claude.ai.
+ * An added entry of `repositories` would raise read-only access that the Bundle
+ * grants, and the request leaves `read_only_repositories` out.
  */
 export interface BetaRepositoryReadOnlyErrorDetails {
   error_code: 'repository_read_only';
@@ -688,6 +700,19 @@ export interface BetaRepositoryRenamedErrorDetails {
   current_names: { [key: string]: string };
 
   error_code: 'repository_renamed';
+}
+
+/**
+ * An added entry of `read_only_repositories` names a repository that the Bundle
+ * grants write access to, and the request leaves `repositories` out.
+ */
+export interface BetaRepositoryWritableErrorDetails {
+  error_code: 'repository_writable';
+
+  /**
+   * Each such entry as sent, in the order sent.
+   */
+  repositories: Array<string>;
 }
 
 /**
@@ -744,6 +769,7 @@ ClaudeTag.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
 ClaudeTag.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
 ClaudeTag.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
 ClaudeTag.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
+ClaudeTag.BetaRepositoryWritableError = BetaRepositoryWritableError;
 ClaudeTag.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 ClaudeTag.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
 ClaudeTag.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
@@ -765,6 +791,7 @@ export declare namespace ClaudeTag {
     BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
     BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
     BetaRepositoryRenamedError as BetaRepositoryRenamedError,
+    BetaRepositoryWritableError as BetaRepositoryWritableError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
@@ -806,6 +833,7 @@ export declare namespace ClaudeTag {
     type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
     type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
     type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
+    type BetaRepositoryWritableErrorDetails as BetaRepositoryWritableErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,

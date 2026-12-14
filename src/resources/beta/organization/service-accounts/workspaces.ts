@@ -2,12 +2,12 @@ import { APIResource } from '../../../../core/resource';
 import * as BetaAPI from '../../beta';
 import * as ServiceAccountsAPI from './service-accounts';
 import { BetaServiceAccountWorkspaceMembersPageCursor } from './service-accounts';
-import * as OrganizationWorkspacesAPI from '../workspaces/workspaces';
+import * as WorkspacesAPI from '../workspaces/workspaces';
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Workspaces extends APIResource {
@@ -61,7 +61,7 @@ export class Workspaces extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.service_accounts.workspaces.list',
           options,
@@ -117,7 +117,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.service_accounts.workspaces.add',
         options,
@@ -173,7 +173,7 @@ export class Workspaces extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.service_accounts.workspaces.remove',
           options,
@@ -221,7 +221,7 @@ export interface WorkspaceAddParams {
   /**
    * Body param: Role to assign to the service account in this workspace.
    */
-  workspace_role: OrganizationWorkspacesAPI.BetaNoBillingWorkspaceRole;
+  workspace_role: WorkspacesAPI.BetaNoBillingWorkspaceRole;
 
   /**
    * Header param: Optional header to specify the beta version(s) you want to use.

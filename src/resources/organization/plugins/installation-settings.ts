@@ -1,0 +1,298 @@
+import { APIResource } from '../../../core/resource';
+import * as PluginsAPI from './plugins';
+import { APIPromise } from '../../../core/api-promise';
+import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
+import { RequestOptions } from '../../../internal/request-options';
+import { startAPICallSpan } from '../../../internal/tracing';
+import { path } from '../../../internal/utils/path';
+
+export class InstallationSettings extends APIResource {
+  /**
+   * Set or change an organization-owned Plugin's installation setting for the whole
+   * organization or for one RBAC Group.
+   *
+   * Writing the value a target already holds of its own changes nothing.
+   *
+   * A member-owned Plugin has shares instead of installation settings, so this path
+   * returns 404 for one.
+   *
+   * Send a Plugin's installation-setting writes one at a time. If several writes for
+   * the same Plugin arrive at the same time, the server handles them one after
+   * another and can answer some of them with `503` instead of applying them. That
+   * `503` carries `x-should-retry: true`, and the write is safe to repeat: wait a
+   * second or two, then send it again.
+   *
+   * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
+   *
+   * @throws {SandboxEgressRestrictedError}
+   *
+   * @example
+   * ```ts
+   * const pluginInstallationSetting =
+   *   await client.organization.plugins.installationSettings.update(
+   *     'target',
+   *     {
+   *       plugin_id: 'plugin_id',
+   *       installation_preference: 'required',
+   *     },
+   *   );
+   * ```
+   */
+  update(
+    target: string,
+    params: InstallationSettingUpdateParams,
+    options?: RequestOptions,
+  ): APIPromise<PluginInstallationSetting> {
+    const { plugin_id, ...body } = params;
+    return this._client.post(path`/v1/organizations/plugins/${plugin_id}/installation_settings/${target}`, {
+      body,
+      ...options,
+      __span: startAPICallSpan(
+        this._client,
+        'anthropic.organization.plugins.installation_settings.update',
+        options,
+        {
+          route: '/v1/organizations/plugins/{plugin_id}/installation_settings/{target}',
+          attributes: {
+            'anthropic.organization.plugin.id': plugin_id,
+            'anthropic.organization.plugin.installation_setting.id': target,
+          },
+        },
+      ),
+    });
+  }
+
+  /**
+   * List an organization-owned Plugin's installation settings, which say which
+   * members it is for, most recently created first.
+   *
+   * The list holds the Plugin's own organization-wide setting (absent while the
+   * Plugin inherits its marketplace's default) and each RBAC Group's own setting. A
+   * member-owned Plugin has shares instead, so this path returns 404 for one.
+   *
+   * **Accepted credentials:** an Admin API key with the `read:plugins` or
+   * `read:org_audit` scope, or a Compliance Access Key with the
+   * `read:compliance_org_data` scope.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const pluginInstallationSetting of client.organization.plugins.installationSettings.list(
+   *   'plugin_id',
+   * )) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(
+    pluginID: string,
+    query: InstallationSettingListParams | null | undefined = {},
+    options?: RequestOptions,
+  ): PagePromise<PluginInstallationSettingsPageCursor, PluginInstallationSetting> {
+    return this._client.getAPIList(
+      path`/v1/organizations/plugins/${pluginID}/installation_settings`,
+      PageCursor<PluginInstallationSetting>,
+      {
+        query,
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.plugins.installation_settings.list',
+          options,
+          {
+            route: '/v1/organizations/plugins/{plugin_id}/installation_settings',
+            queryParams: ['limit', 'organization_id', 'page', 'target_type'],
+            attributes: { 'anthropic.organization.plugin.id': pluginID },
+          },
+        ),
+      },
+    );
+  }
+
+  /**
+   * Remove an organization-owned Plugin's own installation setting for the whole
+   * organization or for one RBAC Group.
+   *
+   * Removing the `organization` target returns the Plugin to its marketplace's
+   * default installation setting and leaves the groups' settings in place. Removing
+   * a group's setting makes the group's members fall back to the Plugin's
+   * organization-wide setting or to the settings of their other groups.
+   *
+   * A target that holds no setting of its own returns 404 (a Plugin that already
+   * inherits its marketplace's default holds no `organization` setting), and so does
+   * a member-owned Plugin.
+   *
+   * A removal counts as one of the Plugin's installation-setting writes: send all of
+   * those writes one at a time. If several arrive for the same Plugin at the same
+   * time, the server handles them one after another and can answer some of them with
+   * `503` and `x-should-retry: true` instead of applying them; wait a second or two
+   * and send the removal again. A `404` on the repeat means the setting is already
+   * gone.
+   *
+   * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
+   *
+   * @throws {SandboxEgressRestrictedError}
+   *
+   * @example
+   * ```ts
+   * const deletedPluginInstallationSetting =
+   *   await client.organization.plugins.installationSettings.remove(
+   *     'target',
+   *     { plugin_id: 'plugin_id' },
+   *   );
+   * ```
+   */
+  remove(
+    target: string,
+    params: InstallationSettingRemoveParams,
+    options?: RequestOptions,
+  ): APIPromise<DeletedPluginInstallationSetting> {
+    const { plugin_id } = params;
+    return this._client.delete(path`/v1/organizations/plugins/${plugin_id}/installation_settings/${target}`, {
+      ...options,
+      __span: startAPICallSpan(
+        this._client,
+        'anthropic.organization.plugins.installation_settings.remove',
+        options,
+        {
+          route: '/v1/organizations/plugins/{plugin_id}/installation_settings/{target}',
+          attributes: {
+            'anthropic.organization.plugin.id': plugin_id,
+            'anthropic.organization.plugin.installation_setting.id': target,
+          },
+        },
+      ),
+    });
+  }
+}
+
+export type PluginInstallationSettingsPageCursor = PageCursor<PluginInstallationSetting>;
+
+/**
+ * Confirmation that one target's installation setting was removed, naming the
+ * Plugin and the target in place of an ID.
+ */
+export interface DeletedPluginInstallationSetting {
+  /**
+   * The Plugin's ID.
+   */
+  plugin_id: string;
+
+  /**
+   * Whose setting was removed.
+   */
+  target: PluginsAPI.PluginInstallationTarget;
+
+  /**
+   * Always `plugin_installation_setting_deleted`.
+   */
+  type: 'plugin_installation_setting_deleted';
+}
+
+/**
+ * The installation setting an organization-owned Plugin holds for one target. It
+ * has no ID of its own: it is addressed by the Plugin's ID and the target.
+ */
+export interface PluginInstallationSetting {
+  /**
+   * When the target was first given a setting for this Plugin.
+   */
+  created_at: string;
+
+  /**
+   * The setting the target holds for this Plugin. One of `required`, `auto_install`,
+   * `available`, `not_available`; a value this API does not yet name is returned as
+   * stored.
+   */
+  installation_preference: PluginsAPI.PluginInstallationPreference;
+
+  /**
+   * The Plugin's ID.
+   */
+  plugin_id: string;
+
+  /**
+   * Whose setting this is: `organization` (the Plugin's own organization-wide
+   * setting) or `rbac_group` (one RBAC Group's own setting).
+   */
+  target: PluginsAPI.PluginInstallationTarget;
+
+  /**
+   * Always `plugin_installation_setting`.
+   */
+  type: 'plugin_installation_setting';
+
+  /**
+   * When its setting last changed.
+   */
+  updated_at: string;
+}
+
+export interface InstallationSettingUpdateParams {
+  /**
+   * Path param: ID of the Plugin (prefixed `plugin_`).
+   */
+  plugin_id: string;
+
+  /**
+   * Body param: The installation setting the target is to hold for this Plugin: one
+   * of `required`, `auto_install`, `available`, `not_available`.
+   */
+  installation_preference: PluginsAPI.PluginInstallationPreference;
+}
+
+export interface InstallationSettingListParams extends PageCursorParams {
+  /**
+   * For a `read:org_audit` or `read:compliance_org_data` key created for all of a
+   * parent organization's linked organizations: a child organization of that parent
+   * to read instead of the organization the key was created in, given as the
+   * organization's UUID or its `org_`-prefixed ID. A value that is neither returns a
+   * 400; an organization that is not a child of the key's parent, or where the
+   * Plugins API is not available, returns a 404. Any other key may pass only its own
+   * organization's ID here; another organization returns a 404. A key with no
+   * organization of its own must always pass `organization_id`.
+   */
+  organization_id?: string | null;
+
+  /**
+   * Only settings for this kind of target: `organization` (the organization-wide
+   * setting) or `rbac_group` (an RBAC Group's).
+   */
+  target_type?: 'organization' | 'rbac_group' | null;
+}
+
+export interface InstallationSettingRemoveParams {
+  /**
+   * ID of the Plugin (prefixed `plugin_`).
+   */
+  plugin_id: string;
+}
+
+export declare namespace InstallationSettings {
+  export {
+    type DeletedPluginInstallationSetting as DeletedPluginInstallationSetting,
+    type PluginInstallationSetting as PluginInstallationSetting,
+    type PluginInstallationSettingsPageCursor as PluginInstallationSettingsPageCursor,
+    type InstallationSettingUpdateParams as InstallationSettingUpdateParams,
+    type InstallationSettingListParams as InstallationSettingListParams,
+    type InstallationSettingRemoveParams as InstallationSettingRemoveParams,
+  };
+}

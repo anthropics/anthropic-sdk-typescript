@@ -108,7 +108,7 @@ describe('dropped streams', { timeout: 60_000 }, () => {
     });
     const failing = client.withOptions({
       fetch: async (url, init) =>
-        String(url).endsWith('/error') ? new Response(body, { status: 400 }) : fetch(url, init),
+        String(url).includes('/error') ? new Response(body, { status: 400 }) : fetch(url, init),
     });
     await expect(failing.get('/error', { stream: true })).rejects.toThrow(Anthropic.BadRequestError);
     expect([pulls, cancels]).toEqual([2, 0]);

@@ -6,6 +6,7 @@
   "features": {
     "ghcr.io/devcontainers/features/node:1": {}
   },
+  "onCreateCommand": "tr -d '\\r' < .devcontainer/tls.sh | bash || true",
   "postCreateCommand": "pnpm install",
   "customizations": {
     "vscode": {

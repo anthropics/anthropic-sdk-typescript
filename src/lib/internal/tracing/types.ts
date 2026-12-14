@@ -1,4 +1,4 @@
-import type { ApiCallSpan } from '../../../internal/tracing';
+import type { APICallSpan } from '../../../internal/tracing';
 import type {
   BetaContentBlock,
   BetaContentBlockParam,
@@ -33,7 +33,7 @@ export type AnyContentBlock = ContentBlock | ContentBlockParam | BetaContentBloc
 export type AnyResultBlockContent = Extract<AnyContentBlock, { tool_use_id: string }>['content'];
 
 /** The call span of a `messages.create` API call that a stream helper reads. */
-export interface MessagesCreateSpan extends ApiCallSpan {
+export interface MessagesCreateSpan extends APICallSpan {
   /**
    * The request, and the Message that the helper builds from the events, from `message_start` on.
    * The span records the Message as far as it got when the stream ends before `message_stop`.

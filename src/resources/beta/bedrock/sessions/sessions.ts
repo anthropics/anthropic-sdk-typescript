@@ -62,7 +62,7 @@ import {
 } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class BedrockSessions extends APIResource {
@@ -96,7 +96,7 @@ export class BedrockSessions extends APIResource {
     };
     return this._client.post('/v1/sessions', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.create', options, {
         route: '/v1/sessions',
         createdIDAttribute: 'anthropic.session.id',
         request,
@@ -120,7 +120,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.retrieve', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -144,7 +144,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.update', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -173,7 +173,7 @@ export class BedrockSessions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.sessions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.sessions.list', options, {
           route: '/v1/sessions',
           queryParams: [
             'agent_id',
@@ -211,7 +211,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.delete', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -234,7 +234,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.archive', options, {
         route: '/v1/sessions/{session_id}/archive',
         attributes: { 'anthropic.session.id': sessionID },
       }),

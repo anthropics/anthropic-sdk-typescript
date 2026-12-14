@@ -5,7 +5,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Cases extends APIResource {
@@ -39,7 +39,7 @@ export class Cases extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.compliance.review.cases.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.compliance.review.cases.retrieve', options, {
         route: '/v1/compliance/review/cases/{case_id}',
         attributes: { 'anthropic.compliance.review.case.id': caseID },
       }),
@@ -83,7 +83,7 @@ export class Cases extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.compliance.review.cases.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.compliance.review.cases.list', options, {
         route: '/v1/compliance/review/cases',
         queryParams: [
           'created_at[gt]',
@@ -143,7 +143,7 @@ export class Cases extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.compliance.review.cases.respond', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.compliance.review.cases.respond', options, {
         route: '/v1/compliance/review/cases/{case_id}/respond',
         attributes: { 'anthropic.compliance.review.case.id': caseID },
       }),

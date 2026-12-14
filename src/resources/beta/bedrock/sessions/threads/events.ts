@@ -9,7 +9,7 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../c
 import { Stream } from '../../../../../core/streaming';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class BedrockEvents extends APIResource {
@@ -36,7 +36,7 @@ export class BedrockEvents extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.sessions.threads.events.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.sessions.threads.events.list', options, {
           route: '/v1/sessions/{session_id}/threads/{thread_id}/events',
           queryParams: ['limit', 'page'],
           attributes: { 'anthropic.session.id': session_id, 'anthropic.session.thread.id': threadID },
@@ -63,7 +63,7 @@ export class BedrockEvents extends APIResource {
       ]),
       stream: true,
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.threads.events.stream', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.threads.events.stream', options, {
         route: '/v1/sessions/{session_id}/threads/{thread_id}/stream',
         queryParams: ['event_deltas'],
         attributes: { 'anthropic.session.id': session_id, 'anthropic.session.thread.id': threadID },

@@ -1125,6 +1125,19 @@ export class BetaGCPProjectNotVerifiedError extends BadRequestError {
 }
 
 /**
+ * The model does not accept the name of an MCP server that the request names, in
+ * `mcp_servers` or in an `mcp_tool_use` block. Rename the server everywhere the
+ * request names it, then retry.
+ */
+export class BetaMCPServerNameInvalidError extends BadRequestError {
+  declare readonly errorCode: 'mcp_server_name_invalid';
+  declare readonly details: BetaMCPServerNameInvalidErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaMCPServerNameInvalidError';
+}
+
+/**
  * The beta that the endpoint requires is not enabled for the organization. The
  * message names the beta value.
  */
@@ -1171,18 +1184,6 @@ export class BetaStorageNotApprovedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaStorageNotApprovedError';
-}
-
-/**
- * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
- * or US-ASCII. Send the request with no charset, or with one of these.
- */
-export class BetaUnsupportedCharsetError extends BadRequestError {
-  declare readonly errorCode: 'unsupported_charset';
-  declare readonly details: BetaUnsupportedCharsetErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaUnsupportedCharsetError';
 }
 
 /**
@@ -1476,6 +1477,15 @@ export interface BetaIPNotInAllowedRangeErrorDetails {
 }
 
 /**
+ * The model does not accept the name of an MCP server that the request names, in
+ * `mcp_servers` or in an `mcp_tool_use` block. Rename the server everywhere the
+ * request names it, then retry.
+ */
+export interface BetaMCPServerNameInvalidErrorDetails {
+  error_code: 'mcp_server_name_invalid';
+}
+
+/**
  * A monetary amount in a specific currency.
  */
 export interface BetaMonetaryAmount {
@@ -1594,14 +1604,6 @@ export interface BetaStorageNotApprovedErrorDetails {
 }
 
 /**
- * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
- * or US-ASCII. Send the request with no charset, or with one of these.
- */
-export interface BetaUnsupportedCharsetErrorDetails {
-  error_code: 'unsupported_charset';
-}
-
-/**
  * @deprecated BetaError has been renamed to BetaErrorObject
  */
 export type BetaError = BetaErrorObject;
@@ -1657,11 +1659,11 @@ Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Beta.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
 Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
-Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
 Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
@@ -1706,11 +1708,11 @@ export declare namespace Beta {
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
-    BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
@@ -1732,6 +1734,7 @@ export declare namespace Beta {
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
     type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
+    type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
@@ -1743,7 +1746,6 @@ export declare namespace Beta {
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
-    type BetaUnsupportedCharsetErrorDetails as BetaUnsupportedCharsetErrorDetails,
     type BetaError as BetaError,
     type BetaAPIError as BetaAPIError,
     type BetaAuthenticationError as BetaAuthenticationError,

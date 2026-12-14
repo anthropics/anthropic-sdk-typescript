@@ -14,7 +14,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class TelemetryDestinations extends APIResource {
@@ -54,7 +54,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.create',
         options,
@@ -94,7 +94,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.retrieve',
         options,
@@ -146,7 +146,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.update',
         options,
@@ -190,7 +190,7 @@ export class TelemetryDestinations extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.telemetry_destinations.list',
           options,
@@ -235,7 +235,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.telemetry_destinations.delete',
         options,
@@ -278,7 +278,7 @@ export class TelemetryDestinations extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.telemetry_destinations.test', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.telemetry_destinations.test', options, {
         route: '/v1/organizations/telemetry_destinations/{destination_id}/test',
         attributes: { 'anthropic.organization.telemetry_destination.id': destinationID },
       }),
@@ -293,9 +293,15 @@ export type BetaTelemetryDestinationsPageCursor = PageCursor<BetaTelemetryDestin
  */
 export interface BetaDeletedTelemetryDestination {
   /**
-   * ID of the deleted destination (`tdst_...`).
+   * @deprecated Use `telemetry_destination_id` instead; `id` always has the same
+   * value.
    */
   id: string;
+
+  /**
+   * ID of the deleted destination (`tdst_...`).
+   */
+  telemetry_destination_id: string;
 
   type: 'telemetry_destination_deleted';
 }
@@ -402,41 +408,17 @@ export type BetaTelemetryDestinationContentMode = 'metadata_only' | 'content';
  */
 export interface BetaTelemetryDestinationDeliveryHealth {
   /**
-   * Deprecated: read `delivery_health.traces.last_error` instead.
-   *
-   * A message that describes the most recent failed delivery to the destination, or
-   * `null` if no delivery has failed yet.
-   *
-   * Examples are `temporary DNS failure`, `TLS failure`, `timeout`,
-   * `connection failure`, `invalid address`, `HTTP error (status 503)`, and
-   * `redirect (status 301)`. The message is `invalid address` both for a hostname
-   * that doesn't exist and for an address that isn't publicly routable. It never
-   * contains the endpoint's response body, a header value, a network address, or TLS
-   * details.
-   *
-   * `last_error` and `last_error_at` always change together. A later successful
-   * delivery doesn't clear them. If `last_success_at` is later than `last_error_at`,
-   * a delivery has succeeded since this failure.
-   *
-   * See the
-   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry/api#delivery-errors)
-   * to learn the likely cause of each error.
+   * @deprecated Read `delivery_health.traces.last_error` instead.
    */
   last_error: string | null;
 
   /**
-   * Deprecated: read `delivery_health.traces.last_error_at` instead.
-   *
-   * Time of the failure that `last_error` describes. Changes together with
-   * `last_error`. Null until a delivery first fails.
+   * @deprecated Read `delivery_health.traces.last_error_at` instead.
    */
   last_error_at: string | null;
 
   /**
-   * Deprecated: read `delivery_health.traces.last_success_at` instead.
-   *
-   * Time of the most recent successful delivery to the destination, or `null` if no
-   * delivery has succeeded yet.
+   * @deprecated Read `delivery_health.traces.last_success_at` instead.
    */
   last_success_at: string | null;
 
@@ -896,7 +878,7 @@ export interface TelemetryDestinationCreateParams {
    * Body param: The settings for the traces that the destination receives. If you
    * leave it out, every setting takes its default.
    */
-  traces?: BetaTelemetryDestinationTracesParams;
+  traces?: BetaTelemetryDestinationTracesParams | null;
 
   /**
    * Header param: This endpoint is in beta: requests must send

@@ -7,7 +7,7 @@ import { MODEL_NONSTREAMING_TOKENS } from '../../../internal/constants';
 import { DEPRECATED_MODELS, MODELS_TO_WARN_WITH_THINKING_ENABLED } from '../../../internal/data';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import {
   messagesCreateSpanSettings,
   recordMessagesCreateRequest,
@@ -89,6 +89,7 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
    * @throws {InferenceGeoRequiredError}
+   * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaDownloadFailedError}
    * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
@@ -180,7 +181,7 @@ export class Messages extends APIResource {
     // A client whose spans are disabled computes nothing for one, and returns its request as it is.
     const call =
       this._client._tracer &&
-      startApiCallSpan(
+      startAPICallSpan(
         this._client,
         'anthropic.messages.create',
         options,
@@ -207,10 +208,10 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.beta.messages.parse({
-   *   model: 'claude-3-5-sonnet-20241022',
+   *   model: 'claude-sonnet-5-5',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
-   *   output_format: zodOutputFormat(z.object({ answer: z.number() }), 'math'),
+   *   output_format: zodOutputFormat(z.object({ answer: z.number() })),
    * });
    *
    * console.log(message.parsed_output?.answer); // 4
@@ -261,6 +262,7 @@ export class Messages extends APIResource {
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {DocumentTextLimitExceededError}
+   * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
@@ -305,7 +307,7 @@ export class Messages extends APIResource {
     };
     return this._client.post('/v1/messages/count_tokens', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.messages.count_tokens', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.count_tokens', options, {
         route: '/v1/messages/count_tokens',
         request,
       }),
@@ -7445,13 +7447,13 @@ export type BetaThinkingConfigParam =
 
 export interface BetaThinkingDelta {
   /**
-   * Per-frame increment of a coarse, running estimate of the tokens this thinking
-   * block has produced so far. Present whenever the
-   * `thinking-token-count-2026-05-13` beta is set; `null` unless `thinking.display`
-   * resolves to `"omitted"` and a count is due this frame. Sum the increments across
-   * `thinking_delta` frames on this block for a progress indicator. Each increment
-   * is a non-negative multiple of a fixed quantum and the cadence is rate-limited,
-   * so this is a deliberately lossy display hint, not a billable count;
+   * Estimated number of thinking tokens generated since the previous count in this
+   * response. Sum the values across the response's `thinking_delta` events for a
+   * progress indicator. Present whenever the `thinking-token-count-2026-05-13` beta
+   * is set; `null` unless thinking text is being withheld (for example, when
+   * `thinking.display` is `"omitted"`) and a count is due. Each count is a
+   * non-negative multiple of a fixed quantum and the cadence is rate-limited, so
+   * this is a deliberately lossy display hint, not a billable count;
    * `usage.output_tokens` remains authoritative.
    */
   estimated_tokens: number | null;

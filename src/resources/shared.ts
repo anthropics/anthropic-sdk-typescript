@@ -17,12 +17,12 @@ import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
 import * as BetaOrganizationAPI from './beta/organization/organization';
 import * as OrganizationUsersAPI from './beta/organization/users';
 import * as EligibilityListsAPI from './beta/user-profiles/eligibility-lists';
+import * as PluginsAPI from './organization/plugins/plugins';
 import * as RBACGroupsAPI from './organization/rbac-groups/rbac-groups';
 import * as WorkspacesAPI from './organization/workspaces/workspaces';
 import * as ClaudeTagAPI from './beta/organization/claude-tag/claude-tag';
 import * as ConnectorRequestsAPI from './beta/organization/connector-requests/connector-requests';
 import * as ConnectorsAPI from './beta/organization/connectors/connectors';
-import * as PluginsAPI from './beta/organization/plugins/plugins';
 import * as OrganizationRBACGroupsAPI from './beta/organization/rbac-groups/rbac-groups';
 import * as SpendLimitsAPI from './beta/organization/spend-limits/spend-limits';
 import * as OrganizationWorkspacesAPI from './beta/organization/workspaces/workspaces';
@@ -30,6 +30,7 @@ import * as ProjectTagKeysAPI from './beta/organization/apps/project-tag-keys/pr
 import * as ManagedSettingsAPI from './beta/organization/claude-code/managed-settings/managed-settings';
 import {
   BadRequestError,
+  ConflictError,
   ContentTooLargeError,
   PaymentRequiredError,
   PermissionDeniedError,
@@ -183,6 +184,18 @@ export class RequestJSONValuesLimitExceededError extends BadRequestError {
 }
 
 /**
+ * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
+ * or US-ASCII. Send the request with no charset, or with one of these.
+ */
+export class UnsupportedCharsetError extends BadRequestError {
+  declare readonly errorCode: 'unsupported_charset';
+  declare readonly details: UnsupportedCharsetErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'UnsupportedCharsetError';
+}
+
+/**
  * The request's Workspace has Human Review turned off, and this operation is not
  * available there. Use a Workspace with Human Review on.
  */
@@ -246,6 +259,18 @@ export class SandboxEgressRestrictedError extends PermissionDeniedError {
 
   /** @internal */
   static override readonly _errorName: string = 'SandboxEgressRestrictedError';
+}
+
+/**
+ * One of the Plugin's skills has the name of an organization skill that this API
+ * does not list. `skill_name` is that name.
+ */
+export class SkillNameTakenError extends ConflictError {
+  declare readonly errorCode: 'skill_name_taken';
+  declare readonly details: SkillNameTakenErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'SkillNameTakenError';
 }
 
 /**
@@ -514,6 +539,13 @@ export type ErrorDetails =
   | OrganizationTypeNotSupportedErrorDetails
   | ParentOrganizationRequiredErrorDetails
   | OrganizationAPI.RBACRoleNotFoundErrorDetails
+  | UnsupportedCharsetErrorDetails
+  | PluginsAPI.PluginNameTakenErrorDetails
+  | SkillNameTakenErrorDetails
+  | PluginsAPI.RegistrationPendingErrorDetails
+  | PluginsAPI.ScanFailedErrorDetails
+  | PluginsAPI.ScanPendingErrorDetails
+  | BetaAPI.BetaMCPServerNameInvalidErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails
@@ -571,12 +603,6 @@ export type ErrorDetails =
   | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
   | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails
-  | BetaAPI.BetaUnsupportedCharsetErrorDetails
-  | PluginsAPI.BetaPluginNameTakenErrorDetails
-  | PluginsAPI.BetaSkillNameTakenErrorDetails
-  | PluginsAPI.BetaRegistrationPendingErrorDetails
-  | PluginsAPI.BetaScanFailedErrorDetails
-  | PluginsAPI.BetaScanPendingErrorDetails
   | ConnectorsAPI.BetaTooManyConnectorsErrorDetails
   | ConnectorRequestsAPI.BetaTooManyConnectorRequestsErrorDetails
   | ConnectorsAPI.BetaConnectorPreviouslyRemovedErrorDetails
@@ -620,7 +646,8 @@ export type ErrorDetails =
   | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
-  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails;
+  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails
+  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject
@@ -854,12 +881,30 @@ export interface SandboxEgressRestrictedErrorDetails {
 }
 
 /**
+ * One of the Plugin's skills has the name of an organization skill that this API
+ * does not list. `skill_name` is that name.
+ */
+export interface SkillNameTakenErrorDetails {
+  error_code: 'skill_name_taken';
+
+  skill_name: string;
+}
+
+/**
  * This workspace's storage isn't ready. Try again in a minute. If it still isn't
  * ready after 10 minutes, check its status under Storage destinations in the
  * Claude Console, then contact your Anthropic account team.
  */
 export interface StorageNotReadyErrorDetails {
   error_code: 'storage_not_ready';
+}
+
+/**
+ * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
+ * or US-ASCII. Send the request with no charset, or with one of these.
+ */
+export interface UnsupportedCharsetErrorDetails {
+  error_code: 'unsupported_charset';
 }
 
 /**

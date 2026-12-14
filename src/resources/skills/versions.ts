@@ -4,7 +4,7 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagin
 import { type Uploadable } from '../../core/uploads';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import { multipartFormRequestOptions } from '../../internal/uploads';
 import { path } from '../../internal/utils/path';
 
@@ -16,6 +16,7 @@ export class Versions extends APIResource {
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
    * @throws {OrganizationOnHoldError}
+   * @throws {StorageQuotaExceededError}
    * @throws {CMEKContextUnavailableError}
    *
    * @example
@@ -38,7 +39,7 @@ export class Versions extends APIResource {
             { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
             options?.headers,
           ]),
-          __span: startApiCallSpan(this._client, 'anthropic.skills.versions.create', options, {
+          __span: startAPICallSpan(this._client, 'anthropic.skills.versions.create', options, {
             route: '/v1/skills/{skill_id}/versions',
             attributes: { 'anthropic.skill.id': skillID },
             createdIDAttribute: 'anthropic.skill.version.id',
@@ -76,7 +77,7 @@ export class Versions extends APIResource {
         { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
         options?.headers,
       ]),
-      __span: startApiCallSpan(this._client, 'anthropic.skills.versions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.skills.versions.retrieve', options, {
         route: '/v1/skills/{skill_id}/versions/{version}',
         attributes: { 'anthropic.skill.id': skill_id, 'anthropic.skill.version.id': version },
       }),
@@ -112,7 +113,7 @@ export class Versions extends APIResource {
         { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
         options?.headers,
       ]),
-      __span: startApiCallSpan(this._client, 'anthropic.skills.versions.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.skills.versions.list', options, {
         route: '/v1/skills/{skill_id}/versions',
         queryParams: ['limit', 'page'],
         attributes: { 'anthropic.skill.id': skillID },
@@ -146,7 +147,7 @@ export class Versions extends APIResource {
         { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
         options?.headers,
       ]),
-      __span: startApiCallSpan(this._client, 'anthropic.skills.versions.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.skills.versions.delete', options, {
         route: '/v1/skills/{skill_id}/versions/{version}',
         attributes: { 'anthropic.skill.id': skill_id, 'anthropic.skill.version.id': version },
       }),
@@ -158,10 +159,14 @@ export type SkillVersionsPageCursor = PageCursor<SkillVersion>;
 
 export interface DeletedSkillVersion {
   /**
-   * Unique identifier for this Skill Version. The id addresses the version in paths
-   * and pins it in references.
+   * @deprecated Use `skill_version_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the deleted Skill Version.
+   */
+  skill_version_id: string;
 
   /**
    * Deleted object type.

@@ -4,7 +4,7 @@ import * as MessagesAPI from '../../messages/messages';
 import { APIPromise } from '../../../../core/api-promise';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Items extends APIResource {
@@ -50,7 +50,7 @@ export class Items extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.compliance.review.items.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.compliance.review.items.retrieve', options, {
         route: '/v1/compliance/review/items/{item_id}',
         attributes: { 'anthropic.compliance.review.item.id': itemID },
       }),

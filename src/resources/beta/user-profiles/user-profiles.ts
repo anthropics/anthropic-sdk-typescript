@@ -27,7 +27,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -67,7 +67,7 @@ export class UserProfiles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.create', options, {
         route: '/v1/user_profiles',
         createdIDAttribute: 'anthropic.user_profile.id',
       }),
@@ -105,7 +105,7 @@ export class UserProfiles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.retrieve', options, {
         route: '/v1/user_profiles/{user_profile_id}',
         attributes: { 'anthropic.user_profile.id': userProfileID },
       }),
@@ -146,7 +146,7 @@ export class UserProfiles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.update', options, {
         route: '/v1/user_profiles/{user_profile_id}',
         attributes: { 'anthropic.user_profile.id': userProfileID },
       }),
@@ -184,7 +184,7 @@ export class UserProfiles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.list', options, {
         route: '/v1/user_profiles',
         queryParams: ['enforcement_status', 'limit', 'order', 'order_by', 'page'],
       }),
@@ -222,7 +222,7 @@ export class UserProfiles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.delete', options, {
         route: '/v1/user_profiles/{user_profile_id}',
         attributes: { 'anthropic.user_profile.id': userProfileID },
       }),
@@ -262,7 +262,7 @@ export class UserProfiles extends APIResource {
       ]),
       __qualifiers: { beta: 'true' },
       __sensitiveProperties: [['url']],
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.create_enrollment_url', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.create_enrollment_url', options, {
         route: '/v1/user_profiles/{user_profile_id}/enrollment_url',
         attributes: { 'anthropic.user_profile.id': userProfileID },
       }),

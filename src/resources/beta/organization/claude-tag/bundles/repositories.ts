@@ -3,15 +3,14 @@ import * as BetaAPI from '../../../beta';
 import { APIPromise } from '../../../../../core/api-promise';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Repositories extends APIResource {
   /**
-   * Get the GitHub repositories a Bundle grants Claude read and write access to, by
-   * their current names. Read-only access, access to a personal account's
-   * repositories, and access that Claude's GitHub App cannot use now are not
-   * returned.
+   * Get the GitHub repositories a Bundle grants Claude write access or read-only
+   * access to, by their current names. Access to a personal account's repositories
+   * and access that Claude's GitHub App cannot use now are not returned.
    *
    * @throws {BetaAPIKeyScopeMissingError}
    * @throws {BetaClaudeTagWritesNotEnabledError}
@@ -39,7 +38,7 @@ export class Repositories extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.bundles.repositories.retrieve',
         options,
@@ -52,13 +51,14 @@ export class Repositories extends APIResource {
   }
 
   /**
-   * Replace the GitHub repositories a Bundle grants Claude read and write access to.
-   * `repositories` left out changes nothing, and null or an empty list clears them.
-   * An entry the Bundle does not hold must be available to the organization. Access
-   * that a read does not return is left as it is, except that adding `owner/*`
-   * removes access to a repository that Claude's GitHub App no longer reaches in
-   * that GitHub organization. The later of two updates wins. Some Bundles are
-   * managed in claude.ai, and an update of one returns 400.
+   * Replace the GitHub repositories a Bundle grants Claude write access or read-only
+   * access to. A list left out is unchanged, and null or an empty list clears it. To
+   * move a repository from one list to the other, send both lists. An entry the list
+   * does not hold must be available to the organization. Access that a read does not
+   * return is left as it is, except that adding `owner/*` removes access to a
+   * repository that Claude's GitHub App no longer reaches in that GitHub
+   * organization. The later of two updates wins. Some Bundles are managed in
+   * claude.ai, and an update of one returns 400.
    *
    * @throws {BetaBundleAttachmentNotSupportedError}
    * @throws {BetaBundleOnCallError}
@@ -68,6 +68,7 @@ export class Repositories extends APIResource {
    * @throws {BetaRepositoryNotAvailableError}
    * @throws {BetaRepositoryReadOnlyError}
    * @throws {BetaRepositoryRenamedError}
+   * @throws {BetaRepositoryWritableError}
    * @throws {BetaAPIKeyScopeMissingError}
    * @throws {BetaClaudeTagWritesNotEnabledError}
    * @throws {BetaComplianceConfigurationRestrictedError}
@@ -80,7 +81,10 @@ export class Repositories extends APIResource {
    * const betaClaudeTagBundleRepositories =
    *   await client.beta.organization.claudeTag.bundles.repositories.update(
    *     'capp_011CZkZjLP1cWxj5EtMmdgbq',
-   *     { repositories: ['acme/api', 'acme-labs/*'] },
+   *     {
+   *       read_only_repositories: ['acme/docs'],
+   *       repositories: ['acme/api', 'acme-labs/*'],
+   *     },
    *   );
    * ```
    */
@@ -98,7 +102,7 @@ export class Repositories extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.bundles.repositories.update',
         options,
@@ -112,7 +116,8 @@ export class Repositories extends APIResource {
 }
 
 /**
- * The GitHub repositories a Bundle grants Claude read and write access to.
+ * The GitHub repositories a Bundle grants Claude write access or read-only access
+ * to.
  */
 export interface BetaClaudeTagBundleRepositories {
   /**
@@ -121,10 +126,16 @@ export interface BetaClaudeTagBundleRepositories {
   bundle_id: string;
 
   /**
-   * Entries of the form `owner/repo`, or `owner/*` for every repository Claude's
-   * GitHub App reaches in that GitHub organization, with `host/` in front on a
-   * GitHub Enterprise host. Each is spelled as GitHub spells it now, and the list is
-   * sorted by code point after lowercasing.
+   * The repositories with read-only access, spelled and sorted like `repositories`.
+   * A repository with write access is only in `repositories`.
+   */
+  read_only_repositories: Array<string>;
+
+  /**
+   * The repositories with write access. Entries of the form `owner/repo`, or
+   * `owner/*` for every repository Claude's GitHub App reaches in that GitHub
+   * organization, with `host/` in front on a GitHub Enterprise host. Each is spelled
+   * as GitHub spells it now, and the list is sorted by code point after lowercasing.
    */
   repositories: Array<string>;
 
@@ -140,6 +151,14 @@ export interface RepositoryRetrieveParams {
 }
 
 export interface RepositoryUpdateParams {
+  /**
+   * Body param: The whole list of repositories with read-only access. Each entry the
+   * update adds has the form `owner/repo`. Order and letter case are ignored. At
+   * most 1,000 distinct entries when the update adds one. Null or an empty list
+   * clears it.
+   */
+  read_only_repositories?: Array<string> | null;
+
   /**
    * Body param: The whole list, in the forms a read returns. Order and letter case
    * are ignored. At most 1,000 distinct entries when the update adds one. Null or an
