@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.3.0...bedrock-sdk-v1.3.1) (2026-12-14)
+
+### Chores
+
+* **internal:** tidy tests and tool configs
+
 ## [1.3.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.1...bedrock-sdk-v1.3.0) (2026-12-09)
 
 ### Features
