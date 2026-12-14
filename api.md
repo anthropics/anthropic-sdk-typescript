@@ -39,7 +39,9 @@ Types:
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">RequestJSONValuesLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">SkillNameTakenErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">StorageNotReadyErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">UnsupportedCharsetErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">AuthenticationError</a></code>
 - <code><a href="./src/resources/shared.ts">InvalidRequestError</a></code>
@@ -61,11 +63,13 @@ Types:
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingInvalidError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyEncodingUnsupportedError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestJSONValuesLimitExceededError</a></code>
+- <code><a href="./src/resources/shared.ts">UnsupportedCharsetError</a></code>
 - <code><a href="./src/resources/shared.ts">WorkspaceHumanReviewDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedBillingRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedError</a></code>
+- <code><a href="./src/resources/shared.ts">SkillNameTakenError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingError</a></code>
 - <code><a href="./src/resources/shared.ts">ContractSpendLimitReachedError</a></code>
 - <code><a href="./src/resources/shared.ts">EnforcedSpendLimitReachedError</a></code>
@@ -1219,6 +1223,100 @@ Methods:
 
 - <code title="get /v1/organizations/rbac_roles/{rbac_role_id}/permissions">client.organization.rbacRoles.permissions.<a href="./src/resources/organization/rbac-roles/permissions.ts">list</a>(rbacRoleID, { ...params }) -> RBACRolePermissionsPageCursor</code>
 
+## Plugins
+
+Types:
+
+- <code><a href="./src/resources/organization/plugins/plugins.ts">DeletedPlugin</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">Plugin</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginActor</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginAPIActor</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginComponent</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginContentScan</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginInstallationPreference</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginInstallationTarget</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginNameTakenErrorDetails</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginOwner</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginOwnerOrganization</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginOwnerType</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginOwnerUser</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginReach</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginShareTarget</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginTargetOrganization</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginTargetOrganizationMember</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginTargetRBACGroup</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginUserActor</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">RegistrationPendingErrorDetails</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">ScanFailedErrorDetails</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">ScanPendingErrorDetails</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">ScanFailedError</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">PluginNameTakenError</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">ScanPendingError</a></code>
+- <code><a href="./src/resources/organization/plugins/plugins.ts">RegistrationPendingError</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/plugins">client.organization.plugins.<a href="./src/resources/organization/plugins/plugins.ts">create</a>({ ...params }) -> Plugin</code>
+- <code title="get /v1/organizations/plugins/{plugin_id}">client.organization.plugins.<a href="./src/resources/organization/plugins/plugins.ts">retrieve</a>(pluginID, { ...params }) -> Plugin</code>
+- <code title="post /v1/organizations/plugins/{plugin_id}">client.organization.plugins.<a href="./src/resources/organization/plugins/plugins.ts">update</a>(pluginID, { ...params }) -> Plugin</code>
+- <code title="get /v1/organizations/plugins">client.organization.plugins.<a href="./src/resources/organization/plugins/plugins.ts">list</a>({ ...params }) -> PluginsPageCursor</code>
+- <code title="delete /v1/organizations/plugins/{plugin_id}">client.organization.plugins.<a href="./src/resources/organization/plugins/plugins.ts">delete</a>(pluginID) -> DeletedPlugin</code>
+
+### Versions
+
+Types:
+
+- <code><a href="./src/resources/organization/plugins/versions.ts">PluginVersion</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/plugins/{plugin_id}/versions">client.organization.plugins.versions.<a href="./src/resources/organization/plugins/versions.ts">create</a>(pluginID, { ...params }) -> PluginVersion</code>
+- <code title="get /v1/organizations/plugins/{plugin_id}/versions/{version}">client.organization.plugins.versions.<a href="./src/resources/organization/plugins/versions.ts">retrieve</a>(version, { ...params }) -> PluginVersion</code>
+- <code title="get /v1/organizations/plugins/{plugin_id}/versions">client.organization.plugins.versions.<a href="./src/resources/organization/plugins/versions.ts">list</a>(pluginID, { ...params }) -> PluginVersionsPageCursor</code>
+- <code title="get /v1/organizations/plugins/{plugin_id}/versions/{version}/content">client.organization.plugins.versions.<a href="./src/resources/organization/plugins/versions.ts">download</a>(version, { ...params }) -> Response</code>
+
+### InstallationSettings
+
+Types:
+
+- <code><a href="./src/resources/organization/plugins/installation-settings.ts">DeletedPluginInstallationSetting</a></code>
+- <code><a href="./src/resources/organization/plugins/installation-settings.ts">PluginInstallationSetting</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/plugins/{plugin_id}/installation_settings/{target}">client.organization.plugins.installationSettings.<a href="./src/resources/organization/plugins/installation-settings.ts">update</a>(target, { ...params }) -> PluginInstallationSetting</code>
+- <code title="get /v1/organizations/plugins/{plugin_id}/installation_settings">client.organization.plugins.installationSettings.<a href="./src/resources/organization/plugins/installation-settings.ts">list</a>(pluginID, { ...params }) -> PluginInstallationSettingsPageCursor</code>
+- <code title="delete /v1/organizations/plugins/{plugin_id}/installation_settings/{target}">client.organization.plugins.installationSettings.<a href="./src/resources/organization/plugins/installation-settings.ts">remove</a>(target, { ...params }) -> DeletedPluginInstallationSetting</code>
+
+### Shares
+
+Types:
+
+- <code><a href="./src/resources/organization/plugins/shares.ts">PluginShare</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/plugins/{plugin_id}/shares">client.organization.plugins.shares.<a href="./src/resources/organization/plugins/shares.ts">list</a>(pluginID, { ...params }) -> PluginSharesPageCursor</code>
+
+## PluginMarketplaces
+
+Types:
+
+- <code><a href="./src/resources/organization/plugin-marketplaces.ts">PluginMarketplace</a></code>
+- <code><a href="./src/resources/organization/plugin-marketplaces.ts">PluginMarketplaceSource</a></code>
+- <code><a href="./src/resources/organization/plugin-marketplaces.ts">PluginMarketplaceValidationPluginErrorObject</a></code>
+- <code><a href="./src/resources/organization/plugin-marketplaces.ts">PluginMarketplaceValidationPluginWarning</a></code>
+- <code><a href="./src/resources/organization/plugin-marketplaces.ts">PluginMarketplaceValidationPluginWarnings</a></code>
+- <code><a href="./src/resources/organization/plugin-marketplaces.ts">PluginMarketplaceValidationReport</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/plugin_marketplaces/{marketplace_id}">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">retrieve</a>(marketplaceID, { ...params }) -> PluginMarketplace</code>
+- <code title="post /v1/organizations/plugin_marketplaces/{marketplace_id}">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">update</a>(marketplaceID, { ...params }) -> PluginMarketplace</code>
+- <code title="get /v1/organizations/plugin_marketplaces">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">list</a>({ ...params }) -> PluginMarketplacesPageCursor</code>
+- <code title="post /v1/organizations/plugin_marketplaces/validate_archive">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">validateArchive</a>({ ...params }) -> PluginMarketplaceValidationReport</code>
+- <code title="post /v1/organizations/plugin_marketplaces/validate_repository">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">validateRepository</a>({ ...params }) -> PluginMarketplaceValidationReport</code>
+
 # Beta
 
 Types:
@@ -1252,7 +1350,6 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedErrorDetails</a></code>
-- <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaAPIError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaAuthenticationError</a></code>
@@ -1274,7 +1371,6 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRegionNotSupportedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
-- <code><a href="./src/resources/beta/beta.ts">BetaUnsupportedCharsetError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
@@ -3627,25 +3723,22 @@ Types:
 
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaDeletedPlugin</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPlugin</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginActor</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginAPIActor</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginComponent</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginContentScan</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginNameTakenErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginInstallationPreference</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginInstallationTarget</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginOwner</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginOwnerOrganization</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginOwnerType</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginOwnerUser</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginReach</a></code>
+- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginShareTarget</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginTargetOrganization</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginTargetOrganizationMember</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginTargetRBACGroup</a></code>
 - <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginUserActor</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaRegistrationPendingErrorDetails</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaScanFailedErrorDetails</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaScanPendingErrorDetails</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaSkillNameTakenErrorDetails</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaScanFailedError</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaPluginNameTakenError</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaScanPendingError</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaSkillNameTakenError</a></code>
-- <code><a href="./src/resources/beta/organization/plugins/plugins.ts">BetaRegistrationPendingError</a></code>
 
 Methods:
 
@@ -3677,9 +3770,9 @@ Types:
 
 Methods:
 
+- <code title="post /v1/organizations/plugins/{plugin_id}/installation_settings/{target}">client.beta.organization.plugins.installationSettings.<a href="./src/resources/beta/organization/plugins/installation-settings.ts">update</a>(target, { ...params }) -> BetaPluginInstallationSetting</code>
 - <code title="get /v1/organizations/plugins/{plugin_id}/installation_settings">client.beta.organization.plugins.installationSettings.<a href="./src/resources/beta/organization/plugins/installation-settings.ts">list</a>(pluginID, { ...params }) -> BetaPluginInstallationSettingsPageCursor</code>
 - <code title="delete /v1/organizations/plugins/{plugin_id}/installation_settings/{target}">client.beta.organization.plugins.installationSettings.<a href="./src/resources/beta/organization/plugins/installation-settings.ts">remove</a>(target, { ...params }) -> BetaDeletedPluginInstallationSetting</code>
-- <code title="post /v1/organizations/plugins/{plugin_id}/installation_settings/{target}">client.beta.organization.plugins.installationSettings.<a href="./src/resources/beta/organization/plugins/installation-settings.ts">set</a>(target, { ...params }) -> BetaPluginInstallationSetting</code>
 
 #### Shares
 
@@ -3696,6 +3789,7 @@ Methods:
 Types:
 
 - <code><a href="./src/resources/beta/organization/plugin-marketplaces.ts">BetaPluginMarketplace</a></code>
+- <code><a href="./src/resources/beta/organization/plugin-marketplaces.ts">BetaPluginMarketplaceSource</a></code>
 - <code><a href="./src/resources/beta/organization/plugin-marketplaces.ts">BetaPluginMarketplaceValidationPluginErrorObject</a></code>
 - <code><a href="./src/resources/beta/organization/plugin-marketplaces.ts">BetaPluginMarketplaceValidationPluginWarning</a></code>
 - <code><a href="./src/resources/beta/organization/plugin-marketplaces.ts">BetaPluginMarketplaceValidationPluginWarnings</a></code>

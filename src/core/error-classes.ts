@@ -23,7 +23,9 @@ import {
   RequestBodyTooLargeAfterDecodingError,
   RequestJSONValuesLimitExceededError,
   SandboxEgressRestrictedError,
+  SkillNameTakenError,
   StorageNotReadyError,
+  UnsupportedCharsetError,
   WorkspaceHumanReviewDisabledError,
 } from '../resources/shared';
 import {
@@ -42,7 +44,6 @@ import {
   BetaRequestBodyTimeoutError,
   BetaStorageInUseError,
   BetaStorageNotApprovedError,
-  BetaUnsupportedCharsetError,
 } from '../resources/beta/beta';
 import {
   AvailableToolsLimitExceededError,
@@ -162,6 +163,12 @@ import {
   BetaEligibilityListNotFoundError,
 } from '../resources/beta/user-profiles/eligibility-lists';
 import {
+  PluginNameTakenError,
+  RegistrationPendingError,
+  ScanFailedError,
+  ScanPendingError,
+} from '../resources/organization/plugins/plugins';
+import {
   RBACGroupGrantsOwnerAccessError,
   RBACGroupOwnerAccessUnconfirmedError,
 } from '../resources/organization/rbac-groups/rbac-groups';
@@ -204,13 +211,6 @@ import {
   BetaConnectorUnavailableError,
   BetaTooManyConnectorsError,
 } from '../resources/beta/organization/connectors/connectors';
-import {
-  BetaPluginNameTakenError,
-  BetaRegistrationPendingError,
-  BetaScanFailedError,
-  BetaScanPendingError,
-  BetaSkillNameTakenError,
-} from '../resources/beta/organization/plugins/plugins';
 import { BetaRBACGroupNotFoundError } from '../resources/beta/organization/rbac-groups/rbac-groups';
 import { BetaSpendLimitsAdminAPIWritesNotEnabledError } from '../resources/beta/organization/spend-limits/spend-limits';
 import {
@@ -328,7 +328,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 request_body_encoding_unsupported', RequestBodyEncodingUnsupportedError],
   ['400 request_body_timeout', BetaRequestBodyTimeoutError],
   ['400 request_json_values_limit_exceeded', RequestJSONValuesLimitExceededError],
-  ['400 scan_failed', BetaScanFailedError],
+  ['400 scan_failed', ScanFailedError],
   ['400 settings_document_limit_exceeded', BetaSettingsDocumentLimitExceededError],
   ['400 settings_history_limit_exceeded', BetaSettingsHistoryLimitExceededError],
   ['400 slack_channel_set_up_settings_refused', BetaSlackChannelSetUpSettingsRefusedError],
@@ -357,7 +357,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 tool_reference_unresolved', ToolReferenceUnresolvedError],
   ['400 transcripts_storage_required', BetaTranscriptsStorageRequiredError],
   ['400 unknown_tag_key', BetaUnknownTagKeyError],
-  ['400 unsupported_charset', BetaUnsupportedCharsetError],
+  ['400 unsupported_charset', UnsupportedCharsetError],
   ['400 unsupported_region', BetaUnsupportedRegionError],
   ['400 user_profile_cleared', UserProfileClearedError],
   ['400 user_profile_not_found', UserProfileNotFoundError],
@@ -401,9 +401,9 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['409 gcp_project_controlled_by_another_organization', BetaGCPProjectControlledByAnotherOrganizationError],
   ['409 ip_allowlist_busy', BetaIPAllowlistBusyError],
   ['409 ip_allowlist_version_mismatch', BetaIPAllowlistVersionMismatchError],
-  ['409 plugin_name_taken', BetaPluginNameTakenError],
-  ['409 scan_pending', BetaScanPendingError],
-  ['409 skill_name_taken', BetaSkillNameTakenError],
+  ['409 plugin_name_taken', PluginNameTakenError],
+  ['409 scan_pending', ScanPendingError],
+  ['409 skill_name_taken', SkillNameTakenError],
   ['409 skill_read_blocked_undecryptable', SkillReadBlockedUndecryptableError],
   ['409 slack_channel_set_up_settings_conflict', BetaSlackChannelSetUpSettingsConflictError],
   ['409 storage_already_registered', BetaStorageAlreadyRegisteredError],
@@ -422,7 +422,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['503 change_outcome_unknown', ChangeOutcomeUnknownError],
   ['503 cmek_context_unavailable', CMEKContextUnavailableError],
   ['503 cmek_key_unreachable', CMEKKeyUnreachableError],
-  ['503 registration_pending', BetaRegistrationPendingError],
+  ['503 registration_pending', RegistrationPendingError],
   ['503 storage_not_ready', StorageNotReadyError],
   ['503 workspace_created_incomplete', WorkspaceCreatedIncompleteError],
   ['529 compaction_unavailable', CompactionUnavailableError],

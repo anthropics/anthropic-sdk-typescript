@@ -35,19 +35,18 @@ export class Versions extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
-   * @throws {BetaUnsupportedCharsetError}
+   * @throws {UnsupportedCharsetError}
    * @throws {SandboxEgressRestrictedError}
-   * @throws {BetaSkillNameTakenError}
-   * @throws {BetaRegistrationPendingError}
+   * @throws {SkillNameTakenError}
+   * @throws {RegistrationPendingError}
    *
    * @example
    * ```ts
@@ -71,7 +70,7 @@ export class Versions extends APIResource {
           body,
           ...options,
           headers: buildHeaders([
-            { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+            { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
             options?.headers,
           ]),
           __qualifiers: { beta: 'true' },
@@ -93,12 +92,11 @@ export class Versions extends APIResource {
    * `read:org_audit` scope, or a Compliance Access Key with the
    * `read:compliance_org_data` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -119,7 +117,7 @@ export class Versions extends APIResource {
       query,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
@@ -144,12 +142,11 @@ export class Versions extends APIResource {
    * `read:org_audit` scope, or a Compliance Access Key with the
    * `read:compliance_org_data` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -174,7 +171,7 @@ export class Versions extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
@@ -213,12 +210,11 @@ export class Versions extends APIResource {
    * files are served whether or not the download is recorded. Downloads of
    * organization-owned plugins are not recorded.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
@@ -243,8 +239,8 @@ export class Versions extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString(),
           Accept: 'application/binary',
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
         },
         options?.headers,
       ]),
@@ -288,7 +284,7 @@ export interface BetaPluginVersion {
   /**
    * Who uploaded this version; null when not recorded.
    */
-  created_by: PluginsAPI.BetaPluginUserActor | PluginsAPI.BetaPluginAPIActor | null;
+  created_by: PluginsAPI.BetaPluginActor | null;
 
   /**
    * The manifest's description; null when it declares none. The value can be longer
@@ -325,7 +321,7 @@ export interface BetaPluginVersion {
    * How far the version reaches: `remote`, `privileged`, `contained`, or `null`, as
    * defined on the Plugin's `reach`.
    */
-  reach: 'contained' | 'privileged' | 'remote' | null;
+  reach: PluginsAPI.BetaPluginReach | null;
 
   /**
    * As supplied with the upload; null when none were supplied.
@@ -356,8 +352,7 @@ export interface VersionCreateParams {
   release_notes?: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -381,8 +376,7 @@ export interface VersionRetrieveParams {
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -401,8 +395,7 @@ export interface VersionListParams extends PageCursorParams {
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -426,8 +419,7 @@ export interface VersionDownloadParams {
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }

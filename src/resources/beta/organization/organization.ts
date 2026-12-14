@@ -153,6 +153,7 @@ import {
 import * as PluginMarketplacesAPI from './plugin-marketplaces';
 import {
   BetaPluginMarketplace,
+  BetaPluginMarketplaceSource,
   BetaPluginMarketplaceValidationPluginError,
   BetaPluginMarketplaceValidationPluginErrorObject,
   BetaPluginMarketplaceValidationPluginWarning,
@@ -415,25 +416,22 @@ import {
   BetaDeletedPlugin,
   BetaPlugin,
   BetaPluginAPIActor,
+  BetaPluginActor,
   BetaPluginComponent,
   BetaPluginContentScan,
-  BetaPluginNameTakenError,
-  BetaPluginNameTakenErrorDetails,
+  BetaPluginInstallationPreference,
+  BetaPluginInstallationTarget,
+  BetaPluginOwner,
   BetaPluginOwnerOrganization,
+  BetaPluginOwnerType,
   BetaPluginOwnerUser,
+  BetaPluginReach,
+  BetaPluginShareTarget,
   BetaPluginTargetOrganization,
   BetaPluginTargetOrganizationMember,
   BetaPluginTargetRBACGroup,
   BetaPluginUserActor,
   BetaPluginsPageCursor,
-  BetaRegistrationPendingError,
-  BetaRegistrationPendingErrorDetails,
-  BetaScanFailedError,
-  BetaScanFailedErrorDetails,
-  BetaScanPendingError,
-  BetaScanPendingErrorDetails,
-  BetaSkillNameTakenError,
-  BetaSkillNameTakenErrorDetails,
   PluginCreateParams,
   PluginDeleteParams,
   PluginListParams,
@@ -906,11 +904,6 @@ Organization.RBACGroups = RBACGroups;
 Organization.BetaRBACGroupNotFoundError = BetaRBACGroupNotFoundError;
 Organization.RBACRoles = RBACRoles;
 Organization.Plugins = Plugins;
-Organization.BetaScanFailedError = BetaScanFailedError;
-Organization.BetaPluginNameTakenError = BetaPluginNameTakenError;
-Organization.BetaScanPendingError = BetaScanPendingError;
-Organization.BetaSkillNameTakenError = BetaSkillNameTakenError;
-Organization.BetaRegistrationPendingError = BetaRegistrationPendingError;
 Organization.PluginMarketplaces = PluginMarketplaces;
 Organization.Connectors = Connectors;
 Organization.BetaConnectorPreviouslyRemovedError = BetaConnectorPreviouslyRemovedError;
@@ -1331,27 +1324,24 @@ export declare namespace Organization {
 
   export {
     Plugins as Plugins,
-    BetaScanFailedError as BetaScanFailedError,
-    BetaPluginNameTakenError as BetaPluginNameTakenError,
-    BetaScanPendingError as BetaScanPendingError,
-    BetaSkillNameTakenError as BetaSkillNameTakenError,
-    BetaRegistrationPendingError as BetaRegistrationPendingError,
     type BetaDeletedPlugin as BetaDeletedPlugin,
     type BetaPlugin as BetaPlugin,
+    type BetaPluginActor as BetaPluginActor,
     type BetaPluginAPIActor as BetaPluginAPIActor,
     type BetaPluginComponent as BetaPluginComponent,
     type BetaPluginContentScan as BetaPluginContentScan,
-    type BetaPluginNameTakenErrorDetails as BetaPluginNameTakenErrorDetails,
+    type BetaPluginInstallationPreference as BetaPluginInstallationPreference,
+    type BetaPluginInstallationTarget as BetaPluginInstallationTarget,
+    type BetaPluginOwner as BetaPluginOwner,
     type BetaPluginOwnerOrganization as BetaPluginOwnerOrganization,
+    type BetaPluginOwnerType as BetaPluginOwnerType,
     type BetaPluginOwnerUser as BetaPluginOwnerUser,
+    type BetaPluginReach as BetaPluginReach,
+    type BetaPluginShareTarget as BetaPluginShareTarget,
     type BetaPluginTargetOrganization as BetaPluginTargetOrganization,
     type BetaPluginTargetOrganizationMember as BetaPluginTargetOrganizationMember,
     type BetaPluginTargetRBACGroup as BetaPluginTargetRBACGroup,
     type BetaPluginUserActor as BetaPluginUserActor,
-    type BetaRegistrationPendingErrorDetails as BetaRegistrationPendingErrorDetails,
-    type BetaScanFailedErrorDetails as BetaScanFailedErrorDetails,
-    type BetaScanPendingErrorDetails as BetaScanPendingErrorDetails,
-    type BetaSkillNameTakenErrorDetails as BetaSkillNameTakenErrorDetails,
     type BetaPluginsPageCursor as BetaPluginsPageCursor,
     type PluginCreateParams as PluginCreateParams,
     type PluginRetrieveParams as PluginRetrieveParams,
@@ -1363,6 +1353,7 @@ export declare namespace Organization {
   export {
     PluginMarketplaces as PluginMarketplaces,
     type BetaPluginMarketplace as BetaPluginMarketplace,
+    type BetaPluginMarketplaceSource as BetaPluginMarketplaceSource,
     type BetaPluginMarketplaceValidationPluginErrorObject as BetaPluginMarketplaceValidationPluginErrorObject,
     type BetaPluginMarketplaceValidationPluginWarning as BetaPluginMarketplaceValidationPluginWarning,
     type BetaPluginMarketplaceValidationPluginWarnings as BetaPluginMarketplaceValidationPluginWarnings,

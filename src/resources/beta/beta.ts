@@ -1187,18 +1187,6 @@ export class BetaStorageNotApprovedError extends BadRequestError {
 }
 
 /**
- * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
- * or US-ASCII. Send the request with no charset, or with one of these.
- */
-export class BetaUnsupportedCharsetError extends BadRequestError {
-  declare readonly errorCode: 'unsupported_charset';
-  declare readonly details: BetaUnsupportedCharsetErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaUnsupportedCharsetError';
-}
-
-/**
  * The organization's IP allowlist is enforced, and the request came from an
  * address outside it or from an unknown address.
  */
@@ -1616,14 +1604,6 @@ export interface BetaStorageNotApprovedErrorDetails {
 }
 
 /**
- * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
- * or US-ASCII. Send the request with no charset, or with one of these.
- */
-export interface BetaUnsupportedCharsetErrorDetails {
-  error_code: 'unsupported_charset';
-}
-
-/**
  * @deprecated BetaError has been renamed to BetaErrorObject
  */
 export type BetaError = BetaErrorObject;
@@ -1684,7 +1664,6 @@ Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaE
 Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
-Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
 Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
@@ -1734,7 +1713,6 @@ export declare namespace Beta {
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
-    BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
@@ -1768,7 +1746,6 @@ export declare namespace Beta {
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
-    type BetaUnsupportedCharsetErrorDetails as BetaUnsupportedCharsetErrorDetails,
     type BetaError as BetaError,
     type BetaAPIError as BetaAPIError,
     type BetaAuthenticationError as BetaAuthenticationError,

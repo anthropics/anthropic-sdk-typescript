@@ -21,12 +21,11 @@ export class Shares extends APIResource {
    * `read:org_audit` scope, or a Compliance Access Key with the
    * `read:compliance_org_data` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -51,7 +50,7 @@ export class Shares extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
@@ -88,10 +87,7 @@ export interface BetaPluginShare {
    * Who the Plugin is shared with: `organization` (every member), `rbac_group` (one
    * RBAC Group), or `organization_member` (one member).
    */
-  target:
-    | PluginsAPI.BetaPluginTargetOrganization
-    | PluginsAPI.BetaPluginTargetRBACGroup
-    | PluginsAPI.BetaPluginTargetOrganizationMember;
+  target: PluginsAPI.BetaPluginShareTarget;
 
   /**
    * Always `plugin_share`.
@@ -119,8 +115,7 @@ export interface ShareListParams extends PageCursorParams {
   target_type?: 'organization' | 'organization_member' | 'rbac_group' | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
