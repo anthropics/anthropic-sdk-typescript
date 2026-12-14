@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.2.0...google-cloud-sdk-v1.2.1) (2026-12-14)
+
+### Chores
+
+* **internal:** tidy tests and tool configs
+
 ## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.5...google-cloud-sdk-v1.2.0) (2026-12-09)
 
 ### Features
