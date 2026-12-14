@@ -122,6 +122,9 @@ function endMessagesCreateSpanWhenStreamEnds(
               if (event.delta.stop_reason != null) {
                 message['stop_reason'] = event.delta.stop_reason;
               }
+              if (event.delta.stop_details != null) {
+                message['stop_details'] = event.delta.stop_details;
+              }
               sawMessageDelta = true;
             }
             break;
@@ -193,13 +196,14 @@ function endMessagesCreateSpanWhenStreamEnds(
  */
 export const FINAL_FROM_MESSAGE_DELTA: ReadonlyArray<readonly string[]> = [
   ['stop_reason'],
+  ['stop_details'],
   ['usage', 'output_tokens'],
   ['usage', 'output_tokens_details'],
 ];
 
 /**
  * The totals in the usage of `message_delta`, besides `output_tokens`, that replace those of
- * `message_start`. Of the rest of the event, the span records the stop reason alone.
+ * `message_start`. Of the rest of the event, the span records the stop reason and its details.
  */
 export const TOTALS_IN_MESSAGE_DELTA = [
   'input_tokens',
