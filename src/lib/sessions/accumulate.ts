@@ -41,6 +41,9 @@ export function accumulateManagedAgentsEvent(
   switch (event.type) {
     case 'event_start': {
       if (event.event.type === 'agent.message') {
+        if (accumulated?.id === event.event.id && accumulated.processed_at) {
+          return accumulated;
+        }
         return { id: event.event.id, type: 'agent.message', content: [], processed_at: '' };
       }
 
