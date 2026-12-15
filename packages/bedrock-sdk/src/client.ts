@@ -3,7 +3,7 @@ import * as Resources from '@anthropic-ai/sdk/resources/index';
 import { Bedrock } from '@anthropic-ai/sdk/resources/beta/bedrock/bedrock';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { VERSION as PACKAGE_VERSION } from './version';
-import { AwsCredentialIdentityProvider } from '@smithy/types';
+import { AwsCredentialIdentity, AwsCredentialIdentityProvider } from '@smithy/types';
 import { toBase64 } from '@smithy/util-base64';
 import { getAuthHeaders } from './core/auth';
 import * as Errors from './core/error';
@@ -22,6 +22,7 @@ import type { NullableHeaders } from './internal/headers';
 import { buildHeaders } from './internal/headers';
 import { path } from './internal/utils/path';
 import { loggerFor } from './internal/utils/log';
+import { TemporaryCredentialsCache } from './internal/utils/temporary-credentials';
 
 export { BaseAnthropic } from '@anthropic-ai/sdk/client';
 
@@ -57,7 +58,12 @@ export type ClientOptions = Omit<CoreClientOptions, 'apiKey' | 'authToken'> & {
   awsSessionToken?: string | null | undefined;
   skipAuth?: boolean;
 
-  /** Custom provider chain resolver for AWS credentials. Useful for non-Node environments, like edge workers, where the default credential provider chain may not work. */
+  /**
+   * Custom provider chain resolver for AWS credentials. Useful for non-Node environments, like edge workers, where the default credential provider chain may not work.
+   *
+   * Called for every request, and the client doesn't cache what it returns. Without it,
+   * temporary credentials are reused until five minutes before they expire, or until a 401 or 403.
+   */
   providerChainResolver?: (() => Promise<AwsCredentialIdentityProvider>) | null;
 };
 
@@ -101,6 +107,8 @@ export class AnthropicBedrock extends BaseAnthropic {
   awsSessionToken: string | null;
   skipAuth: boolean = false;
   providerChainResolver: (() => Promise<AwsCredentialIdentityProvider>) | null;
+
+  #credentialsCache = new TemporaryCredentialsCache<AwsCredentialIdentity>();
 
   constructor(opts: ClientOptions & BothStaticCreds);
   constructor(opts?: ClientOptions & NoStaticCreds);
@@ -206,7 +214,7 @@ export class AnthropicBedrock extends BaseAnthropic {
       options.awsSecretKey != null ||
       options.awsSessionToken != null ||
       options.providerChainResolver != null;
-    return super.withOptions({
+    const client = super.withOptions({
       awsRegion: this.awsRegion,
       ...(replacesAWSCredentials ?
         {}
@@ -218,6 +226,8 @@ export class AnthropicBedrock extends BaseAnthropic {
         }),
       ...options,
     });
+    client.#credentialsCache = this.#credentialsCache;
+    return client;
   }
 
   override async buildRequest(
@@ -259,6 +269,9 @@ export class AnthropicBedrock extends BaseAnthropic {
     return [
       async (request, next, ctx) => {
         const response = await next(await this.#adaptRequest(request, ctx.options));
+        if (response.status === 401 || response.status === 403) {
+          this.#credentialsCache.invalidate();
+        }
         return isCountTokensRequest(request, ctx.options) ?
             fromCountTokensResponse(response)
           : this.#adaptResponse(response);
@@ -359,6 +372,7 @@ export class AnthropicBedrock extends BaseAnthropic {
         fetchOptions: this.fetchOptions,
         providerChainResolver: this.providerChainResolver,
         logger: loggerFor(this),
+        credentialsCache: this.#credentialsCache,
       });
       // Signed headers take precedence: the signature must match what goes
       // over the wire, so it can't be overridden by other header sources.
