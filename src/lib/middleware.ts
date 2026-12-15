@@ -14,6 +14,7 @@ import type {
   BetaFallbackCreditTokenParam,
   BetaFallbackMessageIterationUsage,
   BetaFallbackParam,
+  BetaIterationsUsage,
   BetaMessage,
   BetaMessageDeltaUsage,
   BetaMessageIterationUsage,
@@ -474,12 +475,10 @@ async function* splicedEvents(
   // ride on the surfaced refusal delta (none for A: its start reached the client).
   let refusalInputTransformations = a.refused.inputTransformations;
 
-  // One `message` entry per refused hop, in order — A first. Failed hops are
-  // skipped (no usage came back); the serving hop is appended as
-  // `fallback_message` when its message_delta arrives.
-  const iterations: BetaMessageIterationUsage[] = [
-    toIterationUsage('message', a.model ?? '', a.refused.usage),
-  ];
+  // The entries of each refused hop, in order — A first. Failed hops are
+  // skipped (no usage came back); the serving hop's are appended when its
+  // message_delta arrives.
+  const iterations = hopIterations('message', a.model ?? '', a.refused.usage);
 
   for (let hop = firstHop; hop < fallbacks.length; hop++) {
     const entry = fallbacks[hop]!;
@@ -582,7 +581,7 @@ async function* splicedEvents(
           container: null,
           stop_details: stopDetails,
         },
-        usage: (lastUsage ?? {}) as BetaMessageDeltaUsage,
+        usage: { ...lastUsage, iterations },
         ...(refusalInputTransformations !== undefined && {
           input_transformations: refusalInputTransformations,
         }),
@@ -610,11 +609,34 @@ async function* splicedEvents(
     refusalInputTransformations = b.refused.inputTransformations;
     base = continuation;
     partial = b.refused.hasPrefillClaim ? toPrefillBlocks(b.blocks) : [];
-    iterations.push(toIterationUsage('message', model, b.refused.usage));
+    iterations.push(...hopIterations('message', model, b.refused.usage));
     lastUsage = b.refused.usage;
     fromModel = model;
     nextIndex = b.nextIndex;
   }
+}
+
+/** A hop's `usage.iterations`. Its last message gets `type`, and is built from `usage` if it reports none. */
+function hopIterations(
+  type: 'message' | 'fallback_message',
+  model: string,
+  usage: BetaMessageDeltaUsage,
+): BetaIterationsUsage {
+  const entries: BetaIterationsUsage = (usage.iterations ?? []).map((entry) =>
+    entry.type === 'message' || entry.type === 'fallback_message' ?
+      { ...entry, type: 'message', model: entry.model ?? model }
+    : entry,
+  );
+  const last = entries.filter((entry): entry is BetaMessageIterationUsage => entry.type === 'message').pop();
+  if (last) {
+    return entries.map((entry) => (entry === last ? { ...last, type, model: last.model ?? model } : entry));
+  }
+  // If the hop only compacted, the counts from its message_start are the compaction's.
+  const own = entries.length > 0 ? null : usage;
+  if (type === 'message') {
+    return [...entries, toIterationUsage('message', model, own)];
+  }
+  return [...entries, toIterationUsage('fallback_message', model, own)];
 }
 
 /** The outcome of consuming one hop's stream. */
@@ -667,7 +689,7 @@ async function* consumeHop(args: {
   hasNext: boolean;
   onError: (error: BetaRefusalFallbackError) => void;
   /** Splice context for fallback hops; null for stream A. */
-  splice: { iterations: BetaMessageIterationUsage[]; model: string } | null;
+  splice: { iterations: BetaIterationsUsage; model: string } | null;
 }): AsyncGenerator<Uint8Array, HopOutcome> {
   const { response, controller, indexBase, hasNext, onError, splice } = args;
   const tracker = new BlockTracker(indexBase);
@@ -749,17 +771,12 @@ async function* consumeHop(args: {
           }
         }
         if (splice) {
-          // Terminal hop. Replace iterations, don't append: this hop's own
-          // message_delta self-reports a single `{type:"message",
-          // model:undefined}` iteration (a fresh non-fallback request counts
-          // itself as one message hop). Server-side `fallbacks` relabels the
-          // whole chain instead — refused hops as `message`, the serving hop
-          // as `fallback_message` — so spreading the self-report would
-          // prepend a spurious `message:undefined` entry.
+          // Terminal hop. Its request doesn't know that it served a chain, so it reports neither the
+          // refused hops nor the `fallback_message` that server-side `fallbacks` would.
           const usage = backfill(p.usage, startUsage);
           usage.iterations = [
             ...splice.iterations,
-            toIterationUsage('fallback_message', splice.model, usage),
+            ...hopIterations('fallback_message', splice.model, usage),
           ];
           p.usage = usage;
           if (!('input_transformations' in p) && startInputTransformations !== undefined) {

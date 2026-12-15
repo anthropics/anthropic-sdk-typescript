@@ -232,6 +232,46 @@ describe('betaRefusalFallbackMiddleware (streaming) — shape-B continuation', (
     ]);
   });
 
+  const reporting = (stream: string, types: string[]) =>
+    sseResponse(
+      stream.replace(
+        /"iterations":\[.*\]/,
+        `"iterations":${JSON.stringify(types.map((type) => ({ type })))}`,
+      ),
+    );
+
+  test.each([
+    [['message'], ['message', 'message'], ['message', 'message', 'fallback_message']],
+    [['message'], ['compaction'], ['message', 'compaction', 'fallback_message']],
+    [['compaction', 'message'], ['message'], ['compaction', 'message', 'fallback_message']],
+    [['advisor_message', 'message'], ['message'], ['advisor_message', 'message', 'fallback_message']],
+  ])(
+    'usage.iterations keeps the entries of hops that report %j and %j',
+    async (refused, serving, expected) => {
+      const { events } = await runMiddleware({ fallbacks: FALLBACKS }, ORIGINAL_BODY, [
+        reporting(STREAM_A, refused),
+        reporting(STREAM_B, serving),
+      ]);
+
+      const { usage } = events.find((e) => e.data.type === 'message_delta')!.data;
+      expect(usage.iterations.map((i: any) => i.type)).toEqual(expected);
+    },
+  );
+
+  test('usage.iterations has every refused hop when the last fallback request fails', async () => {
+    const { events } = await runMiddleware(
+      { fallbacks: [{ model: FALLBACK_MODEL }, { model: SECOND_MODEL }], onError: vi.fn() },
+      ORIGINAL_BODY,
+      [sseResponse(STREAM_A), sseResponse(STREAM_A), new Error('connection reset')],
+    );
+
+    const { usage } = events.find((e) => e.data.type === 'message_delta')!.data;
+    expect(usage.iterations.map((i: any) => [i.type, i.model])).toEqual([
+      ['message', 'claude-fable-5'],
+      ['message', FALLBACK_MODEL],
+    ]);
+  });
+
   test('builds request B as a shape-B continuation', async () => {
     const { requests } = await runMiddleware({ fallbacks: FALLBACKS }, ORIGINAL_BODY, [
       sseResponse(STREAM_A),

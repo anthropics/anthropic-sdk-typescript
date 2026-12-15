@@ -447,6 +447,8 @@ export interface SpanAttributes {
   readonly response?: ReadonlyArray<
     readonly [attribute: string, path: readonly string[], type: AttributeType]
   >;
+  /** Attributes that are sums over a list in the parsed body of the response. */
+  readonly responseSums?: ResponseSums;
 }
 
 /**
@@ -468,20 +470,7 @@ export const SPAN_ATTRIBUTES: { readonly [spanName: string]: SpanAttributes } = 
     response: [
       ['gen_ai.response.id', ['id'], 'string'],
       ['gen_ai.response.model', ['model'], 'string'],
-      ['gen_ai.usage.cache_write.input_tokens', ['usage', 'cache_creation_input_tokens'], 'integer'],
-      ['gen_ai.usage.cache_read.input_tokens', ['usage', 'cache_read_input_tokens'], 'integer'],
-      [
-        'anthropic.usage.cache_creation.ephemeral_5m_input_tokens',
-        ['usage', 'cache_creation', 'ephemeral_5m_input_tokens'],
-        'integer',
-      ],
-      [
-        'anthropic.usage.cache_creation.ephemeral_1h_input_tokens',
-        ['usage', 'cache_creation', 'ephemeral_1h_input_tokens'],
-        'integer',
-      ],
       ['anthropic.response.service_tier', ['usage', 'service_tier'], 'string'],
-      ['gen_ai.usage.output_tokens', ['usage', 'output_tokens'], 'integer'],
       [
         'gen_ai.usage.reasoning.output_tokens',
         ['usage', 'output_tokens_details', 'thinking_tokens'],
@@ -490,6 +479,28 @@ export const SPAN_ATTRIBUTES: { readonly [spanName: string]: SpanAttributes } = 
       ['anthropic.message.stop_reason', ['stop_reason'], 'string'],
       ['anthropic.message.stop_details.category', ['stop_details', 'category'], 'string'],
     ],
+    responseSums: {
+      over: ['usage', 'iterations'],
+      types: ['message', 'fallback_message'],
+      otherwise: ['usage'],
+      attributes: [
+        [
+          'gen_ai.usage.input_tokens',
+          [['input_tokens'], ['cache_read_input_tokens'], ['cache_creation_input_tokens']],
+        ],
+        ['gen_ai.usage.output_tokens', [['output_tokens']]],
+        ['gen_ai.usage.cache_read.input_tokens', [['cache_read_input_tokens']]],
+        ['gen_ai.usage.cache_write.input_tokens', [['cache_creation_input_tokens']]],
+        [
+          'anthropic.usage.cache_creation.ephemeral_5m_input_tokens',
+          [['cache_creation', 'ephemeral_5m_input_tokens']],
+        ],
+        [
+          'anthropic.usage.cache_creation.ephemeral_1h_input_tokens',
+          [['cache_creation', 'ephemeral_1h_input_tokens']],
+        ],
+      ],
+    },
   },
   'anthropic.messages.count_tokens': {
     request: [['gen_ai.request.model', ['model'], 'string']],
@@ -558,6 +569,21 @@ export function setResponseAttributes(span: Span, name: string, data: unknown): 
       }
     } catch {}
   }
+  const sums = SPAN_ATTRIBUTES[name]?.responseSums;
+  if (!sums) {
+    return;
+  }
+  for (const [attribute, paths] of sums.attributes) {
+    try {
+      const counts = summedEntries(data, sums)
+        .flatMap((entry) => paths.map((path) => dig(entry, path)))
+        .filter((count): count is number => typeof count === 'number');
+      if (counts.length > 0) {
+        const total = counts.reduce((sum, count) => sum + count);
+        span.setAttribute(attribute, total);
+      }
+    } catch {}
+  }
 }
 
 /** The value at `path` under `data`, or `undefined` when a step of the path is not an object. */
@@ -605,6 +631,23 @@ function headerValue(value: string | null, type: AttributeType): AttributeValue 
     return undefined;
   }
   return typeof type === 'object' ? items : value;
+}
+
+interface ResponseSums {
+  /** The path of the list. */
+  readonly over: readonly string[];
+  /** An entry of the list counts when its `type` is one of these. */
+  readonly types: readonly string[];
+  /** The path of the object that counts when no entry does. */
+  readonly otherwise: readonly string[];
+  /** Each attribute with the paths, in an entry, of the numbers that it adds up. */
+  readonly attributes: ReadonlyArray<readonly [attribute: string, paths: ReadonlyArray<readonly string[]>]>;
+}
+
+function summedEntries(data: unknown, { over, types, otherwise }: ResponseSums): unknown[] {
+  const list = dig(data, over);
+  const entries = Array.isArray(list) ? list.filter((entry) => types.includes(entry?.type)) : [];
+  return entries.length > 0 ? entries : [dig(data, otherwise)];
 }
 
 /**

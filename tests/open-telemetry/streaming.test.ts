@@ -67,6 +67,7 @@ void _namesReadFromUsage;
 const KNOWN_AT_MESSAGE_START = [
   'id',
   'model',
+  'usage.input_tokens',
   'usage.cache_creation_input_tokens',
   'usage.cache_read_input_tokens',
   'usage.cache_creation.ephemeral_5m_input_tokens',
@@ -76,9 +77,12 @@ const KNOWN_AT_MESSAGE_START = [
 
 describe('OpenTelemetry spans', () => {
   test('tripwire: each response path of messages.create is final from message_start or from message_delta', () => {
-    const paths = (SPAN_ATTRIBUTES['anthropic.messages.create']?.response ?? []).map(([, path]) =>
-      path.join('.'),
-    );
+    const { response = [], responseSums } = SPAN_ATTRIBUTES['anthropic.messages.create']!;
+    const { otherwise, attributes } = responseSums!;
+    const paths = [
+      ...response.map(([, path]) => path),
+      ...attributes.flatMap(([, summed]) => summed.map((path) => [...otherwise, ...path])),
+    ].map((path) => path.join('.'));
     const fromDelta = FINAL_FROM_MESSAGE_DELTA.map((path) => path.join('.'));
     const under = (path: string, parent: string) => path === parent || path.startsWith(parent + '.');
 
