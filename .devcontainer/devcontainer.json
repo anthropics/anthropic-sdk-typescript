@@ -4,7 +4,7 @@
   "name": "Development",
   "build": { "dockerfile": "Dockerfile" },
   "features": {
-    "ghcr.io/devcontainers/features/node:1": {}
+    "ghcr.io/devcontainers/features/node:1": { "pnpmVersion": "10.34.5" }
   },
   "onCreateCommand": "tr -d '\\r' < .devcontainer/tls.sh | bash || true",
   "postCreateCommand": "pnpm install",
