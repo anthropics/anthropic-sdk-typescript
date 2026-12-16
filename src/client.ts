@@ -2460,12 +2460,12 @@ Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
 Anthropic.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
-Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Anthropic.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
   BetaGCPProjectControlledByAnotherOrganizationError;
@@ -2475,7 +2475,6 @@ Anthropic.ClaudeCodeVersionTooOldError = ClaudeCodeVersionTooOldError;
 Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
 Anthropic.InferenceGeoRequiredError = InferenceGeoRequiredError;
-Anthropic.OrganizationMediaURLsDisabledError = OrganizationMediaURLsDisabledError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
 Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
@@ -2488,6 +2487,7 @@ Anthropic.WorkspaceHumanReviewDisabledError = WorkspaceHumanReviewDisabledError;
 Anthropic.LinkedOrganizationBillingUnavailableError = LinkedOrganizationBillingUnavailableError;
 Anthropic.LinkedOrganizationSpendLimitReachedError = LinkedOrganizationSpendLimitReachedError;
 Anthropic.LinkedBillingRequiredError = LinkedBillingRequiredError;
+Anthropic.OrganizationMediaURLsDisabledError = OrganizationMediaURLsDisabledError;
 Anthropic.SandboxEgressRestrictedError = SandboxEgressRestrictedError;
 Anthropic.SkillNameTakenError = SkillNameTakenError;
 Anthropic.RequestBodyTooLargeAfterDecodingError = RequestBodyTooLargeAfterDecodingError;
@@ -3119,12 +3119,12 @@ export declare namespace Anthropic {
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
     BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
-    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
@@ -3176,7 +3176,6 @@ export declare namespace Anthropic {
     CMEKKeyDisabledError as CMEKKeyDisabledError,
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
     InferenceGeoRequiredError as InferenceGeoRequiredError,
-    OrganizationMediaURLsDisabledError as OrganizationMediaURLsDisabledError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
     OrganizationURLFetchDisabledError as OrganizationURLFetchDisabledError,
@@ -3189,6 +3188,7 @@ export declare namespace Anthropic {
     LinkedOrganizationBillingUnavailableError as LinkedOrganizationBillingUnavailableError,
     LinkedOrganizationSpendLimitReachedError as LinkedOrganizationSpendLimitReachedError,
     LinkedBillingRequiredError as LinkedBillingRequiredError,
+    OrganizationMediaURLsDisabledError as OrganizationMediaURLsDisabledError,
     SandboxEgressRestrictedError as SandboxEgressRestrictedError,
     SkillNameTakenError as SkillNameTakenError,
     RequestBodyTooLargeAfterDecodingError as RequestBodyTooLargeAfterDecodingError,

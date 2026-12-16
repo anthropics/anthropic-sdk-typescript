@@ -100,18 +100,6 @@ export class InferenceGeoRequiredError extends BadRequestError {
 }
 
 /**
- * An admin of the organization has turned off URL sources in the Console, so the
- * request cannot give an image or document by URL.
- */
-export class OrganizationMediaURLsDisabledError extends BadRequestError {
-  declare readonly errorCode: 'organization_media_urls_disabled';
-  declare readonly details: OrganizationMediaURLsDisabledErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'OrganizationMediaURLsDisabledError';
-}
-
-/**
  * Anthropic has disabled the organization for trust and safety reasons. An
  * organization disabled for any other reason, such as billing, does not get this
  * code. `appeal_url`, when present, is where the organization can appeal.
@@ -258,6 +246,18 @@ export class LinkedBillingRequiredError extends PermissionDeniedError {
 
   /** @internal */
   static override readonly _errorName: string = 'LinkedBillingRequiredError';
+}
+
+/**
+ * An admin of the organization has turned off URL sources in the Console, so the
+ * request cannot give an image or document by URL.
+ */
+export class OrganizationMediaURLsDisabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'organization_media_urls_disabled';
+  declare readonly details: OrganizationMediaURLsDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'OrganizationMediaURLsDisabledError';
 }
 
 /**
@@ -488,7 +488,6 @@ export type ErrorDetails =
   | InferenceGeoRequiredErrorDetails
   | MessagesAPI.MediaDownloadFailedErrorDetails
   | MessagesAPI.MediaProcessingFailedErrorDetails
-  | OrganizationMediaURLsDisabledErrorDetails
   | OrganizationOnHoldErrorDetails
   | OrganizationURLFetchDisabledErrorDetails
   | RequestBodyEncodingInvalidErrorDetails
@@ -504,6 +503,7 @@ export type ErrorDetails =
   | LinkedOrganizationBillingUnavailableErrorDetails
   | LinkedOrganizationSpendLimitReachedErrorDetails
   | LinkedBillingRequiredErrorDetails
+  | OrganizationMediaURLsDisabledErrorDetails
   | UserProfilesAPI.UserProfileBillingNotAuthorizedErrorDetails
   | UserProfilesAPI.UserProfileNotBillableErrorDetails
   | MessagesAPI.ThreadNotFoundErrorDetails

@@ -57,7 +57,6 @@ Types:
 - <code><a href="./src/resources/shared.ts">CMEKKeyDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyNetworkBlockedError</a></code>
 - <code><a href="./src/resources/shared.ts">InferenceGeoRequiredError</a></code>
-- <code><a href="./src/resources/shared.ts">OrganizationMediaURLsDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledError</a></code>
@@ -70,6 +69,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedBillingRequiredError</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationMediaURLsDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedError</a></code>
 - <code><a href="./src/resources/shared.ts">SkillNameTakenError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingError</a></code>
@@ -1427,12 +1427,12 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyProviderMismatchError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaMCPServerNameInvalidError</a></code>
-- <code><a href="./src/resources/beta/beta.ts">BetaOrganizationMCPServersDisabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOrganizationNotEnrolledInBetaError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRegionNotSupportedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaOrganizationMCPServersDisabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>

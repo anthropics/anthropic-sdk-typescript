@@ -331,7 +331,6 @@ export class Messages extends APIResource {
    * @throws {InferenceGeoRequiredError}
    * @throws {MediaDownloadFailedError}
    * @throws {MediaProcessingFailedError}
-   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -347,6 +346,7 @@ export class Messages extends APIResource {
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
    * @throws {LinkedBillingRequiredError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -513,7 +513,6 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {DocumentTextLimitExceededError}
    * @throws {MediaProcessingFailedError}
-   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -521,6 +520,7 @@ export class Messages extends APIResource {
    * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}

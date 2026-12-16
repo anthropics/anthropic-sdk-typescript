@@ -1138,18 +1138,6 @@ export class BetaMCPServerNameInvalidError extends BadRequestError {
 }
 
 /**
- * An admin of the organization has turned off MCP servers in the Console, so the
- * request cannot use `mcp_servers`.
- */
-export class BetaOrganizationMCPServersDisabledError extends BadRequestError {
-  declare readonly errorCode: 'organization_mcp_servers_disabled';
-  declare readonly details: BetaOrganizationMCPServersDisabledErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaOrganizationMCPServersDisabledError';
-}
-
-/**
  * The beta that the endpoint requires is not enabled for the organization. The
  * message names the beta value.
  */
@@ -1208,6 +1196,18 @@ export class BetaIPNotInAllowedRangeError extends PermissionDeniedError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaIPNotInAllowedRangeError';
+}
+
+/**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export class BetaOrganizationMCPServersDisabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'organization_mcp_servers_disabled';
+  declare readonly details: BetaOrganizationMCPServersDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaOrganizationMCPServersDisabledError';
 }
 
 /**
@@ -1670,12 +1670,12 @@ Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
 Beta.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
-Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
@@ -1720,12 +1720,12 @@ export declare namespace Beta {
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
     BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
-    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,

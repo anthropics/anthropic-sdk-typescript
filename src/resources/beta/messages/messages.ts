@@ -92,8 +92,6 @@ export class Messages extends APIResource {
    * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaDownloadFailedError}
    * @throws {MediaProcessingFailedError}
-   * @throws {BetaOrganizationMCPServersDisabledError}
-   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -109,6 +107,8 @@ export class Messages extends APIResource {
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
    * @throws {LinkedBillingRequiredError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -266,8 +266,6 @@ export class Messages extends APIResource {
    * @throws {DocumentTextLimitExceededError}
    * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaProcessingFailedError}
-   * @throws {BetaOrganizationMCPServersDisabledError}
-   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -275,6 +273,8 @@ export class Messages extends APIResource {
    * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
