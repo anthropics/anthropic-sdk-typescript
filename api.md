@@ -1317,6 +1317,63 @@ Methods:
 - <code title="post /v1/organizations/plugin_marketplaces/validate_archive">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">validateArchive</a>({ ...params }) -> PluginMarketplaceValidationReport</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_repository">client.organization.pluginMarketplaces.<a href="./src/resources/organization/plugin-marketplaces.ts">validateRepository</a>({ ...params }) -> PluginMarketplaceValidationReport</code>
 
+## TelemetryDestinations
+
+Types:
+
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">DeletedTelemetryDestination</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestination</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationContentMode</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationDeliveryHealth</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationDisabledReason</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationDisabledReasonCaller</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationDisabledReasonInvalidAddress</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationDisabledReasonRedirect</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationDisabledReasonSustainedFailure</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationSignalDeliveryHealth</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationState</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationStateDisabled</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationStateDisabledParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationStateEnabled</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationStateEnabledParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationStateParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationTestFailure</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationTestResponse</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationTestResult</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationTestSuccess</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationTraces</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationTracesParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspaces</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesAll</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesAllParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesExclude</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesExcludeParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesInclude</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesIncludeParams</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">TelemetryDestinationWorkspacesParams</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/telemetry_destinations">client.organization.telemetryDestinations.<a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">create</a>({ ...params }) -> TelemetryDestination</code>
+- <code title="get /v1/organizations/telemetry_destinations/{destination_id}">client.organization.telemetryDestinations.<a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">retrieve</a>(destinationID) -> TelemetryDestination</code>
+- <code title="post /v1/organizations/telemetry_destinations/{destination_id}">client.organization.telemetryDestinations.<a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">update</a>(destinationID, { ...params }) -> TelemetryDestination</code>
+- <code title="get /v1/organizations/telemetry_destinations">client.organization.telemetryDestinations.<a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">list</a>({ ...params }) -> TelemetryDestinationsPageCursor</code>
+- <code title="delete /v1/organizations/telemetry_destinations/{destination_id}">client.organization.telemetryDestinations.<a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">delete</a>(destinationID) -> DeletedTelemetryDestination</code>
+- <code title="post /v1/organizations/telemetry_destinations/{destination_id}/test">client.organization.telemetryDestinations.<a href="./src/resources/organization/telemetry-destinations/telemetry-destinations.ts">test</a>(destinationID) -> TelemetryDestinationTestResponse</code>
+
+### Workspaces
+
+Types:
+
+- <code><a href="./src/resources/organization/telemetry-destinations/workspaces.ts">DeletedTelemetryDestinationWorkspace</a></code>
+- <code><a href="./src/resources/organization/telemetry-destinations/workspaces.ts">TelemetryDestinationWorkspace</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/telemetry_destinations/{destination_id}/workspaces">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">list</a>(destinationID, { ...params }) -> TelemetryDestinationWorkspacesPageCursor</code>
+- <code title="post /v1/organizations/telemetry_destinations/{destination_id}/workspaces/{workspace_id}">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">add</a>(workspaceID, { ...params }) -> TelemetryDestinationWorkspace</code>
+- <code title="delete /v1/organizations/telemetry_destinations/{destination_id}/workspaces/{workspace_id}">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">remove</a>(workspaceID, { ...params }) -> DeletedTelemetryDestinationWorkspace</code>
+
 # Beta
 
 Types:

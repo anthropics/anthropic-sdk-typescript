@@ -259,6 +259,44 @@ import {
   SpendLimits,
   SpendSummary,
 } from './spend-limits/spend-limits';
+import * as TelemetryDestinationsAPI from './telemetry-destinations/telemetry-destinations';
+import {
+  DeletedTelemetryDestination,
+  TelemetryDestination,
+  TelemetryDestinationContentMode,
+  TelemetryDestinationCreateParams,
+  TelemetryDestinationDeliveryHealth,
+  TelemetryDestinationDisabledReason,
+  TelemetryDestinationDisabledReasonCaller,
+  TelemetryDestinationDisabledReasonInvalidAddress,
+  TelemetryDestinationDisabledReasonRedirect,
+  TelemetryDestinationDisabledReasonSustainedFailure,
+  TelemetryDestinationListParams,
+  TelemetryDestinationSignalDeliveryHealth,
+  TelemetryDestinationState,
+  TelemetryDestinationStateDisabled,
+  TelemetryDestinationStateDisabledParams,
+  TelemetryDestinationStateEnabled,
+  TelemetryDestinationStateEnabledParams,
+  TelemetryDestinationStateParams,
+  TelemetryDestinationTestFailure,
+  TelemetryDestinationTestResponse,
+  TelemetryDestinationTestResult,
+  TelemetryDestinationTestSuccess,
+  TelemetryDestinationTraces,
+  TelemetryDestinationTracesParams,
+  TelemetryDestinationUpdateParams,
+  TelemetryDestinationWorkspaces,
+  TelemetryDestinationWorkspacesAll,
+  TelemetryDestinationWorkspacesAllParams,
+  TelemetryDestinationWorkspacesExclude,
+  TelemetryDestinationWorkspacesExcludeParams,
+  TelemetryDestinationWorkspacesInclude,
+  TelemetryDestinationWorkspacesIncludeParams,
+  TelemetryDestinationWorkspacesParams,
+  TelemetryDestinations,
+  TelemetryDestinationsPageCursor,
+} from './telemetry-destinations/telemetry-destinations';
 import * as WorkspacesAPI from './workspaces/workspaces';
 import {
   AllowedInferenceGeo,
@@ -387,6 +425,8 @@ export class Organization extends APIResource {
   pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
     this._client,
   );
+  telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
+    new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
 
   /**
    * Retrieve information about the organization associated with the authenticated
@@ -528,6 +568,7 @@ Organization.PluginNameTakenError = PluginNameTakenError;
 Organization.ScanPendingError = ScanPendingError;
 Organization.RegistrationPendingError = RegistrationPendingError;
 Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.TelemetryDestinations = TelemetryDestinations;
 
 export declare namespace Organization {
   export {
@@ -836,5 +877,43 @@ export declare namespace Organization {
     type PluginMarketplaceListParams as PluginMarketplaceListParams,
     type PluginMarketplaceValidateArchiveParams as PluginMarketplaceValidateArchiveParams,
     type PluginMarketplaceValidateRepositoryParams as PluginMarketplaceValidateRepositoryParams,
+  };
+
+  export {
+    TelemetryDestinations as TelemetryDestinations,
+    type DeletedTelemetryDestination as DeletedTelemetryDestination,
+    type TelemetryDestination as TelemetryDestination,
+    type TelemetryDestinationContentMode as TelemetryDestinationContentMode,
+    type TelemetryDestinationDeliveryHealth as TelemetryDestinationDeliveryHealth,
+    type TelemetryDestinationDisabledReason as TelemetryDestinationDisabledReason,
+    type TelemetryDestinationDisabledReasonCaller as TelemetryDestinationDisabledReasonCaller,
+    type TelemetryDestinationDisabledReasonInvalidAddress as TelemetryDestinationDisabledReasonInvalidAddress,
+    type TelemetryDestinationDisabledReasonRedirect as TelemetryDestinationDisabledReasonRedirect,
+    type TelemetryDestinationDisabledReasonSustainedFailure as TelemetryDestinationDisabledReasonSustainedFailure,
+    type TelemetryDestinationSignalDeliveryHealth as TelemetryDestinationSignalDeliveryHealth,
+    type TelemetryDestinationState as TelemetryDestinationState,
+    type TelemetryDestinationStateDisabled as TelemetryDestinationStateDisabled,
+    type TelemetryDestinationStateDisabledParams as TelemetryDestinationStateDisabledParams,
+    type TelemetryDestinationStateEnabled as TelemetryDestinationStateEnabled,
+    type TelemetryDestinationStateEnabledParams as TelemetryDestinationStateEnabledParams,
+    type TelemetryDestinationStateParams as TelemetryDestinationStateParams,
+    type TelemetryDestinationTestFailure as TelemetryDestinationTestFailure,
+    type TelemetryDestinationTestResponse as TelemetryDestinationTestResponse,
+    type TelemetryDestinationTestResult as TelemetryDestinationTestResult,
+    type TelemetryDestinationTestSuccess as TelemetryDestinationTestSuccess,
+    type TelemetryDestinationTraces as TelemetryDestinationTraces,
+    type TelemetryDestinationTracesParams as TelemetryDestinationTracesParams,
+    type TelemetryDestinationWorkspaces as TelemetryDestinationWorkspaces,
+    type TelemetryDestinationWorkspacesAll as TelemetryDestinationWorkspacesAll,
+    type TelemetryDestinationWorkspacesAllParams as TelemetryDestinationWorkspacesAllParams,
+    type TelemetryDestinationWorkspacesExclude as TelemetryDestinationWorkspacesExclude,
+    type TelemetryDestinationWorkspacesExcludeParams as TelemetryDestinationWorkspacesExcludeParams,
+    type TelemetryDestinationWorkspacesInclude as TelemetryDestinationWorkspacesInclude,
+    type TelemetryDestinationWorkspacesIncludeParams as TelemetryDestinationWorkspacesIncludeParams,
+    type TelemetryDestinationWorkspacesParams as TelemetryDestinationWorkspacesParams,
+    type TelemetryDestinationsPageCursor as TelemetryDestinationsPageCursor,
+    type TelemetryDestinationCreateParams as TelemetryDestinationCreateParams,
+    type TelemetryDestinationUpdateParams as TelemetryDestinationUpdateParams,
+    type TelemetryDestinationListParams as TelemetryDestinationListParams,
   };
 }
