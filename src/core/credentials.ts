@@ -286,8 +286,8 @@ export const loadCredentials = async (): Promise<AnthropicCredentials | null> =>
   let creds: AnthropicCredentials;
   try {
     creds = JSON.parse(raw);
-  } catch (err) {
-    throw new Error(`failed to parse credentials file ${credentialsPath}: ${err}`);
+  } catch {
+    throw new Error(`credentials file ${credentialsPath} is not valid JSON`);
   }
   if (creds.type && creds.type !== 'oauth_token') {
     throw new Error(
