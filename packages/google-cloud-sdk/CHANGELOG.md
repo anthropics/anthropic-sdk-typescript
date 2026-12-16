@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.2.1...google-cloud-sdk-v1.2.2) (2026-12-16)
+
+### Chores
+
+* **internal:** generate the clients for other platforms
+* **internal:** remove unused dev dependencies
+
 ## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.2.0...google-cloud-sdk-v1.2.1) (2026-12-14)
 
 ### Chores

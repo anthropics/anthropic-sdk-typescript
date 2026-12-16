@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.1...foundry-sdk-v1.2.2) (2026-12-16)
+
+### Chores
+
+* **internal:** generate the clients for other platforms
+* **internal:** remove unused dev dependencies
+
 ## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.0...foundry-sdk-v1.2.1) (2026-12-14)
 
 ### Chores
