@@ -644,14 +644,14 @@ export interface BetaManagedAgentsS3MountSkill {
 
 /**
  * An S3 folder that contains skills. It is mounted read-only at `mount_path` each
- * time the session's sandbox starts. S3 folders and files must be turned on for
- * your account (ask your AWS contact), or any request that names this entry fails
- * with a 400 error. The session's `environment_id` must name an AgentCore Runtime
- * on platform version V2, or an endpoint of one, and that runtime's image must be
+ * time the session's sandbox starts. If S3 folders and files are not turned on for
+ * your account, any request that names this entry fails with a 400 error: ask your
+ * AWS contact. The session's `environment_id` must name an AgentCore Runtime on
+ * platform version V2, or an endpoint of one, and that runtime's image must be
  * able to mount S3 folders (the Claude Managed Agents for Amazon Bedrock guide
  * shows how to build one). Otherwise the create-session request fails with a 400
  * error, or every start of the sandbox fails with `s3_mount_error`. The session's
- * agent must have the `read` tool enabled. The runtime's execution role must be
+ * agent must have the `read` tool enabled. The sandbox's execution role must be
  * able to list and read the folder. That role is not the one in
  * `execution_identity`.
  */
@@ -721,10 +721,9 @@ export type BetaManagedAgentsSandboxSkill = BetaManagedAgentsSandboxPathSkill | 
  * file, it is one skill. Otherwise, each direct subfolder that holds a `SKILL.md`
  * file is a skill. The model gets a list of the skills only if the session's agent
  * has the `bash` tool enabled. The service runs a fixed command in the sandbox to
- * make the list, and it never asks the client to confirm that command. If the
- * `bash` tool's permission policy is `auto`, the list can be missing. Only the
- * settings on the session's agent count, and they apply to every agent in that
- * agent's `multiagent` roster. The list can also be missing when the sandbox is
+ * make the list, and it never asks the client to confirm that command. Only the
+ * `bash` settings on the session's agent count, and they apply to every agent in
+ * that agent's `multiagent` roster. The list can be missing when the sandbox is
  * slow to start, or when those settings change to allow it only after the
  * session's first model request. Without the list of skills, the model gets only
  * the folder's path, and it must find the skills itself.
