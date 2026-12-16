@@ -6,11 +6,12 @@ import { APIRequest, BaseAnthropic, ClientOptions } from '@anthropic-ai/sdk/clie
 import * as Resources from '@anthropic-ai/sdk/resources/index';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { VERSION as PACKAGE_VERSION } from './version';
-import { AwsCredentialIdentityProvider } from '@smithy/types';
+import { AwsCredentialIdentity, AwsCredentialIdentityProvider } from '@smithy/types';
 import { getAuthHeaders } from './core/aws-auth';
 import type { Middleware } from './core/middleware';
 import { FinalRequestOptions } from './internal/request-options';
 import { loggerFor } from './internal/utils/log';
+import { TemporaryCredentialsCache } from './internal/utils/temporary-credentials';
 import {
   isObj,
   rejectUnsupportedCredentials,
@@ -84,6 +85,9 @@ export interface BedrockMantleClientOptions extends ClientOptions {
    * Custom provider chain resolver for AWS credentials.
    * Useful for non-Node environments, like edge workers, where the default
    * credential provider chain may not work.
+   *
+   * Called for every request, and the client doesn't cache what it returns. Without it,
+   * temporary credentials are reused until five minutes before they expire, or until a 401 or 403.
    */
   providerChainResolver?: (() => Promise<AwsCredentialIdentityProvider>) | null;
 
@@ -125,6 +129,7 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
   skipAuth: boolean = false;
 
   private _useSigV4: boolean;
+  #credentialsCache = new TemporaryCredentialsCache<AwsCredentialIdentity>();
 
   /**
    * API Client for interfacing with the Anthropic Bedrock Mantle API.
@@ -234,7 +239,7 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
       options.awsSessionToken != null ||
       options.awsProfile != null ||
       options.providerChainResolver != null;
-    return super.withOptions({
+    const client = super.withOptions({
       awsRegion: this.awsRegion,
       skipAuth: this.skipAuth,
       ...(replacesAWSCredentials ?
@@ -248,6 +253,8 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
         }),
       ...options,
     });
+    client.#credentialsCache = this.#credentialsCache;
+    return client;
   }
 
   protected override async authHeaders(opts: FinalRequestOptions): Promise<NullableHeaders | undefined> {
@@ -280,8 +287,15 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
 
   protected override backendMiddleware(): ReadonlyArray<Middleware> {
     return [
-      async (request, next, ctx) =>
-        next(await this.#signRequest(this.#moveUserProfileIDToBody(request, ctx.options))),
+      async (request, next, ctx) => {
+        const response = await next(
+          await this.#signRequest(this.#moveUserProfileIDToBody(request, ctx.options)),
+        );
+        if (response.status === 401 || response.status === 403) {
+          this.#credentialsCache.invalidate();
+        }
+        return response;
+      },
     ];
   }
 
@@ -332,6 +346,7 @@ export class AnthropicBedrockMantle extends BaseAnthropic {
       awsProfile: this.awsProfile,
       providerChainResolver: this.providerChainResolver,
       logger: loggerFor(this),
+      credentialsCache: this.#credentialsCache,
     });
     // Signed headers take precedence: the signature must match what goes
     // over the wire, so it can't be overridden by other header sources.

@@ -1,5 +1,6 @@
 CHANGELOG.md
 .changelog
+/pnpm-lock.yaml
 /ecosystem-tests/*/**
 /node_modules
 /deno

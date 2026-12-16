@@ -12,7 +12,7 @@ describe('resource externalStorage', () => {
       provider_config: {
         account_id: '111122223333',
         bucket_name: 'acme-safety-retention',
-        region: 'us-east-2',
+        region: 'us-east-1',
         type: 'aws',
       },
     });
@@ -30,7 +30,7 @@ describe('resource externalStorage', () => {
       provider_config: {
         account_id: '111122223333',
         bucket_name: 'acme-safety-retention',
-        region: 'us-east-2',
+        region: 'us-east-1',
         type: 'aws',
       },
       display_name: 'x',

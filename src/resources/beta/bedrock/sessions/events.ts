@@ -256,7 +256,8 @@ export interface BetaManagedAgentsBedrockAgentToolResultEvent {
 
 /**
  * Document content, specified directly as base64 data or as text. Amazon Bedrock
- * does not take a document by URL or by file ID. A base64 document must be a PDF.
+ * does not take a document by URL or by file ID. A base64 document must be a PDF,
+ * with `media_type` set to `application/pdf`.
  */
 export interface BetaManagedAgentsBedrockDocumentBlock {
   /**

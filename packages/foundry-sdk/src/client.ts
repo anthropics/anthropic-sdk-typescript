@@ -88,7 +88,7 @@ export class AnthropicFoundry extends Anthropic {
 
     if (!azureADTokenProvider && !apiKey) {
       throw new Errors.AnthropicError(
-        'Missing credentials. Please pass one of `apiKey` and `azureTokenProvider`, or set the `ANTHROPIC_FOUNDRY_API_KEY` environment variable.',
+        'Missing credentials. Please pass one of `apiKey` and `azureADTokenProvider`, or set the `ANTHROPIC_FOUNDRY_API_KEY` environment variable.',
       );
     }
 
@@ -113,7 +113,7 @@ export class AnthropicFoundry extends Anthropic {
     }
 
     super({
-      apiKey: azureADTokenProvider ?? apiKey,
+      apiKey: (azureADTokenProvider ?? apiKey) as ClientOptions['apiKey'],
       baseURL,
       ...opts,
       ...(dangerouslyAllowBrowser !== undefined ? { dangerouslyAllowBrowser } : {}),
@@ -142,7 +142,7 @@ export class AnthropicFoundry extends Anthropic {
     if (typeof this._options.apiKey === 'function') {
       let token: unknown;
       try {
-        token = await this._options.apiKey();
+        token = await (this._options.apiKey as () => Promise<unknown>)();
       } catch (err: any) {
         if (err instanceof Errors.AnthropicError) throw err;
         throw new Errors.AnthropicError(

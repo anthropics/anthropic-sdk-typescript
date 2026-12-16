@@ -121,7 +121,9 @@ export type BetaManagedAgentsBedrockMemoryVersionsPageCursor =
 export type BetaManagedAgentsBedrockMemoryActor =
   | BetaManagedAgentsBedrockSessionActor
   | AgentsAPI.BetaManagedAgentsPersonActor
-  | AgentsAPI.BetaManagedAgentsRoleActor;
+  | AgentsAPI.BetaManagedAgentsRoleActor
+  | AgentsAPI.BetaManagedAgentsIAMUserActor
+  | AgentsAPI.BetaManagedAgentsRootUserActor;
 
 /**
  * One entry in a memory's history on Amazon Bedrock, recording a single change and

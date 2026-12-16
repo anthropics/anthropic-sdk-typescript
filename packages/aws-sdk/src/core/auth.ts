@@ -2,13 +2,14 @@ import { Sha256 } from '@aws-crypto/sha256-js';
 import { FetchHttpHandler } from '@smithy/fetch-http-handler';
 import { HttpRequest } from '@smithy/protocol-http';
 import { SignatureV4 } from '@smithy/signature-v4';
-import { AwsCredentialIdentityProvider } from '@smithy/types';
+import { AwsCredentialIdentity, AwsCredentialIdentityProvider } from '@smithy/types';
 import assert from 'assert';
 import { APIConnectionError } from './error';
 import { castToError } from '../internal/errors';
 import { traceHeaderNames } from '../internal/trace-headers';
 import { MergedRequestInit } from '../internal/types';
 import { Logger } from '../internal/utils/log';
+import { TemporaryCredentialsCache } from '../internal/utils/temporary-credentials';
 
 export type AuthProps = {
   url: string;
@@ -21,12 +22,15 @@ export type AuthProps = {
   fetchOptions?: MergedRequestInit | undefined;
   providerChainResolver?: (() => Promise<AwsCredentialIdentityProvider>) | null;
   logger?: Logger | undefined;
+  /** @internal */
+  credentialsCache?: TemporaryCredentialsCache<AwsCredentialIdentity>;
 };
 
-const defaultProviderChainResolver = (
-  profile?: string | null,
-  logger?: Logger | undefined,
-): Promise<AwsCredentialIdentityProvider> =>
+const defaultProviderChainResolver = ({
+  awsProfile: profile,
+  logger,
+  credentialsCache = new TemporaryCredentialsCache(),
+}: AuthProps): Promise<AwsCredentialIdentityProvider> =>
   import('@aws-sdk/credential-providers')
     .then(({ createCredentialChain, fromEnv, fromNodeProviderChain }) => {
       const nodeProviderChain = fromNodeProviderChain({
@@ -43,12 +47,15 @@ const defaultProviderChainResolver = (
           }),
         },
       });
+      // Cache the credentials, not the chain: a kept chain refreshes in the background,
+      // and some AWS SDK versions leave that refresh's rejection unhandled.
+      const cachedProviderChain = () => credentialsCache.get(profile, nodeProviderChain);
       if (profile != null) {
-        return nodeProviderChain;
+        return cachedProviderChain;
       }
       // The Node default chain skips env credentials whenever `AWS_PROFILE` is set;
       // the AWS CLI and the other Anthropic SDKs let env credentials win.
-      return createCredentialChain(fromEnv(logger != null ? { logger } : {}), nodeProviderChain);
+      return createCredentialChain(fromEnv(logger != null ? { logger } : {}), cachedProviderChain);
     })
     .catch((error) => {
       throw new Error(
@@ -72,7 +79,7 @@ export const getAuthHeaders = async (req: RequestInit, props: AuthProps): Promis
   } else {
     const provider = await (props.providerChainResolver ?
       props.providerChainResolver()
-    : defaultProviderChainResolver(props.awsProfile, props.logger));
+    : defaultProviderChainResolver(props));
     try {
       credentials = await provider();
     } catch (err) {

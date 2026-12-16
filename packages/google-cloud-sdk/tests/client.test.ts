@@ -933,8 +933,8 @@ describe('AnthropicGoogleCloud', () => {
           undecided,
           `src/resources has routes under /v1/${undecided.join(', /v1/')} with no endpoint decision. ` +
             'Decide whether Google Cloud serves each family at the organization or the workspace endpoint. ' +
-            'Add an organization family to ORGANIZATION_PATH in packages/google-cloud-sdk/src/client.ts, ' +
-            'then add each family to ORGANIZATION_FAMILIES or WORKSPACE_FAMILIES in this test.',
+            "Add an organization family to the `google_cloud` client's `organization` host in the generator's config, " +
+            "then add each family to ORGANIZATION_FAMILIES or WORKSPACE_FAMILIES in the generator's template of this test.",
         ).toEqual([]);
       });
 

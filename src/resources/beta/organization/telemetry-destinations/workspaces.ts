@@ -41,7 +41,7 @@ export class Workspaces extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
@@ -95,7 +95,7 @@ export class Workspaces extends APIResource {
       {
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
@@ -148,7 +148,7 @@ export class Workspaces extends APIResource {
       {
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
@@ -216,8 +216,7 @@ export interface BetaTelemetryDestinationWorkspace {
 
 export interface WorkspaceListParams extends PageCursorParams {
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `telemetry-destinations-2026-08-11` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -229,8 +228,7 @@ export interface WorkspaceAddParams {
   destination_id: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `telemetry-destinations-2026-08-11` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -242,8 +240,7 @@ export interface WorkspaceRemoveParams {
   destination_id: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `telemetry-destinations-2026-08-11` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
