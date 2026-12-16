@@ -331,6 +331,7 @@ export class Messages extends APIResource {
    * @throws {InferenceGeoRequiredError}
    * @throws {MediaDownloadFailedError}
    * @throws {MediaProcessingFailedError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -512,6 +513,7 @@ export class Messages extends APIResource {
    * @throws {CompactionToolChangesMismatchError}
    * @throws {DocumentTextLimitExceededError}
    * @throws {MediaProcessingFailedError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}

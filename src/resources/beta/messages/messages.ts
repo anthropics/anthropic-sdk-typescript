@@ -92,6 +92,8 @@ export class Messages extends APIResource {
    * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaDownloadFailedError}
    * @throws {MediaProcessingFailedError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
@@ -264,6 +266,8 @@ export class Messages extends APIResource {
    * @throws {DocumentTextLimitExceededError}
    * @throws {BetaMCPServerNameInvalidError}
    * @throws {MediaProcessingFailedError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}

@@ -1138,6 +1138,18 @@ export class BetaMCPServerNameInvalidError extends BadRequestError {
 }
 
 /**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export class BetaOrganizationMCPServersDisabledError extends BadRequestError {
+  declare readonly errorCode: 'organization_mcp_servers_disabled';
+  declare readonly details: BetaOrganizationMCPServersDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaOrganizationMCPServersDisabledError';
+}
+
+/**
  * The beta that the endpoint requires is not enabled for the organization. The
  * message names the beta value.
  */
@@ -1518,6 +1530,14 @@ export interface BetaNotFoundErrorObject {
 }
 
 /**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export interface BetaOrganizationMCPServersDisabledErrorDetails {
+  error_code: 'organization_mcp_servers_disabled';
+}
+
+/**
  * The beta that the endpoint requires is not enabled for the organization. The
  * message names the beta value.
  */
@@ -1660,6 +1680,7 @@ Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
 Beta.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
+Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
@@ -1709,6 +1730,7 @@ export declare namespace Beta {
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
     BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
@@ -1737,6 +1759,7 @@ export declare namespace Beta {
     type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationMCPServersDisabledErrorDetails as BetaOrganizationMCPServersDisabledErrorDetails,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
     type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
     type BetaPermissionErrorObject as BetaPermissionErrorObject,

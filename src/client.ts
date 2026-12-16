@@ -115,6 +115,7 @@ import {
   LinkedBillingRequiredError,
   LinkedOrganizationBillingUnavailableError,
   LinkedOrganizationSpendLimitReachedError,
+  OrganizationMediaURLsDisabledError,
   OrganizationOnHoldError,
   OrganizationTypeNotSupportedError,
   OrganizationURLFetchDisabledError,
@@ -168,6 +169,8 @@ import {
   BetaMonetaryAmount,
   BetaNotFoundError,
   BetaNotFoundErrorObject,
+  BetaOrganizationMCPServersDisabledError,
+  BetaOrganizationMCPServersDisabledErrorDetails,
   BetaOrganizationNotEnrolledInBetaError,
   BetaOrganizationNotEnrolledInBetaErrorDetails,
   BetaOverloadedError,
@@ -2460,6 +2463,7 @@ Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
 Anthropic.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
+Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Anthropic.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
@@ -2474,6 +2478,7 @@ Anthropic.ClaudeCodeVersionTooOldError = ClaudeCodeVersionTooOldError;
 Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
 Anthropic.InferenceGeoRequiredError = InferenceGeoRequiredError;
+Anthropic.OrganizationMediaURLsDisabledError = OrganizationMediaURLsDisabledError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
 Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
@@ -3117,6 +3122,7 @@ export declare namespace Anthropic {
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
     BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
@@ -3145,6 +3151,7 @@ export declare namespace Anthropic {
     type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationMCPServersDisabledErrorDetails as BetaOrganizationMCPServersDisabledErrorDetails,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
     type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
@@ -3172,6 +3179,7 @@ export declare namespace Anthropic {
     CMEKKeyDisabledError as CMEKKeyDisabledError,
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
     InferenceGeoRequiredError as InferenceGeoRequiredError,
+    OrganizationMediaURLsDisabledError as OrganizationMediaURLsDisabledError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
     OrganizationURLFetchDisabledError as OrganizationURLFetchDisabledError,
@@ -3219,6 +3227,7 @@ export declare namespace Anthropic {
   export type LinkedOrganizationSpendLimitReachedErrorDetails =
     API.LinkedOrganizationSpendLimitReachedErrorDetails;
   export type NotFoundErrorObject = API.NotFoundErrorObject;
+  export type OrganizationMediaURLsDisabledErrorDetails = API.OrganizationMediaURLsDisabledErrorDetails;
   export type OrganizationOnHoldErrorDetails = API.OrganizationOnHoldErrorDetails;
   export type OrganizationTypeNotSupportedErrorDetails = API.OrganizationTypeNotSupportedErrorDetails;
   export type OrganizationURLFetchDisabledErrorDetails = API.OrganizationURLFetchDisabledErrorDetails;
