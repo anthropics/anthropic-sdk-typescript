@@ -3273,6 +3273,8 @@ Types:
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaInternalStorage</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaInternalStorageParam</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaNoBillingWorkspaceRole</a></code>
+- <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaNoStorage</a></code>
+- <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaNoStorageParam</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaStorageMember</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaStorageMemberParam</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaTranscriptsStorageRequiredErrorDetails</a></code>

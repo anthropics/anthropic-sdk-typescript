@@ -18,6 +18,8 @@ export {
   type BetaInternalStorage,
   type BetaInternalStorageParam,
   type BetaNoBillingWorkspaceRole,
+  type BetaNoStorage,
+  type BetaNoStorageParam,
   type BetaStorageMember,
   type BetaStorageMemberParam,
   type BetaTranscriptsStorageRequiredErrorDetails,
