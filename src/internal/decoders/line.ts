@@ -13,12 +13,14 @@ export class LineDecoder {
   static NEWLINE_CHARS = new Set(['\n', '\r']);
   static NEWLINE_REGEXP = /\r\n|[\n\r]/g;
 
-  #buffer: Uint8Array;
+  #chunks: Uint8Array[];
+  #chunksLength: number;
   #carriageReturnIndex: number | null;
   #hasCarriage: boolean;
 
   constructor() {
-    this.#buffer = new Uint8Array();
+    this.#chunks = [];
+    this.#chunksLength = 0;
     this.#carriageReturnIndex = null;
     this.#hasCarriage = false;
   }
@@ -33,21 +35,31 @@ export class LineDecoder {
       : typeof chunk === 'string' ? encodeUTF8(chunk)
       : chunk;
 
-    const pendingLength = this.#buffer.length;
-    this.#buffer = concatBytes([this.#buffer, binaryChunk]);
+    if (binaryChunk.length === 0) {
+      return [];
+    }
+
     // `\r` is looked for once per chunk: per line, it would rescan the rest of the chunk every time.
-    const hasCarriage = (this.#hasCarriage ||= this.#buffer.includes(0x0d, pendingLength));
+    const chunkHasCarriage = binaryChunk.includes(0x0d);
+    if (!chunkHasCarriage && !binaryChunk.includes(0x0a)) {
+      this.#chunks.push(binaryChunk);
+      this.#chunksLength += binaryChunk.length;
+      return [];
+    }
+
+    const pendingLength = this.#chunksLength;
+    let buffer = this.#chunks.length ? concatBytes([...this.#chunks, binaryChunk]) : binaryChunk;
+    this.#chunks = [];
+    this.#chunksLength = 0;
+
+    const hasCarriage = (this.#hasCarriage ||= chunkHasCarriage);
 
     const lines: string[] = [];
     // The last call already searched the pending bytes.
     let searchStart: number | null = pendingLength;
     let patternIndex;
     while (
-      (patternIndex = findNewlineIndex(
-        this.#buffer,
-        searchStart ?? this.#carriageReturnIndex,
-        hasCarriage,
-      )) != null
+      (patternIndex = findNewlineIndex(buffer, searchStart ?? this.#carriageReturnIndex, hasCarriage)) != null
     ) {
       searchStart = null;
       if (patternIndex.carriage && this.#carriageReturnIndex == null) {
@@ -61,8 +73,8 @@ export class LineDecoder {
         this.#carriageReturnIndex != null &&
         (patternIndex.index !== this.#carriageReturnIndex + 1 || patternIndex.carriage)
       ) {
-        lines.push(decodeUTF8(this.#buffer.subarray(0, this.#carriageReturnIndex - 1)));
-        this.#buffer = this.#buffer.subarray(this.#carriageReturnIndex);
+        lines.push(decodeUTF8(buffer.subarray(0, this.#carriageReturnIndex - 1)));
+        buffer = buffer.subarray(this.#carriageReturnIndex);
         this.#carriageReturnIndex = null;
         continue;
       }
@@ -70,18 +82,23 @@ export class LineDecoder {
       const endIndex =
         this.#carriageReturnIndex !== null ? patternIndex.preceding - 1 : patternIndex.preceding;
 
-      const line = decodeUTF8(this.#buffer.subarray(0, endIndex));
+      const line = decodeUTF8(buffer.subarray(0, endIndex));
       lines.push(line);
 
-      this.#buffer = this.#buffer.subarray(patternIndex.index);
+      buffer = buffer.subarray(patternIndex.index);
       this.#carriageReturnIndex = null;
+    }
+
+    if (buffer.length > 0) {
+      this.#chunks.push(buffer);
+      this.#chunksLength = buffer.length;
     }
 
     return lines;
   }
 
   flush(): string[] {
-    if (!this.#buffer.length) {
+    if (!this.#chunksLength) {
       return [];
     }
     return this.decode('\n');
