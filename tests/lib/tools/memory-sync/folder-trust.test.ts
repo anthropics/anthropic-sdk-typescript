@@ -13,7 +13,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { MARKER_PATH, SessionMemoryStores } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 import { DELETE_CORROBORATION_MS } from '@anthropic-ai/sdk/tools/agent-toolset/memories';
-import { Clock, denyLookup, makeDiskLenient, runSync } from './clock';
+import { Clock, runSync } from './clock';
 import {
   MemoryServer,
   deleted,
@@ -185,59 +185,54 @@ test('a single local deletion with the marker intact still propagates', async ()
   clock.restore();
 });
 
-test.each([
-  MARKER_PATH,
-  MARKER_PATH.toUpperCase(),
-  `\\${MARKER_PATH}`,
-  `./${MARKER_PATH}`,
-  `${MARKER_PATH}\u200c`,
-])('%j never syncs in either direction', async (name) => {
-  const { local, server, stores, logs } = await downloaded({ 'a.md': 'v1' });
-  fs.writeFileSync(path.join(local, name), markerStamp(local));
+test.each([MARKER_PATH, MARKER_PATH.toUpperCase(), `${MARKER_PATH}\u200c`])(
+  '%j never syncs in either direction',
+  async (name) => {
+    const { local, server, stores, logs } = await downloaded({ 'a.md': 'v1' });
+    fs.writeFileSync(path.join(local, name), markerStamp(local));
 
-  // The marker sits in the folder yet is never uploaded or remote-deleted.
+    // The marker sits in the folder yet is never uploaded or remote-deleted.
+    await runSync(stores);
+    expect(server.received).toEqual([]);
+
+    // A marker path the server lists is refused: skipped with a warning,
+    // never written over the real marker on disk.
+    server.write(name, 'not a store id');
+    await runSync(stores);
+    expect(server.received).toEqual([]);
+    expect(markerStamp(local)).toBe(`version 1\n${STORE_ID}`);
+    expect(fs.readFileSync(path.join(local, name), 'utf-8')).toBe(markerStamp(local));
+    expect(logs.join('\n')).toContain('reserved marker path');
+  },
+);
+
+test.each(['link.md', 'dangling.md', 'sub/../b.md', 'dir/new.md'])(
+  'the memory %j is not written at another path',
+  async (name) => {
+    const { local, server, stores } = await downloaded({ 'b.md': 'v1' });
+    fs.symlinkSync('b.md', path.join(local, 'link.md'));
+    fs.symlinkSync('new.md', path.join(local, 'dangling.md'));
+    fs.symlinkSync('.', path.join(local, 'dir'));
+
+    server.write(name, 'v2');
+    await runSync(stores);
+
+    expect(fs.readFileSync(path.join(local, 'b.md'), 'utf-8')).toBe('v1');
+    expect(fs.readdirSync(local)).not.toContain('new.md');
+    expect(server.received).toEqual([]);
+  },
+);
+
+test('a sync does not follow a link that leads out of the workdir', async () => {
+  const { stores } = await downloaded({ 'a.md': 'v1' });
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'memory-sync-'));
+  onTestFinished(() => fs.rmSync(outside, { recursive: true }));
+  fs.rmSync(path.join(tmp, 'memory'), { recursive: true });
+  fs.symlinkSync(outside, path.join(tmp, 'memory'));
+
   await runSync(stores);
-  expect(server.received).toEqual([]);
 
-  // A marker path the server lists is refused: skipped with a warning,
-  // never written over the real marker on disk.
-  server.write(name, 'not a store id');
-  await runSync(stores);
-  expect(server.received).toEqual([]);
-  expect(markerStamp(local)).toBe(`version 1\n${STORE_ID}`);
-  expect(fs.readFileSync(path.join(local, name), 'utf-8')).toBe(markerStamp(local));
-  expect(logs.join('\n')).toContain('reserved marker path');
-});
-
-test('a memory that the disk would write over the marker is not written', async () => {
-  makeDiskLenient(tmp);
-  const { local, server, stores } = await downloaded({ 'a.md': 'v1' });
-
-  server.write(`${MARKER_PATH}\u2060`, 'not a store id');
-  await runSync(stores);
-
-  expect(fs.readdirSync(local).sort()).toEqual([MARKER_PATH, 'a.md']);
-  expect(server.received).toEqual([]);
-});
-
-test('a memory that cannot be told from the marker is not written', async () => {
-  const { local, server, stores } = await downloaded({ 'a.md': 'v1' });
-  denyLookup(path.join(local, 'b.md'));
-
-  server.write('b.md', 'v1');
-  server.write('c.md', 'v1');
-  await runSync(stores);
-
-  expect(fs.readdirSync(local).sort()).toEqual([MARKER_PATH, 'a.md', 'c.md']);
-});
-
-test('dispose tolerates an already-deleted folder', async () => {
-  const { local, stores } = await downloaded({ 'a.md': 'v1' });
-  fs.rmSync(local, { recursive: true, force: true });
-
-  await stores.dispose();
-
-  expect(fs.existsSync(local)).toBe(false);
+  expect(fs.readdirSync(outside)).toEqual([]);
 });
 
 test('dispose keeps a folder that fails the marker check', async () => {

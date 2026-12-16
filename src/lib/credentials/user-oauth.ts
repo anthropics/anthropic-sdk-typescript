@@ -7,13 +7,14 @@ import {
   OAUTH_API_BETA_HEADER,
   TOKEN_ENDPOINT,
   WorkloadIdentityError,
-  checkCredentialsFileSafety,
   parseTokenResponse,
   redactSensitive,
   requireSecureTokenEndpoint,
   writeCredentialsFileAtomic,
 } from './types';
 import { APIConnectionError } from '../../core/error';
+import { castToError } from '../../internal/errors';
+import { decodeUTF8 } from '../../internal/utils/bytes';
 import { nowAsSeconds } from '../../internal/utils/time';
 import { VERSION } from '../../version';
 
@@ -23,7 +24,6 @@ export type UserOAuthConfig = {
   baseURL: string;
   fetch: Fetch;
   userAgent?: string | undefined;
-  onSafetyWarning?: ((msg: string) => void) | undefined;
 };
 
 /**
@@ -37,23 +37,23 @@ export type UserOAuthConfig = {
  */
 export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider {
   return async (opts) => {
-    const { fs } = await import('../../internal/node');
+    const { readSecretFile, TrustedPath } = await import('../../internal/secure-fs/node');
 
-    await checkCredentialsFileSafety(config.credentialsPath, config.onSafetyWarning);
-
-    let raw: string;
+    let raw: Uint8Array | undefined;
     try {
-      raw = await fs.promises.readFile(config.credentialsPath, 'utf-8');
+      raw = await readSecretFile(TrustedPath.trust(config.credentialsPath));
     } catch (err) {
-      throw new WorkloadIdentityError(`Credentials file not found at ${config.credentialsPath}: ${err}`);
+      throw new WorkloadIdentityError(`Failed to read credentials file: ${castToError(err).message}`);
+    }
+    if (!raw) {
+      throw new WorkloadIdentityError(`Credentials file not found at ${config.credentialsPath}`);
     }
     let creds: AnthropicCredentials;
     try {
-      creds = JSON.parse(raw);
-    } catch (err) {
-      throw new WorkloadIdentityError(
-        `Credentials file at ${config.credentialsPath} is not valid JSON: ${err}`,
-      );
+      creds = JSON.parse(decodeUTF8(raw));
+    } catch {
+      // The parse error quotes the file.
+      throw new WorkloadIdentityError(`Credentials file at ${config.credentialsPath} is not valid JSON`);
     }
 
     const accessToken = creds.access_token;

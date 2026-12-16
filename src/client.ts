@@ -1283,9 +1283,6 @@ export class BaseAnthropic {
       onCacheWriteError: (err: unknown) => {
         loggerFor(this).debug('credential cache write failed (best-effort)', err);
       },
-      onSafetyWarning: (msg: string) => {
-        loggerFor(this).warn(msg);
-      },
     };
   }
 

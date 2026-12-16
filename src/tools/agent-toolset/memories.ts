@@ -2,15 +2,15 @@
  * Session-level memory-store download and sync.
  *
  * A session may have several memory stores attached. This module resolves
- * where each store's folder goes on disk, opens a {@link LocalFileStore}
- * there, and reconciles each folder with its remote store — the merge rules
- * live on {@link SessionMemoryStores}.
+ * where each store's folder goes on disk, creates it, and reconciles each
+ * folder with its remote store — the merge rules live on
+ * {@link SessionMemoryStores}.
  *
- * Node-only (it sits on the filesystem-backed FileStore); like `skills.ts`,
- * it is reachable through the shimmed `node.ts` entry point.
+ * Node-only; like `skills.ts`, it is reachable through the shimmed `node.ts`
+ * entry point.
  */
 
-import { crypto, fs, path } from '../../internal/node';
+import { crypto, path } from '../../internal/node';
 import type { Anthropic } from '../../client';
 import { AnthropicError, APIError, ConflictError } from '../../core/error';
 import { castToError } from '../../internal/errors';
@@ -18,13 +18,16 @@ import type { RequestOptions } from '../../internal/request-options';
 import { loggerFor, type Logger } from '../../internal/utils/log';
 import { linkAbort, settledOrAborted, withDeadline } from '../../internal/utils/abort';
 import { is4xx, isStatus } from '../../internal/utils/backoff';
+import { foldName } from '../../internal/secure-fs/fold-name';
 import {
-  isPathLegal,
-  partsOf,
-  FileStoreError,
-  LocalFileStore,
-  type FileStore,
-} from '../../internal/file-store';
+  SecureFSError,
+  TrustedPath,
+  Root,
+  resolveTrusted,
+  type Entry,
+  type OwnedRoot,
+  type SubprocessPath,
+} from '../../internal/secure-fs/node';
 import { checkJSON } from '../../lib/internal/check-json';
 import { ToolError } from '../../lib/tools/ToolError';
 import type { BetaManagedAgentsSession } from '../../resources/beta/sessions/sessions';
@@ -33,7 +36,6 @@ import type {
   BetaManagedAgentsMemory,
   BetaManagedAgentsMemoryView,
 } from '../../resources/beta/memory-stores/memories';
-import { canonicalize, fileID, fold, isInside, isSameFile, isWithin } from './fs-util';
 import { DEFAULT_MEMORY_SYNC_INTERVAL_MS, checkMemorySyncInterval } from './sync-interval';
 
 export { DEFAULT_MEMORY_SYNC_INTERVAL_MS, MIN_MEMORY_SYNC_INTERVAL_MS } from './sync-interval';
@@ -61,7 +63,7 @@ export const MARKER_PATH = '.anthropic-memory-store';
 const MARKER_VERSION = 1;
 
 function isMarker(rel: string): boolean {
-  return fold(partsOf(rel).join('/')) === fold(MARKER_PATH);
+  return fold(rel) === MARKER_PATH;
 }
 
 function markerSha(memoryStoreId: string): string {
@@ -144,13 +146,19 @@ export class SessionMemoryError extends AnthropicError {
   static override readonly _errorName: string = 'SessionMemoryError';
 }
 
-/** One attached store: its {@link FileStore} on disk plus the sync baseline. */
+/** One attached store: its folder on disk plus the sync baseline. */
 type AttachedStore = {
   memoryStoreId: string;
-  files: FileStore;
+  /** The configured path of the folder. */
+  root: string;
+  /** The same folder, for removing it. */
+  created: OwnedRoot;
+  files: Root;
   /** The folder, resolved before a command could replace it with a link. */
   folder: string;
   readOnly: boolean;
+  /** `{rel → sha}` of each file, and the `version` of the file that has it. */
+  hashes: Map<string, { version: string; sha: string }>;
   /** `{rel → content sha}` as of the last download or successful sync. */
   baseline: Map<string, string>;
   /** `{rel → memory id}` as of the last listing or upload. */
@@ -217,7 +225,7 @@ export interface SessionMemoryStoresOptions {
 /**
  * The memory stores attached to one session, materialised on disk.
  *
- * {@link SessionMemoryStores.download} opens a {@link LocalFileStore} at each
+ * {@link SessionMemoryStores.download} creates each
  * attached store's directory (its `mount_path`, or a workdir fallback — see
  * {@link SessionMemoryStores.download}), pulls its memories, and records each
  * one's `content_sha256` as the sync baseline. Each sync
@@ -301,11 +309,11 @@ export class SessionMemoryStores {
   /**
    * Every attached store's root directory.
    *
-   * The worker lists these as the file tools' allowed roots so a store
-   * mounted outside the workdir stays reachable.
+   * The worker lists the ones outside the workdir as the file tools' allowed
+   * roots, so that they stay reachable.
    */
   get roots(): string[] {
-    return this.#stores.map((s) => s.files.root().path);
+    return this.#stores.map((s) => s.root);
   }
 
   /**
@@ -314,7 +322,7 @@ export class SessionMemoryStores {
    * The file tools consult this to refuse writes into read-only stores.
    */
   get readOnlyRoots(): string[] {
-    return this.#stores.filter((s) => s.readOnly).map((s) => s.files.root().path);
+    return this.#stores.filter((s) => s.readOnly).map((s) => s.root);
   }
 
   /**
@@ -328,7 +336,7 @@ export class SessionMemoryStores {
    */
   #storeRoot(resource: BetaManagedAgentsMemoryStoreResource): string {
     if (resource.mount_path) {
-      if (!isPathLegal(resource.mount_path)) {
+      if (!resource.mount_path.startsWith('/') || resource.mount_path.split('/').includes('..')) {
         throw new SessionMemoryError(
           `memory store mount_path is not a clean absolute path: ${JSON.stringify(resource.mount_path)} ` +
             `(memory_store_id=${resource.memory_store_id})`,
@@ -339,6 +347,19 @@ export class SessionMemoryStores {
     // No mount_path at all: nothing points the agent anywhere, so the workdir
     // is as good a home as any.
     return path.join(this.#workdir, 'memory', resource.name || resource.memory_store_id);
+  }
+
+  /** The directory that holds the folder `root`, created if it is missing. */
+  async #parentOf(root: string): Promise<Root> {
+    const dir = path.dirname(root);
+    const names = path.relative(this.#workdir, dir).split(path.sep);
+    // A command can replace a directory in the workdir with a link that leads out of it.
+    const inWorkdir = names[0] !== '..';
+    let parent = await Root.ensure(TrustedPath.trust(inWorkdir ? this.#workdir : dir), {
+      replacedFiles: 'keep-permissions',
+    });
+    if (inWorkdir) for (const name of names.filter(Boolean)) parent = await parent.ensureRoot(name);
+    return parent;
   }
 
   /**
@@ -353,15 +374,40 @@ export class SessionMemoryStores {
   async download(session: BetaManagedAgentsSession, signal?: AbortSignal): Promise<void> {
     for (const resource of session.resources) {
       if (resource.type !== 'memory_store') continue;
-      const root = this.#storeRoot(resource);
-      let store: AttachedStore | undefined;
+      const root = path.resolve(this.#storeRoot(resource));
+      let created: OwnedRoot | undefined;
       try {
-        store = {
+        let files: Root;
+        try {
+          const parent = await this.#parentOf(root);
+          created = await parent.createRoot(path.basename(root));
+          files = await parent.ensureRoot(path.basename(root));
+        } catch (e) {
+          // What is already there is a dead run's leftovers; the first sync
+          // would upload them into the customer's store.
+          if (e instanceof SecureFSError && e.code === 'exists') {
+            throw new SessionMemoryError(
+              `something already exists at the memory store's path: ${root} ` +
+                `(memory_store_id=${resource.memory_store_id}); ` +
+                'it must not exist when the session starts',
+            );
+          }
+          // An unmountable root fails the item, not just one file.
+          throw new SessionMemoryError(
+            `cannot create the memory store's folder: ${root} ` +
+              `(memory_store_id=${resource.memory_store_id}): ${e}; ` +
+              'the worker host must make this mount path writable',
+            e,
+          );
+        }
+        const store: AttachedStore = {
           memoryStoreId: resource.memory_store_id,
-          // utf8: a binary file is refused at put/get, not mid-sync.
-          files: await LocalFileStore.open(root, { utf8: true }),
-          folder: await canonicalize(root),
+          root,
+          created,
+          files,
+          folder: (await resolveTrusted(root))[0]!,
           readOnly: resource.access === 'read_only',
+          hashes: new Map(),
           baseline: new Map(),
           ids: new Map(),
           refusedShas: new Map(),
@@ -371,40 +417,16 @@ export class SessionMemoryStores {
           sentShas: new Map(),
           shasBeforeWrite: new Map(),
         };
-        // A root `open` did not create is a dead run's leftovers; the first
-        // sync would upload them into the customer's store.
-        if (!store.files.root().removedOnDispose) {
-          // The configured path, not root().path — that one is resolved and
-          // would name a symlinked mount's target.
-          throw new SessionMemoryError(
-            `something already exists at the memory store's path: ${root} ` +
-              `(memory_store_id=${resource.memory_store_id}); ` +
-              'it must not exist when the session starts',
-          );
-        }
-        try {
-          await store.files.createRoot();
-        } catch (e) {
-          if (!isErrno(e)) throw e;
-          // An unmountable root fails the item, not just one file.
-          throw new SessionMemoryError(
-            `cannot create the memory store's folder: ${root} ` +
-              `(memory_store_id=${resource.memory_store_id}): ${e}; ` +
-              'the worker host must make this mount path writable',
-            e,
-          );
-        }
         await this.#stampAndPull(store, { signal });
         this.#log.info('downloaded memories', {
           count: store.baseline.size,
           memory_store_id: store.memoryStoreId,
-          dest: store.files.root().path,
+          dest: store.root,
         });
         this.#stores.push(store);
       } catch (e) {
-        // A half-downloaded folder self-destructs; `dispose` leaves a refused
-        // pre-existing directory exactly as found.
-        if (store) await store.files.dispose().catch(() => {});
+        // A half-downloaded folder self-destructs.
+        await created?.destroy().catch(() => {});
         // Every store must land: a session missing a folder its system prompt
         // names runs with amnesia and syncs nothing back.
         if (e instanceof SessionMemoryError) throw e;
@@ -441,16 +463,16 @@ export class SessionMemoryStores {
   /** @internal — the files that are missing now get pulled again instead of deleted; never throws */
   async restoreMissing(): Promise<void> {
     for (const store of this.#stores) {
-      const local = await store.files.ls().catch(() => new Set<string>());
+      const local = await hashFiles(store).catch(() => undefined);
       for (const rel of [...store.baseline.keys(), ...store.sentShas.keys()]) {
-        if (!local.has(rel)) store.toRestore.set(rel, performance.now());
+        if (!local?.[rel]) store.toRestore.set(rel, performance.now());
       }
     }
   }
 
   async #scanMarker(store: AttachedStore): Promise<MarkerScan> {
     const startedAt = performance.now();
-    const local = await store.files.hashtree();
+    const local = await hashFiles(store);
     for (const [rel, missingAt] of store.toRestore) {
       // A scan that started earlier can have seen the file before the call moved it away.
       if (missingAt < startedAt && rel in local) store.toRestore.delete(rel);
@@ -481,7 +503,7 @@ export class SessionMemoryStores {
       if (!scan.markerOk) {
         if (Object.keys(local).length > 0) {
           this.#log.warn(`${scan.distrustReason}; leaving the memory store folder as found and not syncing`, {
-            root: store.files.root().path,
+            root: store.root,
             memory_store_id: store.memoryStoreId,
           });
           return;
@@ -571,14 +593,11 @@ export class SessionMemoryStores {
       inTurn: (work: () => Promise<void>, signal: AbortSignal) => Promise<void>;
     },
   ): Promise<boolean> {
-    const store = this.#stores.find(({ folder }) => isWithin(folder, file));
+    const store = this.#stores.find(({ folder }) => isInside(folder, file));
     if (!store) {
-      for (const { folder, files } of this.#stores) {
-        const root = files.root().path;
-        if (!(await isInside(folder, file, root))) continue;
-        throw new ToolError(`${NOT_SAVED}: the path of this memory folder is ${root}.`);
-      }
-      return false;
+      const similar = this.#stores.find(({ folder }) => isInside(fold(folder), fold(file)));
+      if (!similar) return false;
+      throw new ToolError(`${NOT_SAVED}: the path of this memory folder is ${similar.root}.`);
     }
     // The tools check `readOnlyRoots`, but a command can change a link in the path of one.
     if (store.readOnly) throw new ToolError(`${NOT_SAVED}: this memory store is read-only.`);
@@ -598,14 +617,14 @@ export class SessionMemoryStores {
       try {
         await opts.inTurn(() => save(stop.signal, deadline), stop.signal);
       } catch (e) {
-        if (e instanceof ToolError || isErrno(e)) throw e;
+        if (e instanceof ToolError) throw e;
         this.#log.warn('a write to a memory file failed', {
           path: rel,
           memory_store_id: store.memoryStoreId,
           error: String(e),
         });
         throw new ToolError(
-          e instanceof FileStoreError ? `${NOT_SAVED}: the path ${e.reason}`
+          e instanceof SecureFSError ? `${NOT_SAVED}: ${e.message}`
           : e instanceof ConflictError ? `${NOT_SAVED}: ${reasonOf(e)}. Read the file again before you retry.`
           : is4xx(e) ? `${NOT_SAVED}: ${reasonOf(e)}`
           : deadline.aborted ? `${NOT_CONFIRMED}: no answer within ${MEMORY_FLUSH_TIMEOUT_MS / 1000} seconds`
@@ -626,15 +645,18 @@ export class SessionMemoryStores {
     signal: AbortSignal,
     deadline: AbortSignal,
   ): Promise<void> {
-    if (!store.baseline.has(rel)) rel = await pathOnDisk(store.folder, rel);
+    if (!store.baseline.has(rel)) rel = await pathOnDisk(store.files, rel);
     if (isMarker(rel)) {
       throw new ToolError(`${NOT_SAVED}: this file marks the folder as a memory store.`);
     }
-    if (rel.includes('\\')) throw new ToolError(`${NOT_SAVED}: a path with a backslash cannot sync.`);
-    if ((await store.files.hashFile(MARKER_PATH)) !== markerSha(store.memoryStoreId)) {
+    if ((await hashFile(store.files, MARKER_PATH)) !== markerSha(store.memoryStoreId)) {
       throw new ToolError(`${NOT_SAVED}: the folder cannot sync without its original ${MARKER_PATH} file.`);
     }
-    const shaOnDisk = await store.files.hashFile(rel);
+    const shaOnDisk = await hashFile(store.files, rel);
+    // Nothing can be written below a file.
+    await store.files.pathForSubprocess(rel).catch((e) => {
+      if (e.code !== 'not-found') throw e;
+    });
     if (replacing !== undefined && shaOnDisk !== sha256(replacing)) {
       throw new ToolError(`${NOT_SAVED}: the file changed in the meantime. Read it again before you retry.`);
     }
@@ -657,11 +679,7 @@ export class SessionMemoryStores {
 
     // If the file cannot be written, the next sync pulls this version, or uploads a later change over it.
     store.sentShas.set(rel, new Set([sha]));
-    const executable = await fs.promises.lstat(path.join(store.files.root().path, rel)).then(
-      ({ mode }) => (mode & fs.constants.S_IXUSR) !== 0,
-      () => false,
-    );
-    if (!(await this.#write(store, rel, content, { executable }))) {
+    if (!(await this.#write(store, rel, content))) {
       throw new ToolError('the memory store saved this, but the file could not be written.');
     }
     store.baseline.set(rel, sha);
@@ -727,8 +745,8 @@ export class SessionMemoryStores {
   async #findUnsaved(): Promise<UnsavedFile[]> {
     const unsaved: UnsavedFile[] = [];
     for (const store of this.#stores) {
-      const root = store.files.root().path;
-      const files = await store.files.hashtree().catch(() => undefined);
+      const { root } = store;
+      const files = await hashFiles(store).catch(() => undefined);
       if (!files) {
         unsaved.push({ file: root, why: 'the folder or a file in it cannot be read, so it cannot sync' });
         continue;
@@ -741,7 +759,6 @@ export class SessionMemoryStores {
           store.readOnly ? 'the memory store is read-only'
           : files[MARKER_PATH] !== markerSha(store.memoryStoreId) ?
             `the folder cannot sync without its original ${MARKER_PATH} file`
-          : rel.includes('\\') ? 'a path with a backslash cannot sync'
           : error?.sha === sha ? error.why
           : undefined;
         unsaved.push({ file: path.join(root, rel), sha, why });
@@ -782,7 +799,7 @@ export class SessionMemoryStores {
       const scan = await this.#scanMarker(store);
       if (!scan.markerOk) {
         this.#log.warn(`${scan.distrustReason}; not uploading anything from the memory store folder`, {
-          root: store.files.root().path,
+          root: store.root,
           memory_store_id: store.memoryStoreId,
         });
         return;
@@ -848,48 +865,44 @@ export class SessionMemoryStores {
 
   /**
    * Remove every store directory that {@link SessionMemoryStores.download}
-   * created. Pre-existing directories are left alone — that is
-   * {@link FileStore.dispose}'s own rule. A folder that fails the marker
-   * check is kept too — sync left it as found, so must dispose.
+   * created. A folder that fails the marker check is kept — sync left it as
+   * found, so must dispose.
    */
   async dispose(): Promise<void> {
     for (const store of this.#stores) {
-      const root = store.files.root();
       try {
         const scan = await this.#scanMarker(store);
         if (!scan.markerOk && Object.keys(scan.files).length > 0) {
           this.#log.warn(`${scan.distrustReason}; leaving the memory store folder on disk`, {
-            root: root.path,
+            root: store.root,
             memory_store_id: store.memoryStoreId,
           });
           continue;
         }
-        await store.files.dispose();
+        await store.created.destroy();
       } catch (e) {
-        if (!(e instanceof FileStoreError) && !isErrno(e)) throw e;
+        if (!(e instanceof SecureFSError)) throw e;
         this.#log.warn('failed to remove the memory store folder', {
-          root: store.files.root().path,
+          root: store.root,
           memory_store_id: store.memoryStoreId,
           error: String(e),
         });
         continue;
       }
-      if (root.removedOnDispose) {
-        this.#log.info('removed memory store dir', {
-          dest: root.path,
-          memory_store_id: store.memoryStoreId,
-        });
-      }
+      this.#log.info('removed memory store dir', {
+        dest: store.root,
+        memory_store_id: store.memoryStoreId,
+      });
     }
   }
 
   /** Rebuild a destroyed folder from the server; sends no deletes, no uploads. */
   async #recover(store: AttachedStore, reason: string, signal: AbortSignal | undefined): Promise<void> {
     this.#log.warn(`${reason}; re-downloading the memory store folder instead of syncing`, {
-      root: store.files.root().path,
+      root: store.root,
       memory_store_id: store.memoryStoreId,
     });
-    await store.files.createRoot();
+    await (await this.#parentOf(store.root)).ensureRoot(path.basename(store.root));
     await this.#stampAndPull(store, { signal, timeout: REQUEST_TIMEOUT_MS });
   }
 
@@ -914,7 +927,7 @@ export class SessionMemoryStores {
       if (sha !== undefined && shas.has(sha)) {
         const shaBefore = store.shasBeforeWrite.get(rel);
         if (shaBefore !== undefined) {
-          const shaNow = await store.files.hashFile(rel).catch(() => null);
+          const shaNow = await hashFile(store.files, rel).catch(() => null);
           if (shaNow === null || shaNow === shaBefore) {
             store.sentShas.set(rel, new Set([sha]));
             continue;
@@ -938,7 +951,8 @@ export class SessionMemoryStores {
     store.sentShas.clear();
     store.pendingDeletes.clear();
     store.toRestore.clear();
-    await store.files.put(MARKER_PATH, `version ${MARKER_VERSION}\n${store.memoryStoreId}`);
+    const marker = `version ${MARKER_VERSION}\n${store.memoryStoreId}`;
+    await store.files.write(MARKER_PATH, marker, { ifExists: 'replace' });
     for await (const [rel, item] of this.#listMemories(store.memoryStoreId, 'full', options)) {
       store.ids.set(rel, item.id);
       if (await this.#write(store, rel, item.content ?? '')) {
@@ -1055,9 +1069,9 @@ export class SessionMemoryStores {
     // Re-read: an edit since the scan makes this file the only copy.
     let freshSha: string | null;
     try {
-      freshSha = await store.files.hashFile(rel);
+      freshSha = await hashFile(store.files, rel);
     } catch (e) {
-      if (!(e instanceof FileStoreError) && !isErrno(e)) throw e;
+      if (!(e instanceof SecureFSError)) throw e;
       return expectSha;
     }
     if (freshSha === null) return undefined;
@@ -1065,7 +1079,7 @@ export class SessionMemoryStores {
     try {
       await store.files.remove(rel);
     } catch (e) {
-      if (!(e instanceof FileStoreError) && !isErrno(e)) throw e;
+      if (!(e instanceof SecureFSError)) throw e;
       this.#log.warn('failed to remove memory deleted remotely', {
         path: rel,
         memory_store_id: store.memoryStoreId,
@@ -1076,26 +1090,24 @@ export class SessionMemoryStores {
     return undefined;
   }
 
-  /**
-   * Write a memory's content to disk; `false` (and a warning) on failure.
-   *
-   * A `..` component in the wire path reaches here as {@link FileStoreError} —
-   * that is the escape guard.
-   */
-  async #write(
-    store: AttachedStore,
-    rel: string,
-    content: string,
-    opts?: { executable: boolean },
-  ): Promise<boolean> {
+  /** Write a memory's content to disk; `false` (and a warning) on failure. */
+  async #write(store: AttachedStore, rel: string, content: string): Promise<boolean> {
     try {
-      const { files } = store;
-      if (await isSameFile(files.resolveUnderRoot(rel), files.resolveUnderRoot(MARKER_PATH))) {
-        throw new FileStoreError('is the file that marks the folder as a memory store', rel);
+      const names = rel.split('/');
+      const { value: folder } = await store.files.pathForSubprocess('');
+      let found: SubprocessPath | undefined;
+      for (const i of names.keys()) {
+        const upTo = names.slice(0, i + 1);
+        found = await store.files.pathForSubprocess(upTo.join('/')).catch(() => undefined);
+        // Through a link or a `..`, this would overwrite another memory's file.
+        if (found && found.value !== [folder, ...upTo].join(path.sep)) {
+          throw new SecureFSError('invalid-path', rel, { detail: 'it leads to another file' });
+        }
       }
-      await files.put(rel, content, opts);
+      // Nothing found can also be a link to nothing, which 'refuse' does not follow.
+      await store.files.write(rel, content, { ifExists: found ? 'replace' : 'refuse' });
     } catch (e) {
-      if (!(e instanceof FileStoreError) && !isErrno(e)) throw e;
+      if (!(e instanceof SecureFSError)) throw e;
       this.#log.warn('failed to write memory', {
         path: rel,
         memory_store_id: store.memoryStoreId,
@@ -1222,20 +1234,21 @@ export class SessionMemoryStores {
     deadline: AbortSignal | undefined,
   ): Promise<string | undefined> {
     try {
-      const data = await store.files.get(rel);
-      if (data === null) return undefined;
+      const data = await store.files.read(rel, { maxBytes: null });
+      if (data === undefined) return undefined;
       store.shasBeforeWrite.delete(rel);
       // Without its byte-order mark, the memory would never match the file.
       const content = new TextDecoder('utf-8', { ignoreBOM: true }).decode(data);
+      if (!Buffer.from(content).equals(data)) throw new ToolError('the file is not valid utf-8');
       return await this.#send(store, rel, content, existing, deadline);
     } catch (e) {
       if (existing && isStatus(e, 404)) {
         // Deleted remotely since the listing, so this file is now the only copy.
         return await this.#upload(store, rel, localSha, undefined, deadline);
       }
-      const permanent = e instanceof FileStoreError || isStatus(e, 400) || isStatus(e, 413);
-      if (e instanceof FileStoreError) {
-        store.uploadErrors.set(rel, { sha: localSha, why: `the file ${e.reason}` });
+      const permanent = e instanceof ToolError || isStatus(e, 400) || isStatus(e, 413);
+      if (e instanceof ToolError) {
+        store.uploadErrors.set(rel, { sha: localSha, why: e.message });
       } else if (e instanceof APIError && is4xx(e) && !isStatus(e, 408) && !isStatus(e, 429)) {
         store.uploadErrors.set(rel, { sha: localSha, why: e.apiMessage || `status ${e.status}` });
       }
@@ -1335,10 +1348,10 @@ export class SessionMemoryStores {
     let stillAbsent: boolean;
     try {
       // Re-check: the folder may have been wiped mid-sync.
-      markerOk = (await store.files.hashFile(MARKER_PATH)) === markerSha(store.memoryStoreId);
-      stillAbsent = (await store.files.hashFile(rel)) === null;
+      markerOk = (await hashFile(store.files, MARKER_PATH)) === markerSha(store.memoryStoreId);
+      stillAbsent = (await hashFile(store.files, rel)) === null;
     } catch (e) {
-      if (!(e instanceof FileStoreError) && !isErrno(e)) throw e;
+      if (!(e instanceof SecureFSError)) throw e;
       markerOk = stillAbsent = false;
     }
     if (!markerOk) return baseSha;
@@ -1400,29 +1413,60 @@ function sha256(text: string): string {
   return crypto.createHash('sha256').update(text, 'utf-8').digest('hex');
 }
 
+/** One spelling for the names that some disk takes for the same file. */
+function fold(p: string): string {
+  return foldName(p, false);
+}
+
+function isInside(dir: string, p: string): boolean {
+  return (p + path.sep).startsWith(dir + path.sep);
+}
+
+/** `{rel → sha}` of every file, and none when the folder is gone. Links are no files. */
+async function hashFiles({ files, hashes }: AttachedStore): Promise<Record<string, string>> {
+  // Null prototype so a file named `__proto__` (or `constructor`) is an
+  // ordinary own key instead of a silent prototype write / inherited read.
+  const shas: Record<string, string> = Object.create(null);
+  const visit = async ({ path: rel, kind, size, mtimeNs, ctimeNs }: Entry) => {
+    if (kind !== 'file') return;
+    const version = [size, mtimeNs, ctimeNs].join();
+    const cached = hashes.get(rel);
+    const sha = cached?.version === version ? cached.sha : await hashFile(files, rel);
+    if (sha === null) return;
+    shas[rel] = sha;
+    // Disks stamp times with coarse clocks, so a later change could get the same ones.
+    if (Number(ctimeNs) / 1e6 < Date.now() - 2_000) hashes.set(rel, { version, sha });
+  };
+  await files.walk('', { ifUnlistable: 'skip-names', maxEntries: null, maxDepth: null }, visit).catch((e) => {
+    if (!(e instanceof SecureFSError) || e.code !== 'not-found') throw e;
+  });
+  return shas;
+}
+
+/** One file's sha256; `null` when absent. */
+async function hashFile(files: Root, rel: string): Promise<string | null> {
+  const sha = await files.readStream(rel, async ({ chunks }) => {
+    const digest = crypto.createHash('sha256');
+    for await (const chunk of chunks) digest.update(chunk);
+    return digest.digest('hex');
+  });
+  return sha ?? null;
+}
+
 /** `rel` as the folder lists it. A disk can find a file under other spellings too. */
-async function pathOnDisk(root: string, rel: string): Promise<string> {
-  const names = rel.split('/');
-  for (const [depth, name] of names.entries()) {
-    const dir = path.join(root, ...names.slice(0, depth));
-    if (name === '' || (await fileID(path.join(dir, name))) === 'missing') break;
-
-    const listed = await fs.promises.readdir(dir);
-    if (listed.includes(name)) continue;
-
-    // Hard links are the same file, so the names that look the same go first.
-    const candidates = [...listed.filter((other) => fold(other) === fold(name)), ...listed];
-    let same: string | undefined;
-    for (const other of candidates) {
-      if (await isSameFile(path.join(dir, other), path.join(dir, name))) {
-        same = other;
-        break;
-      }
+async function pathOnDisk(files: Root, rel: string): Promise<string> {
+  let onDisk = '';
+  for (const name of rel.split('/')) {
+    const wanted = path.posix.join(onDisk, name);
+    const spellings: string[] = [];
+    if (await files.stat(wanted)) {
+      await files.walk(onDisk, { ifUnlistable: 'skip-names', maxEntries: null, maxDepth: 1 }, (entry) => {
+        if (fold(entry.path) === fold(wanted)) spellings.push(entry.path);
+      });
     }
-    if (same === undefined) throw new ToolError(`${NOT_SAVED}: the folder does not list this file.`);
-    names[depth] = same;
+    onDisk = spellings.includes(wanted) ? wanted : spellings[0] ?? wanted;
   }
-  return names.join('/');
+  return onDisk;
 }
 
 function lastSynced(store: AttachedStore, rel: string): SyncedMemory | undefined {
@@ -1433,12 +1477,4 @@ function lastSynced(store: AttachedStore, rel: string): SyncedMemory | undefined
 
 function reasonOf(e: unknown): string {
   return (e instanceof APIError && e.apiMessage) || castToError(e).message;
-}
-
-/**
- * True for a thrown value shaped like a Node filesystem error. Shape-checked,
- * not `instanceof Error` — fs errors can come from another realm.
- */
-function isErrno(e: unknown): boolean {
-  return typeof e === 'object' && e !== null && typeof (e as NodeJS.ErrnoException).code === 'string';
 }

@@ -12,9 +12,8 @@ import { AnthropicError } from '@anthropic-ai/sdk/core/error';
 // ---- compile-time parity ---------------------------------------------------
 // Each stub must be assignable to its real module's shape: same export names,
 // same signatures. A direct `typeof real = stub` assignment is impossible —
-// the real classes have nominal private members (`#proc` on BashSession,
-// `private basePath` on BetaLocalFilesystemMemoryTool), which no second class
-// can satisfy — so class exports are compared structurally instead: identical
+// the real classes have nominal private members, which no second class can
+// satisfy — so class exports are compared structurally instead: identical
 // constructor parameters and the full public instance surface. Class statics
 // are outside this mapped type; the runtime tests below cover them
 // (`BetaLocalFilesystemMemoryTool.init`). Adding or changing an export in the

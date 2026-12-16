@@ -5,6 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import type { Fetch } from '@anthropic-ai/sdk/internal/builtin-types';
 import { defaultCredentials } from '@anthropic-ai/sdk/lib/credentials/credential-chain';
+import { WorkloadIdentityError } from '@anthropic-ai/sdk/lib/credentials/types';
 
 const NOW_IN_SECONDS = 1700000000;
 
@@ -25,6 +26,7 @@ function jsonResponse(body: object, status = 200): Response {
 
 describe('defaultCredentials', () => {
   let testDir: string;
+  let originalUmask: number;
   const originalEnv: Record<string, string | undefined> = {};
 
   const envVars = [
@@ -44,6 +46,7 @@ describe('defaultCredentials', () => {
   ];
 
   beforeEach(() => {
+    originalUmask = process.umask(0o022);
     for (const name of envVars) {
       originalEnv[name] = process.env[name];
       delete process.env[name];
@@ -53,6 +56,7 @@ describe('defaultCredentials', () => {
   });
 
   afterEach(() => {
+    process.umask(originalUmask);
     for (const [key, value] of Object.entries(originalEnv)) {
       if (value !== undefined) {
         process.env[key] = value;
@@ -184,6 +188,28 @@ describe('defaultCredentials', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.skipIf(process.platform === 'win32')('refuses a federation cache that others can execute', async () => {
+    const tokenPath = path.join(testDir, 'id-token');
+    fs.writeFileSync(tokenPath, 'my-jwt');
+
+    writeConfig('default', {
+      organization_id: 'org-123',
+      authentication: {
+        type: 'oidc_federation',
+        federation_rule_id: 'fdrl_01abc',
+        identity_token: { source: 'file', path: tokenPath },
+      },
+    });
+    writeCredentials('default', { access_token: 'cached-tok' });
+    fs.chmodSync(path.join(testDir, 'credentials', 'default.json'), 0o711);
+
+    const mockFetch: Fetch = vi.fn();
+
+    const result = await defaultCredentials({ ...baseOptions, fetch: mockFetch });
+    await expect(result!.provider()).rejects.toThrow(WorkloadIdentityError);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('preserves unknown keys (e.g. refresh_token) when writing federation cache', async () => {
     const tokenPath = path.join(testDir, 'id-token');
     fs.writeFileSync(tokenPath, 'my-jwt');
@@ -240,9 +266,9 @@ describe('defaultCredentials', () => {
     const token = await result!.provider();
 
     expect(token.token).toBe('tok'); // exchange still succeeds
-    // Both the failed cache read (EISDIR) and the failed write surface here
+    // Both the failed cache read and the failed write surface here
     expect(onErr).toHaveBeenCalled();
-    expect((onErr.mock.calls.at(-1)![0] as NodeJS.ErrnoException).code).toBe('EISDIR');
+    expect(onErr.mock.calls.at(-1)![0].code).toBe('not-a-file');
   });
 
   it('threads userAgent through to the federation exchange', async () => {

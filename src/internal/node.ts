@@ -14,4 +14,5 @@ export {
   stream,
   util,
   worker_threads,
+  zlib,
 } from '@anthropic-ai/sdk/internal/builtins/node';

@@ -82,6 +82,10 @@
     "minimatch": "^9.0.5"
   },
   "browser": {
+    "./internal/secure-fs/node.js": "./internal/secure-fs/node.browser.js",
+    "./internal/secure-fs/node.mjs": "./internal/secure-fs/node.browser.mjs",
+    "./internal/secure-process/node.js": "./internal/secure-process/node.browser.js",
+    "./internal/secure-process/node.mjs": "./internal/secure-process/node.browser.mjs",
     "./internal/builtins/node.js": "./internal/node.browser.js",
     "./internal/builtins/node.mjs": "./internal/node.browser.mjs",
     "./internal/node.js": "./internal/node.browser.js",
