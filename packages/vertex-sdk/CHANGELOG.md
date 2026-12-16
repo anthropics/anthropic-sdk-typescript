@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.1...vertex-sdk-v1.2.2) (2026-12-16)
+
+### Chores
+
+* **internal:** remove unused dev dependencies
+
 ## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.0...vertex-sdk-v1.2.1) (2026-12-14)
 
 ### Bug Fixes
