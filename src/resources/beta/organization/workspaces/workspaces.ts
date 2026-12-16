@@ -57,11 +57,10 @@ export class BetaHumanReviewOnWithExternalStorageError extends BadRequestError {
 }
 
 /**
- * In an organization managed through AWS or Google Cloud, the request would leave
- * the Workspace with `inference_data_privacy.human_review` disabled and
- * `inference_data_privacy.transcripts_storage` not set to External Storage. With
- * human review disabled, the organization reviews its own flagged requests, and it
- * receives them only in that storage.
+ * The request would leave the Workspace with `inference_data_privacy.human_review`
+ * disabled and `inference_data_privacy.transcripts_storage` not set to External
+ * Storage. With human review disabled, the organization reviews its own flagged
+ * requests, and for this Workspace it can receive them only in that storage.
  */
 export class BetaTranscriptsStorageRequiredError extends BadRequestError {
   declare readonly errorCode: 'transcripts_storage_required';
@@ -533,11 +532,10 @@ export type BetaStorageMember = BetaInternalStorage | BetaExternalStorageMember;
 export type BetaStorageMemberParam = BetaInternalStorageParam | BetaExternalStorageMemberParam;
 
 /**
- * In an organization managed through AWS or Google Cloud, the request would leave
- * the Workspace with `inference_data_privacy.human_review` disabled and
- * `inference_data_privacy.transcripts_storage` not set to External Storage. With
- * human review disabled, the organization reviews its own flagged requests, and it
- * receives them only in that storage.
+ * The request would leave the Workspace with `inference_data_privacy.human_review`
+ * disabled and `inference_data_privacy.transcripts_storage` not set to External
+ * Storage. With human review disabled, the organization reviews its own flagged
+ * requests, and for this Workspace it can receive them only in that storage.
  */
 export interface BetaTranscriptsStorageRequiredErrorDetails {
   error_code: 'transcripts_storage_required';
