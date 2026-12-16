@@ -50,7 +50,7 @@ export class TelemetryDestinations extends APIResource {
       body,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
@@ -90,7 +90,7 @@ export class TelemetryDestinations extends APIResource {
     return this._client.get(path`/v1/organizations/telemetry_destinations/${destinationID}`, {
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
@@ -142,7 +142,7 @@ export class TelemetryDestinations extends APIResource {
       body,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
@@ -186,7 +186,7 @@ export class TelemetryDestinations extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
@@ -231,7 +231,7 @@ export class TelemetryDestinations extends APIResource {
     return this._client.delete(path`/v1/organizations/telemetry_destinations/${destinationID}`, {
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
@@ -274,7 +274,7 @@ export class TelemetryDestinations extends APIResource {
     return this._client.post(path`/v1/organizations/telemetry_destinations/${destinationID}/test`, {
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
@@ -292,12 +292,6 @@ export type BetaTelemetryDestinationsPageCursor = PageCursor<BetaTelemetryDestin
  * Confirmation that a destination was deleted.
  */
 export interface BetaDeletedTelemetryDestination {
-  /**
-   * @deprecated Use `telemetry_destination_id` instead; `id` always has the same
-   * value.
-   */
-  id: string;
-
   /**
    * ID of the deleted destination (`tdst_...`).
    */
@@ -407,21 +401,6 @@ export type BetaTelemetryDestinationContentMode = 'metadata_only' | 'content';
  * to learn how the API delivers spans and when it disables a destination.
  */
 export interface BetaTelemetryDestinationDeliveryHealth {
-  /**
-   * @deprecated Read `delivery_health.traces.last_error` instead.
-   */
-  last_error: string | null;
-
-  /**
-   * @deprecated Read `delivery_health.traces.last_error_at` instead.
-   */
-  last_error_at: string | null;
-
-  /**
-   * @deprecated Read `delivery_health.traces.last_success_at` instead.
-   */
-  last_success_at: string | null;
-
   /**
    * The most recent results of the deliveries of spans to this destination.
    */
