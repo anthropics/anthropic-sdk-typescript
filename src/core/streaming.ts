@@ -168,27 +168,30 @@ export class Stream<Item> implements AsyncIterable<Item> {
    * independently read from at different speeds.
    */
   tee(): [Stream<Item>, Stream<Item>] {
-    const left: Array<Promise<IteratorResult<Item>>> = [];
-    const right: Array<Promise<IteratorResult<Item>>> = [];
+    type Queue = Array<Promise<IteratorResult<Item>>>;
     const iterator = this[Symbol.asyncIterator]();
+    // Each branch and its iterators own their queue. A live sibling must not keep it alive.
+    const queues: Array<{ deref(): Queue | undefined }> = [];
 
-    const teeIterator = (queue: Array<Promise<IteratorResult<Item>>>): AsyncIterator<Item> => {
-      return {
-        next: () => {
-          if (queue.length === 0) {
-            const result = iterator.next();
-            left.push(result);
-            right.push(result);
-          }
-          return queue.shift()!;
-        },
-      };
+    const branch = () => {
+      const queue: Queue = [];
+      queues.push(typeof WeakRef === 'function' ? new WeakRef(queue) : { deref: () => queue });
+      return new Stream<Item>(
+        () => ({
+          next: () => {
+            if (queue.length === 0) {
+              const result = iterator.next();
+              for (const ref of queues) ref.deref()?.push(result);
+            }
+            return queue.shift()!;
+          },
+        }),
+        this.controller,
+        this.#client,
+      );
     };
 
-    return [
-      new Stream(() => teeIterator(left), this.controller, this.#client),
-      new Stream(() => teeIterator(right), this.controller, this.#client),
-    ];
+    return [branch(), branch()];
   }
 
   /**

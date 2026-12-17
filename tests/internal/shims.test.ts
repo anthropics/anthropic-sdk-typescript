@@ -388,6 +388,28 @@ describe('dropped streams', { timeout: 60_000 }, () => {
       expect(await iterator.next()).toEqual({ done: false, value: { n: 1 } });
     });
 
+    test('releases buffered items when one half of tee() is dropped', async () => {
+      const iterator = (await requestStream()).tee()[0][Symbol.asyncIterator]();
+      const connection = lastConnection;
+      const first = new WeakRef<Item>((await iterator.next()).value);
+      connection.send();
+      expect(await iterator.next()).toEqual({ done: false, value: { n: 1 } });
+
+      await expect
+        .poll(() => (gc(), first.deref() === undefined), { timeout: 20_000, interval: 10 })
+        .toBe(true);
+      connection.send();
+      expect(await iterator.next()).toEqual({ done: false, value: { n: 2 } });
+    });
+
+    test('keeps both halves of tee() readable without WeakRef', async () => {
+      const stream = await requestStream();
+      vi.stubGlobal('WeakRef', undefined);
+      const [left, right] = stream.tee();
+      expect(await left[Symbol.asyncIterator]().next()).toEqual({ done: false, value: { n: 0 } });
+      expect(await right[Symbol.asyncIterator]().next()).toEqual({ done: false, value: { n: 0 } });
+    });
+
     test('is closed once both halves of tee() are dropped', async () => {
       await readOneThenDrop(async () => (await requestStream()).tee()[0]);
       await expectClosedAfterGC(lastConnection);
