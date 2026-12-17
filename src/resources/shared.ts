@@ -512,6 +512,7 @@ export type ErrorDetails =
   | ContractSpendLimitReachedErrorDetails
   | EnforcedSpendLimitReachedErrorDetails
   | RampLimitExceededErrorDetails
+  | MessagesAPI.SchemaCompilationRateLimitExceededErrorDetails
   | CMEKKeyUnreachableErrorDetails
   | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails

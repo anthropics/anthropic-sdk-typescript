@@ -365,6 +365,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">RedactedThinkingBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">RedactedThinkingBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">RefusalStopDetails</a></code>
+- <code><a href="./src/resources/messages/messages.ts">SchemaCompilationRateLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/messages/messages.ts">SearchResultBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ServerToolCaller</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ServerToolCaller20260120</a></code>
@@ -553,6 +554,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">ToolNameConflictError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ToolReferenceUnresolvedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadNotFoundError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">SchemaCompilationRateLimitExceededError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionUnavailableError</a></code>
 
 Methods:

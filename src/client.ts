@@ -549,6 +549,8 @@ import {
   ResponseComputerWaitToolUseBlock,
   ResponseComputerZoomToolUseBlock,
   ResponseToolUseBlockUnion,
+  SchemaCompilationRateLimitExceededError,
+  SchemaCompilationRateLimitExceededErrorDetails,
   SearchResultBlockParam,
   ServerToolCaller,
   ServerToolCaller20260120,
@@ -2433,6 +2435,7 @@ Anthropic.ThreadUnsupportedRequestError = ThreadUnsupportedRequestError;
 Anthropic.ToolNameConflictError = ToolNameConflictError;
 Anthropic.ToolReferenceUnresolvedError = ToolReferenceUnresolvedError;
 Anthropic.ThreadNotFoundError = ThreadNotFoundError;
+Anthropic.SchemaCompilationRateLimitExceededError = SchemaCompilationRateLimitExceededError;
 Anthropic.CompactionUnavailableError = CompactionUnavailableError;
 Anthropic.Models = Models;
 Anthropic.Files = Files;
@@ -2552,6 +2555,7 @@ export declare namespace Anthropic {
     ToolNameConflictError as ToolNameConflictError,
     ToolReferenceUnresolvedError as ToolReferenceUnresolvedError,
     ThreadNotFoundError as ThreadNotFoundError,
+    SchemaCompilationRateLimitExceededError as SchemaCompilationRateLimitExceededError,
     CompactionUnavailableError as CompactionUnavailableError,
     type AssistantMessageParam as AssistantMessageParam,
     type AvailableToolsLimitExceededErrorDetails as AvailableToolsLimitExceededErrorDetails,
@@ -2838,6 +2842,7 @@ export declare namespace Anthropic {
     type RedactedThinkingBlock as RedactedThinkingBlock,
     type RedactedThinkingBlockParam as RedactedThinkingBlockParam,
     type RefusalStopDetails as RefusalStopDetails,
+    type SchemaCompilationRateLimitExceededErrorDetails as SchemaCompilationRateLimitExceededErrorDetails,
     type SearchResultBlockParam as SearchResultBlockParam,
     type ServerToolCaller as ServerToolCaller,
     type ServerToolCaller20260120 as ServerToolCaller20260120,
