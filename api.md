@@ -1751,6 +1751,10 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolListingBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultContent</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultContentParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultImageBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultImageBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolUseBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolUseBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolset</a></code>

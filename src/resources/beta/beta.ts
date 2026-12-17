@@ -679,6 +679,10 @@ import {
   BetaMCPToolListingBlockParam,
   BetaMCPToolParam,
   BetaMCPToolResultBlock,
+  BetaMCPToolResultContent,
+  BetaMCPToolResultContentParam,
+  BetaMCPToolResultImageBlock,
+  BetaMCPToolResultImageBlockParam,
   BetaMCPToolUseBlock,
   BetaMCPToolUseBlockParam,
   BetaMCPToolset,
@@ -1324,6 +1328,7 @@ export type AnthropicBeta =
   | 'ce-project-tags-2026-10-09'
   | 'efs-2026-10-01'
   | 'google-managed-data-controls-2026-09-01'
+  | 'mcp-client-2026-11-21'
   | 'platform-efs-attestation-2026-11-05'
   | 'user-profiles-billing-2026-10-01';
 
@@ -2077,6 +2082,10 @@ export declare namespace Beta {
     type BetaMCPToolListingBlockParam as BetaMCPToolListingBlockParam,
     type BetaMCPToolParam as BetaMCPToolParam,
     type BetaMCPToolResultBlock as BetaMCPToolResultBlock,
+    type BetaMCPToolResultContent as BetaMCPToolResultContent,
+    type BetaMCPToolResultContentParam as BetaMCPToolResultContentParam,
+    type BetaMCPToolResultImageBlock as BetaMCPToolResultImageBlock,
+    type BetaMCPToolResultImageBlockParam as BetaMCPToolResultImageBlockParam,
     type BetaMCPToolUseBlock as BetaMCPToolUseBlock,
     type BetaMCPToolUseBlockParam as BetaMCPToolUseBlockParam,
     type BetaMCPToolset as BetaMCPToolset,
