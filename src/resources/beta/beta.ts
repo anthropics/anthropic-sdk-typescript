@@ -251,6 +251,7 @@ import {
   BetaManagedAgentsAlwaysAskPolicy,
   BetaManagedAgentsAnthropicSkill,
   BetaManagedAgentsAnthropicSkillParams,
+  BetaManagedAgentsAskOncePolicy,
   BetaManagedAgentsAutoPolicy,
   BetaManagedAgentsBashToolConfig,
   BetaManagedAgentsBashToolConfigParams,
@@ -273,6 +274,15 @@ import {
   BetaManagedAgentsGrepToolConfig,
   BetaManagedAgentsGrepToolConfigParams,
   BetaManagedAgentsMCPServerURLDefinition,
+  BetaManagedAgentsMCPSkillPermissionPolicy,
+  BetaManagedAgentsMCPSkills,
+  BetaManagedAgentsMCPSkillsDefaultConfig,
+  BetaManagedAgentsMCPSkillsDefaultConfigParams,
+  BetaManagedAgentsMCPSkillsDisabled,
+  BetaManagedAgentsMCPSkillsDisabledParams,
+  BetaManagedAgentsMCPSkillsEnabled,
+  BetaManagedAgentsMCPSkillsEnabledParams,
+  BetaManagedAgentsMCPSkillsParams,
   BetaManagedAgentsMCPToolConfig,
   BetaManagedAgentsMCPToolConfigParams,
   BetaManagedAgentsMCPToolset,
@@ -1328,6 +1338,7 @@ export type AnthropicBeta =
   | 'ce-project-tags-2026-10-09'
   | 'efs-2026-10-01'
   | 'google-managed-data-controls-2026-09-01'
+  | 'managed-agents-mcp-skills-2026-12-18'
   | 'mcp-client-2026-11-21'
   | 'platform-efs-attestation-2026-11-05'
   | 'user-profiles-billing-2026-10-01';
@@ -2328,6 +2339,7 @@ export declare namespace Beta {
     type BetaManagedAgentsAlwaysAskPolicy as BetaManagedAgentsAlwaysAskPolicy,
     type BetaManagedAgentsAnthropicSkill as BetaManagedAgentsAnthropicSkill,
     type BetaManagedAgentsAnthropicSkillParams as BetaManagedAgentsAnthropicSkillParams,
+    type BetaManagedAgentsAskOncePolicy as BetaManagedAgentsAskOncePolicy,
     type BetaManagedAgentsAutoPolicy as BetaManagedAgentsAutoPolicy,
     type BetaManagedAgentsAWSRoleExecutionIdentity as BetaManagedAgentsAWSRoleExecutionIdentity,
     type BetaManagedAgentsAWSRoleExecutionIdentityParams as BetaManagedAgentsAWSRoleExecutionIdentityParams,
@@ -2352,6 +2364,15 @@ export declare namespace Beta {
     type BetaManagedAgentsGrepToolConfig as BetaManagedAgentsGrepToolConfig,
     type BetaManagedAgentsGrepToolConfigParams as BetaManagedAgentsGrepToolConfigParams,
     type BetaManagedAgentsMCPServerURLDefinition as BetaManagedAgentsMCPServerURLDefinition,
+    type BetaManagedAgentsMCPSkillPermissionPolicy as BetaManagedAgentsMCPSkillPermissionPolicy,
+    type BetaManagedAgentsMCPSkills as BetaManagedAgentsMCPSkills,
+    type BetaManagedAgentsMCPSkillsDefaultConfig as BetaManagedAgentsMCPSkillsDefaultConfig,
+    type BetaManagedAgentsMCPSkillsDefaultConfigParams as BetaManagedAgentsMCPSkillsDefaultConfigParams,
+    type BetaManagedAgentsMCPSkillsDisabled as BetaManagedAgentsMCPSkillsDisabled,
+    type BetaManagedAgentsMCPSkillsDisabledParams as BetaManagedAgentsMCPSkillsDisabledParams,
+    type BetaManagedAgentsMCPSkillsEnabled as BetaManagedAgentsMCPSkillsEnabled,
+    type BetaManagedAgentsMCPSkillsEnabledParams as BetaManagedAgentsMCPSkillsEnabledParams,
+    type BetaManagedAgentsMCPSkillsParams as BetaManagedAgentsMCPSkillsParams,
     type BetaManagedAgentsMCPToolConfig as BetaManagedAgentsMCPToolConfig,
     type BetaManagedAgentsMCPToolConfigParams as BetaManagedAgentsMCPToolConfigParams,
     type BetaManagedAgentsMCPToolset as BetaManagedAgentsMCPToolset,

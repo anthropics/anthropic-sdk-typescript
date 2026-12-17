@@ -536,6 +536,13 @@ export interface BetaManagedAgentsAnthropicSkillParams {
 }
 
 /**
+ * The agent asks for confirmation once for each version of a skill in a session.
+ */
+export interface BetaManagedAgentsAskOncePolicy {
+  type: 'ask_once';
+}
+
+/**
  * The server decides each tool call individually: it judges, from the tool, its
  * input, and the session content so far, whether the call is safe to execute or
  * high-risk, and evaluates it to allow when judged safe and to deny when judged
@@ -926,10 +933,95 @@ export interface BetaManagedAgentsGrepToolConfigParams {
 export interface BetaManagedAgentsMCPServerURLDefinition {
   name: string;
 
+  /**
+   * Whether the agent can read this server's skills.
+   */
+  skills: BetaManagedAgentsMCPSkills | null;
+
   type: 'url';
 
   url: string;
 }
+
+/**
+ * Permission policy for reading a skill from an MCP server.
+ */
+export type BetaManagedAgentsMCPSkillPermissionPolicy =
+  | BetaManagedAgentsAlwaysAllowPolicy
+  | BetaManagedAgentsAskOncePolicy
+  | BetaManagedAgentsAutoPolicy;
+
+/**
+ * Whether the agent can read an MCP server's skills.
+ */
+export type BetaManagedAgentsMCPSkills =
+  | BetaManagedAgentsMCPSkillsEnabled
+  | BetaManagedAgentsMCPSkillsDisabled;
+
+/**
+ * Resolved default configuration for all skills from an MCP server.
+ */
+export interface BetaManagedAgentsMCPSkillsDefaultConfig {
+  /**
+   * Permission policy for reading a skill.
+   */
+  permission_policy: BetaManagedAgentsMCPSkillPermissionPolicy;
+}
+
+/**
+ * Default configuration for all skills from an MCP server.
+ */
+export interface BetaManagedAgentsMCPSkillsDefaultConfigParams {
+  /**
+   * Permission policy for reading a skill. Defaults to `ask_once`.
+   */
+  permission_policy?: BetaManagedAgentsMCPSkillPermissionPolicy | null;
+}
+
+/**
+ * The agent cannot read this server's skills.
+ */
+export interface BetaManagedAgentsMCPSkillsDisabled {
+  type: 'disabled';
+}
+
+/**
+ * The agent cannot read this server's skills.
+ */
+export interface BetaManagedAgentsMCPSkillsDisabledParams {
+  type: 'disabled';
+}
+
+/**
+ * The agent can read this server's skills.
+ */
+export interface BetaManagedAgentsMCPSkillsEnabled {
+  /**
+   * Default configuration for all skills from this server.
+   */
+  default_config: BetaManagedAgentsMCPSkillsDefaultConfig;
+
+  type: 'enabled';
+}
+
+/**
+ * The agent can read this server's skills.
+ */
+export interface BetaManagedAgentsMCPSkillsEnabledParams {
+  type: 'enabled';
+
+  /**
+   * Default configuration for all skills from this server.
+   */
+  default_config?: BetaManagedAgentsMCPSkillsDefaultConfigParams | null;
+}
+
+/**
+ * Whether the agent can read an MCP server's skills.
+ */
+export type BetaManagedAgentsMCPSkillsParams =
+  | BetaManagedAgentsMCPSkillsEnabledParams
+  | BetaManagedAgentsMCPSkillsDisabledParams;
 
 /**
  * Resolved configuration for a specific MCP tool.
@@ -1619,6 +1711,11 @@ export interface BetaManagedAgentsURLMCPServerParams {
    * Endpoint URL for the MCP server.
    */
   url: string;
+
+  /**
+   * Whether the agent can read this server's skills. Defaults to disabled.
+   */
+  skills?: BetaManagedAgentsMCPSkillsParams | null;
 }
 
 /**
@@ -2287,6 +2384,7 @@ export declare namespace Agents {
     type BetaManagedAgentsAlwaysAskPolicy as BetaManagedAgentsAlwaysAskPolicy,
     type BetaManagedAgentsAnthropicSkill as BetaManagedAgentsAnthropicSkill,
     type BetaManagedAgentsAnthropicSkillParams as BetaManagedAgentsAnthropicSkillParams,
+    type BetaManagedAgentsAskOncePolicy as BetaManagedAgentsAskOncePolicy,
     type BetaManagedAgentsAutoPolicy as BetaManagedAgentsAutoPolicy,
     type BetaManagedAgentsAWSRoleExecutionIdentity as BetaManagedAgentsAWSRoleExecutionIdentity,
     type BetaManagedAgentsAWSRoleExecutionIdentityParams as BetaManagedAgentsAWSRoleExecutionIdentityParams,
@@ -2311,6 +2409,15 @@ export declare namespace Agents {
     type BetaManagedAgentsGrepToolConfig as BetaManagedAgentsGrepToolConfig,
     type BetaManagedAgentsGrepToolConfigParams as BetaManagedAgentsGrepToolConfigParams,
     type BetaManagedAgentsMCPServerURLDefinition as BetaManagedAgentsMCPServerURLDefinition,
+    type BetaManagedAgentsMCPSkillPermissionPolicy as BetaManagedAgentsMCPSkillPermissionPolicy,
+    type BetaManagedAgentsMCPSkills as BetaManagedAgentsMCPSkills,
+    type BetaManagedAgentsMCPSkillsDefaultConfig as BetaManagedAgentsMCPSkillsDefaultConfig,
+    type BetaManagedAgentsMCPSkillsDefaultConfigParams as BetaManagedAgentsMCPSkillsDefaultConfigParams,
+    type BetaManagedAgentsMCPSkillsDisabled as BetaManagedAgentsMCPSkillsDisabled,
+    type BetaManagedAgentsMCPSkillsDisabledParams as BetaManagedAgentsMCPSkillsDisabledParams,
+    type BetaManagedAgentsMCPSkillsEnabled as BetaManagedAgentsMCPSkillsEnabled,
+    type BetaManagedAgentsMCPSkillsEnabledParams as BetaManagedAgentsMCPSkillsEnabledParams,
+    type BetaManagedAgentsMCPSkillsParams as BetaManagedAgentsMCPSkillsParams,
     type BetaManagedAgentsMCPToolConfig as BetaManagedAgentsMCPToolConfig,
     type BetaManagedAgentsMCPToolConfigParams as BetaManagedAgentsMCPToolConfigParams,
     type BetaManagedAgentsMCPToolset as BetaManagedAgentsMCPToolset,

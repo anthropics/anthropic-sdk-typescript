@@ -309,6 +309,114 @@ export interface BetaManagedAgentsAgentCustomToolUseEvent {
 export type BetaManagedAgentsAgentEvaluatedPermission = 'allow' | 'ask' | 'deny';
 
 /**
+ * Event emitted when the agent asks to read one file of a skill from an MCP
+ * server.
+ */
+export interface BetaManagedAgentsAgentMCPSkillReadEvent {
+  /**
+   * Unique identifier for this event.
+   */
+  id: string;
+
+  /**
+   * The result of the permission check for this read. If the result is `ask`, the
+   * agent will wait for a `user.mcp_skill_confirmation` event.
+   */
+  evaluated_permission: BetaManagedAgentsAgentEvaluatedPermission;
+
+  /**
+   * The permission policy or earlier confirmation that produced
+   * `evaluated_permission`. Null when the read was denied before any policy applied.
+   */
+  evaluation: BetaManagedAgentsAgentToolEvaluation | null;
+
+  /**
+   * Name of the MCP server providing the skill.
+   */
+  mcp_server_name: string;
+
+  /**
+   * Path of the file to read, relative to the directory that contains `SKILL.md`.
+   * The file can be `SKILL.md` itself or a supporting file.
+   */
+  path: string;
+
+  /**
+   * Timestamp when this event was processed.
+   */
+  processed_at: string;
+
+  /**
+   * The subagent's thread, when this event was cross-posted to the primary thread's
+   * stream to ask for confirmation. Null on a thread's own events.
+   */
+  session_thread_id: string | null;
+
+  /**
+   * Skill description provided by the MCP server. This field is null if the server
+   * hasn't listed the skill.
+   */
+  skill_description: string | null;
+
+  /**
+   * Skill name provided by the MCP server. Multiple skills can have the same name.
+   * This field is null if the server hasn't listed the skill.
+   */
+  skill_name: string | null;
+
+  /**
+   * URI of the skill's `SKILL.md`, which identifies the skill on its server.
+   */
+  skill_uri: string;
+
+  /**
+   * Opaque value that changes when any file in the skill changes. The agent will
+   * only receive content from this version. This field is null if the version isn't
+   * known yet, such as when the MCP server hasn't listed the skill.
+   */
+  skill_version: string | null;
+
+  type: 'agent.mcp_skill_read';
+}
+
+/**
+ * Event representing the result of reading one file of a skill from an MCP server.
+ */
+export interface BetaManagedAgentsAgentMCPSkillReadResultEvent {
+  /**
+   * Unique identifier for this event.
+   */
+  id: string;
+
+  /**
+   * What the model received from the read, or why the read failed or was denied.
+   */
+  content: Array<
+    | BetaManagedAgentsTextBlock
+    | BetaManagedAgentsImageBlock
+    | BetaManagedAgentsDocumentBlock
+    | BetaManagedAgentsSearchResultBlock
+  >;
+
+  /**
+   * True if the read failed or was denied.
+   */
+  is_error: boolean;
+
+  /**
+   * The id of the `agent.mcp_skill_read` event this result corresponds to.
+   */
+  mcp_skill_read_id: string;
+
+  /**
+   * Timestamp when this event was processed.
+   */
+  processed_at: string;
+
+  type: 'agent.mcp_skill_read_result';
+}
+
+/**
  * Event representing the result of an MCP tool execution.
  */
 export interface BetaManagedAgentsAgentMCPToolResultEvent {
@@ -544,7 +652,9 @@ export interface BetaManagedAgentsAgentThreadMessageSentEvent {
 export type BetaManagedAgentsAgentToolEvaluation =
   | BetaManagedAgentsAgentToolEvaluationAlwaysAllow
   | BetaManagedAgentsAgentToolEvaluationAlwaysAsk
-  | BetaManagedAgentsAgentToolEvaluationAuto;
+  | BetaManagedAgentsAgentToolEvaluationAuto
+  | BetaManagedAgentsAgentToolEvaluationPreviouslyConfirmed
+  | BetaManagedAgentsAgentToolEvaluationAskOnce;
 
 /**
  * The resolved permission_policy was always_allow; accompanies
@@ -563,6 +673,14 @@ export interface BetaManagedAgentsAgentToolEvaluationAlwaysAsk {
 }
 
 /**
+ * This version of the MCP skill has no current approval in this session. The
+ * skill's permission_policy is ask_once, so evaluated_permission is "ask".
+ */
+export interface BetaManagedAgentsAgentToolEvaluationAskOnce {
+  type: 'ask_once';
+}
+
+/**
  * The resolved permission_policy was auto: the server judged this invocation
  * individually.
  */
@@ -573,6 +691,19 @@ export interface BetaManagedAgentsAgentToolEvaluationAuto {
   evaluated_permission: BetaManagedAgentsAgentAutoEvaluatedPermission;
 
   type: 'auto';
+}
+
+/**
+ * The client already approved this version of the MCP skill in this session. The
+ * agent can read the skill, and evaluated_permission is "allow".
+ */
+export interface BetaManagedAgentsAgentToolEvaluationPreviouslyConfirmed {
+  /**
+   * The id of the `user.mcp_skill_confirmation` event that gave the approval.
+   */
+  confirmation_id: string;
+
+  type: 'previously_confirmed';
 }
 
 /**
@@ -815,7 +946,8 @@ export type BetaManagedAgentsEventParams =
   | BetaManagedAgentsUserCustomToolResultEventParams
   | BetaManagedAgentsUserDefineOutcomeEventParams
   | BetaManagedAgentsUserToolResultEventParams
-  | BetaManagedAgentsSystemMessageEventParams;
+  | BetaManagedAgentsSystemMessageEventParams
+  | BetaManagedAgentsUserMCPSkillConfirmationEventParams;
 
 /**
  * Document referenced by file ID.
@@ -1010,6 +1142,86 @@ export interface BetaManagedAgentsMCPConnectionFailedErrorObject {
     | BetaManagedAgentsRetryStatusTerminal;
 
   type: 'mcp_connection_failed_error';
+}
+
+/**
+ * The client's decision to allow or deny the agent's request to read an MCP skill.
+ */
+export type BetaManagedAgentsMCPSkillDecision =
+  | BetaManagedAgentsMCPSkillDecisionAllow
+  | BetaManagedAgentsMCPSkillDecisionDeny;
+
+/**
+ * The client allowed the agent to read the MCP skill.
+ */
+export interface BetaManagedAgentsMCPSkillDecisionAllow {
+  type: 'allow';
+}
+
+/**
+ * Allows the read.
+ */
+export interface BetaManagedAgentsMCPSkillDecisionAllowParams {
+  type: 'allow';
+}
+
+/**
+ * The client denied the agent's request to read the MCP skill.
+ */
+export interface BetaManagedAgentsMCPSkillDecisionDeny {
+  /**
+   * Why the read was denied. Null if no message was sent.
+   */
+  message: string | null;
+
+  type: 'deny';
+}
+
+/**
+ * Denies the read. The agent receives an error result instead.
+ */
+export interface BetaManagedAgentsMCPSkillDecisionDenyParams {
+  type: 'deny';
+
+  /**
+   * Optional text that tells the agent why the read was denied. Maximum 10,000
+   * characters.
+   */
+  message?: string | null;
+}
+
+/**
+ * Allows or denies the agent's request to read an MCP skill when that request
+ * needs confirmation.
+ */
+export type BetaManagedAgentsMCPSkillDecisionParams =
+  | BetaManagedAgentsMCPSkillDecisionAllowParams
+  | BetaManagedAgentsMCPSkillDecisionDenyParams;
+
+/**
+ * The agent is missing some or all of an MCP server's skills. The server's tools
+ * aren't affected.
+ */
+export interface BetaManagedAgentsMCPSkillsSkippedErrorObject {
+  /**
+   * Name of the MCP server whose skills were skipped.
+   */
+  mcp_server_name: string;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'mcp_skills_skipped_error';
 }
 
 /**
@@ -1442,6 +1654,7 @@ export interface BetaManagedAgentsSendSessionEvents {
     | BetaManagedAgentsUserDefineOutcomeEvent
     | SessionsAPI.BetaManagedAgentsUserToolResultEvent
     | SessionsAPI.BetaManagedAgentsSystemMessageEvent
+    | BetaManagedAgentsUserMCPSkillConfirmationEvent
   >;
 }
 
@@ -1509,7 +1722,8 @@ export interface BetaManagedAgentsSessionErrorEvent {
     | BetaManagedAgentsMediaProcessingFailedErrorObject
     | BetaManagedAgentsImageDimensionsTooLargeErrorObject
     | BetaManagedAgentsFileNotFoundErrorObject
-    | BetaManagedAgentsMediaRejectedErrorObject;
+    | BetaManagedAgentsMediaRejectedErrorObject
+    | BetaManagedAgentsMCPSkillsSkippedErrorObject;
 
   /**
    * Timestamp when the error occurred.
@@ -1558,6 +1772,9 @@ export type BetaManagedAgentsSessionEvent =
   | SessionsAPI.BetaManagedAgentsSessionUpdatedEvent
   | SessionsAPI.BetaManagedAgentsSystemMessageEvent
   | SessionsAPI.BetaManagedAgentsSessionUsageEvent
+  | BetaManagedAgentsAgentMCPSkillReadEvent
+  | BetaManagedAgentsAgentMCPSkillReadResultEvent
+  | BetaManagedAgentsUserMCPSkillConfirmationEvent
   | BetaManagedAgentsWorkflowRunCreatedEvent
   | BetaManagedAgentsWorkflowRunStatusEndedEvent
   | BetaManagedAgentsWorkflowRunPhaseStartedEvent
@@ -1610,7 +1827,10 @@ export type BetaManagedAgentsSessionEventType =
   | 'workflow_run.status_ended'
   | 'workflow_run.error'
   | 'workflow_run.phase_started'
-  | 'workflow_run.phase_ended';
+  | 'workflow_run.phase_ended'
+  | 'agent.mcp_skill_read'
+  | 'agent.mcp_skill_read_result'
+  | 'user.mcp_skill_confirmation';
 
 /**
  * The turn ended because the model's response was refused, for example by a safety
@@ -2197,6 +2417,9 @@ export type BetaManagedAgentsStreamSessionEvents =
   | SessionsAPI.BetaManagedAgentsDeltaEvent
   | SessionsAPI.BetaManagedAgentsSystemMessageEvent
   | SessionsAPI.BetaManagedAgentsSessionUsageEvent
+  | BetaManagedAgentsAgentMCPSkillReadEvent
+  | BetaManagedAgentsAgentMCPSkillReadResultEvent
+  | BetaManagedAgentsUserMCPSkillConfirmationEvent
   | BetaManagedAgentsWorkflowRunCreatedEvent
   | BetaManagedAgentsWorkflowRunStatusEndedEvent
   | BetaManagedAgentsWorkflowRunPhaseStartedEvent
@@ -2550,6 +2773,63 @@ export interface BetaManagedAgentsUserInterruptEventParams {
    * thread.
    */
   session_thread_id?: string | null;
+}
+
+/**
+ * An event that approves or denies the agent's pending request to read a skill
+ * from an MCP server.
+ */
+export interface BetaManagedAgentsUserMCPSkillConfirmationEvent {
+  /**
+   * Unique identifier for this event.
+   */
+  id: string;
+
+  /**
+   * Whether the read was allowed or denied.
+   */
+  decision: BetaManagedAgentsMCPSkillDecision;
+
+  /**
+   * The id of the `agent.mcp_skill_read` event this confirmation answers. That event
+   * has `evaluated_permission` `ask`.
+   */
+  mcp_skill_read_id: string;
+
+  /**
+   * Timestamp when the confirmation was processed. Null while it is queued.
+   */
+  processed_at: string | null;
+
+  /**
+   * The subagent thread this confirmation was routed to. Null when it was routed to
+   * the primary thread.
+   */
+  session_thread_id: string | null;
+
+  type: 'user.mcp_skill_confirmation';
+}
+
+/**
+ * Parameters for approving or denying a pending request to read a skill. If that
+ * request has a `skill_version`, the approval covers every file in that version
+ * for this session. The approval expires if the MCP server is removed or its `url`
+ * or `skills` field changes. It can also expire once the session has many newer
+ * approvals.
+ */
+export interface BetaManagedAgentsUserMCPSkillConfirmationEventParams {
+  /**
+   * Whether to allow or deny the read.
+   */
+  decision: BetaManagedAgentsMCPSkillDecisionParams;
+
+  /**
+   * The id of the `agent.mcp_skill_read` event this confirmation answers. That event
+   * has `evaluated_permission` `ask`.
+   */
+  mcp_skill_read_id: string;
+
+  type: 'user.mcp_skill_confirmation';
 }
 
 /**
@@ -3226,6 +3506,8 @@ export declare namespace Events {
     type BetaManagedAgentsAgentAutoEvaluatedPermissionDeny as BetaManagedAgentsAgentAutoEvaluatedPermissionDeny,
     type BetaManagedAgentsAgentCustomToolUseEvent as BetaManagedAgentsAgentCustomToolUseEvent,
     type BetaManagedAgentsAgentEvaluatedPermission as BetaManagedAgentsAgentEvaluatedPermission,
+    type BetaManagedAgentsAgentMCPSkillReadEvent as BetaManagedAgentsAgentMCPSkillReadEvent,
+    type BetaManagedAgentsAgentMCPSkillReadResultEvent as BetaManagedAgentsAgentMCPSkillReadResultEvent,
     type BetaManagedAgentsAgentMCPToolResultEvent as BetaManagedAgentsAgentMCPToolResultEvent,
     type BetaManagedAgentsAgentMCPToolUseEvent as BetaManagedAgentsAgentMCPToolUseEvent,
     type BetaManagedAgentsAgentMessageEvent as BetaManagedAgentsAgentMessageEvent,
@@ -3236,7 +3518,9 @@ export declare namespace Events {
     type BetaManagedAgentsAgentToolEvaluation as BetaManagedAgentsAgentToolEvaluation,
     type BetaManagedAgentsAgentToolEvaluationAlwaysAllow as BetaManagedAgentsAgentToolEvaluationAlwaysAllow,
     type BetaManagedAgentsAgentToolEvaluationAlwaysAsk as BetaManagedAgentsAgentToolEvaluationAlwaysAsk,
+    type BetaManagedAgentsAgentToolEvaluationAskOnce as BetaManagedAgentsAgentToolEvaluationAskOnce,
     type BetaManagedAgentsAgentToolEvaluationAuto as BetaManagedAgentsAgentToolEvaluationAuto,
+    type BetaManagedAgentsAgentToolEvaluationPreviouslyConfirmed as BetaManagedAgentsAgentToolEvaluationPreviouslyConfirmed,
     type BetaManagedAgentsAgentToolResultEvent as BetaManagedAgentsAgentToolResultEvent,
     type BetaManagedAgentsAgentToolUseEvent as BetaManagedAgentsAgentToolUseEvent,
     type BetaManagedAgentsBase64DocumentSource as BetaManagedAgentsBase64DocumentSource,
@@ -3256,6 +3540,13 @@ export declare namespace Events {
     type BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject as BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
     type BetaManagedAgentsMCPAuthenticationFailedErrorObject as BetaManagedAgentsMCPAuthenticationFailedErrorObject,
     type BetaManagedAgentsMCPConnectionFailedErrorObject as BetaManagedAgentsMCPConnectionFailedErrorObject,
+    type BetaManagedAgentsMCPSkillDecision as BetaManagedAgentsMCPSkillDecision,
+    type BetaManagedAgentsMCPSkillDecisionAllow as BetaManagedAgentsMCPSkillDecisionAllow,
+    type BetaManagedAgentsMCPSkillDecisionAllowParams as BetaManagedAgentsMCPSkillDecisionAllowParams,
+    type BetaManagedAgentsMCPSkillDecisionDeny as BetaManagedAgentsMCPSkillDecisionDeny,
+    type BetaManagedAgentsMCPSkillDecisionDenyParams as BetaManagedAgentsMCPSkillDecisionDenyParams,
+    type BetaManagedAgentsMCPSkillDecisionParams as BetaManagedAgentsMCPSkillDecisionParams,
+    type BetaManagedAgentsMCPSkillsSkippedErrorObject as BetaManagedAgentsMCPSkillsSkippedErrorObject,
     type BetaManagedAgentsMediaDownloadFailedErrorObject as BetaManagedAgentsMediaDownloadFailedErrorObject,
     type BetaManagedAgentsMediaProcessingFailedErrorObject as BetaManagedAgentsMediaProcessingFailedErrorObject,
     type BetaManagedAgentsMediaRejectedErrorObject as BetaManagedAgentsMediaRejectedErrorObject,
@@ -3321,6 +3612,8 @@ export declare namespace Events {
     type BetaManagedAgentsUserDefineOutcomeEventParams as BetaManagedAgentsUserDefineOutcomeEventParams,
     type BetaManagedAgentsUserInterruptEvent as BetaManagedAgentsUserInterruptEvent,
     type BetaManagedAgentsUserInterruptEventParams as BetaManagedAgentsUserInterruptEventParams,
+    type BetaManagedAgentsUserMCPSkillConfirmationEvent as BetaManagedAgentsUserMCPSkillConfirmationEvent,
+    type BetaManagedAgentsUserMCPSkillConfirmationEventParams as BetaManagedAgentsUserMCPSkillConfirmationEventParams,
     type BetaManagedAgentsUserMessageEvent as BetaManagedAgentsUserMessageEvent,
     type BetaManagedAgentsUserMessageEventParams as BetaManagedAgentsUserMessageEventParams,
     type BetaManagedAgentsUserToolConfirmationEvent as BetaManagedAgentsUserToolConfirmationEvent,
