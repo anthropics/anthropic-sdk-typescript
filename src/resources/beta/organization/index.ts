@@ -11,6 +11,7 @@ export {
   type APIKeyListParams,
   type BetaAPIKeysPage,
 } from './api-keys';
+export { Academy } from './academy/index';
 export {
   Analytics,
   type BetaAnalyticsActor,

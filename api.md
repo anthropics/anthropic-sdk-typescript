@@ -1376,6 +1376,24 @@ Methods:
 - <code title="post /v1/organizations/telemetry_destinations/{destination_id}/workspaces/{workspace_id}">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">add</a>(workspaceID, { ...params }) -> TelemetryDestinationWorkspace</code>
 - <code title="delete /v1/organizations/telemetry_destinations/{destination_id}/workspaces/{workspace_id}">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">remove</a>(workspaceID, { ...params }) -> DeletedTelemetryDestinationWorkspace</code>
 
+## Academy
+
+### Enrollments
+
+Types:
+
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollment</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentCompletedStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentEnrolledStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentInProgressStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentUserActor</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentWithdrawnStatus</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/academy/enrollments">client.organization.academy.enrollments.<a href="./src/resources/organization/academy/enrollments.ts">list</a>({ ...params }) -> AcademyEnrollmentsPageCursor</code>
+
 # Beta
 
 Types:
@@ -3868,6 +3886,24 @@ Methods:
 - <code title="get /v1/organizations/plugin_marketplaces">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">list</a>({ ...params }) -> BetaPluginMarketplacesPageCursor</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_archive">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateArchive</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_repository">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateRepository</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
+
+### Academy
+
+#### Enrollments
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollment</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentCompletedStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentEnrolledStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentInProgressStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentUserActor</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentWithdrawnStatus</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/academy/enrollments">client.beta.organization.academy.enrollments.<a href="./src/resources/beta/organization/academy/enrollments.ts">list</a>({ ...params }) -> BetaAcademyEnrollmentsPageCursor</code>
 
 ### Connectors
 

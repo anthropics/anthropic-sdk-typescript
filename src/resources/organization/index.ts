@@ -1,3 +1,4 @@
+export { Academy } from './academy/index';
 export {
   AlreadyMemberError,
   CannotInviteEmailsWithUnverifiedDomainsError,
