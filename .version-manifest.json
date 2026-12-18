@@ -1,5 +1,5 @@
 {
-  ".": "1.22.0",
+  ".": "1.23.0",
   "packages/vertex-sdk": "1.2.2",
   "packages/bedrock-sdk": "1.4.0",
   "packages/foundry-sdk": "1.2.2",
