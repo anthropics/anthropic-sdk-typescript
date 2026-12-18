@@ -986,6 +986,13 @@ export interface ClientOptions {
 }
 
 /**
+ * The longest server-requested retry delay the client will wait out. A `retry-after` header longer than this is
+ * treated as unusable and the request is retried on the default backoff, so one response cannot park a request for
+ * hours or days.
+ */
+const MAX_RETRY_AFTER_MILLIS = 60_000;
+
+/**
  * Base class for Anthropic API clients.
  */
 export class BaseAnthropic {
@@ -2181,9 +2188,10 @@ export class BaseAnthropic {
     }
 
     // If the API asks us to wait a certain amount of time, do what it says, as long as it's a positive delay that
-    // one timer can represent (setTimeout fires after 1ms for anything above 2^31 - 1). Otherwise (no header, an
-    // unparseable value, zero/negative, a date in the past) calculate a default.
-    if (timeoutMillis === undefined || !(timeoutMillis > 0 && timeoutMillis <= 2 ** 31 - 1)) {
+    // one timer can represent (setTimeout fires after 1ms for anything above 2^31 - 1) and no longer than
+    // MAX_RETRY_AFTER_MILLIS. Otherwise (no header, an unparseable value, zero/negative, a date in the past, or a
+    // wait long enough that holding the request open is worse than retrying sooner) calculate a default.
+    if (timeoutMillis === undefined || !(timeoutMillis > 0 && timeoutMillis <= MAX_RETRY_AFTER_MILLIS)) {
       const maxRetries = options.maxRetries ?? this.maxRetries;
       timeoutMillis = this.calculateDefaultRetryTimeoutMillis(retriesRemaining, maxRetries);
     }
