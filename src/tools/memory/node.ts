@@ -149,7 +149,7 @@ export class BetaLocalFilesystemMemoryTool implements MemoryToolHandlers {
   }
 
   private async validatePath(memoryPath: string): Promise<{ fullPath: string; realPath: string }> {
-    if (!memoryPath.startsWith('/memories')) {
+    if (memoryPath !== '/memories' && !memoryPath.startsWith('/memories/')) {
       throw new Error(`Path must start with /memories, got: ${memoryPath}`);
     }
 
