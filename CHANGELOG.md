@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Bug Fixes
+
+* **client:** validate the constructor timeout the same way as maxRetries and the per-request timeout
+
 ## [1.22.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.21.0...sdk-v1.22.0) (2026-12-16)
 
 ### Features
