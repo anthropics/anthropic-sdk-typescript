@@ -475,7 +475,6 @@ export {
   type MessageCountTokensParams,
 } from './messages/messages';
 export {
-  BetaCMEKNotApprovedError,
   BetaCMEKNotRuledOutError,
   BetaCMEKOperationUnsupportedError,
   BetaExternalKeyNotFoundError,
@@ -496,7 +495,6 @@ export {
   type BetaAPIErrorObject,
   type BetaAuthenticationErrorObject,
   type BetaBillingErrorObject,
-  type BetaCMEKNotApprovedErrorDetails,
   type BetaCMEKNotRuledOutErrorDetails,
   type BetaCMEKOperationUnsupportedErrorDetails,
   type BetaCurrency,

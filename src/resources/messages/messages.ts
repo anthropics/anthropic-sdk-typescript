@@ -332,6 +332,7 @@ export class Messages extends APIResource {
    * @throws {ClaudeCodeVersionTooOldError}
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {CompactionBlockAmbiguousError}
    * @throws {CompactionBlockMisplacedError}
    * @throws {CompactionContentMismatchError}

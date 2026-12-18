@@ -87,6 +87,19 @@ export class CMEKKeyNetworkBlockedError extends BadRequestError {
 }
 
 /**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export class CMEKNotApprovedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_approved';
+  declare readonly details: CMEKNotApprovedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'CMEKNotApprovedError';
+}
+
+/**
  * The request sets no `inference_geo`, and its workspace has no default inference
  * geo that the request can use. Set `inference_geo` on the request, or set the
  * workspace's default.
@@ -457,6 +470,15 @@ export interface CMEKKeyUnreachableErrorDetails {
 }
 
 /**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export interface CMEKNotApprovedErrorDetails {
+  error_code: 'cmek_not_approved';
+}
+
+/**
  * The organization has reached the spend limit of its contract.
  */
 export interface ContractSpendLimitReachedErrorDetails {
@@ -476,6 +498,7 @@ export type ErrorDetails =
   | ClaudeCodeVersionTooOldErrorDetails
   | CMEKKeyDisabledErrorDetails
   | CMEKKeyNetworkBlockedErrorDetails
+  | CMEKNotApprovedErrorDetails
   | MessagesAPI.CompactionBlockAmbiguousErrorDetails
   | MessagesAPI.CompactionBlockMisplacedErrorDetails
   | MessagesAPI.CompactionContentMismatchErrorDetails
@@ -579,7 +602,6 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaExternalStorageInUseErrorDetails
   | ExternalStorageAPI.BetaExternalStorageInWorkspacePolicyErrorDetails
   | ExternalStorageAPI.BetaStorageVerificationFailedErrorDetails
-  | BetaAPI.BetaCMEKNotApprovedErrorDetails
   | BetaAPI.BetaExternalKeyNotFoundErrorDetails
   | BetaAPI.BetaExternalKeyProviderMismatchErrorDetails
   | BetaAPI.BetaGCPProjectNotVerifiedErrorDetails

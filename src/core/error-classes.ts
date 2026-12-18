@@ -5,6 +5,7 @@ import {
   CMEKKeyDisabledError,
   CMEKKeyNetworkBlockedError,
   CMEKKeyUnreachableError,
+  CMEKNotApprovedError,
   ClaudeCodeKeyCreatorNotMemberError,
   ClaudeCodeVersionTooOldError,
   ContractSpendLimitReachedError,
@@ -30,7 +31,6 @@ import {
   WorkspaceHumanReviewDisabledError,
 } from '../resources/shared';
 import {
-  BetaCMEKNotApprovedError,
   BetaCMEKNotRuledOutError,
   BetaCMEKOperationUnsupportedError,
   BetaExternalKeyNotFoundError,
@@ -255,7 +255,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 cmek_feature_unsupported', BetaCMEKFeatureUnsupportedError],
   ['400 cmek_key_disabled', CMEKKeyDisabledError],
   ['400 cmek_key_network_blocked', CMEKKeyNetworkBlockedError],
-  ['400 cmek_not_approved', BetaCMEKNotApprovedError],
+  ['400 cmek_not_approved', CMEKNotApprovedError],
   ['400 cmek_not_ruled_out', BetaCMEKNotRuledOutError],
   ['400 cmek_operation_unsupported', BetaCMEKOperationUnsupportedError],
   ['400 compaction_block_ambiguous', CompactionBlockAmbiguousError],
