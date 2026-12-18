@@ -42,6 +42,18 @@ It isn't fired for anything that arrives before `message_start`, because there i
 
 The event fired when a text delta is sent by the API. The second parameter returns a `textSnapshot`.
 
+#### `.on('citation', (citation: TextCitation, citationsSnapshot: TextCitation[]) => …)`
+
+The event fired when a citation delta is sent by the API. The second parameter returns all citations collected so far for the current text block.
+
+#### `.on('thinking', (thinkingDelta: string, thinkingSnapshot: string) => …)`
+
+The event fired when a thinking delta is sent by the API (when extended thinking is enabled). The second parameter returns a `thinkingSnapshot`.
+
+#### `.on('signature', (signature: string) => …)`
+
+The event fired when the signature for a thinking block is received.
+
 #### `.on('inputJson', (partialJson: string, jsonSnapshot: unknown) => …)`
 
 The event fired when a json delta is sent by the API. The second parameter returns a `jsonSnapshot`.
