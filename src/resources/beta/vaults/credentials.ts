@@ -410,11 +410,16 @@ export type BetaManagedAgentsCredentialValidationStatus = 'valid' | 'invalid' | 
  */
 export interface BetaManagedAgentsDeletedCredential {
   /**
-   * The unique ID of the deleted credential (`vcrd_...`).
+   * @deprecated Use `vault_credential_id` instead; `id` always has the same value.
    */
   id: string;
 
   type: 'vault_credential_deleted';
+
+  /**
+   * The unique ID of the deleted credential (`vcrd_...`).
+   */
+  vault_credential_id: string;
 }
 
 /**
