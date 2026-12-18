@@ -115,6 +115,7 @@ import {
   LinkedBillingRequiredError,
   LinkedOrganizationBillingUnavailableError,
   LinkedOrganizationSpendLimitReachedError,
+  OrganizationMediaURLsDisabledError,
   OrganizationOnHoldError,
   OrganizationTypeNotSupportedError,
   OrganizationURLFetchDisabledError,
@@ -168,6 +169,8 @@ import {
   BetaMonetaryAmount,
   BetaNotFoundError,
   BetaNotFoundErrorObject,
+  BetaOrganizationMCPServersDisabledError,
+  BetaOrganizationMCPServersDisabledErrorDetails,
   BetaOrganizationNotEnrolledInBetaError,
   BetaOrganizationNotEnrolledInBetaErrorDetails,
   BetaOverloadedError,
@@ -546,6 +549,8 @@ import {
   ResponseComputerWaitToolUseBlock,
   ResponseComputerZoomToolUseBlock,
   ResponseToolUseBlockUnion,
+  SchemaCompilationRateLimitExceededError,
+  SchemaCompilationRateLimitExceededErrorDetails,
   SearchResultBlockParam,
   ServerToolCaller,
   ServerToolCaller20260120,
@@ -1279,9 +1284,6 @@ export class BaseAnthropic {
       userAgent: this.getUserAgent(),
       onCacheWriteError: (err: unknown) => {
         loggerFor(this).debug('credential cache write failed (best-effort)', err);
-      },
-      onSafetyWarning: (msg: string) => {
-        loggerFor(this).warn(msg);
       },
     };
   }
@@ -2433,6 +2435,7 @@ Anthropic.ThreadUnsupportedRequestError = ThreadUnsupportedRequestError;
 Anthropic.ToolNameConflictError = ToolNameConflictError;
 Anthropic.ToolReferenceUnresolvedError = ToolReferenceUnresolvedError;
 Anthropic.ThreadNotFoundError = ThreadNotFoundError;
+Anthropic.SchemaCompilationRateLimitExceededError = SchemaCompilationRateLimitExceededError;
 Anthropic.CompactionUnavailableError = CompactionUnavailableError;
 Anthropic.Models = Models;
 Anthropic.Files = Files;
@@ -2465,6 +2468,7 @@ Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
   BetaGCPProjectControlledByAnotherOrganizationError;
@@ -2486,6 +2490,7 @@ Anthropic.WorkspaceHumanReviewDisabledError = WorkspaceHumanReviewDisabledError;
 Anthropic.LinkedOrganizationBillingUnavailableError = LinkedOrganizationBillingUnavailableError;
 Anthropic.LinkedOrganizationSpendLimitReachedError = LinkedOrganizationSpendLimitReachedError;
 Anthropic.LinkedBillingRequiredError = LinkedBillingRequiredError;
+Anthropic.OrganizationMediaURLsDisabledError = OrganizationMediaURLsDisabledError;
 Anthropic.SandboxEgressRestrictedError = SandboxEgressRestrictedError;
 Anthropic.SkillNameTakenError = SkillNameTakenError;
 Anthropic.RequestBodyTooLargeAfterDecodingError = RequestBodyTooLargeAfterDecodingError;
@@ -2550,6 +2555,7 @@ export declare namespace Anthropic {
     ToolNameConflictError as ToolNameConflictError,
     ToolReferenceUnresolvedError as ToolReferenceUnresolvedError,
     ThreadNotFoundError as ThreadNotFoundError,
+    SchemaCompilationRateLimitExceededError as SchemaCompilationRateLimitExceededError,
     CompactionUnavailableError as CompactionUnavailableError,
     type AssistantMessageParam as AssistantMessageParam,
     type AvailableToolsLimitExceededErrorDetails as AvailableToolsLimitExceededErrorDetails,
@@ -2836,6 +2842,7 @@ export declare namespace Anthropic {
     type RedactedThinkingBlock as RedactedThinkingBlock,
     type RedactedThinkingBlockParam as RedactedThinkingBlockParam,
     type RefusalStopDetails as RefusalStopDetails,
+    type SchemaCompilationRateLimitExceededErrorDetails as SchemaCompilationRateLimitExceededErrorDetails,
     type SearchResultBlockParam as SearchResultBlockParam,
     type ServerToolCaller as ServerToolCaller,
     type ServerToolCaller20260120 as ServerToolCaller20260120,
@@ -3122,6 +3129,7 @@ export declare namespace Anthropic {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
@@ -3145,6 +3153,7 @@ export declare namespace Anthropic {
     type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationMCPServersDisabledErrorDetails as BetaOrganizationMCPServersDisabledErrorDetails,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
     type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
@@ -3184,6 +3193,7 @@ export declare namespace Anthropic {
     LinkedOrganizationBillingUnavailableError as LinkedOrganizationBillingUnavailableError,
     LinkedOrganizationSpendLimitReachedError as LinkedOrganizationSpendLimitReachedError,
     LinkedBillingRequiredError as LinkedBillingRequiredError,
+    OrganizationMediaURLsDisabledError as OrganizationMediaURLsDisabledError,
     SandboxEgressRestrictedError as SandboxEgressRestrictedError,
     SkillNameTakenError as SkillNameTakenError,
     RequestBodyTooLargeAfterDecodingError as RequestBodyTooLargeAfterDecodingError,
@@ -3219,6 +3229,7 @@ export declare namespace Anthropic {
   export type LinkedOrganizationSpendLimitReachedErrorDetails =
     API.LinkedOrganizationSpendLimitReachedErrorDetails;
   export type NotFoundErrorObject = API.NotFoundErrorObject;
+  export type OrganizationMediaURLsDisabledErrorDetails = API.OrganizationMediaURLsDisabledErrorDetails;
   export type OrganizationOnHoldErrorDetails = API.OrganizationOnHoldErrorDetails;
   export type OrganizationTypeNotSupportedErrorDetails = API.OrganizationTypeNotSupportedErrorDetails;
   export type OrganizationURLFetchDisabledErrorDetails = API.OrganizationURLFetchDisabledErrorDetails;

@@ -26,6 +26,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">NotFoundErrorObject</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationMediaURLsDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationURLFetchDisabledErrorDetails</a></code>
@@ -68,6 +69,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationBillingUnavailableError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedOrganizationSpendLimitReachedError</a></code>
 - <code><a href="./src/resources/shared.ts">LinkedBillingRequiredError</a></code>
+- <code><a href="./src/resources/shared.ts">OrganizationMediaURLsDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">SandboxEgressRestrictedError</a></code>
 - <code><a href="./src/resources/shared.ts">SkillNameTakenError</a></code>
 - <code><a href="./src/resources/shared.ts">RequestBodyTooLargeAfterDecodingError</a></code>
@@ -363,6 +365,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">RedactedThinkingBlock</a></code>
 - <code><a href="./src/resources/messages/messages.ts">RedactedThinkingBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">RefusalStopDetails</a></code>
+- <code><a href="./src/resources/messages/messages.ts">SchemaCompilationRateLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/messages/messages.ts">SearchResultBlockParam</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ServerToolCaller</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ServerToolCaller20260120</a></code>
@@ -551,6 +554,7 @@ Types:
 - <code><a href="./src/resources/messages/messages.ts">ToolNameConflictError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ToolReferenceUnresolvedError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">ThreadNotFoundError</a></code>
+- <code><a href="./src/resources/messages/messages.ts">SchemaCompilationRateLimitExceededError</a></code>
 - <code><a href="./src/resources/messages/messages.ts">CompactionUnavailableError</a></code>
 
 Methods:
@@ -1398,6 +1402,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaMCPServerNameInvalidErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaMonetaryAmount</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaNotFoundErrorObject</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaOrganizationMCPServersDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOrganizationNotEnrolledInBetaErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOverloadedErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionErrorObject</a></code>
@@ -1429,6 +1434,7 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRequestBodyTimeoutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaOrganizationMCPServersDisabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>
@@ -1745,6 +1751,10 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolListingBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultContent</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultContentParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultImageBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolResultImageBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolUseBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolUseBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolset</a></code>
@@ -3330,6 +3340,8 @@ Types:
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaInternalStorage</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaInternalStorageParam</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaNoBillingWorkspaceRole</a></code>
+- <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaNoStorage</a></code>
+- <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaNoStorageParam</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaStorageMember</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaStorageMemberParam</a></code>
 - <code><a href="./src/resources/beta/organization/workspaces/workspaces.ts">BetaTranscriptsStorageRequiredErrorDetails</a></code>

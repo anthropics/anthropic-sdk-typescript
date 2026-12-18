@@ -254,7 +254,9 @@ The SDK runs on Node, Deno, Bun, edge runtimes, and in browsers. Bundlers follow
 - If an internal reference can't be avoided, go through `src/internal/node.ts` with a lazy import, and shim the module in the package.json `browser` field. The shim is a `<name>.browser.ts` with the same exports, which throw when they're used.
 - Don't hide imports from bundlers with `webpackIgnore` comments, variable specifiers, or `eval`. Don't reference `process` at module scope unless a `typeof process` (or `globalThis.process?.`) guard covers it.
 - Read environment variables with `readEnv`, not `process.env`. Outside Node-only modules, use `src/internal/utils/base64.ts` and `uuid4()`, not `Buffer` or `require`.
-- Use async `fs/promises` in Node-only code. A `*Sync` call blocks the caller's event loop.
+- Reach the file system through `src/internal/secure-fs/node.ts`, not through `fs`. eslint enforces this. The rule in `eslint.config.mjs` lists the files that still use `fs`, and a file comes off the list when it moves over.
+- Start and signal processes through `src/internal/secure-process/node.ts`, not through `child_process` or `process.kill`. The rule for it has a list of its own.
+- A `*Sync` call blocks the caller's event loop.
 
 ### Code organization
 

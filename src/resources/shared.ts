@@ -249,6 +249,18 @@ export class LinkedBillingRequiredError extends PermissionDeniedError {
 }
 
 /**
+ * An admin of the organization has turned off URL sources in the Console, so the
+ * request cannot give an image or document by URL.
+ */
+export class OrganizationMediaURLsDisabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'organization_media_urls_disabled';
+  declare readonly details: OrganizationMediaURLsDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'OrganizationMediaURLsDisabledError';
+}
+
+/**
  * The request came from a Claude sandbox with restricted network access, which is
  * not allowed to make this request. Send it from outside the sandbox, or from a
  * sandbox with unrestricted network access.
@@ -491,6 +503,7 @@ export type ErrorDetails =
   | LinkedOrganizationBillingUnavailableErrorDetails
   | LinkedOrganizationSpendLimitReachedErrorDetails
   | LinkedBillingRequiredErrorDetails
+  | OrganizationMediaURLsDisabledErrorDetails
   | UserProfilesAPI.UserProfileBillingNotAuthorizedErrorDetails
   | UserProfilesAPI.UserProfileNotBillableErrorDetails
   | MessagesAPI.ThreadNotFoundErrorDetails
@@ -499,6 +512,7 @@ export type ErrorDetails =
   | ContractSpendLimitReachedErrorDetails
   | EnforcedSpendLimitReachedErrorDetails
   | RampLimitExceededErrorDetails
+  | MessagesAPI.SchemaCompilationRateLimitExceededErrorDetails
   | CMEKKeyUnreachableErrorDetails
   | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails
@@ -546,6 +560,7 @@ export type ErrorDetails =
   | PluginsAPI.ScanFailedErrorDetails
   | PluginsAPI.ScanPendingErrorDetails
   | BetaAPI.BetaMCPServerNameInvalidErrorDetails
+  | BetaAPI.BetaOrganizationMCPServersDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails
@@ -757,6 +772,14 @@ export interface NotFoundErrorObject {
    * The broad category of the error.
    */
   type: 'not_found_error';
+}
+
+/**
+ * An admin of the organization has turned off URL sources in the Console, so the
+ * request cannot give an image or document by URL.
+ */
+export interface OrganizationMediaURLsDisabledErrorDetails {
+  error_code: 'organization_media_urls_disabled';
 }
 
 /**

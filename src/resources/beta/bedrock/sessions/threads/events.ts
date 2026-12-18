@@ -14,7 +14,8 @@ import { path } from '../../../../../internal/utils/path';
 
 export class BedrockEvents extends APIResource {
   /**
-   * List Session Thread Events
+   * Lists the thread's events. The result of a built-in tool call can be a
+   * `user.tool_result` event or an `agent.tool_result` event, so handle both.
    */
   list(
     threadID: string,
@@ -46,7 +47,8 @@ export class BedrockEvents extends APIResource {
   }
 
   /**
-   * Stream Session Thread Events
+   * Streams the thread's events. The result of a built-in tool call can be a
+   * `user.tool_result` event or an `agent.tool_result` event, so handle both.
    */
   stream(
     threadID: string,

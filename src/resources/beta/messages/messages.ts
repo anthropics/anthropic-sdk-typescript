@@ -107,6 +107,8 @@ export class Messages extends APIResource {
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
    * @throws {LinkedBillingRequiredError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -115,6 +117,7 @@ export class Messages extends APIResource {
    * @throws {ContractSpendLimitReachedError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
+   * @throws {SchemaCompilationRateLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
    * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
@@ -271,6 +274,8 @@ export class Messages extends APIResource {
    * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
@@ -5813,13 +5818,48 @@ export interface BetaMCPToolParam {
 }
 
 export interface BetaMCPToolResultBlock {
-  content: string | Array<BetaTextBlock>;
+  content: string | Array<BetaMCPToolResultContent>;
 
   is_error: boolean;
 
   tool_use_id: string;
 
   type: 'mcp_tool_result';
+}
+
+export type BetaMCPToolResultContent = BetaTextBlock | BetaMCPToolResultImageBlock;
+
+export type BetaMCPToolResultContentParam = BetaTextBlockParam | BetaMCPToolResultImageBlockParam;
+
+/**
+ * An image that an MCP tool returned. A `text` block takes the place of an image
+ * that is left out.
+ */
+export interface BetaMCPToolResultImageBlock {
+  /**
+   * The image's media type and base64 data.
+   */
+  source: BetaBase64ImageSource;
+
+  type: 'image';
+}
+
+/**
+ * An image from an MCP tool's result, sent back from an earlier response.
+ */
+export interface BetaMCPToolResultImageBlockParam {
+  /**
+   * The image's media type and base64 data.
+   */
+  source: BetaBase64ImageSource;
+
+  type: 'image';
+
+  /**
+   * Configures the transformations the server applies to this image before the model
+   * observes it.
+   */
+  transformations?: BetaImageTransformationsParam | null;
 }
 
 export interface BetaMCPToolUseBlock {
@@ -6726,7 +6766,7 @@ export interface BetaRequestMCPToolResultBlockParam {
    */
   cache_control?: BetaCacheControlEphemeral | null;
 
-  content?: string | Array<BetaTextBlockParam>;
+  content?: string | Array<BetaMCPToolResultContentParam>;
 
   is_error?: boolean;
 }
@@ -6738,9 +6778,9 @@ export interface BetaRequestMCPToolResultBlockParam {
  * `tools`. Under the `inline-tools-2026-09-15` beta it may instead be a reference
  * to a tool defined earlier in `messages`, or a `tool_definition` object that
  * carries an inline tool definition in `definition` (the same object a `tools`
- * entry holds). An `mcp_toolset` definition also requires the
- * `mcp-client-2026-09-15` beta. The tool is offered to the model from this point
- * in the conversation onward.
+ * entry holds). An `mcp_toolset` definition also requires `mcp-client-2026-09-15`
+ * or a later MCP beta. The tool is offered to the model from this point in the
+ * conversation onward.
  */
 export interface BetaRequestToolAdditionBlock {
   tool:
@@ -7772,8 +7812,8 @@ export interface BetaToolChangeToolDefinition {
 
 /**
  * A tool defined by value: `definition` is a `tools` entry (any kind `tools`
- * accepts, an MCP toolset included). An `mcp_toolset` given here also requires the
- * `mcp-client-2026-09-15` beta.
+ * accepts, an MCP toolset included). An `mcp_toolset` given here also requires
+ * `mcp-client-2026-09-15` or a later MCP beta.
  */
 export interface BetaToolChangeToolDefinitionParam {
   definition: BetaToolUnion;
@@ -10621,6 +10661,10 @@ export declare namespace Messages {
     type BetaMCPToolListingBlockParam as BetaMCPToolListingBlockParam,
     type BetaMCPToolParam as BetaMCPToolParam,
     type BetaMCPToolResultBlock as BetaMCPToolResultBlock,
+    type BetaMCPToolResultContent as BetaMCPToolResultContent,
+    type BetaMCPToolResultContentParam as BetaMCPToolResultContentParam,
+    type BetaMCPToolResultImageBlock as BetaMCPToolResultImageBlock,
+    type BetaMCPToolResultImageBlockParam as BetaMCPToolResultImageBlockParam,
     type BetaMCPToolUseBlock as BetaMCPToolUseBlock,
     type BetaMCPToolUseBlockParam as BetaMCPToolUseBlockParam,
     type BetaMCPToolset as BetaMCPToolset,

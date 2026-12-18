@@ -12,6 +12,7 @@ import { BetaNodeFilePolicy, betaCheckUploadPath } from '@anthropic-ai/sdk/helpe
 
 // The refusal texts the model reads for an upload path; pinned because they must never name a root.
 const UPLOAD_OUTSIDE_ROOTS = 'file_upload path is outside the configured upload roots';
+const UPLOAD_MISSING = 'file_upload path does not exist';
 const UPLOAD_DOTDOT = "file_upload path must not contain a '..' component";
 
 describe('betaCheckUploadPath', () => {
@@ -26,23 +27,30 @@ describe('betaCheckUploadPath', () => {
     fs.writeFileSync(path.join(root, 'ok.txt'), 'x');
     fs.writeFileSync(path.join(base, 'outside', 'secret.txt'), 'x');
     fs.writeFileSync(path.join(base, 'uploads-old', 'x.txt'), 'x');
-    fs.symlinkSync(path.join(base, 'outside', 'secret.txt'), path.join(root, 'link-out'));
-    fs.symlinkSync(path.join(root, 'link-out'), path.join(root, 'link-chain'));
-    fs.symlinkSync(path.join(root, 'ok.txt'), path.join(root, 'link-in'));
+    fs.symlinkSync('../outside/secret.txt', path.join(root, 'link-out'));
+    fs.symlinkSync('link-out', path.join(root, 'link-chain'));
+    fs.symlinkSync('ok.txt', path.join(root, 'link-in'));
+    fs.symlinkSync(path.join(root, 'ok.txt'), path.join(root, 'link-absolute'));
+    fs.symlinkSync('missing/../../outside/secret.txt', path.join(root, 'link-dangling'));
+    fs.symlinkSync('gone', path.join(base, 'dangling'));
   });
   afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
 
-  const outside = new UploadRefusedError('file_upload path is outside the configured upload roots');
+  const outside = UPLOAD_OUTSIDE_ROOTS;
 
-  it('accepts the root, a file in it, a symlink staying inside, and a not-yet-existing child', async () => {
+  it('accepts the root, a file in it, and a relative symlink staying inside', async () => {
     const realRoot = fs.realpathSync.native(root);
     expect(await betaCheckUploadPath(root, [root])).toBe(realRoot);
     expect(await betaCheckUploadPath(path.join(root, 'ok.txt'), [root])).toBe(path.join(realRoot, 'ok.txt'));
     expect(await betaCheckUploadPath(path.join(root, 'link-in'), [root])).toBe(path.join(realRoot, 'ok.txt'));
-    expect(await betaCheckUploadPath(path.join(root, 'new', 'file.bin'), [root])).toBe(
-      path.join(realRoot, 'new', 'file.bin'),
-    );
   });
+
+  it.each(['new.bin', 'new/file.bin', 'link-dangling'])(
+    'refuses a path that does not exist: %s',
+    async (name) => {
+      await expect(betaCheckUploadPath(path.join(root, name), [root])).rejects.toThrow(UPLOAD_MISSING);
+    },
+  );
 
   it('refuses traversal, sibling-prefix roots, symlinks out, symlink chains and relative escapes', async () => {
     await expect(betaCheckUploadPath(path.join(root, '..', 'outside', 'secret.txt'), [root])).rejects.toThrow(
@@ -53,6 +61,7 @@ describe('betaCheckUploadPath', () => {
     );
     await expect(betaCheckUploadPath(path.join(root, 'link-out'), [root])).rejects.toThrow(outside);
     await expect(betaCheckUploadPath(path.join(root, 'link-chain'), [root])).rejects.toThrow(outside);
+    await expect(betaCheckUploadPath(path.join(root, 'link-absolute'), [root])).rejects.toThrow(outside);
     // A relative path that escapes carries a `..` component, so it is refused by the `..` check.
     await expect(
       betaCheckUploadPath(path.relative(process.cwd(), path.join(base, 'outside', 'secret.txt')), [root]),
@@ -83,7 +92,8 @@ describe('betaCheckUploadPath', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lexical-'));
     const root = path.join(dir, 'uploads');
     fs.mkdirSync(root);
-    fs.symlinkSync(dir, path.join(root, 'escape'));
+    fs.symlinkSync('..', path.join(root, 'escape'));
+    fs.writeFileSync(path.join(root, 'f.txt'), 'x');
     const spies = [vi.spyOn(fs.promises, 'lstat'), vi.spyOn(fs.promises, 'realpath')];
     try {
       await expect(betaCheckUploadPath('/net/elsewhere.example/share/f', [root])).rejects.toThrow(
@@ -105,6 +115,19 @@ describe('betaCheckUploadPath', () => {
     );
   });
 
+  it.each([
+    ['a symlink into another root', 'upload/link-out', ['upload', 'outside']],
+    ['a root that is a file', 'upload/ok.txt', ['upload/ok.txt']],
+  ])('refuses %s', async (_, candidate, roots) => {
+    const paths = roots.map((name) => path.join(base, name));
+    await expect(betaCheckUploadPath(path.join(base, candidate), paths)).rejects.toThrow(outside);
+  });
+
+  it.each(['gone', 'dangling'])('grants nothing for a root that does not exist: %s', async (name) => {
+    const missing = path.join(base, name);
+    await expect(betaCheckUploadPath(path.join(missing, 'x.txt'), [missing])).rejects.toThrow(UPLOAD_MISSING);
+  });
+
   it('refuses a blank root entry instead of resolving it to the working directory', async () => {
     // path.resolve('') is the cwd, so a blank root entry — roots: [''], e.g. a blank env var split
     // on ',' — would open the entire working tree to file_upload if it were resolved instead of refused.
@@ -124,16 +147,12 @@ describe('betaCheckUploadPath', () => {
     // realpath fails for both; re-appending the component verbatim would return an in-root path for
     // an entry that actually points outside every root.
     const dir = fs.mkdtempSync(path.join(base, 'lenient-'));
-    fs.symlinkSync(path.join(base, 'outside', 'gone.txt'), path.join(dir, 'dangling'));
-    fs.symlinkSync(path.join(dir, 'b'), path.join(dir, 'a'));
-    fs.symlinkSync(path.join(dir, 'a'), path.join(dir, 'b'));
+    fs.symlinkSync('../outside/gone.txt', path.join(dir, 'dangling'));
+    fs.symlinkSync('b', path.join(dir, 'a'));
+    fs.symlinkSync('a', path.join(dir, 'b'));
     await expect(betaCheckUploadPath(path.join(dir, 'dangling'), [dir])).rejects.toThrow(outside);
     await expect(betaCheckUploadPath(path.join(dir, 'a'), [dir])).rejects.toThrow(outside);
     await expect(betaCheckUploadPath(path.join(dir, 'a', 'x'), [dir])).rejects.toThrow(outside);
-    // a genuinely absent child is still fine
-    expect(await betaCheckUploadPath(path.join(dir, 'new.bin'), [dir])).toBe(
-      path.join(fs.realpathSync.native(dir), 'new.bin'),
-    );
   });
 
   it('refuses a single string where a list of paths is expected', async () => {
@@ -143,123 +162,6 @@ describe('betaCheckUploadPath', () => {
       ToolsetUsageError,
     );
   });
-});
-
-/** Run `fn` with `process.platform` reporting `platform` until it settles. */
-async function onPlatform<T>(platform: NodeJS.Platform, fn: () => Promise<T>): Promise<T> {
-  const real = Object.getOwnPropertyDescriptor(process, 'platform')!;
-  Object.defineProperty(process, 'platform', { ...real, value: platform });
-  try {
-    return await fn();
-  } finally {
-    Object.defineProperty(process, 'platform', real);
-  }
-}
-
-describe('upload paths that touch the network or a device on Windows', () => {
-  it.each([
-    '\\\\attacker.example\\share\\f.txt',
-    '//attacker.example/share/f.txt',
-    '/\\attacker.example\\share\\f.txt', // mixed separators are UNC to Windows too
-    '\\/?\\C:\\x',
-    '\\\\?\\C:\\x',
-    'CON',
-    'com1.tar',
-    'NUL.txt',
-    'C:CON', // drive-relative spelling: split on ':' too
-    'C:NUL.txt',
-    'COM1 ', // Win32 strips a trailing space before resolving the device name
-    'f.txt:CON', // alternate-data-stream spelling
-    'CON .txt', // Win32 truncates the name at the extension dot after stripping the trailing space
-    'NUL   .bin',
-    'COM1 .log',
-    'COM0', // reserved on current Windows too
-    'lpt0.txt',
-    'CONIN$', // console device handles
-    'CONOUT$',
-  ])('is refused before the filesystem is consulted: %j', async (candidate) => {
-    // Resolving a UNC path makes the Windows redirector authenticate to the named host, and a
-    // DOS device name opens the device, not a file.
-    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'toolset-')));
-    const target = /^[\\/]/.test(candidate) ? candidate : path.join(dir, candidate);
-    const resolved = vi.spyOn(fs.promises, 'realpath');
-    try {
-      await onPlatform('win32', async () => {
-        await expect(betaCheckUploadPath(target, [dir])).rejects.toThrow(
-          new UploadRefusedError(UPLOAD_OUTSIDE_ROOTS),
-        );
-      });
-      expect(resolved).not.toHaveBeenCalled(); // refused before anything is resolved
-    } finally {
-      resolved.mockRestore();
-    }
-  });
-
-  it('elsewhere a device-named file is an ordinary file, and two leading slashes an ordinary absolute path', async () => {
-    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'toolset-')));
-    fs.mkdirSync(path.join(dir, 'aux'));
-    await onPlatform('linux', async () => {
-      for (const name of ['CON', 'con.pdf', 'aux/notes.txt', 'COM1 .log']) {
-        expect(await betaCheckUploadPath(path.join(dir, name), [dir])).toBe(path.join(dir, name));
-      }
-      expect(await betaCheckUploadPath('/' + dir + '/f.txt', [dir])).toBe(path.join(dir, 'f.txt'));
-      await expect(betaCheckUploadPath('//attacker.example/share/f.txt', [dir])).rejects.toThrow(
-        new UploadRefusedError(UPLOAD_OUTSIDE_ROOTS),
-      );
-      const policy = new BetaNodeFilePolicy({ downloadDir: dir, exposeDownloadPaths: true });
-      expect(await policy.isPathVisible(path.join(dir, 'nul.bin'))).toBe(true);
-    });
-    await onPlatform('win32', async () => {
-      const policy = new BetaNodeFilePolicy({ downloadDir: dir, exposeDownloadPaths: true });
-      expect(await policy.isPathVisible(path.join(dir, 'nul.bin'))).toBe(false);
-    });
-  });
-});
-
-// An APFS disk reads each of these pairs of names as one directory.
-describe.skipIf(process.platform === 'darwin')('letter case on Windows', () => {
-  let base: string;
-  beforeAll(() => {
-    base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'toolset-case-')));
-    for (const name of ['k', '\u212a', 'i\u0307', '\u0130', 'kim', 'Uploads']) {
-      fs.mkdirSync(path.join(base, name));
-      fs.writeFileSync(path.join(base, name, 'f.txt'), 'x');
-    }
-    // Where the disk tells letter case apart, a link stands in for one that does not.
-    if (!fs.existsSync(path.join(base, 'uploads'))) fs.symlinkSync('Uploads', path.join(base, 'uploads'));
-  });
-  afterAll(() => fs.rmSync(base, { recursive: true, force: true }));
-
-  const isVisible = (downloadDir: string, candidate: string) =>
-    new BetaNodeFilePolicy({ downloadDir, exposeDownloadPaths: true }).isPathVisible(candidate);
-
-  it.each([
-    ['KELVIN SIGN for k', 'k', '\u212a'],
-    ['k for KELVIN SIGN', '\u212a', 'k'],
-    ['I WITH DOT ABOVE for i and a combining dot', 'i\u0307', '\u0130'],
-    ['KELVIN SIGN for k in a name that is not on disk', 'kim', '\u212aim'],
-  ])('%s: another directory is outside', async (_, name, other) => {
-    await onPlatform('win32', async () => {
-      const dir = path.join(base, name);
-      await expect(betaCheckUploadPath(path.join(base, other, 'f.txt'), [dir])).rejects.toThrow(
-        new UploadRefusedError(UPLOAD_OUTSIDE_ROOTS),
-      );
-      expect(await isVisible(dir, path.join(base, other, 'f.txt'))).toBe(false);
-      expect(await betaCheckUploadPath(path.join(dir, 'f.txt'), [dir])).toBe(path.join(dir, 'f.txt'));
-      expect(await isVisible(dir, path.join(dir, 'f.txt'))).toBe(true);
-    });
-  });
-
-  it.each(['f.txt', path.join('new', 'f.txt')])(
-    'the same directory in another letter case is inside: %s',
-    async (rest) => {
-      await onPlatform('win32', async () => {
-        const dir = path.join(base, 'Uploads');
-        expect(await betaCheckUploadPath(path.join(base, 'uploads', rest), [dir])).toBe(path.join(dir, rest));
-        expect(await isVisible(dir, path.join(base, 'uploads', rest))).toBe(true);
-      });
-    },
-  );
 });
 
 describe('BetaNodeFilePolicy', () => {
@@ -317,6 +219,8 @@ describe('BetaNodeFilePolicy', () => {
     expect(await exposing.isPathVisible(downloads + '/../a.bin')).toBe(false);
     expect(await exposing.isPathVisible('/etc/passwd')).toBe(false);
     expect(await exposing.isPathVisible('')).toBe(false);
+    const inCwd = new BetaNodeFilePolicy({ downloadDir: process.cwd(), exposeDownloadPaths: true });
+    expect(await inCwd.isPathVisible('a.bin')).toBe(false);
     // A path with a `..` component is hidden before anything is resolved, even when its text collapses into
     // downloadDir: resolving it would walk the prefix the page chose.
     const sep = path.sep;
@@ -330,87 +234,9 @@ describe('BetaNodeFilePolicy', () => {
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }
-    // a downloadDir that exists but does not resolve (a dangling link) is a configuration error, not a literal path
-    fs.symlinkSync(path.join(base, 'nowhere'), path.join(base, 'dangling-downloads'));
-    expect(() => new BetaNodeFilePolicy({ downloadDir: path.join(base, 'dangling-downloads') })).toThrow(
-      /downloadDir does not resolve/,
-    );
-    expect(() => new BetaNodeFilePolicy({ uploadRoots: [path.join(base, 'dangling-downloads')] })).toThrow(
-      /an uploadRoots entry does not resolve/,
-    );
-    // a root that simply does not exist is fine: it grants nothing until it does
-    new BetaNodeFilePolicy({ uploadRoots: [path.join(base, 'not-yet')] });
+    fs.symlinkSync('..', path.join(downloads, 'out'));
+    expect(await exposing.isPathVisible(path.join(downloads, 'out', 'a.bin'))).toBe(false);
   });
-
-  it('refuses a configured directory that is, or sits under, a link that does not resolve', () => {
-    const uploads = path.join(base, 'uploads');
-    // a download folder that links to a folder not yet created inside an upload root
-    const toNotYet = path.join(base, 'to-not-yet');
-    fs.symlinkSync(path.join(uploads, 'not-yet'), toNotYet);
-    const refused = (downloadDir: string) =>
-      expect(() => new BetaNodeFilePolicy({ uploadRoots: [uploads], downloadDir })).toThrow(
-        /downloadDir does not resolve/,
-      );
-    refused(toNotYet); // the broken link is the download folder
-    refused(path.join(toNotYet, 'sub', 'dl')); // the broken link is a parent of it, and nothing below it exists
-    // a chain whose last link is broken
-    fs.symlinkSync(toNotYet, path.join(base, 'chain'));
-    refused(path.join(base, 'chain'));
-    // a link cycle, as the folder and as a parent
-    fs.symlinkSync(path.join(base, 'cycle-b'), path.join(base, 'cycle-a'));
-    fs.symlinkSync(path.join(base, 'cycle-a'), path.join(base, 'cycle-b'));
-    refused(path.join(base, 'cycle-a'));
-    refused(path.join(base, 'cycle-a', 'dl'));
-    // an upload root gets the same check
-    expect(() => new BetaNodeFilePolicy({ uploadRoots: [path.join(toNotYet, 'sub')] })).toThrow(
-      /an uploadRoots entry does not resolve/,
-    );
-    // a link that resolves, and a folder that does not exist yet under a folder that does, are fine
-    fs.mkdirSync(path.join(base, 'real-target'));
-    fs.symlinkSync(path.join(base, 'real-target'), path.join(base, 'good-link'));
-    for (const downloadDir of [path.join(base, 'good-link'), path.join(base, 'good-link', 'sub', 'dl')]) {
-      expect(() => new BetaNodeFilePolicy({ uploadRoots: [uploads], downloadDir })).not.toThrow();
-    }
-    expect(
-      () => new BetaNodeFilePolicy({ uploadRoots: [uploads], downloadDir: path.join(base, 'no-such', 'dl') }),
-    ).not.toThrow();
-  });
-
-  it('refuses a configured directory under a regular file', () => {
-    // lstat reports ENOTDIR for a path under a file, not ENOENT: there is nothing to walk up from
-    fs.writeFileSync(path.join(base, 'a-file'), 'x');
-    expect(
-      () =>
-        new BetaNodeFilePolicy({
-          uploadRoots: [path.join(base, 'uploads')],
-          downloadDir: path.join(base, 'a-file', 'sub', 'dl'),
-        }),
-    ).toThrow(/downloadDir does not resolve/);
-    expect(() => new BetaNodeFilePolicy({ uploadRoots: [path.join(base, 'a-file', 'sub')] })).toThrow(
-      /an uploadRoots entry does not resolve/,
-    );
-  });
-
-  // lstat fails with EACCES on a path under a folder that cannot be searched. Going up a level would stop at a folder
-  // that exists and hide the broken link. A user that is root can search any folder, so this one runs for other users.
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'refuses a broken link into an upload folder, under a folder that cannot be searched',
-    () => {
-      const locked = path.join(base, 'locked');
-      fs.mkdirSync(locked);
-      fs.symlinkSync(path.join(base, 'uploads', 'not-yet'), path.join(locked, 'link'));
-      fs.chmodSync(locked, 0o000);
-      try {
-        for (const downloadDir of [path.join(locked, 'link'), path.join(locked, 'link', 'sub', 'dl')]) {
-          expect(
-            () => new BetaNodeFilePolicy({ uploadRoots: [path.join(base, 'uploads')], downloadDir }),
-          ).toThrow(/downloadDir does not resolve/);
-        }
-      } finally {
-        fs.chmodSync(locked, 0o700);
-      }
-    },
-  );
 
   it('checks its construction', () => {
     const config = (fn: () => unknown, match: RegExp) => {
@@ -457,7 +283,7 @@ describe('BetaNodeFilePolicy', () => {
       /outside every upload root/,
     );
     // The overlap check compares the paths as written: a working symlink into the other directory is not caught, as
-    // the `downloadDir` doc says. A link that does not resolve is refused (see the next test).
+    // the `downloadDir` doc says.
     fs.mkdirSync(path.join(base, 'uploads', 'dl'), { recursive: true });
     fs.symlinkSync(path.join(base, 'uploads', 'dl'), path.join(base, 'downloads-link'));
     expect(

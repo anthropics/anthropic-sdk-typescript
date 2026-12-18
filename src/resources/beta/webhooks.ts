@@ -548,6 +548,9 @@ export interface BetaWebhookMemoryStoreDeletedEventData {
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent. Use `session.status_terminated` instead.
+ */
 export interface BetaWebhookSessionArchivedEventData {
   /**
    * @deprecated Use the field named for the event's resource instead, such as
@@ -586,6 +589,9 @@ export interface BetaWebhookSessionBudgetReachedEventData {
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent, and nothing replaces it.
+ */
 export interface BetaWebhookSessionCreatedEventData {
   /**
    * @deprecated Use the field named for the event's resource instead, such as
@@ -624,6 +630,9 @@ export interface BetaWebhookSessionDeletedEventData {
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent. Use `session.status_idled` instead.
+ */
 export interface BetaWebhookSessionIdledEventData {
   /**
    * @deprecated Use the field named for the event's resource instead, such as
@@ -662,6 +671,9 @@ export interface BetaWebhookSessionOutcomeEvaluationEndedEventData {
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent, and nothing replaces it.
+ */
 export interface BetaWebhookSessionPendingEventData {
   /**
    * @deprecated Use the field named for the event's resource instead, such as
@@ -700,6 +712,9 @@ export interface BetaWebhookSessionRequiresActionEventData {
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent. Use `session.status_run_started` instead.
+ */
 export interface BetaWebhookSessionRunningEventData {
   /**
    * @deprecated Use the field named for the event's resource instead, such as

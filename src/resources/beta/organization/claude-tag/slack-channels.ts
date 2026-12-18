@@ -287,9 +287,15 @@ export type BetaClaudeTagSlackChannelsPageCursor = PageCursor<BetaClaudeTagSlack
  */
 export interface BetaClaudeTagDeletedSlackChannel {
   /**
-   * The removed channel's identifier.
+   * @deprecated Use `slack_channel_id` instead. It always has the same value as
+   * `id`.
    */
   id: string;
+
+  /**
+   * The removed channel's identifier, starting with `slch_`.
+   */
+  slack_channel_id: string;
 
   type: 'slack_channel_deleted';
 }

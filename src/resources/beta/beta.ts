@@ -679,6 +679,10 @@ import {
   BetaMCPToolListingBlockParam,
   BetaMCPToolParam,
   BetaMCPToolResultBlock,
+  BetaMCPToolResultContent,
+  BetaMCPToolResultContentParam,
+  BetaMCPToolResultImageBlock,
+  BetaMCPToolResultImageBlockParam,
   BetaMCPToolUseBlock,
   BetaMCPToolUseBlockParam,
   BetaMCPToolset,
@@ -1199,6 +1203,18 @@ export class BetaIPNotInAllowedRangeError extends PermissionDeniedError {
 }
 
 /**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export class BetaOrganizationMCPServersDisabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'organization_mcp_servers_disabled';
+  declare readonly details: BetaOrganizationMCPServersDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaOrganizationMCPServersDisabledError';
+}
+
+/**
  * Remote sessions are not enabled for the organization.
  */
 export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
@@ -1306,22 +1322,13 @@ export type AnthropicBeta =
   | 'message-threads-2026-08-12'
   | 'analytics-usage-cost-2026-08-24'
   | 'experimental-claude-tag-2026-10-21'
-  | 'message-batches-2024-09-24'
-  | 'prompt-caching-2024-07-31'
-  | 'pdfs-2024-09-25'
-  | 'token-counting-2024-11-01'
-  | 'token-efficient-tools-2025-02-19'
-  | 'files-api-2025-04-14'
-  | 'extended-cache-ttl-2025-04-11'
-  | 'skills-2025-10-02'
-  | 'cache-diagnosis-2026-04-07'
-  | 'ce-user-management-2026-07-13'
   | 'admin-ip-allowlist-2026-10-22'
   | 'ce-claude-code-managed-settings-2026-10-06'
   | 'ce-connectors-2026-09-16'
   | 'ce-project-tags-2026-10-09'
   | 'efs-2026-10-01'
   | 'google-managed-data-controls-2026-09-01'
+  | 'mcp-client-2026-11-21'
   | 'platform-efs-attestation-2026-11-05'
   | 'user-profiles-billing-2026-10-01';
 
@@ -1518,6 +1525,14 @@ export interface BetaNotFoundErrorObject {
 }
 
 /**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export interface BetaOrganizationMCPServersDisabledErrorDetails {
+  error_code: 'organization_mcp_servers_disabled';
+}
+
+/**
  * The beta that the endpoint requires is not enabled for the organization. The
  * message names the beta value.
  */
@@ -1665,6 +1680,7 @@ Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
@@ -1714,6 +1730,7 @@ export declare namespace Beta {
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
@@ -1737,6 +1754,7 @@ export declare namespace Beta {
     type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationMCPServersDisabledErrorDetails as BetaOrganizationMCPServersDisabledErrorDetails,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
     type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
@@ -2064,6 +2082,10 @@ export declare namespace Beta {
     type BetaMCPToolListingBlockParam as BetaMCPToolListingBlockParam,
     type BetaMCPToolParam as BetaMCPToolParam,
     type BetaMCPToolResultBlock as BetaMCPToolResultBlock,
+    type BetaMCPToolResultContent as BetaMCPToolResultContent,
+    type BetaMCPToolResultContentParam as BetaMCPToolResultContentParam,
+    type BetaMCPToolResultImageBlock as BetaMCPToolResultImageBlock,
+    type BetaMCPToolResultImageBlockParam as BetaMCPToolResultImageBlockParam,
     type BetaMCPToolUseBlock as BetaMCPToolUseBlock,
     type BetaMCPToolUseBlockParam as BetaMCPToolUseBlockParam,
     type BetaMCPToolset as BetaMCPToolset,

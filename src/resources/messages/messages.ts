@@ -38,7 +38,7 @@ import {
   MessageBatchSucceededResult,
   MessageBatchesPage,
 } from './batches';
-import { BadRequestError, NotFoundError, OverloadedError } from '../../core/error';
+import { BadRequestError, NotFoundError, OverloadedError, RateLimitError } from '../../core/error';
 import * as MessagesAPI from './messages';
 
 import { MODEL_NONSTREAMING_TOKENS } from '../../internal/constants';
@@ -290,6 +290,19 @@ export class ThreadNotFoundError extends NotFoundError {
 }
 
 /**
+ * The request's JSON schemas can't be compiled now, usually because the
+ * organization reached its schema compilation limit. Retry after the time in the
+ * `retry-after` header.
+ */
+export class SchemaCompilationRateLimitExceededError extends RateLimitError {
+  declare readonly errorCode: 'schema_compilation_rate_limit_exceeded';
+  declare readonly details: SchemaCompilationRateLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'SchemaCompilationRateLimitExceededError';
+}
+
+/**
  * The compaction could not be completed for a transient server reason. Retry the
  * request.
  */
@@ -346,6 +359,7 @@ export class Messages extends APIResource {
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
    * @throws {LinkedBillingRequiredError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -354,6 +368,7 @@ export class Messages extends APIResource {
    * @throws {ContractSpendLimitReachedError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
+   * @throws {SchemaCompilationRateLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
    * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
@@ -519,6 +534,7 @@ export class Messages extends APIResource {
    * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
@@ -5613,6 +5629,15 @@ export interface RefusalStopDetails {
   type: 'refusal';
 }
 
+/**
+ * The request's JSON schemas can't be compiled now, usually because the
+ * organization reached its schema compilation limit. Retry after the time in the
+ * `retry-after` header.
+ */
+export interface SchemaCompilationRateLimitExceededErrorDetails {
+  error_code: 'schema_compilation_rate_limit_exceeded';
+}
+
 export interface SearchResultBlockParam {
   content: Array<TextBlockParam>;
 
@@ -8377,6 +8402,7 @@ Messages.ThreadUnsupportedRequestError = ThreadUnsupportedRequestError;
 Messages.ToolNameConflictError = ToolNameConflictError;
 Messages.ToolReferenceUnresolvedError = ToolReferenceUnresolvedError;
 Messages.ThreadNotFoundError = ThreadNotFoundError;
+Messages.SchemaCompilationRateLimitExceededError = SchemaCompilationRateLimitExceededError;
 Messages.CompactionUnavailableError = CompactionUnavailableError;
 Messages.Batches = Batches;
 
@@ -8402,6 +8428,7 @@ export declare namespace Messages {
     ToolNameConflictError as ToolNameConflictError,
     ToolReferenceUnresolvedError as ToolReferenceUnresolvedError,
     ThreadNotFoundError as ThreadNotFoundError,
+    SchemaCompilationRateLimitExceededError as SchemaCompilationRateLimitExceededError,
     CompactionUnavailableError as CompactionUnavailableError,
     type AssistantMessageParam as AssistantMessageParam,
     type AvailableToolsLimitExceededErrorDetails as AvailableToolsLimitExceededErrorDetails,
@@ -8684,6 +8711,7 @@ export declare namespace Messages {
     type RedactedThinkingBlock as RedactedThinkingBlock,
     type RedactedThinkingBlockParam as RedactedThinkingBlockParam,
     type RefusalStopDetails as RefusalStopDetails,
+    type SchemaCompilationRateLimitExceededErrorDetails as SchemaCompilationRateLimitExceededErrorDetails,
     type SearchResultBlockParam as SearchResultBlockParam,
     type ServerToolCaller as ServerToolCaller,
     type ServerToolCaller20260120 as ServerToolCaller20260120,

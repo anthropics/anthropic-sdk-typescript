@@ -16,3 +16,4 @@ export const readline = /* @__PURE__ */ load('readline');
 export const stream = /* @__PURE__ */ load('stream');
 export const util = /* @__PURE__ */ load('util');
 export const worker_threads = /* @__PURE__ */ load('worker_threads');
+export const zlib = /* @__PURE__ */ load('zlib');

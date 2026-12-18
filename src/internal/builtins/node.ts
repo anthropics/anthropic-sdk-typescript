@@ -9,5 +9,6 @@ import * as readline from 'node:readline';
 import * as stream from 'node:stream';
 import * as util from 'node:util';
 import * as worker_threads from 'node:worker_threads';
+import * as zlib from 'node:zlib';
 
-export { buffer, child_process, crypto, events, fs, os, path, readline, stream, util, worker_threads };
+export { buffer, child_process, crypto, events, fs, os, path, readline, stream, util, worker_threads, zlib };

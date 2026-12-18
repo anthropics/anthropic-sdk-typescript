@@ -224,9 +224,15 @@ export type BetaClaudeTagBundleTargetCreate =
  */
 export interface BetaClaudeTagDeletedBundleTarget {
   /**
-   * The identifier the Bundle Target had.
+   * @deprecated Use `bundle_target_id` instead. It always has the same value as
+   * `id`.
    */
   id: string;
+
+  /**
+   * The identifier the Bundle Target had.
+   */
+  bundle_target_id: string;
 
   type: 'bundle_target_deleted';
 }

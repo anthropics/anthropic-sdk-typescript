@@ -24,3 +24,4 @@ export const readline: typeof node.readline = /* @__PURE__ */ unavailable('readl
 export const stream: typeof node.stream = /* @__PURE__ */ unavailable('stream');
 export const util: typeof node.util = /* @__PURE__ */ unavailable('util');
 export const worker_threads: typeof node.worker_threads = /* @__PURE__ */ unavailable('worker_threads');
+export const zlib: typeof node.zlib = /* @__PURE__ */ unavailable('zlib');
