@@ -1142,7 +1142,7 @@ export class BaseAnthropic {
     // propagates the parent's flag via __baseURLIsExplicit so a non-overriding
     // clone doesn't mistake the inherited baseURL for a caller-supplied one.
     this._baseURLIsExplicit = (opts as InternalClientOptions).__baseURLIsExplicit ?? !!baseURL;
-    this.timeout = options.timeout ?? BaseAnthropic.DEFAULT_TIMEOUT /* 10 minutes */;
+    this.timeout = validatePositiveInteger('timeout', options.timeout ?? BaseAnthropic.DEFAULT_TIMEOUT);
     this.streamIdleTimeout =
       options.streamIdleTimeout === undefined ? 300000 /* 5 minutes */ : options.streamIdleTimeout;
     this.logger = options.logger ?? console;

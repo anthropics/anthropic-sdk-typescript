@@ -1245,6 +1245,16 @@ describe('retries', () => {
     );
   });
 
+  test('the constructor timeout must be a non-negative integer', () => {
+    const construct = (timeout: number) => new Anthropic({ apiKey: 'my-anthropic-api-key', timeout });
+    expect(() => construct(-1)).toThrow('timeout must be');
+    expect(() => construct(1.5)).toThrow('timeout must be');
+    expect(() => construct(NaN)).toThrow('timeout must be');
+    expect(() => construct(Infinity)).toThrow('timeout must be');
+    expect(construct(1000).timeout).toEqual(1000);
+    expect(() => construct(1000).withOptions({ timeout: -1 })).toThrow('timeout must be');
+  });
+
   test.each([
     ['a ReadableStream', () => new Response('hello').body],
     [
