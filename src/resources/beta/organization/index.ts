@@ -7,7 +7,6 @@ export {
   type BetaAPIKeyType,
   type BetaAPIKeyUserActor,
   type BetaAPIKeyWorkspaceScope,
-  type BetaDeletedAPIKey,
   type APIKeyUpdateParams,
   type APIKeyListParams,
   type BetaAPIKeysPage,

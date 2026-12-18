@@ -743,7 +743,6 @@ Types:
 - <code><a href="./src/resources/organization/api-keys.ts">APIKeyType</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">APIKeyUserActor</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">APIKeyWorkspaceScope</a></code>
-- <code><a href="./src/resources/organization/api-keys.ts">DeletedAPIKey</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">OrgAPIKeyLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">WorkspaceAPIKeyLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">OrgAPIKeyLimitExceededError</a></code>
@@ -754,7 +753,6 @@ Methods:
 - <code title="get /v1/organizations/api_keys/{api_key_id}">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">retrieve</a>(apiKeyID) -> APIKey</code>
 - <code title="post /v1/organizations/api_keys/{api_key_id}">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">update</a>(apiKeyID, { ...params }) -> APIKey</code>
 - <code title="get /v1/organizations/api_keys">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">list</a>({ ...params }) -> APIKeysPage</code>
-- <code title="delete /v1/organizations/api_keys/{api_key_id}">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">delete</a>(apiKeyID) -> DeletedAPIKey</code>
 
 ## ExternalKeys
 
@@ -3072,14 +3070,12 @@ Types:
 - <code><a href="./src/resources/beta/organization/api-keys.ts">BetaAPIKeyType</a></code>
 - <code><a href="./src/resources/beta/organization/api-keys.ts">BetaAPIKeyUserActor</a></code>
 - <code><a href="./src/resources/beta/organization/api-keys.ts">BetaAPIKeyWorkspaceScope</a></code>
-- <code><a href="./src/resources/beta/organization/api-keys.ts">BetaDeletedAPIKey</a></code>
 
 Methods:
 
 - <code title="get /v1/organizations/api_keys/{api_key_id}">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">retrieve</a>(apiKeyID) -> BetaAPIKey</code>
 - <code title="post /v1/organizations/api_keys/{api_key_id}">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">update</a>(apiKeyID, { ...params }) -> BetaAPIKey</code>
 - <code title="get /v1/organizations/api_keys">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">list</a>({ ...params }) -> BetaAPIKeysPage</code>
-- <code title="delete /v1/organizations/api_keys/{api_key_id}">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">delete</a>(apiKeyID) -> BetaDeletedAPIKey</code>
 
 ### ExternalKeys
 
