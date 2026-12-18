@@ -675,6 +675,42 @@ describe('BetaLocalFilesystemMemoryTool', () => {
       ).rejects.toThrow('Path must start with /memories');
     });
 
+    it.each(['/memories2/notes.txt', '/memoriesXYZ', '/memories_backup/file.txt'])(
+      'should reject %s, which only shares the /memories prefix',
+      async (path) => {
+        await expect(
+          tool.create({
+            command: 'create',
+            file_text: 'Invalid',
+            path,
+          }),
+        ).rejects.toThrow('Path must start with /memories');
+
+        expect(await getDirectorySnapshot(tempDir)).toEqual({});
+      },
+    );
+
+    it('should not delete a different file for a prefix-sharing delete path', async () => {
+      await tool.create({ command: 'create', file_text: 'keep', path: '/memories/2/notes.txt' });
+
+      await expect(
+        tool.delete({
+          command: 'delete',
+          path: '/memories2/notes.txt',
+        }),
+      ).rejects.toThrow('Path must start with /memories');
+
+      expect(await getDirectorySnapshot(tempDir)).toEqual({ 'memories/2/notes.txt': 'keep' });
+    });
+
+    it('should still accept /memories and paths under it', async () => {
+      await expect(tool.view({ command: 'view', path: '/memories' })).resolves.toContain('/memories');
+
+      await tool.create({ command: 'create', file_text: 'hello', path: '/memories/notes.txt' });
+
+      await expect(tool.view({ command: 'view', path: '/memories/notes.txt' })).resolves.toContain('hello');
+    });
+
     it('should reject paths trying to escape /memories', async () => {
       await expect(
         tool.create({
