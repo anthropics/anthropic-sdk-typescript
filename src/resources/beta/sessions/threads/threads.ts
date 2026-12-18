@@ -355,9 +355,6 @@ export type BetaManagedAgentsStreamSessionThreadEvents =
   | SessionsAPI.BetaManagedAgentsDeltaEvent
   | SessionsAPI.BetaManagedAgentsSystemMessageEvent
   | SessionsAPI.BetaManagedAgentsSessionUsageEvent
-  | EventsAPI.BetaManagedAgentsAgentMCPSkillReadEvent
-  | EventsAPI.BetaManagedAgentsAgentMCPSkillReadResultEvent
-  | EventsAPI.BetaManagedAgentsUserMCPSkillConfirmationEvent
   | EventsAPI.BetaManagedAgentsWorkflowRunCreatedEvent
   | EventsAPI.BetaManagedAgentsWorkflowRunStatusEndedEvent
   | EventsAPI.BetaManagedAgentsWorkflowRunPhaseStartedEvent
