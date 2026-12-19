@@ -334,14 +334,25 @@ export class AnthropicGoogleCloud extends Anthropic {
     // keys the base accepted; inject the gateway state from instance fields so
     // clones inherit project/location/workspace and the auth source. `_options`
     // stays purely the base's domain.
+    // Auth modes are mutually exclusive; when the caller overrides any auth
+    // option, drop the parent's auth state so the new mode replaces it cleanly.
+    const overridesAuth =
+      Boolean(options.skipAuth) ||
+      options.bearerTokenProvider != null ||
+      options.googleAuth != null ||
+      options.authClient != null;
     return super.withOptions({
       project: this.project ?? undefined,
       location: this.location ?? undefined,
       workspaceId: this.workspaceId,
-      bearerTokenProvider: this.#bearerTokenProvider,
-      googleAuth: this.#googleAuth ?? undefined,
-      authClient: this.#authClient ?? undefined,
-      skipAuth: this.skipAuth,
+      ...(overridesAuth ?
+        {}
+      : {
+          bearerTokenProvider: this.#bearerTokenProvider,
+          googleAuth: this.#googleAuth ?? undefined,
+          authClient: this.#authClient ?? undefined,
+          skipAuth: this.skipAuth,
+        }),
       // A derived base URL (including the still-deferring lazy-ADC placeholder)
       // is left unset so the clone's constructor re-derives it from the
       // effective gateway options above — a clone whose project is still

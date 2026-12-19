@@ -701,6 +701,74 @@ describe('AnthropicGoogleCloud', () => {
       expect(url).toContain('workspaces/wrkspc_b');
       expect(getRequestHeaders().get('anthropic-workspace-id')).toBeNull();
     });
+
+    test.each([
+      {
+        name: 'googleAuth -> authClient',
+        from: () => ({
+          googleAuth: { getClient: async () => ({ getAccessToken: async () => ({ token: 'old' }) }) } as any,
+        }),
+        to: () => ({ authClient: { getAccessToken: async () => ({ token: 'new-auth-client' }) } as any }),
+        expectedAuth: 'Bearer new-auth-client',
+      },
+      {
+        name: 'authClient -> googleAuth',
+        from: () => ({ authClient: { getAccessToken: async () => ({ token: 'old' }) } as any }),
+        to: () => ({
+          googleAuth: {
+            getClient: async () => ({ getAccessToken: async () => ({ token: 'new-google-auth' }) }),
+          } as any,
+        }),
+        expectedAuth: 'Bearer new-google-auth',
+      },
+      {
+        name: 'googleAuth -> skipAuth',
+        from: () => ({
+          googleAuth: { getClient: async () => ({ getAccessToken: async () => ({ token: 'old' }) }) } as any,
+        }),
+        to: () => ({ skipAuth: true }),
+        expectedAuth: null,
+      },
+      {
+        name: 'bearerTokenProvider -> skipAuth',
+        from: () => ({ bearerTokenProvider: async () => 'old-provider' }),
+        to: () => ({ skipAuth: true }),
+        expectedAuth: null,
+      },
+      {
+        name: 'skipAuth -> bearerTokenProvider',
+        from: () => ({ skipAuth: true }),
+        to: () => ({ bearerTokenProvider: async () => 'new-provider' }),
+        expectedAuth: 'Bearer new-provider',
+      },
+      {
+        name: 'bearerTokenProvider -> authClient',
+        from: () => ({ bearerTokenProvider: async () => 'old-provider' }),
+        to: () => ({ authClient: { getAccessToken: async () => ({ token: 'new-auth-client' }) } as any }),
+        expectedAuth: 'Bearer new-auth-client',
+      },
+      {
+        name: 'bearerTokenProvider -> googleAuth',
+        from: () => ({ bearerTokenProvider: async () => 'old-provider' }),
+        to: () => ({
+          googleAuth: {
+            getClient: async () => ({ getAccessToken: async () => ({ token: 'new-google-auth' }) }),
+          } as any,
+        }),
+        expectedAuth: 'Bearer new-google-auth',
+      },
+    ])('switching auth mode: $name', async ({ from, to, expectedAuth }) => {
+      const client = new AnthropicGoogleCloud({
+        baseURL: 'https://gw.example.com',
+        workspaceId: 'wrkspc_test',
+        maxRetries: 0,
+        ...from(),
+      });
+
+      await makeRequest(client.withOptions(to()));
+
+      expect(getRequestHeaders().get('authorization')).toBe(expectedAuth);
+    });
   });
 
   describe('organization routes', () => {
