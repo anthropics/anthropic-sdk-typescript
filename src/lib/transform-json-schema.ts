@@ -36,11 +36,9 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
   // `$ref` with sibling `$defs` keeps its (transformed) definitions.
   const defs = pop(jsonSchema, '$defs');
   if (defs !== undefined) {
-    const strictDefs: Record<string, any> = {};
-    strictSchema['$defs'] = strictDefs;
-    for (const [name, defSchema] of Object.entries(defs)) {
-      strictDefs[name] = _transformJSONSchema(defSchema as JSONSchema);
-    }
+    strictSchema['$defs'] = Object.fromEntries(
+      Object.entries(defs).map(([name, defSchema]) => [name, _transformJSONSchema(defSchema as JSONSchema)]),
+    );
   }
 
   const ref = pop(jsonSchema, '$ref');
