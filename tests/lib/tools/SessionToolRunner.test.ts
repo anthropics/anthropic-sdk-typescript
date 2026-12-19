@@ -7,6 +7,7 @@ import Anthropic, { NotFoundError, type ClientOptions, type Middleware } from '@
 import { sleep } from '@anthropic-ai/sdk/internal/utils/sleep';
 import { SessionToolRunner, type DispatchedToolCall } from '@anthropic-ai/sdk/lib/tools/SessionToolRunner';
 import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError';
+import type { BetaManagedAgentsAgentToolConfig } from '@anthropic-ai/sdk/resources/beta/agents';
 import type {
   BetaManagedAgentsSessionEventType,
   BetaManagedAgentsSessionStatusIdleEvent,
@@ -47,6 +48,7 @@ const CUSTOM_B = call('b', { name: 'lookup', custom: true });
 const CHILD_A = call('a', { thread: CHILD });
 const CHILD_B = call('b', { thread: CHILD });
 const CHILD_A_FOR_10S = call('a', { thread: CHILD, ms: 10_000 });
+const CHILD_CUSTOM_A = { ...CUSTOM_A, thread: CHILD } as const;
 const CHILD_ASK_A = call('a', { thread: CHILD, permission: 'ask' });
 const UNOWNED_A = call('a', { name: 'other_clients_tool' });
 const UNOWNED_B = call('b', { name: 'other_clients_tool' });
@@ -140,12 +142,12 @@ describe('running calls', () => {
 
     const trace = await run([
       ...running(CHILD),
-      [0, 'emitCalls', CUSTOM_A, CUSTOM_B],
+      [0, 'emitCalls', { ...ASK_A, ms: 1_000 }, B],
       [1_000, 'emitCalls', ...childCalls],
-      [2_000, 'requireAction'],
+      ...timed(2_000, answering('allow')),
     ]);
 
-    expect(trace.startedAt).toEqual(['c@1', 'a@6', 'b@6', 'd@6']);
+    expect(trace.startedAt).toEqual(['c@1', 'a@6', 'b@7', 'd@7']);
   });
 
   test('a slow consumer does not delay tools', async () => {
@@ -421,10 +423,11 @@ describe.skipIf(process.platform === 'win32')('shells of the bash tool', () => {
 
 describe('which calls the session waits on', () => {
   eachNamed<[Call, boolean]>({
-    allowed: [A, false],
-    'hypothetical allowed custom': [CUSTOM_A, true],
-    "subagent's custom": [call('a', { name: 'lookup', custom: true, thread: CHILD }), false],
-    "grader's": [call('a', { thread: GRADER }), false],
+    allowed: [A, true],
+    'allowed custom': [CUSTOM_A, true],
+    "subagent's custom": [CHILD_CUSTOM_A, true],
+    "subagent's custom, with no permission": [CHILD_CUSTOM_A, false],
+    "grader's": [call('a', { thread: GRADER }), true],
   })('an %s call runs before any idle lists it', async (_, call, customPermissions) => {
     const trace = await run(emitting(call), { customPermissions });
 
@@ -439,16 +442,40 @@ describe('which calls the session waits on', () => {
   })(
     'a call of the primary thread with no permission runs when it is listed by %s',
     async (_, call, before, idle, startedAt) => {
-      const trace = await run([
+      const steps = [
         ...running(CHILD),
         ...timed(1_000, [...before, ['emitCalls', call]]),
         ...timed(2_000, idle),
-        [3_000, 'endTurn', CHILD],
-      ]);
+        [3_000, 'endTurn', CHILD] as Step,
+      ];
+
+      const trace = await run(steps, { customPermissions: false });
 
       expect(trace.startedAt).toEqual([startedAt]);
     },
   );
+
+  describe.each(['enabled', undefined])('with async tools %s', (asyncTools) => {
+    test.each([{}, { evaluated_permission: null }])(
+      'a custom call with the permission %j runs only once an idle lists it',
+      async (extra) => {
+        const options = { asyncTools, customPermissions: false };
+        const steps = emitting({ ...CUSTOM_A, extra });
+
+        const unlisted = await run(steps, options);
+        const listed = await run([...steps, [5_000, 'requireAction']], options);
+
+        expect(unlisted.yielded).toEqual([]);
+        expect(listed.startedAt).toEqual(['a@5']);
+      },
+    );
+  });
+
+  test('a custom call that no idle listed runs after the retries were exhausted', async () => {
+    const trace = await run([...running(PRIMARY), [0, 'emitCalls', CUSTOM_A], [0, 'exhaustRetries']]);
+
+    expect(trace.calls).toMatchObject([{ toolUseId: 'a', posted: true }]);
+  });
 
   eachNamed<[Action[]]>({
     running: [[['resume']]],
@@ -482,7 +509,7 @@ describe('which calls the session waits on', () => {
       'refused unknown custom': [call('x', { name: 'no_such_tool', custom: true, permission: 'deny' })],
       MCP: [call('x', { name: 'lookup', byServer: true, extra: MCP })],
     })('a %s call is neither run nor yielded', async (_, call) => {
-      const trace = await run(requiringAction([call, A], at));
+      const trace = await run(requiringAction([call, A], at), { customPermissions: false });
 
       expect(trace.yielded).toEqual(['a']);
     });
@@ -536,6 +563,10 @@ describe('which calls the session waits on', () => {
       ],
     ],
     'an interrupt that is read with it': [readWith(A, ['interrupt'])],
+    'an interrupt that is read with a custom call': [readWith(CUSTOM_A, ['interrupt'])],
+    'an end_turn idle in the history, with no idle that lists it': [
+      [...running(PRIMARY), ...timed(0, [['emitCalls', CUSTOM_A], ['continueWithoutResults'], ['endTurn']])],
+    ],
     'a termination that is read with it': [readWith(A, ['terminate'])],
   })('a call that is resolved before it starts is neither run nor yielded: %s', async (_, steps) => {
     const trace = await run(steps);
@@ -613,14 +644,14 @@ describe('confirmations', () => {
     ['listed', [[1_000, 'requireAction']]],
     ['unlisted', []],
   ])('%s', (_, listing) => {
-    eachNamed<[Call, boolean]>({
-      builtin: [ASK_A, false],
-      'hypothetical custom': [{ ...CUSTOM_A, permission: 'ask' }, true],
-      'unknown permission': [call('a', { permission: 'a_future_permission' }), false],
-    })('an unconfirmed call runs once it is allowed: %s', async (_, call, customPermissions) => {
+    eachNamed<[Call]>({
+      builtin: [ASK_A],
+      custom: [{ ...CUSTOM_A, permission: 'ask' }],
+      'unknown permission': [call('a', { permission: 'a_future_permission' })],
+    })('an unconfirmed call runs once it is allowed: %s', async (_, call) => {
       const steps = [...emitting(call), ...listing, ...timed(5_000, answering('allow'))];
 
-      const trace = await run(steps, { customPermissions });
+      const trace = await run(steps);
 
       expect(trace.startedAt).toEqual(['a@5']);
       expect(trace.calls[0]!.confirmation).toBe('allow');
@@ -732,13 +763,13 @@ describe('calls with nothing to run', () => {
       [2_000, 'processInput'],
     ];
 
-    const trace = await run(steps, { customPermissions: true });
+    const trace = await run(steps);
 
     expect(trace.yieldedAt).toEqual(['unowned@1', 'denied@1', 'ask@2', 'a@10']);
   });
 
   test("another client's call with no permission is yielded when an idle lists it", async () => {
-    const trace = await run([...emitting(APPS_A), [5_000, 'requireAction']]);
+    const trace = await run([...emitting(APPS_A), [5_000, 'requireAction']], { customPermissions: false });
 
     expect(trace.yieldedAt).toEqual(['a@5']);
   });
@@ -805,7 +836,6 @@ describe('the order of the calls of a thread', () => {
       'a built-in tool that the server runs': [[serversA, B], [], ['b']],
       'an MCP tool': [[A, mcpB, call('c')], [], ['a', 'c']],
       'an MCP tool that is allowed': [[MCP_ASK_A, B], [['confirm', 'a', 'allow']], ['b']],
-      'an unknown tool': [[{ ...APPS_A, permission: 'deny' }, B], [], ['b']],
       "one of the runner's tools that is allowed": [[ASK_A, B], [['confirm', 'a', 'allow']], ['a', 'b']],
     })('the turn ends when a call follows a call to %s', async (_, calls, input, started) => {
       const steps: Step[] = [
@@ -833,7 +863,6 @@ describe('the order of the calls of a thread', () => {
         ...timed(1_000, [['emitCalls', serversA], ['continueWithoutResults'], ['emitCalls', B]]),
       ],
     ],
-    'to an unknown tool': [emitting({ ...APPS_A, permission: 'deny' }, B)],
     "to another client's custom tool that no idle has listed": [emitting(APPS_A, B)],
     'with a result from the server': [
       [...running(CHILD), [0, 'emitCalls', ASK_A], [0, 'interrupt', PRIMARY], ...newTurnWith(B)],
@@ -850,24 +879,40 @@ describe('the order of the calls of a thread', () => {
     expect(trace.startedAt).toEqual(['b@1']);
   });
 
+  eachNamed<[Action[]]>({
+    after: [[]],
+    before: [[['reorder']]],
+  })(
+    'a call runs once an idle that is read %s it leaves out an earlier unconfirmed call',
+    async (_, order) => {
+      const trace = await run([
+        ...requiringAction([ASK_A]),
+        ...timed(1_000, [['continueWithoutResults'], ...order, ['emitCalls', B]]),
+        [5_000, 'requireAction'],
+      ]);
+
+      expect(trace.startedAt).toEqual(['b@5']);
+    },
+  );
+
+  test('a call waits for an earlier call that waits for an idle to list it', async () => {
+    const steps: Step[] = [...emitting(CUSTOM_A, B), [5_000, 'requireAction']];
+
+    const trace = await run(steps, { customPermissions: false });
+
+    expect(trace.startedAt).toEqual(['a@5', 'b@5']);
+  });
+
   eachNamed<[Action[], Action]>({
     refused: [[['emitCalls', refusedA, B]], ['requireAction']],
     'refused, when the idle arrives first': [[['reorder'], ['emitCalls', refusedA, B]], ['requireAction']],
     'refused before the retries were exhausted': [[['emitCalls', refusedA, B]], ['exhaustRetries']],
-    dropped: [
-      [['emitCalls', ASK_A], ['requireAction'], ['continueWithoutResults'], ['emitCalls', B]],
-      ['requireAction'],
-    ],
   })('a call runs once an idle leaves out an earlier call that was %s', async (_, before, idle) => {
-    const trace = await run([...running(PRIMARY), ...timed(1_000, before), [5_000, ...idle]]);
+    const steps: Step[] = [...running(PRIMARY), ...timed(1_000, before), [5_000, ...idle]];
+
+    const trace = await run(steps, { customPermissions: false });
 
     expect(trace.startedAt).toEqual(['b@5']);
-  });
-
-  test('a call waits for an earlier call that waits for an idle to list it', async () => {
-    const trace = await run([...emitting(CUSTOM_A, B), [5_000, 'requireAction']]);
-
-    expect(trace.startedAt).toEqual(['a@5', 'b@5']);
   });
 
   test('calls with nothing to run are yielded behind an unanswered call', async () => {
@@ -881,6 +926,192 @@ describe('the order of the calls of a thread', () => {
 
     expect(trace.started).toEqual([]);
     expect(roughly(trace.ended)).toBe(60_500);
+  });
+});
+
+describe('async tools', () => {
+  const ENABLED = { asyncTools: 'enabled', maxConcurrentCalls: null };
+  const for10s = (call: Call) => ({ ...call, ms: 10_000 });
+  const named = (id: string, name: string, thread: ThreadId = PRIMARY) => call(id, { name, thread });
+  const allowingA = (thread: ThreadId): Step[] => [
+    ...emitting({ ...ASK_A, thread }, named('b', 'read', thread)),
+    [2_000, 'requireAction', thread],
+    ...timed(5_000, [
+      ['confirm', 'a', 'allow'],
+      ['processInput', thread],
+      ['processInput', thread],
+    ]),
+  ];
+
+  const starts = eachNamed<[Step[], enabled: string[], otherwise: string[]]>({
+    'a custom call': [emitting(CUSTOM_A), ['a@1'], ['a@1']],
+    'a call after a custom call': [emitting(for10s(CUSTOM_A), B), ['a@1', 'b@1'], ['a@1', 'b@11']],
+    'bash of two threads': [
+      [...running(CHILD), [0, 'emitCalls', A_FOR_10S], [0, 'emitCalls', CHILD_B]],
+      ['a@0', 'b@0'],
+      ['a@0', 'b@0'],
+    ],
+    'a call after an unconfirmed call': [allowingA(PRIMARY), ['b@1', 'a@5'], ['a@5', 'b@5']],
+    "a subagent's call after an unconfirmed call": [allowingA(CHILD), ['b@1', 'a@5'], ['a@5', 'b@5']],
+    'two custom calls': [requiringAction([for10s(CUSTOM_A), CUSTOM_B]), ['a@0', 'b@0'], ['a@0', 'b@10']],
+    'bash and a custom call': [requiringAction([A_FOR_10S, CUSTOM_B]), ['a@0', 'b@0'], ['a@0', 'b@10']],
+    'bash and read': [requiringAction([A_FOR_10S, named('b', 'read')]), ['a@0', 'b@0'], ['a@0', 'b@10']],
+    "a subagent's bash and write": [
+      requiringAction([CHILD_A_FOR_10S, named('b', 'write', CHILD)]),
+      ['a@0', 'b@0'],
+      ['a@0', 'b@10'],
+    ],
+    "a running subagent's call before an end_turn": [
+      [
+        ...running(CHILD),
+        ...timed(0, [['emitCalls', CHILD_A], ['endTurn'], ['emitEarlyEndTurn']]),
+        [5_000, 'requireAction', CHILD],
+      ],
+      ['a@5'],
+      ['a@5'],
+    ],
+  });
+
+  starts('with async tools, the start of %s', async (_, steps, enabled) => {
+    const trace = await run(steps, { ...ENABLED, skipDisabled: true });
+
+    expect(trace.startedAt).toEqual(enabled);
+  });
+
+  describe.each(['disabled', 'a_future_type', undefined])('with the type %s', (asyncTools) => {
+    starts('the start of %s', async (_, steps, _enabled, otherwise) => {
+      const trace = await run(steps, { asyncTools, maxConcurrentCalls: null, skipDisabled: true });
+
+      expect(trace.startedAt).toEqual(otherwise);
+    });
+  });
+
+  test.each(['enabled', 'disabled'])('the type %s adds no request', async (asyncTools) => {
+    const trace = await run(requiringAction([CUSTOM_A]), { asyncTools, until: 10_000 });
+
+    expect(trace.kinds).toEqual(['stream', 'get', 'list', 'send']);
+  });
+
+  eachNamed<[Call, Call]>({
+    'bash and bash': [A, B],
+    'write and edit': [named('a', 'write'), named('b', 'edit')],
+    "a subagent's bash and bash": [CHILD_A, CHILD_B],
+    "a grader's write and bash": [named('a', 'write', GRADER), named('b', 'bash', GRADER)],
+  })('%s run one at a time', async (_, a, b) => {
+    const trace = await run(requiringAction([for10s(a), b]), ENABLED);
+
+    expect(trace.startedAt).toEqual(['a@0', 'b@10']);
+  });
+
+  test.each([
+    { limit: {}, startedAt: ['a@0', 'b@10', 'c@20'] },
+    { limit: { maxConcurrentCalls: 2 }, startedAt: ['a@0', 'b@0', 'c@10'] },
+  ])('calls start oldest first with a limit of $limit', async ({ limit, startedAt }) => {
+    const calls = ['a', 'b', 'c'].map((id) => for10s({ ...CUSTOM_A, id }));
+
+    const trace = await run(requiringAction(calls), { asyncTools: 'enabled', ...limit });
+
+    expect(trace.startedAt).toEqual(startedAt);
+  });
+
+  test('a call does not wait for an earlier call of a busy tool', async () => {
+    const trace = await run(emitting(A_FOR_10S, B, named('c', 'read')), ENABLED);
+
+    expect(trace.startedAt).toEqual(['a@1', 'c@1', 'b@11']);
+  });
+
+  test.each([
+    { permission: 'allow', startedAt: ['a@1'] },
+    { permission: 'ask', startedAt: [] },
+    { permission: 'deny', startedAt: [] },
+  ])(
+    'a custom call follows the permission $permission before any idle',
+    async ({ permission, startedAt }) => {
+      const trace = await run(emitting({ ...CUSTOM_A, permission }), ENABLED);
+
+      expect(trace.startedAt).toEqual(startedAt);
+    },
+  );
+
+  eachNamed<[Call, Action]>({
+    'a user.custom_tool_result': [CUSTOM_A, ['closeCall', 'a', 'user.custom_tool_result']],
+    'an agent.tool_result for a custom call': [CUSTOM_A, ['closeCall', 'a', 'agent.tool_result']],
+    'an agent.tool_result': [A, ['closeCall', 'a', 'agent.tool_result']],
+  })('only the call that the server closes with %s is aborted', async (_, a, close) => {
+    const steps = [...requiringAction([for10s(a), for10s(CUSTOM_B)]), ...timed(2_000, [['resume'], close])];
+
+    const trace = await run(steps, ENABLED);
+
+    expect(trace.abortedAt).toEqual(['a@2']);
+  });
+
+  describe.each([
+    { kind: 'custom', closed: CHILD_CUSTOM_A, result: 'user.custom_tool_result' },
+    { kind: 'builtin', closed: CHILD_A, result: 'agent.tool_result' },
+  ] as const)("a subagent's $kind call that the server closes", ({ closed, result }) => {
+    const close: Step = [2_000, 'closeCall', 'a', result];
+
+    test('is aborted while it runs, and its error is posted as stopped', async () => {
+      const calls = [{ ...for10s(closed), abortable: true }, for10s(named('b', 'read', CHILD))];
+
+      const trace = await run([...emitting(...calls), close], ENABLED);
+
+      expect(trace.abortedAt).toEqual(['a@2']);
+      expect(trace.textsSent('a')).toEqual([expect.stringContaining('was stopped')]);
+      expect(trace.calls[0]).toMatchObject({ toolUseId: 'a', posted: true });
+    });
+
+    eachNamed<[Step[]]>({
+      'on the stream': [[close]],
+      'after a reconnect': [[[2_000, 'lose'], close, [3_000, 'closeStream']]],
+    })('is neither run nor yielded if it was queued and its result is read %s', async (_, closing) => {
+      const steps = [...emitting(for10s(CHILD_B), closed), ...closing];
+
+      const trace = await run(steps, { asyncTools: 'enabled' });
+
+      expect(trace.started).toEqual(['b']);
+      expect(trace.yielded).toEqual(['b']);
+    });
+  });
+
+  test('an interrupt aborts every running call', async () => {
+    const calls = [A_FOR_10S, for10s(CUSTOM_B), for10s({ ...CUSTOM_A, id: 'c' })];
+
+    const trace = await run([...requiringAction(calls), [2_000, 'interrupt']], ENABLED);
+
+    expect(trace.abortedAt).toEqual(['a@2', 'b@2', 'c@2']);
+  });
+
+  eachNamed<[Call[], Action[]]>({
+    'the server closes it': [[A_FOR_10S, B], [['closeCall', 'b', 'agent.tool_result']]],
+    'its subagent idles without it': [
+      [CHILD_A_FOR_10S, CHILD_B],
+      [['lose'], ['closeCall', 'b', 'agent.tool_result'], ['requireAction', CHILD]],
+    ],
+    'its subagent terminates': [[CHILD_A_FOR_10S, CHILD_B], [['terminateThread']]],
+    'its grader is interrupted': [
+      [for10s(named('a', 'bash', GRADER)), named('b', 'bash', GRADER)],
+      [['interrupt']],
+    ],
+  })('a queued call does not run after %s', async (_, calls, resolve) => {
+    const trace = await run([...emitting(...calls), ...timed(2_000, resolve)], ENABLED);
+
+    expect(trace.started).toEqual(['a']);
+  });
+
+  test('the signal of a terminated thread is aborted once all its calls have finished', async () => {
+    const abortedAt: number[] = [];
+    const sleeping = (name: string, ms: number) =>
+      tool(name, async (_, context) => {
+        context!._sessionThread!.signal.onabort = () => abortedAt.push(roughly(performance.now())!);
+        await sleep(ms);
+        return 'done';
+      });
+    const steps: Step[] = [...emitting(CHILD_A, named('b', 'read', CHILD)), [2_000, 'terminateThread']];
+
+    await run(steps, { ...ENABLED, tools: [sleeping('bash', 3_000), sleeping('read', 6_000)] });
+
+    expect(abortedAt).toEqual([7_000]);
   });
 });
 
@@ -1021,6 +1252,18 @@ describe('the signal of a running tool', () => {
     expect(trace.abortedAt).toEqual(['a@1']);
     expect(trace.textsSent('a')[0]).toBe(STOPPED);
   });
+
+  test.each(['enabled', undefined])(
+    'is aborted after an interrupt that comes before any idle, with async tools %s',
+    async (asyncTools) => {
+      const trace = await run([...emitting({ ...CUSTOM_A, ...abortable }), [2_000, 'interrupt']], {
+        asyncTools,
+      });
+
+      expect(trace.abortedAt).toEqual(['a@2']);
+      expect(trace.calls).toMatchObject([{ isError: true, posted: true }]);
+    },
+  );
 
   test('a call of a terminated thread waits until the thread has a newer status', async () => {
     const steps: Step[] = [
@@ -2328,4 +2571,15 @@ const IN_HISTORY_READ: Record<
   'session.thread_status_rescheduled': true,
   'session.thread_status_terminated': true,
 };
-void _stopReasons;
+// Decide in `SessionView.concurrencyGroupOf` whether the new tool changes files.
+const _agentToolsetTools: Record<BetaManagedAgentsAgentToolConfig['name'], true> = {
+  bash: true,
+  edit: true,
+  read: true,
+  write: true,
+  glob: true,
+  grep: true,
+  web_fetch: true,
+  web_search: true,
+};
+void [_stopReasons, _agentToolsetTools];

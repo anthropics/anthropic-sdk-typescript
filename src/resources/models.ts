@@ -3,7 +3,7 @@ import { APIPromise } from '../core/api-promise';
 import { Page, type PageParams, PagePromise } from '../core/pagination';
 import { buildHeaders } from '../internal/headers';
 import { RequestOptions } from '../internal/request-options';
-import { startApiCallSpan } from '../internal/tracing';
+import { startAPICallSpan } from '../internal/tracing';
 import { path } from '../internal/utils/path';
 
 export class Models extends APIResource {
@@ -33,7 +33,7 @@ export class Models extends APIResource {
         { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
         options?.headers,
       ]),
-      __span: startApiCallSpan(this._client, 'anthropic.models.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.models.retrieve', options, {
         route: '/v1/models/{model_id}',
         attributes: { 'anthropic.model.id': modelID },
       }),
@@ -69,7 +69,7 @@ export class Models extends APIResource {
         { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
         options?.headers,
       ]),
-      __span: startApiCallSpan(this._client, 'anthropic.models.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.models.list', options, {
         route: '/v1/models',
         queryParams: ['after_id', 'before_id', 'lifecycle', 'limit'],
       }),
@@ -153,6 +153,14 @@ export interface EffortCapability {
  * Model capability information.
  */
 export interface ModelCapabilities {
+  /**
+   * Whether the model accepts async tools: the `wait_20261101` tool, a `tool_result`
+   * whose `status` is `running`, and later results for the same tool call. When
+   * `supported` is false, a request that uses any of them gets a 400 from this
+   * model.
+   */
+  async_tools: CapabilitySupport;
+
   /**
    * Whether the model supports the Batch API.
    */

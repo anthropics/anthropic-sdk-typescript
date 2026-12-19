@@ -3,7 +3,7 @@ import * as BetaAPI from '../beta';
 import { APIPromise } from '../../../core/api-promise';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 
 export class ComplianceSettings extends APIResource {
   /**
@@ -32,7 +32,7 @@ export class ComplianceSettings extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.compliance_settings.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.compliance_settings.retrieve', options, {
         route: '/v1/organizations/compliance_settings',
       }),
     });
@@ -49,13 +49,13 @@ export class ComplianceSettings extends APIResource {
    * enabled.
    *
    * A request that sets `state` to its current value succeeds and leaves the
-   * resource unchanged. A `disabled` request stays in effect until a later `enabled`
-   * request or the organization's next provisioning action that enables Access
-   * Transparency: enabling Access Transparency also enables the Compliance API,
-   * which serves its activity events, so such provisioning (including re-runs)
-   * re-enables the Compliance API even after a `disabled` request. Automated
-   * provisioning never disables compliance settings.
+   * resource unchanged. Automated provisioning never disables compliance settings.
    *
+   * A `disabled` request that would turn the Compliance API off can be refused with
+   * a 400 error (`error_code` `compliance_api_in_use`) if the organization has a
+   * feature that requires it. The error message says which feature.
+   *
+   * @throws {ComplianceAPIInUseError}
    * @throws {SandboxEgressRestrictedError}
    *
    * @example
@@ -79,7 +79,7 @@ export class ComplianceSettings extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.compliance_settings.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.compliance_settings.update', options, {
         route: '/v1/organizations/compliance_settings',
       }),
     });

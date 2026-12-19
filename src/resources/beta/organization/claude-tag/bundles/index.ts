@@ -7,6 +7,18 @@ export {
   type BetaClaudeTagBundlesPageCursor,
 } from './bundles';
 export {
+  Plugins,
+  type BetaClaudeTagBundlePlugins,
+  type PluginRetrieveParams,
+  type PluginUpdateParams,
+} from './plugins';
+export {
+  Repositories,
+  type BetaClaudeTagBundleRepositories,
+  type RepositoryRetrieveParams,
+  type RepositoryUpdateParams,
+} from './repositories';
+export {
   Targets,
   type BetaClaudeTagBundleTarget,
   type BetaClaudeTagBundleTargetCreate,

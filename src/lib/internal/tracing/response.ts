@@ -3,25 +3,18 @@ import { isObj } from '../../../internal/utils/values';
 import {
   ATTR_ANTHROPIC_USAGE_COMPACTION_INPUT_TOKENS,
   ATTR_ANTHROPIC_USAGE_COMPACTION_OUTPUT_TOKENS,
-  ATTR_GEN_AI_USAGE_INPUT_TOKENS,
 } from './attributes';
 
 /**
- * Sets the attributes that are sums over `usage`, the usage of a Message as the API sent it.
- * `setResponseAttributes` sets the attributes that one field gives. The compactions' tokens are final
+ * Sets the compactions' token counts from `usage`, the usage of a Message as the API sent it.
+ * `setResponseAttributes` sets the other token counts. The compactions' tokens are final
  * only from the `message_delta` of a streamed Message on, and are set only when `complete` is true.
  */
 export function setUsageSumAttributes(span: Span, usage: unknown, complete: boolean): void {
-  if (!isObj(usage)) {
+  if (!complete || !isObj(usage)) {
     return;
   }
-  if (typeof usage['input_tokens'] === 'number') {
-    span.setAttribute(ATTR_GEN_AI_USAGE_INPUT_TOKENS, inputTokens(usage));
-  }
-  if (!complete) {
-    return;
-  }
-  // The usage above leaves out what the compactions used, which only the iterations have.
+  // The Message's usage leaves out what the compactions used, which only the iterations have.
   const iterations = Array.isArray(usage['iterations']) ? usage['iterations'] : [];
   const compactions = iterations.filter(
     (each): each is Record<string, unknown> => isObj(each) && each['type'] === 'compaction',

@@ -39,8 +39,17 @@ export class LineDecoder {
     const hasCarriage = (this.#hasCarriage ||= this.#buffer.includes(0x0d, pendingLength));
 
     const lines: string[] = [];
+    // The last call already searched the pending bytes.
+    let searchStart: number | null = pendingLength;
     let patternIndex;
-    while ((patternIndex = findNewlineIndex(this.#buffer, this.#carriageReturnIndex, hasCarriage)) != null) {
+    while (
+      (patternIndex = findNewlineIndex(
+        this.#buffer,
+        searchStart ?? this.#carriageReturnIndex,
+        hasCarriage,
+      )) != null
+    ) {
+      searchStart = null;
       if (patternIndex.carriage && this.#carriageReturnIndex == null) {
         // skip until we either get a corresponding `\n`, a new `\r` or nothing
         this.#carriageReturnIndex = patternIndex.index;

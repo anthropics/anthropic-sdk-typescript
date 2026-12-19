@@ -7,7 +7,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class BedrockMemoryVersions extends APIResource {
@@ -28,7 +28,7 @@ export class BedrockMemoryVersions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memory_versions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memory_versions.retrieve', options, {
         route: '/v1/memory_stores/{memory_store_id}/memory_versions/{memory_version_id}',
         queryParams: ['view'],
         attributes: {
@@ -59,7 +59,7 @@ export class BedrockMemoryVersions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memory_versions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memory_versions.list', options, {
           route: '/v1/memory_stores/{memory_store_id}/memory_versions',
           queryParams: [
             'created_at[gte]',
@@ -98,7 +98,7 @@ export class BedrockMemoryVersions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memory_versions.redact', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memory_versions.redact', options, {
           route: '/v1/memory_stores/{memory_store_id}/memory_versions/{memory_version_id}/redact',
           attributes: {
             'gen_ai.memory.store.id': memory_store_id,
@@ -121,7 +121,9 @@ export type BetaManagedAgentsBedrockMemoryVersionsPageCursor =
 export type BetaManagedAgentsBedrockMemoryActor =
   | BetaManagedAgentsBedrockSessionActor
   | AgentsAPI.BetaManagedAgentsPersonActor
-  | AgentsAPI.BetaManagedAgentsRoleActor;
+  | AgentsAPI.BetaManagedAgentsRoleActor
+  | AgentsAPI.BetaManagedAgentsIAMUserActor
+  | AgentsAPI.BetaManagedAgentsRootUserActor;
 
 /**
  * One entry in a memory's history on Amazon Bedrock, recording a single change and

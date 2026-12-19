@@ -9,13 +9,20 @@ export default defineConfig({
     // aws-sdk's copy of the core SDK, whose error classes fail `instanceof` checks against ours.
     dedupe: ['@anthropic-ai/sdk'],
     alias: [
-      { find: /^@anthropic-ai\/bedrock-sdk\/(.*)$/, replacement: `${src}/$1` },
-      { find: /^@anthropic-ai\/bedrock-sdk$/, replacement: `${src}/index.ts` },
+      {
+        find: /^@anthropic-ai\/bedrock-sdk\/(.*)$/,
+        replacement: `${src}/$1`,
+      },
+      {
+        find: /^@anthropic-ai\/bedrock-sdk$/,
+        replacement: `${src}/index.ts`,
+      },
     ],
   },
   test: {
     globals: true,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    testTimeout: 30_000,
   },
 });

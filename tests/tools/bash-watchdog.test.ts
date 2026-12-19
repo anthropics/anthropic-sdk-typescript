@@ -6,6 +6,7 @@ import { BashSession } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 
 const processes = vi.hoisted(() => ({
   watchdogExecutable: undefined as string | undefined,
+  throwOnStart: false,
   children: [] as ChildProcess[],
   closed: [] as Promise<void>[],
 }));
@@ -15,6 +16,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return {
     ...real,
     spawn: (command: string, args: readonly string[] = [], options: SpawnOptions = {}) => {
+      if (args.includes('-c') && processes.throwOnStart) throw new Error('fixture failure');
       const child = real.spawn(
         args.includes('-c') ? processes.watchdogExecutable ?? command : command,
         args,
@@ -33,6 +35,7 @@ describe.skipIf(process.platform === 'win32')('bash watchdog startup', () => {
 
   beforeEach(async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'anthropic-watchdog-'));
+    processes.throwOnStart = false;
     processes.watchdogExecutable = undefined;
     processes.children = [];
     processes.closed = [];
@@ -46,25 +49,32 @@ describe.skipIf(process.platform === 'win32')('bash watchdog startup', () => {
     vi.restoreAllMocks();
   });
 
-  test.each([false, true])('watchdog spawn failure=%s does not prevent shell execution', async (failed) => {
-    const warning = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
-    if (failed) processes.watchdogExecutable = path.join(directory, 'missing-watchdog');
-    session = new BashSession(directory);
+  test.each(['none', 'event', 'throw'])(
+    'watchdog spawn failure=%s does not prevent shell execution',
+    async (failure) => {
+      const failed = failure !== 'none';
+      processes.throwOnStart = failure === 'throw';
+      const warning = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+      if (failed) processes.watchdogExecutable = path.join(directory, 'missing-watchdog');
+      session = new BashSession(directory);
 
-    expect(await session.exec('printf watchdog-ok')).toEqual({ output: 'watchdog-ok', exitCode: 0 });
-    expect(processes.children).toHaveLength(2);
-    expect(warning).toHaveBeenCalledTimes(failed ? 1 : 0);
-    if (failed) {
-      expect(warning).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Could not start bash watchdog; cleanup on parent-process exit is unavailable:',
-        ),
-      );
-      expect(warning).toHaveBeenCalledWith(expect.stringContaining('ENOENT'));
-    }
+      expect(await session.exec('printf watchdog-ok')).toEqual({ output: 'watchdog-ok', exitCode: 0 });
+      expect(processes.children).toHaveLength(processes.throwOnStart ? 1 : 2);
+      expect(warning).toHaveBeenCalledTimes(failed ? 1 : 0);
+      if (failed) {
+        expect(warning).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Could not start process watchdog; cleanup on parent-process exit is unavailable:',
+          ),
+        );
+        expect(warning).toHaveBeenCalledWith(
+          expect.stringContaining(processes.throwOnStart ? 'fixture failure' : 'ENOENT'),
+        );
+      }
 
-    session.close();
-    await Promise.all(processes.closed);
-    expect(session.closed).toBe(true);
-  });
+      session.close();
+      await Promise.all(processes.closed);
+      expect(session.closed).toBe(true);
+    },
+  );
 });

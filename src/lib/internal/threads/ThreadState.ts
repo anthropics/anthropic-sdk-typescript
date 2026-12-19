@@ -33,13 +33,14 @@ type Entry =
 /**
  * What the next turn builds on: no `thread` field (in a state that never threads, or on a thread that has stopped), a
  * new thread it creates with the full history, or the stored reply it continues from. `replacesLostThread` says that
- * the thread stands in for one the server no longer had, and that no turn has continued it yet.
+ * the thread stands in for one the server no longer had. Until a turn has continued such a thread, `replayedWith` holds
+ * the `otherFields` of the turn that created it.
  */
 type Anchor =
   | { type: 'never_threaded' }
   | { type: 'unthreaded' }
   | { type: 'create'; replacesLostThread: boolean }
-  | { type: 'continue'; previousMessageId: string; createdWith: CreateOnlyJSON; replacesLostThread: boolean };
+  | { type: 'continue'; previousMessageId: string; createdWith: CreateOnlyJSON; replayedWith: string | null };
 
 /**
  * A turn in flight: the request fields it sends, the messages its call staged, the create-only fields its call gave,
@@ -50,6 +51,7 @@ class Turn {
   replacementHistory: BetaMessageParam[] | null = null;
   // As JSON: a copy, because the caller can still edit the values they gave.
   readonly createOnly: CreateOnlyJSON | null;
+  readonly otherFields: string;
 
   constructor(
     readonly fields: BetaMessageThreadFields,
@@ -59,6 +61,11 @@ class Turn {
     threading: boolean,
   ) {
     this.createOnly = threading ? createOnlyJSON(fields) : null;
+    const { system, tools, ...otherFields } = fields;
+    // Sorted, so that equal fields give the same JSON whatever the order of their keys.
+    this.otherFields = JSON.stringify(
+      Object.entries(definedEntries(otherFields)).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
   }
 }
 
@@ -286,14 +293,16 @@ export class ThreadState {
   /**
    * Whether the turn should be sent again because `error` is a thread rejection this state has now adjusted for. With
    * `'continue_unthreaded'` a replay that finds the new thread lost as well stops threading, because the server may be
-   * unable to store the conversation.
+   * unable to store the conversation. That applies only if `turn` sends the request fields the replay did, because a
+   * change to them may be what lost the thread.
    */
-  recoversFrom(error: unknown): boolean {
+  recoversFrom(turn: Turn, error: unknown): boolean {
     if (!(error instanceof APIError)) return false;
     const continuesUnthreaded = this.unsupportedRequestBehavior === 'continue_unthreaded';
     const reason = replayReason(error);
     if (reason !== null && this.#anchor.type === 'continue') {
-      if (reason === 'thread_not_found' && this.#anchor.replacesLostThread && continuesUnthreaded) {
+      const { replayedWith } = this.#anchor;
+      if (reason === 'thread_not_found' && continuesUnthreaded && replayedWith === turn.otherFields) {
         this.#logger.info(
           `The server lost the thread again right after a replay; continuing without a thread: previous_message_id=${this.#anchor.previousMessageId}`,
         );
@@ -393,7 +402,8 @@ export class ThreadState {
         type: 'continue',
         previousMessageId: message.id,
         createdWith: turn.createOnly,
-        replacesLostThread: this.#anchor.type === 'create' && this.#anchor.replacesLostThread,
+        replayedWith:
+          this.#anchor.type === 'create' && this.#anchor.replacesLostThread ? turn.otherFields : null,
       };
       if (message.usage.iterations?.some((iteration) => iteration.type === 'fallback_message')) {
         this.#startNewThread('fallback_message');

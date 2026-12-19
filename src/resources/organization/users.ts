@@ -4,7 +4,7 @@ import { APIPromise } from '../../core/api-promise';
 import { BadRequestError } from '../../core/error';
 import { Page, type PageParams, PagePromise } from '../../core/pagination';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 /**
@@ -32,7 +32,7 @@ export class Users extends APIResource {
   retrieve(userID: string, options?: RequestOptions): APIPromise<OrganizationUser> {
     return this._client.get(path`/v1/organizations/users/${userID}`, {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.retrieve', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -56,7 +56,7 @@ export class Users extends APIResource {
     return this._client.post(path`/v1/organizations/users/${userID}`, {
       body,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.update', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -81,7 +81,7 @@ export class Users extends APIResource {
     return this._client.getAPIList('/v1/organizations/users', Page<OrganizationUser>, {
       query,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.list', options, {
         route: '/v1/organizations/users',
         queryParams: ['after_id', 'before_id', 'email', 'limit', 'roles'],
       }),
@@ -106,7 +106,7 @@ export class Users extends APIResource {
   remove(userID: string, options?: RequestOptions): APIPromise<UserRemoveResponse> {
     return this._client.delete(path`/v1/organizations/users/${userID}`, {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.remove', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.remove', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -160,7 +160,7 @@ export interface OrganizationUser {
 
 export interface UserRemoveResponse {
   /**
-   * ID of the User.
+   * @deprecated Use `user_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -170,6 +170,11 @@ export interface UserRemoveResponse {
    * For Users, this is always `"user_deleted"`.
    */
   type: 'user_deleted';
+
+  /**
+   * ID of the User.
+   */
+  user_id: string;
 }
 
 export interface UserUpdateParams {

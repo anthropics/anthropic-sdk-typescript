@@ -132,16 +132,47 @@ describe('the log', () => {
   });
 
   test.each([
-    { custom: false, customPermissions: false, shown: 'ask' },
+    { custom: false, customPermissions: false, shown: 'allow' },
     { custom: true, customPermissions: false, shown: undefined },
-    { custom: true, customPermissions: true, shown: 'ask' },
-  ])('shows the permission of a custom call only in the hypothetical API: %j', (example) => {
+    { custom: true, customPermissions: true, shown: 'allow' },
+  ])('shows the permission of a custom call only with `customPermissions`: %j', (example) => {
     const { custom, customPermissions, shown } = example;
     const session = sessionAfter(running(PRIMARY), { customPermissions });
 
-    session.emitCalls({ ...ASK_A, custom });
+    session.emitCalls({ ...A, custom });
 
     expect(session.log.pop()!['evaluated_permission']).toBe(shown);
+  });
+
+  test.each([
+    { asyncTools: 'enabled', byServer: false, results: [{ tool_use_id: 'a', session_thread_id: CHILD }] },
+    { asyncTools: 'enabled', byServer: true, results: [] },
+    { asyncTools: undefined, byServer: false, results: [] },
+  ])("shows the result that closes a subagent's call only with async tools: %j", (example) => {
+    const { asyncTools, byServer, results } = example;
+    const session = sessionAfter([...running(CHILD), [0, 'emitCalls', { ...CHILD_A, byServer }]], {
+      asyncTools,
+    });
+
+    session.interrupt(CHILD);
+
+    expect(session.log.filter((event) => event['type'] === 'agent.tool_result')).toMatchObject(results);
+  });
+
+  test("does not show the result of a subagent's allowed call that the server ran", () => {
+    const session = sessionAfter(
+      [
+        ...requiringAction([{ ...CHILD_A, byServer: true, permission: 'ask' }]),
+        ...timed(0, [
+          ['confirm', 'a', 'allow'],
+          ['processInput', CHILD],
+          ['writeServerResult', CHILD],
+        ]),
+      ],
+      { asyncTools: 'enabled' },
+    );
+
+    expect(types(session.log)).not.toContain('agent.tool_result');
   });
 
   test.each<[string, before: Step[], action: Action]>([
@@ -160,6 +191,36 @@ describe('the log', () => {
     const session = sessionAfter(before);
 
     expect(() => apply(session, action)).toThrow(Disabled);
+  });
+
+  test.each<[string, before: Step[], action: Action]>([
+    ['a call while another is open', [...running(PRIMARY), [0, 'emitCalls', A]], ['emitCalls', call('b')]],
+    ['resuming with only calls of clients', requiringAction([A]), ['resume']],
+    [
+      'closing a call',
+      [...running(PRIMARY), [0, 'emitCalls', A]],
+      ['closeCall', 'a', 'user.custom_tool_result'],
+    ],
+    [
+      'processing the result of a call after an unconfirmed call',
+      [...requiringAction([ASK_A, call('b')]), [0, 'sendResult', 'b']],
+      ['processInput'],
+    ],
+  ])('%s needs async tools', (_, before, action) => {
+    expect(() => apply(sessionAfter(before), action)).toThrow(Disabled);
+    expect(() => apply(sessionAfter(before, { asyncTools: 'enabled' }), action)).not.toThrow();
+  });
+
+  test.each<[string, before: Step[], action: Action]>([
+    [
+      'requiring action while the server runs a call',
+      [...running(PRIMARY), [0, 'emitCalls', A, call('b', { byServer: true })]],
+      ['requireAction'],
+    ],
+    ['leaving a call without a result', requiringAction([A]), ['continueWithoutResults']],
+  ])('%s is disabled with async tools', (_, before, action) => {
+    expect(() => apply(sessionAfter(before), action)).not.toThrow();
+    expect(() => apply(sessionAfter(before, { asyncTools: 'enabled' }), action)).toThrow(Disabled);
   });
 
   test.each<Action>([['requireAction'], ['writeServerResult']])(

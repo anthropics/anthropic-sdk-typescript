@@ -5,7 +5,7 @@ import {
   loadConfig,
   loadCredentials,
 } from '@anthropic-ai/sdk/core/credentials';
-import { AnthropicError } from '@anthropic-ai/sdk/core/error';
+import { AnthropicError, CredentialsError } from '@anthropic-ai/sdk/core/error';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -48,7 +48,7 @@ describe('credentials', () => {
   const writeTestFile = (fileName: string, contents: string) => {
     const upperPath = path.join(testFolder, process.env['ANTHROPIC_CONFIG_DIR'] ? '' : 'Anthropic', fileName);
     fs.mkdirSync(path.dirname(upperPath), { recursive: true });
-    fs.writeFileSync(upperPath, contents);
+    fs.writeFileSync(upperPath, contents, { mode: 0o600 });
     try {
       const lowerPath = path.join(
         testFolder,
@@ -56,7 +56,7 @@ describe('credentials', () => {
         fileName,
       );
       fs.mkdirSync(path.dirname(lowerPath), { recursive: true });
-      fs.writeFileSync(lowerPath, contents);
+      fs.writeFileSync(lowerPath, contents, { mode: 0o600 });
     } catch {
       // Throws on case-insensitive systems
     }
@@ -418,7 +418,28 @@ describe('credentials', () => {
 
   test('loadConfig rejects profile names with path separators', async () => {
     process.env['ANTHROPIC_PROFILE'] = '../etc';
-    await expect(loadConfig()).rejects.toThrow('must not contain path separators');
+    await expect(loadConfig()).rejects.toThrow('one file name is expected');
+  });
+
+  test('loadConfig accepts a profile name with a space', async () => {
+    const config: AnthropicConfig = { authentication: { type: 'user_oauth' } };
+    process.env['ANTHROPIC_PROFILE'] = 'my profile';
+    writeTestFile('configs/my profile.json', JSON.stringify(config));
+
+    expect(await loadConfig()).toEqual(config);
+  });
+
+  test.skipIf(process.platform === 'win32').each([
+    { file: 'configs/default.json', fix: 'chmod go-w', load: loadConfig },
+    { file: 'active_config', fix: 'chmod go-w', load: loadConfig },
+    { file: 'credentials/default.json', fix: 'chmod 600', load: loadCredentials },
+  ])('refuses $file if others can change it', async ({ file, fix, load }) => {
+    writeTestFile(file, '');
+    fs.chmodSync(path.join(testFolder, file), 0o620);
+
+    const error = await load().catch((err) => err);
+    expect(error).toBeInstanceOf(CredentialsError);
+    expect(error.message).toContain(fix);
   });
 
   test('loadCredentials returns null if profile does not exist', async () => {
@@ -452,6 +473,14 @@ describe('credentials', () => {
     writeTestFile('credentials/default.json', JSON.stringify({ type: 'api_key', access_token: 'x' }));
 
     await expect(loadCredentials()).rejects.toThrow('unsupported type "api_key"');
+  });
+
+  test('loadCredentials quotes nothing of a file that is not JSON', async () => {
+    writeTestFile('credentials/default.json', 'secret');
+
+    const error = await loadCredentials().catch((e) => e);
+    expect(error.message).toMatch(/^credentials file .*default\.json is not valid JSON$/);
+    expect(error.cause).toBeUndefined();
   });
 
   test('loadCredentials tolerates missing type (treats as oauth_token)', async () => {

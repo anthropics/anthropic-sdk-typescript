@@ -364,6 +364,28 @@ describe('streaming decoding', () => {
   });
 });
 
+test('rawEvents() yields the events of a response as they were sent', async () => {
+  const events = [];
+  for await (const event of Stream.rawEvents(new Response('event: ping\ndata: not JSON\n\n'))) {
+    events.push(event);
+  }
+
+  expect(events).toEqual([{ event: 'ping', data: 'not JSON', raw: ['event: ping', 'data: not JSON'] }]);
+});
+
+test('cancelling toReadableStream() aborts the request, unless it reads half of a tee()', async () => {
+  const controller = new AbortController();
+  const [half] = Stream.fromReadableStream(new ReadableStream(), controller).tee();
+  void half.toReadableStream().cancel();
+  expect(controller.signal.aborted).toBe(false);
+
+  const reader = Stream.fromReadableStream(new ReadableStream(), controller).toReadableStream().getReader();
+  void reader.read();
+  await new Promise(setImmediate);
+  void reader.cancel();
+  expect(controller.signal.aborted).toBe(true);
+});
+
 describe('streaming decoding of split and invalid input', () => {
   // Chunks are latin1, so each character is one byte: '\xd0' is the byte 0xd0.
   test.each<{ name: string; chunks: string[]; events: ServerSentEvent[] }>([
@@ -563,6 +585,28 @@ describe('a stream whose connection is cut', () => {
     const raised = await events.next().catch((err) => err);
     expect(raised).toBeInstanceOf(APIConnectionError);
     expect(raised.cause).toMatchObject({ name: 'TypeError' });
+  });
+
+  test.each([
+    ['Bun before 1.4', Object.assign(new Error('The socket connection was closed.'), { code: 'ECONNRESET' })],
+    ['Cloudflare Workers', new Error('Network connection lost.')],
+  ])('raises an APIConnectionError when the error is that of %s', async (_, error) => {
+    const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+    const events = _iterSSEMessages(new Response(body), new AbortController());
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(APIConnectionError);
+    expect(raised.cause).toBe(error);
+  });
+
+  test('fromReadableStream() raises an APIConnectionError when the connection drops', async () => {
+    const error = new TypeError('terminated');
+    const body = new ReadableStream({ pull: (controller) => controller.error(error) });
+    const events = Stream.fromReadableStream(body, new AbortController())[Symbol.asyncIterator]();
+
+    const raised = await events.next().catch((err) => err);
+    expect(raised).toBeInstanceOf(APIConnectionError);
+    expect(raised.cause).toBe(error);
   });
 
   test('a body that is already locked fails with its own error', async () => {

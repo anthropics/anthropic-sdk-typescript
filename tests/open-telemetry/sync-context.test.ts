@@ -56,26 +56,28 @@ class SyncContextManager implements ContextManager {
   }
 }
 
-beforeAll(() => {
-  context.setGlobalContextManager(new SyncContextManager());
-  trace.setGlobalTracerProvider(provider);
-});
+const contextManager = new SyncContextManager();
+const REGISTRY = Symbol.for('opentelemetry.js.api.1');
+
+const COPIES: Record<string, () => void> = {
+  "the SDK's": () => {
+    context.setGlobalContextManager(contextManager);
+    trace.setGlobalTracerProvider(provider);
+  },
+  'an older': () =>
+    Reflect.set(globalThis, REGISTRY, { version: '1.0.0', trace: provider, context: contextManager }),
+};
 
 afterEach(() => {
   exporter.reset();
   openSpans.clear();
 });
 
-afterAll(() => {
-  trace.disable();
-  context.disable();
-});
-
 /** Runs `fn` with a new span of `name` current, only until `fn` returns, and ends the span. */
 function withCurrentSpan<T>(name: string, fn: () => T): T {
   const span = tracer.startSpan(name);
   try {
-    return context.with(trace.setSpan(context.active(), span), fn);
+    return contextManager.with(trace.setSpan(contextManager.active(), span), fn);
   } finally {
     span.end();
   }
@@ -98,7 +100,12 @@ const toolUseMessage = {
   content: [{ type: 'tool_use', id: 'toolu_1', name: 'get_weather', input: {} }],
 };
 
-describe('OpenTelemetry spans with a context manager that does not follow promises', () => {
+describe.each(Object.keys(COPIES))('a context manager that does not follow promises, %s API copy', (copy) => {
+  beforeAll(() => {
+    COPIES[copy]!();
+    return () => void Reflect.deleteProperty(globalThis, REGISTRY);
+  });
+
   test('an API call is under the span that is current where the application makes it', async () => {
     const { client } = makeClient([json(MESSAGE)]);
 
@@ -111,7 +118,7 @@ describe('OpenTelemetry spans with a context manager that does not follow promis
     const { client } = makeClient([json(toolUseMessage), json(MESSAGE)]);
     let currentInTool: string | undefined;
     const tool = weatherTool(async () => {
-      currentInTool = trace.getActiveSpan()?.spanContext().spanId;
+      currentInTool = trace.getSpan(contextManager.active())?.spanContext().spanId;
       return 'sunny';
     });
 
@@ -186,7 +193,7 @@ describe('OpenTelemetry spans with a context manager that does not follow promis
   test('a Sessions tool span is under the span that is current where the loop starts', async () => {
     let currentInTool: string | undefined;
     const tool = weatherTool(async () => {
-      currentInTool = trace.getActiveSpan()?.spanContext().spanId;
+      currentInTool = trace.getSpan(contextManager.active())?.spanContext().spanId;
       return 'sunny';
     });
     const consumer = async (runner: SessionToolRunner) => {
@@ -228,6 +235,10 @@ describe('OpenTelemetry spans with a context manager that does not follow promis
     expect(spans('anthropic.environment.work')).toHaveLength(2);
     expect(parentId(first!)).toBe(onlySpan('app.first').spanContext().spanId);
     expect(parentId(second!)).toBe(onlySpan('app.second').spanContext().spanId);
+    expect(spans('anthropic.environments.work.ack').map(parentId)).toEqual([
+      first!.spanContext().spanId,
+      second!.spanContext().spanId,
+    ]);
     expect(openSpans.size).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { context, type Span } from '@opentelemetry/api';
+import type { Span } from '@opentelemetry/api';
 import { AnthropicError, AuthenticationError } from '../../core/error';
 import type { Anthropic } from '../../client';
 import type { BetaSelfHostedWork } from '../../resources/beta/environments/work';
@@ -7,7 +7,7 @@ import { sleep } from '../../internal/utils/sleep';
 import { readEnv } from '../../internal/utils/env';
 import { uuid4 } from '../../internal/utils/uuid';
 import { linkAbort } from '../../internal/utils/abort';
-import { guardTracing } from '../../internal/tracing';
+import { contextManager, guardTracing } from '../../internal/tracing';
 import type { BetaToolRunnerRequestOptions } from '../tools/BetaToolRunner';
 import { backoff as expBackoff, isFatal4xx, jitter } from '../../internal/utils/backoff';
 import { copyClientForHelper } from '../helper-client';
@@ -161,7 +161,7 @@ export class WorkPoller implements AsyncIterable<BetaSelfHostedWork> {
     this.#consumed = true;
     // The context of whoever asks for the next item. Read where that caller resumes the generator:
     // a context manager that does not follow promises has lost it after the next `await`.
-    let callerOtelContext = context.active();
+    let callerOtelContext = contextManager().active();
     const log = loggerFor(this.client);
     log.info('poller starting', {
       component: 'work-poller',
@@ -215,7 +215,7 @@ export class WorkPoller implements AsyncIterable<BetaSelfHostedWork> {
         });
         try {
           yield work;
-          callerOtelContext = context.active();
+          callerOtelContext = contextManager().active();
         } finally {
           if (this.#autoStop) await inEnvironmentWorkSpan(this._workSpan, () => this.#stop(work));
           guardTracing(this.client, () => endEnvironmentWorkSpan(this._workSpan, this.#controller.signal));

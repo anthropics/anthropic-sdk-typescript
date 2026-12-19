@@ -3,7 +3,7 @@ import * as BetaAPI from '../../../beta';
 import { APIPromise } from '../../../../../core/api-promise';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 
 export class RBACGroupDefault extends APIResource {
   /**
@@ -40,7 +40,7 @@ export class RBACGroupDefault extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_code.managed_settings.rbac_group_default.retrieve',
         options,
@@ -92,7 +92,7 @@ export class RBACGroupDefault extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_code.managed_settings.rbac_group_default.update',
         options,
@@ -104,9 +104,9 @@ export class RBACGroupDefault extends APIResource {
 
 export interface BetaClaudeCodeRBACGroupDefaultManagedSettings {
   /**
-   * The default settings document, or `null` if none are set or the stored document
-   * is damaged and can no longer be read. To tell these apart, `updated_at` is
-   * `null` only when none are set. Replacing a damaged document fixes this.
+   * The default settings document, or `null` if none are set or the document can no
+   * longer be read. To tell these apart, `updated_at` is `null` only when none are
+   * set. An unreadable document stays `null` until it is replaced.
    */
   settings: { [key: string]: unknown } | null;
 
@@ -134,8 +134,8 @@ export interface RBACGroupDefaultUpdateParams {
   /**
    * Body param: The whole settings document, a JSON object of Claude Code managed
    * settings. It replaces any stored document, or `null` clears the default
-   * settings. At most 1 MiB as the server stores it, which can be larger than the
-   * request body.
+   * settings. At most 1 MiB, measured as compact JSON with non-ASCII characters
+   * written as Unicode escapes.
    */
   settings: { [key: string]: unknown } | null;
 

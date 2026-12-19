@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { vi } from 'vitest';
 import { APIError } from '@anthropic-ai/sdk';
 import type { BetaSelfHostedWork } from '@anthropic-ai/sdk/resources/beta/environments/work';
@@ -32,9 +31,20 @@ const EPOCH = Date.UTC(2026, 0, 1);
 /**
  * A status, `reset` (a connection error), `hang` (no response until the request times out), `endless` (a response
  * whose body never completes), `cut_off` (a response whose body breaks), `half_json` (a body that ends early),
- * `html` (the page of a proxy), `bug` (an error that no API failure throws), or `null` to let the request through.
+ * `html` or `html_413` (the page of a proxy, with a 200 or a 413), `bug` (an error that no API failure throws), or
+ * `null` to let the request through.
  */
-export type Fault = number | 'reset' | 'hang' | 'endless' | 'cut_off' | 'half_json' | 'html' | 'bug' | null;
+export type Fault =
+  | number
+  | 'reset'
+  | 'hang'
+  | 'endless'
+  | 'cut_off'
+  | 'half_json'
+  | 'html'
+  | 'html_413'
+  | 'bug'
+  | null;
 
 /** Responses that the API reference does not specify, so that a client has to handle each. */
 export interface Variant {
@@ -362,6 +372,7 @@ export class FakeApi {
     if (fault === 'cut_off') return new Response(brokenBody(), { headers: JSON_HEADERS });
     if (fault === 'half_json') return new Response('{"type":', { headers: JSON_HEADERS });
     if (fault === 'html') return new Response('<html></html>', { headers: { 'content-type': 'text/html' } });
+    if (fault === 'html_413') return new Response('<html></html>', { status: 413 });
     if (fault === 'reset') throw new TypeError('fetch failed');
     if (fault === 'bug') return new Response(null, { headers: { [BUG_HEADER]: 'true' } });
     return typeof fault === 'number' ? toResponse(error(fault, 'injected')) : response!;
@@ -610,5 +621,5 @@ export function skill(id: string, version = 'latest') {
 function skillResponse(request: Request): Response {
   const id = request.url.pathname.split('/')[3];
   if (request.kind === 'skill') return Response.json({ id: 'version_1', name: id, skill_id: id });
-  return new Response(execFileSync('tar', ['-cf', '-', '-C', __dirname, path.basename(__filename)]));
+  return new Response(execFileSync('zip', ['-0jq', '-', __filename]));
 }

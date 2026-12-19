@@ -2,7 +2,7 @@ import { APIResource } from '../../core/resource';
 import { APIPromise } from '../../core/api-promise';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class ActionURLs extends APIResource {
@@ -35,7 +35,8 @@ export class ActionURLs extends APIResource {
         { ...(workspace_id != null ? { 'anthropic-workspace-id': workspace_id } : undefined) },
         options?.headers,
       ]),
-      __span: startApiCallSpan(this._client, 'anthropic.user_profiles.action_urls.create', options, {
+      __sensitiveProperties: [['url']],
+      __span: startAPICallSpan(this._client, 'anthropic.user_profiles.action_urls.create', options, {
         route: '/v1/user_profiles/{user_profile_id}/action_urls',
         attributes: { 'anthropic.user_profile.id': userProfileID },
       }),

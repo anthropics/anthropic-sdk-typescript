@@ -4,7 +4,7 @@ import * as PluginsAPI from './plugins';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Shares extends APIResource {
@@ -19,14 +19,18 @@ export class Shares extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -51,11 +55,11 @@ export class Shares extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.shares.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.shares.list', options, {
           route: '/v1/organizations/plugins/{plugin_id}/shares',
           queryParams: ['limit', 'organization_id', 'page', 'target_type'],
           attributes: { 'anthropic.organization.plugin.id': pluginID },
@@ -88,10 +92,7 @@ export interface BetaPluginShare {
    * Who the Plugin is shared with: `organization` (every member), `rbac_group` (one
    * RBAC Group), or `organization_member` (one member).
    */
-  target:
-    | PluginsAPI.BetaPluginTargetOrganization
-    | PluginsAPI.BetaPluginTargetRBACGroup
-    | PluginsAPI.BetaPluginTargetOrganizationMember;
+  target: PluginsAPI.BetaPluginShareTarget;
 
   /**
    * Always `plugin_share`.
@@ -119,8 +120,7 @@ export interface ShareListParams extends PageCursorParams {
   target_type?: 'organization' | 'organization_member' | 'rbac_group' | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }

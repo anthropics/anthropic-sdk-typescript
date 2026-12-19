@@ -43,6 +43,7 @@ describe('resource deployments', () => {
         },
       ],
       name: 'Daily order report',
+      async_tools: { type: 'enabled' },
       budget: {
         max_list_cost: { amount: '2500', currency: 'USD' },
         type: 'limit',

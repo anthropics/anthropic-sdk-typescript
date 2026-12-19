@@ -22,6 +22,7 @@ import {
   type Call,
   type CallState,
   type Connection,
+  type CustomResultType,
   type Event,
   type FakeSession,
   type Observer,
@@ -42,7 +43,8 @@ function times<const T>(count: number, ...items: T[]): T[] {
   return Array.from({ length: count }, () => items).flat();
 }
 
-const bashArb = fc.record({
+const toolsetCallArb = fc.record({
+  name: fc.constantFrom(...times(3, 'bash'), 'read', 'write', 'edit'),
   permission: fc.constantFrom(...times(6, 'allow'), 'ask', 'deny', 'a_future_permission'),
   ms: fc.constantFrom(3_000, 0, 1_000, 10_000, 30_000, 400_000),
   abortable: fc.boolean(),
@@ -53,14 +55,19 @@ const otherCallArb = fc.constantFrom<Partial<Call>[]>(
   { name: 'other_clients_tool', custom: true },
   { name: 'other_clients_tool', permission: 'ask' },
   // The agent has no tool of this name, so the server refuses the call.
-  { name: 'lookup', custom: true, permission: 'deny' },
   { name: 'no_such_tool', custom: true, permission: 'deny' },
+  { name: 'lookup', custom: true, permission: 'deny' },
   { name: 'web_fetch', byServer: true },
   { name: 'web_search', byServer: true, permission: 'ask' },
   { name: 'lookup', byServer: true, permission: 'ask', extra: MCP },
 );
 
-type Template = Action | ['emitCalls', ThreadId] | ['confirm', string] | ['sendResult'];
+type Template =
+  | Action
+  | ['emitCalls', ThreadId]
+  | ['confirm', string]
+  | ['sendResult']
+  | ['closeCall', CustomResultType];
 
 const THREADS = [PRIMARY, PRIMARY, CHILD, CHILD, GRADER] as const;
 const PROGRESS: Template[] = [
@@ -74,6 +81,8 @@ const PROGRESS: Template[] = [
   ...times<Template>(4, ['startTurn', CHILD]),
   ...['allow', 'allow', 'deny', 'a_future_result'].map((result): Template => ['confirm', result]),
   ['sendResult'],
+  ['closeCall', 'user.custom_tool_result'],
+  ['closeCall', 'agent.tool_result'],
 ];
 const UNUSUAL_ACTIONS: Action[] = [
   ['interrupt'],
@@ -148,7 +157,7 @@ function scheduleArb(kinds: Kind[], gaps: number[]): fc.Arbitrary<Step[]> {
         weight,
       })),
     ),
-    calls: fc.array(fc.oneof(bashArb, otherCallArb), { minLength: 1, maxLength: 4 }),
+    calls: fc.array(fc.oneof(toolsetCallArb, otherCallArb), { minLength: 1, maxLength: 4 }),
     callsBack: fc.nat({ max: 4 }),
   });
   return fc
@@ -187,6 +196,8 @@ function fillIn(
       return ['confirm', id, template[1]];
     case 'sendResult':
       return ['sendResult', id];
+    case 'closeCall':
+      return ['closeCall', id, template[1] as CustomResultType];
     default:
       return template;
   }
@@ -262,14 +273,17 @@ class Oracle implements Observer {
   yielded(session: FakeSession, call: DispatchedToolCall): void {
     const id = call.toolUseId;
     const state = session.stateOf(id);
-    const permission = permissionOf(session, state);
+    const ran = unyielded(session).includes(id);
+    // A call that ran was allowed, even if the history no longer has its confirmation.
+    const permission = ran ? 'allow' : permissionOf(session, state);
     const confirmation = (state.shownPermission ?? 'allow') === 'allow' ? undefined : permission;
     let expected = { result: undefined as Event | undefined, isError: false, posted: false, confirmation };
     this.#check(session, call.event.id === id && call.name === state.call.name, `wrong event for ${id}`);
     this.#check(session, session.trace.aborted === undefined, `yielded ${id} after an abort`);
-    if (unyielded(session).includes(id)) {
+    if (ran) {
       const posts = session.trace.postsOf(id);
-      const terminated = threadTerminated(session, state);
+      // The runner can have decided not to post just before it read the newest events.
+      const terminated = [Infinity, session.now()].some((time) => threadTerminated(session, state, time));
       this.#check(session, posts.length > 0 || terminated, `did not post the result of ${id}`);
       const posted = posts[posts.length - 1]?.status === 200;
       const result: Event = posts[posted ? posts.length - 1 : 0]?.events[0] ?? call.result!;
@@ -366,8 +380,15 @@ class Oracle implements Observer {
   }
 
   #withinLimits(session: FakeSession, running: string[], id: string): boolean {
-    const threadOf = (callId: string) => session.stateOf(callId).call.thread;
-    return running.length < this.#options.maxCalls && !running.map(threadOf).includes(threadOf(id));
+    const concurrencyGroupOf = (callId: string) => {
+      const { thread, custom, name } = session.stateOf(callId).call;
+      if (!session.isAsync(thread)) return thread;
+      return custom ? callId : `${thread} ${['write', 'edit'].includes(name) ? 'files' : name}`;
+    };
+    return (
+      running.length < this.#options.maxCalls &&
+      !running.map(concurrencyGroupOf).includes(concurrencyGroupOf(id))
+    );
   }
 
   /** The calls of `running` start at the same instant, and so in any order. */
@@ -554,12 +575,13 @@ function denied(session: FakeSession, state: CallState): boolean {
   return beforeResult && !threadTerminated(session, state);
 }
 
-function threadTerminated(session: FakeSession, state: CallState): boolean {
+function threadTerminated(session: FakeSession, state: CallState, usableBefore = Infinity): boolean {
   const { view } = session;
   if (!view?.inOrder) return wasEverTerminated(session, state.call.thread);
   const statuses = [...session.log, ...session.pending].filter(
     (event) =>
       view.delivered.has(event['id']) &&
+      (session.usableSince.get(event['id']) ?? Infinity) < usableBefore &&
       event['type'].startsWith('session.thread_status_') &&
       event['session_thread_id'] === state.call.thread,
   );
@@ -588,7 +610,7 @@ function runnable(session: FakeSession): string[] {
 
 function behindUnansweredCall(session: FakeSession, state: CallState): boolean {
   const { view } = session;
-  if (!view?.inOrder) return false;
+  if (!view?.inOrder || session.isAsync(state.call.thread)) return false;
   const events = session.log.filter((event) => view.delivered.has(event['id']));
   const ids = events.map((event) => event['id']);
   const { thread } = state.call;
@@ -656,6 +678,11 @@ const faultyScheduleArb = scheduleArb(
   ],
   [...times(4, 250, 1_000, 5_000), 30_000, 700_000],
 );
+const serverArb = fc.constantFrom(
+  ...times(2, {}, { asyncTools: 'enabled' }),
+  { asyncTools: 'disabled' },
+  { selfHosted: true },
+);
 const optionsArb = fc.record({
   maxIdleMs: fc.constantFrom(20_000, 20_000, 3_000, 0),
   maxConcurrentCalls: fc.constantFrom(1, 2, null),
@@ -663,19 +690,19 @@ const optionsArb = fc.record({
   pageSize: fc.constantFrom(8, 1_000),
   customPermissions: fc.boolean(),
   listsPending: fc.constantFrom(true, true, false),
-  selfHosted: fc.constantFrom(false, false, true),
 });
 const leaseTtlArb = fc.constantFrom(300_000, 10_000);
 
-test.prop([faultyScheduleArb, endingArb, optionsArb, leaseTtlArb], { numRuns: 300 })(
+test.prop([faultyScheduleArb, endingArb, serverArb, optionsArb, leaseTtlArb], { numRuns: 450 })(
   'the oracle finds no violation in any schedule of actions and faults',
-  async (scheduled, ending, options, leaseTtl) => {
+  async (scheduled, ending, server, options, leaseTtl) => {
     const [end] = scheduled[scheduled.length - 1]!;
     const until = end + RECOVERY_MS;
     const maxCalls = options.maxConcurrentCalls ?? Infinity;
     const oracle = new Oracle({ maxIdleMs: options.maxIdleMs, retryWindowMs: leaseTtl, until, maxCalls });
 
     const trace = await run([[0, 'setLeaseTtl', leaseTtl], ...scheduled, ...ending(end)], {
+      ...server,
       ...options,
       until,
       skipDisabled: true,
@@ -697,11 +724,11 @@ const faultlessScheduleArb = scheduleArb(
   [40_000],
 );
 
-test.prop([faultlessScheduleArb, reconnectsArb], { numRuns: 100 })(
+test.prop([faultlessScheduleArb, reconnectsArb, fc.constantFrom(undefined, 'enabled')], { numRuns: 200 })(
   'reconnects and repeated events change nothing that is observable',
-  async (steps, reconnects) => {
+  async (steps, reconnects, asyncTools) => {
     const until = steps[steps.length - 1]![0] + 500_000;
-    const options = { skipDisabled: true, maxIdleMs: 0, listsPending: false, until };
+    const options = { skipDisabled: true, maxIdleMs: 0, listsPending: false, until, asyncTools };
     const plain = await run(steps, options);
     // A queued call waits for the reconnect, which takes at most 10 seconds.
     const delaysNoCall = ([at]: Step) => plain.starts.every(([start]) => start < at || start > at + 11_000);
@@ -791,6 +818,18 @@ describe('the oracle', () => {
     ...requiringAction([{ ...ASK_A, thread: CHILD }]),
     [0, 'confirm', 'a', 'deny'],
   ];
+  const RESUMED_AS_CHILD_A_ENDS: Step[] = [
+    ...requiringAction([{ ...CHILD_A, ms: 3_000 }]),
+    [1_000, 'terminateThread'],
+    [3_002, 'resumeTerminatedThread'],
+  ];
+  const RESUMED_WHILE_DISCONNECTED: Step[] = [
+    ...requiringAction([{ ...CHILD_A, ms: 2_004 }]),
+    [1_000, 'terminateThread'],
+    [1_500, 'closeStream'],
+    [1_501, 'resumeTerminatedThread'],
+  ];
+  const RESUMED_BEFORE_THE_LAST_PAGE: Step[] = [...RESUMED_WHILE_DISCONNECTED, [1_502, 'interrupt', PRIMARY]];
   const ENDED_TURN = timed(0, [['startTurn'], ['endTurn']]);
   const TWO_THREADS: Step[] = [...requiringAction([call('c', { thread: CHILD })]), [0, 'emitCalls', A, B]];
   const CONNECT: ScriptedAction = ['connect'];
@@ -814,18 +853,13 @@ describe('the oracle', () => {
     ['ran a while stopping', [...requiringAction([A]), [0, 'archive']], [CONNECT, CALL_A]],
     ['ran b before an older call', requiringAction([A, B]), [CONNECT, CALL_B]],
     ['ran b, which is not waited on', requiringAction([ASK_A, B]), [CONNECT, CALL_B]],
-    [
-      'ran b, which is not waited on',
-      [...running(PRIMARY), [0, 'emitCalls', { ...A, name: 'lookup', custom: true }, B]],
-      [CONNECT, CALL_B],
-    ],
     ['has not started b', [...requiringAction([APPS_A, B]), [1_000, 'sendMessage']], [CONNECT, SLEEP_100S]],
+    ['has not started a', [...requiringAction([A]), [1_000, 'sendMessage']], [CONNECT, SLEEP_100S]],
     [
-      'has not started b',
-      [...requiringAction([{ ...DENY_A, name: 'lookup', custom: true }, B]), [1_000, 'sendMessage']],
+      'has not started a',
+      [...running(PRIMARY), [0, 'emitCalls', { ...A, name: 'lookup', custom: true }], [1_000, 'sendMessage']],
       [CONNECT, SLEEP_100S],
     ],
-    ['has not started a', [...requiringAction([A]), [1_000, 'sendMessage']], [CONNECT, SLEEP_100S]],
     ['aborted a, whose result the session accepts', requiringAction([A]), [CONNECT, ['call', 'a', true]]],
     [
       'has not aborted a',
@@ -906,6 +940,8 @@ describe('the oracle', () => {
       [...DENIED_CHILD_A, [1_000, 'terminateThread']],
       yielding([{}], 5_000),
     ],
+    ['did not post the result of a', RESUMED_AS_CHILD_A_ENDS, yielding([{}], 1)],
+    ['did not post the result of a', RESUMED_BEFORE_THE_LAST_PAGE, { ...yielding([{}], 1), pageSize: 1 }],
     ['yielded a after an abort', [...requiringAction([A]), [1_000, 'abort']], yielding([{}], 5_000)],
     [
       'yielded a while stopping',
@@ -929,8 +965,38 @@ describe('the oracle', () => {
     expect(await violations(steps, performing(CONNECT, ['sleep', 2_000]))).not.toContain('left to run');
   });
 
-  test('expects no yield for a denial that follows the result of the call', async () => {
-    expect(await violations([...DENIED_A, [0, 'interrupt'], [1_000, 'sendMessage']], yielding([]))).toBe('');
+  test.each<[string, Step[], RunOptions<unknown>]>([
+    [
+      'expects no yield for a denial that follows the result of the call',
+      [...DENIED_A, [0, 'interrupt'], [1_000, 'sendMessage']],
+      yielding([]),
+    ],
+    [
+      'accepts an unposted result when the thread resumes as the call ends',
+      RESUMED_AS_CHILD_A_ENDS,
+      { maxIdleMs: 20_000 },
+    ],
+    [
+      'accepts an unposted result when the history with the resume is read to the end as the call ends',
+      RESUMED_BEFORE_THE_LAST_PAGE,
+      { maxIdleMs: 20_000, pageSize: 1 },
+    ],
+    [
+      'accepts an unposted result when the history with the resume shows that the session ended',
+      [...RESUMED_WHILE_DISCONNECTED, [1_502, 'terminate']],
+      { maxIdleMs: 20_000 },
+    ],
+    [
+      'expects the confirmation that a call ran with once the history has lost it',
+      [
+        ...requiringAction([{ ...ASK_A, ms: 10_000 }]),
+        [0, 'confirm', 'a', 'allow'],
+        ...timed(1_000, [['resume'], ['closeCall', 'a', 'agent.tool_result'], ['closeStream']]),
+      ],
+      { asyncTools: 'enabled', maxIdleMs: 20_000 },
+    ],
+  ])('%s', async (_, steps, options) => {
+    expect(await violations(steps, options)).toBe('');
   });
 
   test.each<[violation: string, steps: Step[], options: RunOptions<unknown>]>([

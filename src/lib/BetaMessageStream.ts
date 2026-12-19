@@ -852,6 +852,7 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
       reject: (error: unknown) => void;
     }[] = [];
     let done = false;
+    let pendingError: AnthropicError | undefined;
 
     this.on('_rawEvent', (event) => {
       const reader = readQueue.shift();
@@ -880,6 +881,9 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
 
     this.on('error', (err) => {
       done = true;
+      if (!readQueue.length) {
+        pendingError = err;
+      }
       for (const reader of readQueue) {
         reader.reject(err);
       }
@@ -889,6 +893,11 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
     return {
       next: async (): Promise<IteratorResult<BetaMessageStreamEvent>> => {
         if (!pushQueue.length) {
+          if (pendingError) {
+            const error = pendingError;
+            pendingError = undefined;
+            throw error;
+          }
           if (done) {
             return { value: undefined, done: true };
           }

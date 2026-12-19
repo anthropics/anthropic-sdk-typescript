@@ -2,10 +2,11 @@
 // README at: https://github.com/devcontainers/templates/tree/main/src/debian
 {
   "name": "Development",
-  "image": "mcr.microsoft.com/devcontainers/typescript-node:latest",
+  "build": { "dockerfile": "Dockerfile" },
   "features": {
-    "ghcr.io/devcontainers/features/node:1": {}
+    "ghcr.io/devcontainers/features/node:1": { "pnpmVersion": "10.34.5" }
   },
+  "onCreateCommand": "tr -d '\\r' < .devcontainer/tls.sh | bash || true",
   "postCreateCommand": "pnpm install",
   "customizations": {
     "vscode": {

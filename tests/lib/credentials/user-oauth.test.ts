@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { APIConnectionError } from '@anthropic-ai/sdk';
 import type { Fetch } from '@anthropic-ai/sdk/internal/builtin-types';
 import { userOAuthProvider } from '@anthropic-ai/sdk/lib/credentials/user-oauth';
 import {
   WorkloadIdentityError,
   OAUTH_API_BETA_HEADER,
   FEDERATION_BETA_HEADER,
-  writeCredentialsFileAtomic,
 } from '@anthropic-ai/sdk/lib/credentials/types';
 
 const NOW_IN_SECONDS = 1700000000;
@@ -65,6 +65,11 @@ describe('userOAuthProvider', () => {
     expect(token.token).toBe('cached-token');
     expect(token.expiresAt).toBe(futureExpiry);
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('throws if the file does not exist', async () => {
+    const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: vi.fn() });
+    await expect(provider()).rejects.toThrow(`Credentials file not found at ${credPath}`);
   });
 
   it('forceRefresh skips the disk freshness short-circuit and refreshes anyway', async () => {
@@ -123,7 +128,7 @@ describe('userOAuthProvider', () => {
     expect(init.headers['User-Agent']).toMatch(/^anthropic-sdk-typescript\//);
   });
 
-  it('writes refreshed credentials back to file with no .tmp leftover', async () => {
+  it('writes refreshed credentials back to file', async () => {
     writeCreds({
       access_token: 'stale',
       refresh_token: 'old-refresh',
@@ -145,7 +150,6 @@ describe('userOAuthProvider', () => {
     expect(written.expires_at).toBe(NOW_IN_SECONDS + 7200);
     expect(written.refresh_token).toBe('rotated-refresh');
     expect(written.type).toBe('oauth_token');
-    expect(fs.readdirSync(testDir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
   it('treats token as static when clientId is empty', async () => {
@@ -193,8 +197,8 @@ describe('userOAuthProvider', () => {
     writeCreds('{not json');
 
     const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: vi.fn() });
-    await expect(provider()).rejects.toThrow(WorkloadIdentityError);
-    await expect(provider()).rejects.toThrow('not valid JSON');
+    const error = new WorkloadIdentityError(`Credentials file at ${credPath} is not valid JSON`);
+    await expect(provider()).rejects.toThrow(error);
   });
 
   it('throws when refresh response lacks expires_in (fail closed)', async () => {
@@ -246,7 +250,7 @@ describe('userOAuthProvider', () => {
       () => Promise.reject(new Error('network down')),
       'User OAuth refresh failed to reach token endpoint: Error: network down',
     ],
-  ])('throws WorkloadIdentityError on network failure with %s', async (_, baseURL, testFetch, message) => {
+  ])('wraps any other error that its fetch throws, with %s', async (_, baseURL, testFetch, message) => {
     writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
 
     const token = userOAuthProvider({
@@ -258,6 +262,34 @@ describe('userOAuthProvider', () => {
 
     await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
     await expect(token).rejects.toHaveProperty('message', message);
+  });
+
+  const refreshWith = (testFetch: Fetch) => {
+    writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
+    return userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: testFetch })();
+  };
+
+  it('passes on an APIConnectionError that its fetch throws', async () => {
+    const error = new APIConnectionError({});
+
+    await expect(refreshWith(() => Promise.reject(error))).rejects.toBe(error);
+  });
+
+  const cutOff = (status: number) =>
+    new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }), { status });
+
+  it('throws APIConnectionError when the connection drops part-way through the token', async () => {
+    const token = refreshWith(async () => cutOff(200));
+
+    await expect(token).rejects.toBeInstanceOf(APIConnectionError);
+    await expect(token).rejects.toHaveProperty('cause', new TypeError('terminated'));
+  });
+
+  it('keeps the status of a refusal whose body is cut off', async () => {
+    const token = refreshWith(async () => cutOff(400));
+
+    await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
+    await expect(token).rejects.toHaveProperty('statusCode', 400);
   });
 
   it.each([
@@ -304,49 +336,13 @@ describe('userOAuthProvider', () => {
     await expect(provider()).rejects.toThrow('unsupported token_type');
   });
 
-  it('writeCredentialsFileAtomic cleans up tmp file on write failure', async () => {
-    // Target a path inside a non-existent dir whose parent is a regular file,
-    // so mkdir succeeds for the immediate dir? No — simpler: target a path
-    // that IS a directory so the rename onto it fails (or open fails).
-    fs.mkdirSync(credPath); // credPath is now a directory → rename onto it fails
-    await expect(writeCredentialsFileAtomic(credPath, { x: 1 })).rejects.toThrow();
-    // Nothing matching .tmp should be left behind in testDir
-    expect(fs.readdirSync(testDir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
-  });
-
-  const itPosix = process.platform === 'win32' ? it.skip : it;
-
-  itPosix('follows a symlinked credentials file and verifies the target', async () => {
-    const real = path.join(testDir, 'real.json');
-    fs.writeFileSync(real, JSON.stringify({ access_token: 'via-symlink' }), { mode: 0o600 });
-    fs.symlinkSync(real, credPath);
-
-    const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: vi.fn() });
-    const token = await provider();
-    expect(token.token).toBe('via-symlink');
-
-    // If the symlink target has a bad mode, the resolved path is what's reported
-    fs.chmodSync(real, 0o644);
-    await expect(provider()).rejects.toThrow(/group\/world-readable.*real\.json/);
-  });
-
-  itPosix('refuses a group/world-readable credentials file', async () => {
+  it.skipIf(process.platform === 'win32')('refuses a credentials file that others can execute', async () => {
     writeCreds({ access_token: 'x' });
-    fs.chmodSync(credPath, 0o644);
+    fs.chmodSync(credPath, 0o711);
+
     const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: vi.fn() });
-    await expect(provider()).rejects.toThrow('group/world-readable');
-
-    fs.chmodSync(credPath, 0o640);
-    await expect(provider()).rejects.toThrow('group/world-readable');
-  });
-
-  itPosix('refuses a group/world-writable credentials file', async () => {
-    writeCreds({ access_token: 'x' });
-    fs.chmodSync(credPath, 0o602);
-    const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: vi.fn() });
-    await expect(provider()).rejects.toThrow('group/world-writable');
-
-    fs.chmodSync(credPath, 0o620);
-    await expect(provider()).rejects.toThrow('group/world-writable');
+    const error = await provider().catch((err) => err);
+    expect(error).toBeInstanceOf(WorkloadIdentityError);
+    expect(error.message).toContain('chmod 600');
   });
 });

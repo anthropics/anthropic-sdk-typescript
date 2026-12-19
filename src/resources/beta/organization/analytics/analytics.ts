@@ -217,25 +217,27 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
 
   /**
    * Same measure as `chat_metrics.distinct_connectors_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
-   * Same measure as `chat_metrics.distinct_conversation_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * Number of distinct chat conversations the user participated in while they had
+   * Chat and Cowork unified turned on. A chat can be left out on a day when all its
+   * messages count in `sessions.message_count`. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
+   * computed.
    */
   distinct_conversation_count: number | null;
 
   /**
-   * Same measure as `chat_metrics.distinct_files_uploaded_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. It counts uploaded
-   * files as well as files Claude created and images returned by Claude's tools,
-   * such as screenshots. Approximate (HLL, typical error <2%) in date-range mode.
+   * Number of distinct files linked to the user while they had Chat and Cowork
+   * unified turned on, such as files they upload and images Claude's tools return
+   * while it works. Unlike `chat_metrics.distinct_files_uploaded_count`, it often
+   * includes files Claude delivers to them in Chat. Long text pasted into Chat
+   * usually counts as one file. Approximate (typical error <2%) in date-range mode.
    * Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_files_uploaded_count: number | null;
@@ -251,8 +253,8 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
 
   /**
    * Same measure as `chat_metrics.distinct_projects_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_projects_used_count: number | null;
@@ -264,15 +266,18 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
 
   /**
    * Same measure as `chat_metrics.distinct_skills_used_count`, for activity recorded
-   * while members had Chat and Cowork unified turned on. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * while members had Chat and Cowork unified turned on. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_skills_used_count: number | null;
 
   /**
-   * Same measure as `chat_metrics.message_count`, for activity recorded while
-   * members had Chat and Cowork unified turned on.
+   * Number of chat messages sent while members had Chat and Cowork unified turned
+   * on. A chat can start counting as a Cowork session, for example when Claude runs
+   * code or edits a file in it. Later messages in that chat can then count in
+   * `sessions.message_count` instead of here. So don't compare this count directly
+   * with `chat_metrics.message_count`.
    */
   message_count: number;
 
@@ -283,8 +288,9 @@ export interface BetaAnalyticsChatCoworkUnifiedChatMetrics {
   shared_conversations_viewed_count: number;
 
   /**
-   * Same measure as `chat_metrics.thinking_message_count`, for activity recorded
-   * while members had Chat and Cowork unified turned on.
+   * Number of chat messages that used extended thinking while members had Chat and
+   * Cowork unified turned on. It leaves out messages that count in
+   * `sessions.message_count`, and `sessions` has no thinking count.
    */
   thinking_message_count: number;
 }
@@ -339,32 +345,32 @@ export interface BetaAnalyticsChatCoworkUnifiedSessionsMetrics {
 
   /**
    * Same measure as `cowork_metrics.distinct_connectors_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
    * Same measure as `cowork_metrics.distinct_plugins_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_plugins_used_count: number | null;
 
   /**
    * Same measure as `cowork_metrics.distinct_session_count`, for activity recorded
-   * while members had Chat and Cowork unified turned on. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * while members had Chat and Cowork unified turned on. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_session_count: number | null;
 
   /**
    * Same measure as `cowork_metrics.distinct_skills_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_skills_used_count: number | null;
@@ -409,8 +415,8 @@ export interface BetaAnalyticsChatCoworkUnifiedSessionsMetrics {
 
   /**
    * Same measure as `cowork_metrics.sessions_with_file_edits_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   sessions_with_file_edits_count: number | null;
@@ -447,20 +453,24 @@ export interface BetaAnalyticsChatMetrics {
   /**
    * Distinct claude.ai connectors this user used. Excludes calls whose connector
    * could not be identified and all calls from organizations with zero data
-   * retention. Approximate (HLL, typical error <2%) in date-range mode. Null on
+   * retention. Approximate (typical error <2%) in date-range mode. Null on
    * aggregated rows where a distinct count cannot be computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
-   * Number of distinct conversations the user participated in. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * Number of distinct conversations the user participated in. Approximate (typical
+   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
+   * cannot be computed.
    */
   distinct_conversation_count: number | null;
 
   /**
-   * Number of distinct files uploaded. Approximate (HLL, typical error <2%) in
+   * Number of distinct files linked to the user. This includes files they upload and
+   * images Claude's tools return while it works, but usually not files Claude
+   * delivers to them in Chat. An image or PDF uploaded to a chat while code
+   * execution and file creation is on often counts as two files. Long text pasted
+   * into Chat usually counts as one file. Approximate (typical error <2%) in
    * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
@@ -474,23 +484,21 @@ export interface BetaAnalyticsChatMetrics {
   distinct_projects_created_count: number;
 
   /**
-   * Number of distinct projects used. Approximate (HLL, typical error <2%) in
-   * date-range mode. Null on aggregated rows where a distinct count cannot be
-   * computed.
+   * Number of distinct projects used. Approximate (typical error <2%) in date-range
+   * mode. Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_projects_used_count: number | null;
 
   /**
-   * Number of distinct shared artifacts the user viewed. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * Number of distinct shared artifacts the user viewed. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_shared_artifacts_viewed_count: number | null;
 
   /**
-   * Number of distinct skills used. Approximate (HLL, typical error <2%) in
-   * date-range mode. Null on aggregated rows where a distinct count cannot be
-   * computed.
+   * Number of distinct skills used. Approximate (typical error <2%) in date-range
+   * mode. Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -592,7 +600,7 @@ export interface BetaAnalyticsConnectorActivity {
   /**
    * Number of distinct users who used the connector on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values.
+   * count over the window, never a sum of per-day values.
    */
   distinct_user_count: number;
 
@@ -722,7 +730,7 @@ export interface BetaAnalyticsConnectorChatCoworkUnifiedChatMetrics {
   /**
    * Same measure as `chat_metrics.distinct_conversation_connector_used_count`, for
    * activity recorded while members had Chat and Cowork unified turned on.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_conversation_connector_used_count: number | null;
@@ -754,7 +762,7 @@ export interface BetaAnalyticsConnectorChatCoworkUnifiedSessionsMetrics {
   /**
    * Same measure as `cowork_metrics.distinct_session_connector_used_count`, for
    * activity recorded while members had Chat and Cowork unified turned on.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
@@ -766,8 +774,8 @@ export interface BetaAnalyticsConnectorChatCoworkUnifiedSessionsMetrics {
 export interface BetaAnalyticsConnectorChatMetrics {
   /**
    * Number of distinct conversations in which the connector was used. Approximate
-   * (HLL, typical error <2%) in date-range mode. Null on aggregated rows where a
-   * distinct count cannot be computed.
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * count cannot be computed.
    */
   distinct_conversation_connector_used_count: number | null;
 }
@@ -778,7 +786,7 @@ export interface BetaAnalyticsConnectorChatMetrics {
 export interface BetaAnalyticsConnectorClaudeCodeMetrics {
   /**
    * Number of distinct Claude Code sessions in which the connector was used.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
@@ -790,8 +798,8 @@ export interface BetaAnalyticsConnectorClaudeCodeMetrics {
 export interface BetaAnalyticsConnectorCoworkMetrics {
   /**
    * Number of distinct Cowork sessions in which the connector was used. Approximate
-   * (HLL, typical error <2%) in date-range mode. Null on aggregated rows where a
-   * distinct count cannot be computed.
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
 }
@@ -838,7 +846,7 @@ export interface BetaAnalyticsConnectorOfficeMetrics {
 export interface BetaAnalyticsConnectorOfficeProductMetrics {
   /**
    * Number of distinct Office Agent sessions in which the connector was used.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_connector_used_count: number | null;
@@ -943,7 +951,7 @@ export interface BetaAnalyticsCostBucketedResult {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -951,14 +959,22 @@ export interface BetaAnalyticsCostBucketedResult {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -1096,7 +1112,7 @@ export interface BetaAnalyticsCostUsersItem {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -1104,14 +1120,22 @@ export interface BetaAnalyticsCostUsersItem {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -1193,7 +1217,7 @@ export interface BetaAnalyticsCoworkMetrics {
   dispatch_turn_count: number;
 
   /**
-   * Number of distinct connectors used in Cowork sessions. Approximate (HLL, typical
+   * Number of distinct connectors used in Cowork sessions. Approximate (typical
    * error <2%) in date-range mode. Null on aggregated rows where a distinct count
    * cannot be computed.
    */
@@ -1201,23 +1225,23 @@ export interface BetaAnalyticsCoworkMetrics {
 
   /**
    * Number of distinct plugins used in Cowork sessions. Null while Cowork plugin-use
-   * metrics are not enabled for this organization. Approximate (HLL, typical error
-   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
-   * be computed.
+   * metrics are not enabled for this organization. Approximate (typical error <2%)
+   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * computed.
    */
   distinct_plugins_used_count: number | null;
 
   /**
-   * Number of distinct Cowork sessions. Approximate (HLL, typical error <2%) in
+   * Number of distinct Cowork sessions. Approximate (typical error <2%) in
    * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
 
   /**
-   * Number of distinct skills used in Cowork sessions. Approximate (HLL, typical
-   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
-   * cannot be computed.
+   * Number of distinct skills used in Cowork sessions. Approximate (typical error
+   * <2%) in date-range mode. Null on aggregated rows where a distinct count cannot
+   * be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -1260,7 +1284,7 @@ export interface BetaAnalyticsCoworkMetrics {
   /**
    * Number of distinct Cowork sessions with at least one successful file-edit tool
    * call. Null while the file-edit metrics are not enabled for this organization.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   sessions_with_file_edits_count: number | null;
@@ -1289,15 +1313,15 @@ export interface BetaAnalyticsDesignMetrics {
   distinct_projects_created_count: number;
 
   /**
-   * Number of distinct Claude Design projects the user worked in. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * Number of distinct Claude Design projects the user worked in. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_projects_used_count: number | null;
 
   /**
-   * Number of distinct Claude Design sessions. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * Number of distinct Claude Design sessions. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
@@ -1432,23 +1456,22 @@ export interface BetaAnalyticsOfficeProductMetrics {
   connectors_used_count: number;
 
   /**
-   * Number of distinct MCP connectors used. Approximate (HLL, typical error <2%) in
+   * Number of distinct MCP connectors used. Approximate (typical error <2%) in
    * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_connectors_used_count: number | null;
 
   /**
-   * Number of distinct Office Agent sessions. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * Number of distinct Office Agent sessions. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
 
   /**
-   * Number of distinct skills used. Approximate (HLL, typical error <2%) in
-   * date-range mode. Null on aggregated rows where a distinct count cannot be
-   * computed.
+   * Number of distinct skills used. Approximate (typical error <2%) in date-range
+   * mode. Null on aggregated rows where a distinct count cannot be computed.
    */
   distinct_skills_used_count: number | null;
 
@@ -1494,14 +1517,14 @@ export interface BetaAnalyticsPluginActivity {
    * Number of distinct users with recorded install or invocation activity for the
    * plugin on the requested day (install-only users count), or, in date-range mode,
    * over the requested window — recomputed as an exact distinct count over the
-   * window's per-member daily rows, never a sum of per-day values.
+   * window, never a sum of per-day values.
    */
   distinct_user_count: number;
 
   /**
    * Number of distinct users who installed the plugin on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values.
+   * count over the window, never a sum of per-day values.
    */
   install_count: number | null;
 
@@ -1511,9 +1534,15 @@ export interface BetaAnalyticsPluginActivity {
   invocation_count: number;
 
   /**
-   * Stable plugin identifier when available (e.g. `serena@claude-plugins-official`).
-   * Null for third-party Claude Code plugins (redacted at the source) and Cowork
-   * slash commands that carry only a hashed id.
+   * ID of the organization's own plugin, as the Plugins API returns it. Null for
+   * other plugins, and if the ID isn't known. A future API version will return it as
+   * `plugin_id` instead.
+   */
+  organization_plugin_id: string | null;
+
+  /**
+   * Same as `qualified_plugin_name`. A future API version will return the plugin's
+   * ID here instead.
    */
   plugin_id: string | null;
 
@@ -1521,6 +1550,12 @@ export interface BetaAnalyticsPluginActivity {
    * Name of the plugin
    */
   plugin_name: string;
+
+  /**
+   * Plugin and marketplace name (e.g. `serena@claude-plugins-official`). Null if it
+   * isn't known.
+   */
+  qualified_plugin_name: string | null;
 
   /**
    * Plugin use recorded while members had Chat and Cowork unified (Cowork's features
@@ -1610,6 +1645,14 @@ export type BetaAnalyticsPluginGroupBy = 'product' | 'rbac_group_id' | 'user_id'
  * features inside claude.ai chat: chat and Cowork usage by a member who has it
  * turned on is reported under this value instead of `chat` or `cowork`. It is
  * accepted as a filter only where Chat and Cowork unified is available.
+ * `claude_meetings` is work that Claude Meetings runs for the organization rather
+ * than for a user account. Some of that work is reported under `claude_code`
+ * instead, including work from before the organization's reports began to show
+ * `claude_meetings`. Other Claude Meetings usage, such as Claude using a member's
+ * connectors in a meeting, is reported as a member's own usage and not under
+ * `claude_meetings`. `science` is Claude Science. Use of the Claude Science plugin
+ * in chat and Cowork can be reported under `chat`, `cowork`, or
+ * `chat_cowork_unified` instead.
  */
 export type BetaAnalyticsProductFilter =
   | 'chat'
@@ -1618,8 +1661,10 @@ export type BetaAnalyticsProductFilter =
   | 'claude_code'
   | 'claude_design'
   | 'claude_in_chrome'
+  | 'claude_meetings'
   | 'cowork'
-  | 'office_agent';
+  | 'office_agent'
+  | 'science';
 
 /**
  * Per-project activity data for a given day.
@@ -1646,7 +1691,7 @@ export interface BetaAnalyticsProjectActivity {
   /**
    * Number of distinct users who used the project on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values.
+   * count over the window, never a sum of per-day values.
    */
   distinct_user_count: number;
 
@@ -1757,8 +1802,8 @@ export interface BetaAnalyticsScienceMetrics {
   delegation_count: number;
 
   /**
-   * Number of distinct Claude Science sessions. Approximate (HLL, typical error <2%)
-   * in date-range mode. Null on aggregated rows where a distinct count cannot be
+   * Number of distinct Claude Science sessions. Approximate (typical error <2%) in
+   * date-range mode. Null on aggregated rows where a distinct count cannot be
    * computed.
    */
   distinct_session_count: number | null;
@@ -1844,10 +1889,10 @@ export interface BetaAnalyticsSessionProjectActivity {
   /**
    * Number of distinct users with activity in the project on the requested day, or,
    * in date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values. A
-   * user has activity if they sent a message, or if a session or routine they
-   * started made a request to Claude. A failed or cancelled request counts only if
-   * its list price is above zero.
+   * count over the window, never a sum of per-day values. A user has activity if
+   * they sent a message, or if a session or routine they started made a request to
+   * Claude. A failed or cancelled request counts only if its list price is above
+   * zero.
    */
   distinct_user_count: number;
 
@@ -2219,12 +2264,12 @@ export interface BetaAnalyticsSkillActivity {
   /**
    * Number of distinct users who used the skill on the requested day, or, in
    * date-range mode, over the requested window — recomputed as an exact distinct
-   * count over the window's per-member daily rows, never a sum of per-day values. A
-   * skill counts as used only when it is explicitly activated — the model (or the
-   * user, via the skill's slash command) invokes it, reading its instructions into
-   * context as part of that activation. Skills that are merely installed or listed
-   * as available, or whose content reaches the context without an activation
-   * (preloaded, hook-injected, or read as a plain file), are not counted.
+   * count over the window, never a sum of per-day values. A skill counts as used
+   * only when it is explicitly activated — the model (or the user, via the skill's
+   * slash command) invokes it, reading its instructions into context as part of that
+   * activation. Skills that are merely installed or listed as available, or whose
+   * content reaches the context without an activation (preloaded, hook-injected, or
+   * read as a plain file), are not counted.
    */
   distinct_user_count: number;
 
@@ -2287,6 +2332,12 @@ export interface BetaAnalyticsSkillActivity {
    * Office product.
    */
   office_metrics: BetaAnalyticsSkillOfficeMetrics;
+
+  /**
+   * ID of the plugin that the skill came from, as the Plugins API returns it. Null
+   * if that isn't known, and for Anthropic's plugins.
+   */
+  plugin_id: string | null;
 
   /**
    * Skill share status (claude.ai only): one of `private`, `organization`, or
@@ -2369,7 +2420,7 @@ export interface BetaAnalyticsSkillChatCoworkUnifiedChatMetrics {
   /**
    * Same measure as `chat_metrics.distinct_conversation_skill_used_count`, for
    * activity recorded while members had Chat and Cowork unified turned on.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_conversation_skill_used_count: number | null;
@@ -2400,8 +2451,8 @@ export interface BetaAnalyticsSkillChatCoworkUnifiedMetrics {
 export interface BetaAnalyticsSkillChatCoworkUnifiedSessionsMetrics {
   /**
    * Same measure as `cowork_metrics.distinct_session_skill_used_count`, for activity
-   * recorded while members had Chat and Cowork unified turned on. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
+   * recorded while members had Chat and Cowork unified turned on. Approximate
+   * (typical error <2%) in date-range mode. Null on aggregated rows where a distinct
    * count cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
@@ -2417,9 +2468,9 @@ export interface BetaAnalyticsSkillChatMetrics {
    * skill's slash command) invokes it, reading its instructions into context as part
    * of that activation. Skills that are merely installed or listed as available, or
    * whose content reaches the context without an activation (preloaded,
-   * hook-injected, or read as a plain file), are not counted. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * hook-injected, or read as a plain file), are not counted. Approximate (typical
+   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
+   * cannot be computed.
    */
   distinct_conversation_skill_used_count: number | null;
 }
@@ -2435,7 +2486,7 @@ export interface BetaAnalyticsSkillClaudeCodeMetrics {
    * as part of that activation. Skills that are merely installed or listed as
    * available, or whose content reaches the context without an activation
    * (preloaded, hook-injected, or read as a plain file), are not counted.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
@@ -2451,9 +2502,9 @@ export interface BetaAnalyticsSkillCoworkMetrics {
    * skill's slash command) invokes it, reading its instructions into context as part
    * of that activation. Skills that are merely installed or listed as available, or
    * whose content reaches the context without an activation (preloaded,
-   * hook-injected, or read as a plain file), are not counted. Approximate (HLL,
-   * typical error <2%) in date-range mode. Null on aggregated rows where a distinct
-   * count cannot be computed.
+   * hook-injected, or read as a plain file), are not counted. Approximate (typical
+   * error <2%) in date-range mode. Null on aggregated rows where a distinct count
+   * cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
 }
@@ -2505,7 +2556,7 @@ export interface BetaAnalyticsSkillOfficeProductMetrics {
    * as part of that activation. Skills that are merely installed or listed as
    * available, or whose content reaches the context without an activation
    * (preloaded, hook-injected, or read as a plain file), are not counted.
-   * Approximate (HLL, typical error <2%) in date-range mode. Null on aggregated rows
+   * Approximate (typical error <2%) in date-range mode. Null on aggregated rows
    * where a distinct count cannot be computed.
    */
   distinct_session_skill_used_count: number | null;
@@ -2612,7 +2663,7 @@ export interface BetaAnalyticsUsageBucketedResult {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -2625,14 +2676,22 @@ export interface BetaAnalyticsUsageBucketedResult {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -2689,6 +2748,14 @@ export type BetaAnalyticsUsageCostInferenceGeo = 'global' | 'us';
  * features inside claude.ai chat: chat and Cowork usage by a member who has it
  * turned on is reported under this value instead of `chat` or `cowork`. It is
  * accepted as a filter only where Chat and Cowork unified is available.
+ * `claude_meetings` is work that Claude Meetings runs for the organization rather
+ * than for a user account. Some of that work is reported under `claude_code`
+ * instead, including work from before the organization's reports began to show
+ * `claude_meetings`. Other Claude Meetings usage, such as Claude using a member's
+ * connectors in a meeting, is reported as a member's own usage and not under
+ * `claude_meetings`. `science` is Claude Science. Use of the Claude Science plugin
+ * in chat and Cowork can be reported under `chat`, `cowork`, or
+ * `chat_cowork_unified` instead.
  */
 export type BetaAnalyticsUsageCostProductFilter =
   | 'chat'
@@ -2697,12 +2764,14 @@ export type BetaAnalyticsUsageCostProductFilter =
   | 'claude_console'
   | 'claude_design'
   | 'claude_in_chrome'
+  | 'claude_meetings'
   | 'claude_tag'
   | 'cowork'
   | 'managed_agents_api'
   | 'message_batches_api'
   | 'messages_api'
-  | 'office_agent';
+  | 'office_agent'
+  | 'science';
 
 export type BetaAnalyticsUsageCostSortOrder = 'asc' | 'desc';
 
@@ -2786,7 +2855,7 @@ export interface BetaAnalyticsUsageUsersItem {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -2799,14 +2868,22 @@ export interface BetaAnalyticsUsageUsersItem {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -2898,9 +2975,43 @@ export interface BetaAnalyticsUserActivity {
   chat_metrics: BetaAnalyticsChatMetrics;
 
   /**
+   * Number of the user's requests to Claude models that ran under a tag, across all
+   * products. A request in a project counts if the project has a tag. Any other
+   * request counts if its chat or session has one. A recent day's count can still
+   * grow. Null if tags aren't available to the organization, the date range is over
+   * 31 days, rows are grouped, the request filters by `rbac_group_id` or
+   * `project_id`, or the counts can't be read.
+   */
+  claude_apps_tagged_request_count: number | null;
+
+  /**
    * Claude Code activity metrics for a single user on a given day.
    */
   claude_code_metrics: BetaAnalyticsClaudeCodeMetrics;
+
+  /**
+   * Number of completed connector file downloads by the user, into any product. File
+   * content that a connector takes or returns inside a tool call does not count,
+   * which leaves out the Google Drive, Gmail and Microsoft 365 connectors. A
+   * transfer on a day when the user had no other activity is not reported. Null if
+   * the organization has a customer-managed encryption key, on a row filtered by
+   * project, when no covered day was measured, and when the value cannot be read for
+   * the request. Counted from 2026-12-14; a date range that starts earlier covers
+   * only the days since.
+   */
+  connector_file_download_count: number | null;
+
+  /**
+   * Number of completed connector file uploads by the user, from any product. File
+   * content that a connector takes or returns inside a tool call does not count,
+   * which leaves out the Google Drive, Gmail and Microsoft 365 connectors. A
+   * transfer on a day when the user had no other activity is not reported. Null if
+   * the organization has a customer-managed encryption key, on a row filtered by
+   * project, when no covered day was measured, and when the value cannot be read for
+   * the request. Counted from 2026-12-14; a date range that starts earlier covers
+   * only the days since.
+   */
+  connector_file_upload_count: number | null;
 
   /**
    * Cowork activity metrics for a single user on a given day.

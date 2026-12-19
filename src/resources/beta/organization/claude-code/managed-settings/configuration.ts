@@ -3,7 +3,7 @@ import * as BetaAPI from '../../../beta';
 import { APIPromise } from '../../../../../core/api-promise';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 
 export class Configuration extends APIResource {
   /**
@@ -37,7 +37,7 @@ export class Configuration extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_code.managed_settings.configuration.retrieve',
         options,
@@ -105,7 +105,7 @@ export class Configuration extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_code.managed_settings.configuration.update',
         options,

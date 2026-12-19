@@ -1,10 +1,11 @@
 import type { BaseAnthropic } from '../client';
 import type { Fetch } from '../internal/builtin-types';
-import { castToError, isAbortError } from '../internal/errors';
+import { isAbortError, isFetchOriginError } from '../internal/errors';
 import { addResponseIDs } from '../internal/parse';
 import type { FinalRequestOptions } from '../internal/request-options';
 import { defaultLogger, loggerFor, type Logger } from '../internal/utils/log';
 import type { APIRequest } from './api';
+import { APIPromise } from './api-promise';
 import { AnthropicError, APIConnectionError, RetryableError } from './error';
 import { Stream } from './streaming';
 
@@ -80,6 +81,11 @@ export interface MiddlewareContext {
    * ```
    */
   parse<T = unknown>(response: Response): Promise<T>;
+
+  /**
+   * @internal Sends `request` through `next` as an API call of its own, with the client's timeout, retries and errors.
+   */
+  _request?: <T>(request: APIRequest, next: MiddlewareNext) => APIPromise<T>;
 }
 
 /**
@@ -135,19 +141,7 @@ export type Middleware = (
   ctx: MiddlewareContext,
 ) => Promise<Response>;
 
-/**
- * Errors thrown by the underlying `fetch`, as opposed to by a middleware.
- *
- * Tracked so the client can apply its connection-error retry policy to
- * transport failures while letting errors thrown by middleware propagate to
- * the caller untouched.
- */
-const fetchOriginErrors = new WeakSet<object>();
-
-/** Whether `err` was thrown by the underlying `fetch` rather than by a middleware. */
-export function isFetchOriginError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && fetchOriginErrors.has(err);
-}
+export { isFetchOriginError };
 
 /**
  * Whether an error thrown by middleware should stay on the SDK's
@@ -231,6 +225,7 @@ export function wrapFetchWithMiddleware(
 function createMiddlewareContext(
   options: FinalRequestOptions | undefined,
   client: BaseAnthropic | undefined,
+  requestURL: string,
 ): MiddlewareContext {
   // Keyed on the Response so each `next()` call's response (e.g. with custom
   // retries, or a middleware swapping in a replacement) parses independently,
@@ -245,16 +240,45 @@ function createMiddlewareContext(
       // Streams are single-consumer, so caching one would hand later callers
       // an already-consumed stream; every call gets a fresh clone-backed one.
       if (options?.stream && response.ok) {
-        return parseMiddlewareResponse(response, options, client) as Promise<T>;
+        return parseMiddlewareResponse(response, options, client, requestURL) as Promise<T>;
       }
       let parsed = cache.get(response);
       if (!parsed) {
-        parsed = parseMiddlewareResponse(response, options, client);
+        parsed = parseMiddlewareResponse(response, options, client, requestURL);
         cache.set(response, parsed);
       }
       return parsed as Promise<T>;
     },
   };
+}
+
+/**
+ * Implements `MiddlewareContext._request`. Headers that still have the value in `built`, such as credentials, are
+ * renewed for each attempt.
+ */
+function requestThroughNext<T>(
+  client: BaseAnthropic,
+  options: FinalRequestOptions,
+  built: Headers,
+  request: APIRequest,
+  next: MiddlewareNext,
+): APIPromise<T> {
+  const send: Middleware = (attempt) => {
+    const headers = new Headers(request.headers);
+    attempt.headers.forEach((value, name) => {
+      if (headers.get(name) === built.get(name)) headers.set(name, value);
+    });
+    return next({ ...request, headers, signal: attempt.signal ?? null });
+  };
+  const props = client['makeRequest'](
+    { ...options, body: undefined, signal: request.signal, __middleware: [send] },
+    null,
+    undefined,
+  );
+  return new APIPromise(
+    client,
+    props.then((props) => ({ ...props, options: { ...props.options, __span: undefined } })),
+  );
 }
 
 /**
@@ -266,6 +290,7 @@ async function parseMiddlewareResponse(
   response: Response,
   options: FinalRequestOptions | undefined,
   client: BaseAnthropic | undefined,
+  requestURL: string,
 ): Promise<unknown> {
   if (response.bodyUsed || response.body?.locked) {
     throw new AnthropicError(
@@ -276,11 +301,15 @@ async function parseMiddlewareResponse(
 
   // Error responses parse as JSON/text below — the SDK only stream-parses
   // successful responses, and middleware typically wants the error body.
-  if (options?.stream && response.ok) {
+  if (options?.stream && !options.__binaryResponse && response.ok) {
+    const { origin, pathname } = new URL(response.url || requestURL, requestURL);
+    const errorOptions = {
+      request: { method: options.method, url: origin + pathname + new URL(requestURL).search },
+    };
     // A fresh controller rather than the request's own: aborting (or
     // `break`ing out of) the middleware's stream must not cancel the
     // in-flight request the client is still reading.
-    return Stream.fromSSEResponse(response.clone(), new AbortController(), client);
+    return Stream.fromSSEResponse(response.clone(), new AbortController(), client, errorOptions);
   }
 
   // fetch refuses to read the body when the status code is 204.
@@ -316,25 +345,20 @@ export function applyMiddleware(
   client?: BaseAnthropic | undefined,
 ): MiddlewareNext {
   // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
-  let next: MiddlewareNext = async ({ url, ...init }) => {
-    try {
-      return await fetchFn.call(undefined, url, init);
-    } catch (err) {
-      // Brand the error as fetch-origin, normalizing with `castToError` first since a
-      // WeakSet can't hold primitives and the brand must be on the same object the
-      // client's own `castToError` will later pass through.
-      const error = castToError(err);
-      fetchOriginErrors.add(error);
-      throw error;
+  const fetchStep: MiddlewareNext = async ({ url, ...init }) => fetchFn.call(undefined, url, init);
+
+  return async (request) => {
+    const built = new Headers(request.headers);
+    const ctx = createMiddlewareContext(options, client, request.url);
+    if (client && options) {
+      ctx._request = (request, next) => requestThroughNext(client, options, built, request, next);
     }
+    let next = fetchStep;
+    for (let i = middleware.length - 1; i >= 0; i--) {
+      const mw = middleware[i]!;
+      const nextInner = next;
+      next = async (req) => mw(req, nextInner, ctx);
+    }
+    return next(request);
   };
-
-  const ctx = createMiddlewareContext(options, client);
-  for (let i = middleware.length - 1; i >= 0; i--) {
-    const mw = middleware[i]!;
-    const nextInner = next;
-    next = async (request) => mw(request, nextInner, ctx);
-  }
-
-  return next;
 }

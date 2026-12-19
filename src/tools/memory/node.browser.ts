@@ -2,8 +2,7 @@
  * Browser stub for `tools/memory/node`.
  *
  * The real module's {@link BetaLocalFilesystemMemoryTool} is implemented on top
- * of Node built-ins (`fs/promises`, `path`, `crypto`), which browser bundlers
- * cannot resolve. The `browser` field in `package.json` substitutes this stub
+ * of Node built-ins, which browser bundlers cannot resolve. The `browser` field in `package.json` substitutes this stub
  * in browser builds; Node runtimes and node-target bundles ignore the mapping
  * and load the real implementation.
  *

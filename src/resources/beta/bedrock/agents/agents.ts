@@ -8,7 +8,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class BedrockAgents extends APIResource {
@@ -30,7 +30,7 @@ export class BedrockAgents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.create', options, {
         route: '/v1/agents',
         createdIDAttribute: 'gen_ai.agent.id',
       }),
@@ -54,7 +54,7 @@ export class BedrockAgents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.retrieve', options, {
         route: '/v1/agents/{agent_id}',
         queryParams: ['version'],
         attributes: { 'gen_ai.agent.id': agentID },
@@ -79,7 +79,7 @@ export class BedrockAgents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.update', options, {
         route: '/v1/agents/{agent_id}',
         attributes: { 'gen_ai.agent.id': agentID },
       }),
@@ -102,7 +102,7 @@ export class BedrockAgents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.list', options, {
         route: '/v1/agents',
         queryParams: ['created_at[gte]', 'created_at[lte]', 'include_archived', 'limit', 'page'],
       }),
@@ -125,7 +125,7 @@ export class BedrockAgents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.agents.archive', options, {
         route: '/v1/agents/{agent_id}/archive',
         attributes: { 'gen_ai.agent.id': agentID },
       }),
@@ -264,12 +264,11 @@ export interface BetaManagedAgentsBedrockAgent {
   /**
    * The IAM role that a session of this agent can take when its create-session
    * request names no role (see the text of `execution_identity` on create session),
-   * as an object: `{"type": "aws_role", "role_arn": "<role ARN>"}`. It is set when
-   * the agent is created and never changes, so every version returns the same value.
-   * A different role needs a new agent. This field does not limit the roles of the
-   * agent's sessions: a create-session request can name another role. It is not the
-   * execution role of the session's sandbox. This field is null only for an agent
-   * that was stored with no role, which no request can create.
+   * as an object: `{"type": "aws_role", "role_arn": "<role ARN>"}`. This field does
+   * not limit the roles of the agent's sessions: a create-session request can name
+   * another role. It is not the execution role of the session's sandbox. This field
+   * is null only for an agent that was stored with no role, which no request can
+   * create.
    */
   execution_identity?: AgentsAPI.BetaManagedAgentsAWSRoleExecutionIdentity | null;
 }
@@ -437,9 +436,32 @@ export type BetaManagedAgentsBedrockMultiagentRosterEntryParams =
   | AgentsAPI.BetaManagedAgentsMultiagentSelfParams;
 
 /**
- * The caller that made a request: a person or an IAM role.
+ * The caller that made a request: a person, an IAM role, an IAM user or an AWS
+ * account's root user. Treat a `type` you don't know as an unknown caller.
  */
-export type BetaManagedAgentsCallerIdentity = BetaManagedAgentsPersonActor | BetaManagedAgentsRoleActor;
+export type BetaManagedAgentsCallerIdentity =
+  | BetaManagedAgentsPersonActor
+  | BetaManagedAgentsRoleActor
+  | BetaManagedAgentsIAMUserActor
+  | BetaManagedAgentsRootUserActor;
+
+/**
+ * An IAM user.
+ */
+export interface BetaManagedAgentsIAMUserActor {
+  /**
+   * The IAM user's ARN at the time of the request. Renaming the user changes its ARN
+   * and not its ID.
+   */
+  arn: string;
+
+  /**
+   * The IAM user's unique ID.
+   */
+  iam_user_id: string;
+
+  type: 'iam_user_actor';
+}
 
 /**
  * Configuration for a specific memory tool, with every default filled in.
@@ -586,6 +608,18 @@ export interface BetaManagedAgentsRoleActor {
 }
 
 /**
+ * The root user of an AWS account.
+ */
+export interface BetaManagedAgentsRootUserActor {
+  /**
+   * The root user's ARN.
+   */
+  arn: string;
+
+  type: 'root_user_actor';
+}
+
+/**
  * An S3 folder that contains skills, as returned in API responses.
  */
 export interface BetaManagedAgentsS3MountSkill {
@@ -610,14 +644,14 @@ export interface BetaManagedAgentsS3MountSkill {
 
 /**
  * An S3 folder that contains skills. It is mounted read-only at `mount_path` each
- * time the session's sandbox starts. S3 folders and files must be turned on for
- * your account (ask your AWS contact), or any request that names this entry fails
- * with a 400 error. The session's `environment_id` must name an AgentCore Runtime
- * on platform version V2, or an endpoint of one, and that runtime's image must be
+ * time the session's sandbox starts. If S3 folders and files are not turned on for
+ * your account, any request that names this entry fails with a 400 error: ask your
+ * AWS contact. The session's `environment_id` must name an AgentCore Runtime on
+ * platform version V2, or an endpoint of one, and that runtime's image must be
  * able to mount S3 folders (the Claude Managed Agents for Amazon Bedrock guide
  * shows how to build one). Otherwise the create-session request fails with a 400
  * error, or every start of the sandbox fails with `s3_mount_error`. The session's
- * agent must have the `read` tool enabled. The runtime's execution role must be
+ * agent must have the `read` tool enabled. The sandbox's execution role must be
  * able to list and read the folder. That role is not the one in
  * `execution_identity`.
  */
@@ -687,10 +721,9 @@ export type BetaManagedAgentsSandboxSkill = BetaManagedAgentsSandboxPathSkill | 
  * file, it is one skill. Otherwise, each direct subfolder that holds a `SKILL.md`
  * file is a skill. The model gets a list of the skills only if the session's agent
  * has the `bash` tool enabled. The service runs a fixed command in the sandbox to
- * make the list, and it never asks the client to confirm that command. If the
- * `bash` tool's permission policy is `auto`, the list can be missing. Only the
- * settings on the session's agent count, and they apply to every agent in that
- * agent's `multiagent` roster. The list can also be missing when the sandbox is
+ * make the list, and it never asks the client to confirm that command. Only the
+ * `bash` settings on the session's agent count, and they apply to every agent in
+ * that agent's `multiagent` roster. The list can be missing when the sandbox is
  * slow to start, or when those settings change to allow it only after the
  * session's first model request. Without the list of skills, the model gets only
  * the folder's path, and it must find the skills itself.
@@ -706,11 +739,10 @@ export interface BedrockAgentCreateParams {
    * `execution_identity` on create session), as an object:
    * `{"type": "aws_role", "role_arn": "<role ARN>"}`. This field is required: if a
    * create-agent request names no role, or an empty one, Amazon Bedrock refuses it
-   * with a 400 error. The role cannot be set, changed or removed after the agent is
-   * created: a different role needs a new agent. This field does not limit the roles
-   * of the agent's sessions: a create-session request can name another role. It is
-   * not the execution role of the session's sandbox. Only a caller that signs in as
-   * an IAM role can send a role, so only such a caller can create an agent.
+   * with a 400 error. This field does not limit the roles of the agent's sessions: a
+   * create-session request can name another role. It is not the execution role of
+   * the session's sandbox. Only a caller that signs in as an IAM role can send a
+   * role, so only such a caller can create an agent.
    */
   execution_identity: AgentsAPI.BetaManagedAgentsAWSRoleExecutionIdentityParams;
 
@@ -765,7 +797,7 @@ export interface BedrockAgentCreateParams {
   system?: string | null;
 
   /**
-   * Body param: Tool configurations available to the agent. Maximum 128. Null is
+   * Body param: Tool configurations available to the agent. Maximum 256. Null is
    * treated as an empty array. `web_fetch` and `web_search` are not supported on
    * Amazon Bedrock: a `configs` entry that names either fails with a 400 error.
    */
@@ -853,7 +885,7 @@ export interface BedrockAgentUpdateParams {
 
   /**
    * Body param: Tool configurations available to the agent. Full replacement. Omit
-   * to preserve; send empty array or null to clear. Maximum 128. `web_fetch` and
+   * to preserve; send empty array or null to clear. Maximum 256. `web_fetch` and
    * `web_search` are not supported on Amazon Bedrock: a `configs` entry that names
    * either fails with a 400 error.
    */
@@ -921,6 +953,7 @@ export declare namespace BedrockAgents {
     type BetaManagedAgentsBedrockMultiagentCoordinatorParams as BetaManagedAgentsBedrockMultiagentCoordinatorParams,
     type BetaManagedAgentsBedrockMultiagentRosterEntryParams as BetaManagedAgentsBedrockMultiagentRosterEntryParams,
     type BetaManagedAgentsCallerIdentity as BetaManagedAgentsCallerIdentity,
+    type BetaManagedAgentsIAMUserActor as BetaManagedAgentsIAMUserActor,
     type BetaManagedAgentsMemoryToolConfig as BetaManagedAgentsMemoryToolConfig,
     type BetaManagedAgentsMemoryToolConfigParams as BetaManagedAgentsMemoryToolConfigParams,
     type BetaManagedAgentsMemoryToolName as BetaManagedAgentsMemoryToolName,
@@ -928,6 +961,7 @@ export declare namespace BedrockAgents {
     type BetaManagedAgentsMemoryToolset20261030Params as BetaManagedAgentsMemoryToolset20261030Params,
     type BetaManagedAgentsPersonActor as BetaManagedAgentsPersonActor,
     type BetaManagedAgentsRoleActor as BetaManagedAgentsRoleActor,
+    type BetaManagedAgentsRootUserActor as BetaManagedAgentsRootUserActor,
     type BetaManagedAgentsS3MountSkill as BetaManagedAgentsS3MountSkill,
     type BetaManagedAgentsS3MountSkillParams as BetaManagedAgentsS3MountSkillParams,
     type BetaManagedAgentsSandboxPathSkill as BetaManagedAgentsSandboxPathSkill,

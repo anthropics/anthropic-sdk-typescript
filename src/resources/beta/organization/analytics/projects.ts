@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsSessionProjectActivitiesPageCursor } from './analytics';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Projects extends APIResource {
   /**
@@ -13,9 +13,8 @@ export class Projects extends APIResource {
    * by project ID. Classic projects are reported by `/apps/chat/projects` instead.
    * Use `group_by[]` to break projects out per member or per RBAC group, and
    * `filter[]` to scope results; the parameter descriptions list the supported
-   * dimensions. Available to organizations on a Claude Enterprise plan that have
-   * these projects turned on; other organizations get a 404. Requires an API key
-   * with the `read:analytics` scope.
+   * dimensions. Available to organizations on a Claude Enterprise plan. Requires an
+   * API key with the `read:analytics` scope.
    *
    * @example
    * ```ts
@@ -39,7 +38,7 @@ export class Projects extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.projects.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.projects.list', options, {
           route: '/v1/organizations/analytics/projects',
           queryParams: [
             'date',
@@ -110,9 +109,12 @@ export interface ProjectListParams extends PageCursorParams {
   order?: AnalyticsAPI.BetaAnalyticsOrder | null;
 
   /**
-   * Sort field. Restricted to the endpoint's sort column plus its rankable metrics
-   * (metrics default to descending; a few metrics rank in date-range mode only, per
-   * the endpoint's documented orderable set).
+   * Sort field. Supported on this endpoint: `project_id`, `attributed_list_price`,
+   * `estimated_overage_spend`. An unsupported value returns 400. The default is
+   * `project_id`. Sending it, or `order` without `order_by`, returns 400 if the
+   * request also has `group_by[]` or a filter on `rbac_group_id` or `user_id`.
+   * `attributed_list_price` and `estimated_overage_spend` can be used only with
+   * `starting_date`.
    */
   order_by?: string | null;
 
@@ -121,9 +123,9 @@ export interface ProjectListParams extends PageCursorParams {
    * mode: one row per entity aggregated over the whole range — addable counters are
    * summed across days, and a distinct count is never summed where summing could
    * double-count (a field's range value is recomputed exactly over the window,
-   * approximate via HLL with typical error under 2%, null, or — for the
-   * creation-event counts, whose per-day values cannot overlap — a per-day sum that
-   * is itself exact; each field's own description says which). Use either `date` or
+   * approximate with typical error under 2%, null, or — for the creation-event
+   * counts, whose per-day values cannot overlap — a per-day sum that is itself
+   * exact; each field's own description says which). Use either `date` or
    * `starting_date`, not both. Data is typically available with a 1-day lag (varies
    * by query; the error for a too-recent date names the latest available day) and
    * may be revised by a few percent over the following days. No earlier than

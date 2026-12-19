@@ -1,4 +1,4 @@
-import Anthropic, { APIConnectionError, APIUserAbortError } from '@anthropic-ai/sdk';
+import Anthropic, { AnthropicError, APIConnectionError, APIUserAbortError } from '@anthropic-ai/sdk';
 import { MessageStream } from '@anthropic-ai/sdk/lib/MessageStream';
 import {
   Message,
@@ -8,7 +8,7 @@ import {
 } from '@anthropic-ai/sdk/resources/messages';
 import * as partialJsonParser from '@anthropic-ai/sdk/_vendor/partial-json-parser/parser';
 import { mockFetch } from '../lib/mock-fetch';
-import { loadFixture, parseSSEFixture } from '../lib/sse-helpers';
+import { loadFixture, parseSSEFixture, sseResponse } from '../lib/sse-helpers';
 
 // Wrap the real `partialParse` in a `vi.fn` so tests can count calls.
 vi.mock('@anthropic-ai/sdk/_vendor/partial-json-parser/parser', async () => {
@@ -114,6 +114,8 @@ const EXPECTED_TOOL_USE_EVENT_TYPES = [
 
 const UNKNOWN_EVENT = { type: 'future_event', usage: { output_tokens: 1 } };
 
+const OVERLOADED_EVENT = { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } };
+
 function assertBasicResponse(events: MessageStreamEvent[], message: Message) {
   expect(events.map((e) => e.type)).toEqual(EXPECTED_BASIC_EVENT_TYPES);
   expect(message).toMatchObject(EXPECTED_BASIC_MESSAGE);
@@ -122,6 +124,20 @@ function assertBasicResponse(events: MessageStreamEvent[], message: Message) {
 function assertToolUseResponse(events: MessageStreamEvent[], message: Message) {
   expect(events.map((e) => e.type)).toEqual(EXPECTED_TOOL_USE_EVENT_TYPES);
   expect(message).toMatchObject(EXPECTED_TOOL_USE_MESSAGE);
+}
+
+/** Reads `stream` with a loop body that takes until the stream has ended, so the rest of the stream is buffered. */
+async function readWithBusyLoop(stream: MessageStream) {
+  const eventTypes: string[] = [];
+  try {
+    for await (const event of stream) {
+      eventTypes.push(event.type);
+      await stream.done().catch(() => {});
+    }
+  } catch (thrown) {
+    return { eventTypes, thrown };
+  }
+  return { eventTypes, thrown: undefined };
 }
 
 describe('MessageStream class', () => {
@@ -153,6 +169,112 @@ describe('MessageStream class', () => {
     await expect(async () => stream.done()).rejects.toThrow(APIUserAbortError);
 
     expect(stream.aborted).toBe(true);
+  });
+
+  it.each<[string, (stream: MessageStream) => void, object]>([
+    [
+      'ends normally, after the buffered events, if its body is busy',
+      (stream) => stream.once('streamEvent', () => stream.abort()),
+      { eventTypes: EXPECTED_BASIC_EVENT_TYPES, thrown: undefined },
+    ],
+    [
+      'throws an APIUserAbortError if it is waiting for an event',
+      (stream) => stream.abort(),
+      { eventTypes: [], thrown: expect.any(APIUserAbortError) },
+    ],
+  ])('a `for await` loop over a stream that is aborted %s', async (_, abort, outcome) => {
+    const { fetch, handleStreamEvents } = mockFetch();
+    const anthropic = new Anthropic({ apiKey: '...', fetch });
+    handleStreamEvents(await parseSSEFixture(loadFixture('basic_response.txt')));
+
+    const stream = anthropic.messages.stream({
+      max_tokens: 1024,
+      model: 'claude-opus-4-8',
+      messages: [{ role: 'user', content: 'Say hello there!' }],
+    });
+    const read = readWithBusyLoop(stream);
+    abort(stream);
+
+    expect(await read).toEqual(outcome);
+    expect(stream.aborted).toBe(true);
+  });
+
+  describe('a `for await` loop whose body is busy when the stream ends', () => {
+    it.each([
+      ['an error event', (events: unknown[]) => sseResponse([...events, OVERLOADED_EVENT])],
+      ['a dropped connection', (events: unknown[]) => sseResponse(events, new TypeError('terminated'))],
+    ])('gets the buffered events, then the error of %s', async (_, respond) => {
+      const { fetch, handleRequest } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: '...', fetch });
+      const streamEvents = await parseSSEFixture(loadFixture('basic_response.txt'));
+      handleRequest(async () => respond(streamEvents.slice(0, 4)));
+
+      const stream = anthropic.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const { eventTypes, thrown } = await readWithBusyLoop(stream);
+
+      expect(eventTypes).toEqual(EXPECTED_BASIC_EVENT_TYPES.slice(0, 4));
+      expect(thrown).toBeInstanceOf(AnthropicError);
+      await expect(stream.finalMessage()).rejects.toBe(thrown);
+    });
+
+    it('gets the error of a stream that is passed on with toReadableStream()', async () => {
+      const { fetch, handleRequest } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: '...', fetch });
+      const streamEvents = await parseSSEFixture(loadFixture('basic_response.txt'));
+      handleRequest(async () => sseResponse([...streamEvents.slice(0, 4), OVERLOADED_EVENT]));
+
+      const sender = anthropic.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const readable = sender.toReadableStream();
+      const error = await sender.emitted('error');
+      const { eventTypes, thrown } = await readWithBusyLoop(MessageStream.fromReadableStream(readable));
+
+      expect(eventTypes).toEqual(EXPECTED_BASIC_EVENT_TYPES.slice(0, 4));
+      expect(thrown).toBe(error);
+    });
+
+    it('ends normally when an aborted stream is passed on with toReadableStream()', async () => {
+      const { fetch, handleStreamEvents } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: '...', fetch });
+      handleStreamEvents(await parseSSEFixture(loadFixture('basic_response.txt')));
+
+      const sender = anthropic.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const readable = sender.toReadableStream();
+      sender.once('streamEvent', () => sender.abort());
+      await sender.emitted('abort');
+      const { eventTypes, thrown } = await readWithBusyLoop(MessageStream.fromReadableStream(readable));
+
+      expect(eventTypes).toEqual(EXPECTED_BASIC_EVENT_TYPES);
+      expect(thrown).toBeUndefined();
+    });
+
+    it('is done after the error', async () => {
+      const { fetch, handleRequest } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: '...', fetch });
+      handleRequest(async () => sseResponse([OVERLOADED_EVENT]));
+
+      const stream = anthropic.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const iterator = stream[Symbol.asyncIterator]();
+      const error = await stream.emitted('error');
+
+      await expect(iterator.next()).rejects.toBe(error);
+      await expect(iterator.next()).resolves.toEqual({ value: undefined, done: true });
+    });
   });
 
   it('handles network errors', async () => {

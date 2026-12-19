@@ -2,6 +2,7 @@ import { transformJSONSchema } from '../..//lib/transform-json-schema';
 import * as z from 'zod/v4';
 import { AnthropicError } from '../../core/error';
 import { AutoParseableBetaOutputFormat } from '../../lib/beta-parser';
+import { zodToJSONSchema } from '../../lib/internal/zod';
 import { BetaRunnableTool, BetaToolRunContext, Promisable } from '../../lib/tools/BetaRunnableTool';
 import { BetaTool, BetaToolResultContentBlockParam } from '../../resources/beta';
 /**
@@ -16,7 +17,7 @@ import { BetaTool, BetaToolResultContentBlockParam } from '../../resources/beta'
 export function betaZodOutputFormat<ZodInput extends z.ZodType>(
   zodObject: ZodInput,
 ): AutoParseableBetaOutputFormat<z.infer<ZodInput>> {
-  const jsonSchema = transformJSONSchema(z.toJSONSchema(zodObject, { reused: 'ref' }));
+  const jsonSchema = transformJSONSchema(zodToJSONSchema(zodObject));
 
   return {
     type: 'json_schema',
@@ -64,7 +65,7 @@ export function betaZodTool<InputSchema extends z.ZodType>(
   } & Omit<BetaTool, 'type' | 'name' | 'description' | 'input_schema'>,
 ): BetaRunnableTool<z.infer<InputSchema>> {
   const { name, inputSchema, description, run, ...extraProps } = options;
-  const jsonSchema = z.toJSONSchema(inputSchema, { reused: 'ref' });
+  const jsonSchema = zodToJSONSchema(inputSchema);
 
   if (jsonSchema.type !== 'object') {
     throw new Error(`Zod schema for tool "${name}" must be an object, but got ${jsonSchema.type}`);

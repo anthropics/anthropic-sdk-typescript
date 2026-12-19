@@ -7,7 +7,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class Agents extends APIResource {
@@ -42,7 +42,8 @@ export class Agents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.create', options, {
+      __sensitiveProperties: [['mcp_servers', 'url']],
+      __span: startAPICallSpan(this._client, 'anthropic.agents.create', options, {
         route: '/v1/agents',
         createdIDAttribute: 'gen_ai.agent.id',
       }),
@@ -77,7 +78,8 @@ export class Agents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.retrieve', options, {
+      __sensitiveProperties: [['mcp_servers', 'url']],
+      __span: startAPICallSpan(this._client, 'anthropic.agents.retrieve', options, {
         route: '/v1/agents/{agent_id}',
         queryParams: ['version'],
         attributes: { 'gen_ai.agent.id': agentID },
@@ -114,7 +116,8 @@ export class Agents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.update', options, {
+      __sensitiveProperties: [['mcp_servers', 'url']],
+      __span: startAPICallSpan(this._client, 'anthropic.agents.update', options, {
         route: '/v1/agents/{agent_id}',
         attributes: { 'gen_ai.agent.id': agentID },
       }),
@@ -148,7 +151,8 @@ export class Agents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.list', options, {
+      __sensitiveProperties: [['data', 'mcp_servers', 'url']],
+      __span: startAPICallSpan(this._client, 'anthropic.agents.list', options, {
         route: '/v1/agents',
         queryParams: ['created_at[gte]', 'created_at[lte]', 'include_archived', 'limit', 'page'],
       }),
@@ -182,7 +186,8 @@ export class Agents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.agents.archive', options, {
+      __sensitiveProperties: [['mcp_servers', 'url']],
+      __span: startAPICallSpan(this._client, 'anthropic.agents.archive', options, {
         route: '/v1/agents/{agent_id}/archive',
         attributes: { 'gen_ai.agent.id': agentID },
       }),
@@ -656,6 +661,15 @@ export interface BetaManagedAgentsCustomTool {
   name: string;
 
   type: 'custom';
+
+  /**
+   * Permission policy for this tool. Can be absent when none was set, which means
+   * always_allow.
+   */
+  permission_policy?:
+    | BetaManagedAgentsAlwaysAllowPolicy
+    | BetaManagedAgentsAlwaysAskPolicy
+    | BetaManagedAgentsAutoPolicy;
 }
 
 /**
@@ -672,10 +686,11 @@ export interface BetaManagedAgentsCustomToolInputSchema {
 }
 
 /**
- * A custom tool that is executed by the API client rather than the agent. When the
- * agent calls this tool, an `agent.custom_tool_use` event is emitted and the
- * session goes idle, waiting for the client to provide the result via a
- * `user.custom_tool_result` event.
+ * A custom tool that the API client runs rather than the agent. Calls reach the
+ * client as `agent.custom_tool_use` events, and each event says what the client
+ * does next. The tool's `permission_policy` sets how the server decides each call:
+ * it allows the call (`always_allow`), asks for a `user.tool_confirmation` first
+ * (`always_ask`), or judges each call and can allow it, ask or refuse it (`auto`).
  */
 export interface BetaManagedAgentsCustomToolParams {
   /**
@@ -687,7 +702,7 @@ export interface BetaManagedAgentsCustomToolParams {
   /**
    * JSON Schema defining the expected input parameters for the tool.
    */
-  input_schema: BetaManagedAgentsCustomToolInputSchema;
+  input_schema: BetaManagedAgentsCustomToolInputSchema | { [key: string]: unknown };
 
   /**
    * Unique name for the tool. 1-128 characters; letters, digits, underscores, and
@@ -696,6 +711,22 @@ export interface BetaManagedAgentsCustomToolParams {
   name: string;
 
   type: 'custom';
+
+  /**
+   * Permission policy for this tool, evaluated by the server for each call. The
+   * decision is in `evaluated_permission` on the call's `agent.custom_tool_use`
+   * event. On allow the client runs the tool and sends `user.custom_tool_result`. On
+   * ask the client first answers with `user.tool_confirmation` naming the event id
+   * and, if it allowed the call, runs the tool and sends `user.custom_tool_result`
+   * for the same id. On deny the client does not run the tool: the server closes the
+   * call with an error result itself, any result the client sends for that id has no
+   * effect, and the agent continues. Defaults to always_allow.
+   */
+  permission_policy?:
+    | BetaManagedAgentsAlwaysAllowPolicy
+    | BetaManagedAgentsAlwaysAskPolicy
+    | BetaManagedAgentsAutoPolicy
+    | null;
 }
 
 /**

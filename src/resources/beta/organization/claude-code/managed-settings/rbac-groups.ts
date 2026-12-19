@@ -4,7 +4,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class RBACGroups extends APIResource {
@@ -45,7 +45,7 @@ export class RBACGroups extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_code.managed_settings.rbac_groups.retrieve',
         options,
@@ -102,7 +102,7 @@ export class RBACGroups extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.claude_code.managed_settings.rbac_groups.list',
           options,
@@ -162,7 +162,7 @@ export class RBACGroups extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.claude_code.managed_settings.rbac_groups.delete',
           options,
@@ -234,7 +234,7 @@ export class RBACGroups extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.claude_code.managed_settings.rbac_groups.set',
           options,
@@ -273,8 +273,8 @@ export interface BetaClaudeCodeRBACGroupManagedSettings {
   rbac_group_status: BetaClaudeCodeRBACGroupStatus;
 
   /**
-   * The group's settings document, or `null` if the stored document is damaged and
-   * can no longer be read. Replacing it fixes this.
+   * The group's settings document, or `null` if it can no longer be read. Replacing
+   * it fixes this.
    */
   settings: { [key: string]: unknown } | null;
 
@@ -390,8 +390,8 @@ export interface RBACGroupDeleteParams {
 export interface RBACGroupSetParams {
   /**
    * Body param: The whole settings document, a JSON object of Claude Code managed
-   * settings. It replaces any stored document. At most 1 MiB as the server stores
-   * it, which can be larger than the request body.
+   * settings. It replaces any stored document. At most 1 MiB, measured as compact
+   * JSON with non-ASCII characters written as Unicode escapes.
    */
   settings: { [key: string]: unknown };
 

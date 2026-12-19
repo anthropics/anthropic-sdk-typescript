@@ -67,6 +67,7 @@ describe('resource userProfiles', () => {
     await expect(
       client.beta.userProfiles.list(
         {
+          enforcement_status: ['unrestricted'],
           limit: 0,
           order: 'asc',
           order_by: 'created_at',

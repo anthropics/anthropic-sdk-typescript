@@ -4,7 +4,7 @@ import { Stream } from '../../core/streaming';
 import { DEPRECATED_MODELS, MODELS_TO_WARN_WITH_THINKING_ENABLED } from '../../internal/data';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import {
   messagesCreateSpanSettings,
   recordMessagesCreateRequest,
@@ -38,7 +38,7 @@ import {
   MessageBatchSucceededResult,
   MessageBatchesPage,
 } from './batches';
-import { BadRequestError, NotFoundError, OverloadedError } from '../../core/error';
+import { BadRequestError, NotFoundError, OverloadedError, RateLimitError } from '../../core/error';
 import * as MessagesAPI from './messages';
 
 import { MODEL_NONSTREAMING_TOKENS } from '../../internal/constants';
@@ -149,6 +149,18 @@ export class CompactionToolChangesMismatchError extends BadRequestError {
 }
 
 /**
+ * The request's PDFs hold too much text, or its cited documents and web search
+ * results could be split into too many sentences. Send less text.
+ */
+export class DocumentTextLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'document_text_limit_exceeded';
+  declare readonly details: DocumentTextLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'DocumentTextLimitExceededError';
+}
+
+/**
  * The longest side of one or more images in the request exceeds the image size
  * limit. Scale each image in `paths` so that neither side exceeds
  * `max_side_length_pixels`, or remove it, then retry.
@@ -159,6 +171,33 @@ export class ImageDimensionsTooLargeError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'ImageDimensionsTooLargeError';
+}
+
+/**
+ * One or more images or documents in the request could not be downloaded from
+ * their URLs, and trying again is not expected to help. Fix the URL of each block
+ * in `paths`, send its content another way, or remove it, then retry.
+ */
+export class MediaDownloadFailedError extends BadRequestError {
+  declare readonly errorCode: 'media_download_failed';
+  declare readonly details: MediaDownloadFailedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'MediaDownloadFailedError';
+}
+
+/**
+ * The content of one or more images or documents in the request is corrupt, is not
+ * the kind of file that the block takes, or cannot be rendered. Replace or remove
+ * each block in `paths`, then retry. Token counting stops at the first PDF that
+ * fails, and then lists only that block.
+ */
+export class MediaProcessingFailedError extends BadRequestError {
+  declare readonly errorCode: 'media_processing_failed';
+  declare readonly details: MediaProcessingFailedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'MediaProcessingFailedError';
 }
 
 /**
@@ -251,6 +290,19 @@ export class ThreadNotFoundError extends NotFoundError {
 }
 
 /**
+ * The request's JSON schemas can't be compiled now, usually because the
+ * organization reached its schema compilation limit. Retry after the time in the
+ * `retry-after` header.
+ */
+export class SchemaCompilationRateLimitExceededError extends RateLimitError {
+  declare readonly errorCode: 'schema_compilation_rate_limit_exceeded';
+  declare readonly details: SchemaCompilationRateLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'SchemaCompilationRateLimitExceededError';
+}
+
+/**
  * The compaction could not be completed for a transient server reason. Retry the
  * request.
  */
@@ -289,10 +341,14 @@ export class Messages extends APIResource {
    * @throws {CompactionTooManyToolReferencesError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
+   * @throws {InferenceGeoRequiredError}
+   * @throws {MediaDownloadFailedError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
@@ -302,6 +358,8 @@ export class Messages extends APIResource {
    * @throws {UserProfileRequiredError}
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
+   * @throws {LinkedBillingRequiredError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -310,6 +368,7 @@ export class Messages extends APIResource {
    * @throws {ContractSpendLimitReachedError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
+   * @throws {SchemaCompilationRateLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
    * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
@@ -370,7 +429,7 @@ export class Messages extends APIResource {
     // A client whose spans are disabled computes nothing for one, and returns its request as it is.
     const call =
       this._client._tracer &&
-      startApiCallSpan(
+      startAPICallSpan(
         this._client,
         'anthropic.messages.create',
         options,
@@ -466,12 +525,16 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {DocumentTextLimitExceededError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
@@ -500,7 +563,7 @@ export class Messages extends APIResource {
     };
     return this._client.post('/v1/messages/count_tokens', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.messages.count_tokens', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.count_tokens', options, {
         route: '/v1/messages/count_tokens',
         request,
       }),
@@ -4895,6 +4958,14 @@ export interface DocumentBlockParam {
 }
 
 /**
+ * The request's PDFs hold too much text, or its cited documents and web search
+ * results could be split into too many sentences. Send less text.
+ */
+export interface DocumentTextLimitExceededErrorDetails {
+  error_code: 'document_text_limit_exceeded';
+}
+
+/**
  * The output and exit code of Python code that Claude ran with the code execution
  * tool, with standard output in encrypted form.
  *
@@ -5017,6 +5088,41 @@ export interface JSONOutputFormat {
   schema: { [key: string]: unknown };
 
   type: 'json_schema';
+}
+
+/**
+ * One or more images or documents in the request could not be downloaded from
+ * their URLs, and trying again is not expected to help. Fix the URL of each block
+ * in `paths`, send its content another way, or remove it, then retry.
+ */
+export interface MediaDownloadFailedErrorDetails {
+  error_code: 'media_download_failed';
+
+  /**
+   * The position of every image or document block you sent that failed with this
+   * code, in the order you sent them, nested blocks included, such as
+   * `messages.0.content.1`, or `messages.0.content.1.content.0` for a block in a
+   * `tool_result` block.
+   */
+  paths: Array<string>;
+}
+
+/**
+ * The content of one or more images or documents in the request is corrupt, is not
+ * the kind of file that the block takes, or cannot be rendered. Replace or remove
+ * each block in `paths`, then retry. Token counting stops at the first PDF that
+ * fails, and then lists only that block.
+ */
+export interface MediaProcessingFailedErrorDetails {
+  error_code: 'media_processing_failed';
+
+  /**
+   * The position of every image or document block you sent that failed with this
+   * code, in the order you sent them, nested blocks included, such as
+   * `messages.0.content.1`, or `messages.0.content.1.content.0` for a block in a
+   * `tool_result` block.
+   */
+  paths: Array<string>;
 }
 
 export interface MemoryTool20250818 {
@@ -5209,7 +5315,8 @@ export type MessageCountTokensTool =
   | WebSearchTool20260318
   | WebFetchTool20260318
   | ToolSearchToolBm25_20251119
-  | ToolSearchToolRegex20251119;
+  | ToolSearchToolRegex20251119
+  | WaitTool20261101;
 
 /**
  * Container identifier for reuse across requests.
@@ -5294,7 +5401,6 @@ export type Model =
   | 'claude-opus-5'
   | 'claude-opus-4-8'
   | 'claude-opus-4-7'
-  | 'claude-mythos-preview'
   | 'claude-opus-4-6'
   | 'claude-sonnet-4-6'
   | 'claude-haiku-4-5'
@@ -5498,8 +5604,19 @@ export interface RefusalStopDetails {
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   /**
    * Human-readable explanation of the refusal.
@@ -5510,6 +5627,15 @@ export interface RefusalStopDetails {
   explanation: string | null;
 
   type: 'refusal';
+}
+
+/**
+ * The request's JSON schemas can't be compiled now, usually because the
+ * organization reached its schema compilation limit. Retry after the time in the
+ * `retry-after` header.
+ */
+export interface SchemaCompilationRateLimitExceededErrorDetails {
+  error_code: 'schema_compilation_rate_limit_exceeded';
 }
 
 export interface SearchResultBlockParam {
@@ -6224,6 +6350,18 @@ export interface ToolResultBlockParam {
   is_error?: boolean;
 
   /**
+   * The state of the tool call after this result. `running` keeps the call open, so
+   * that later `user` messages can send more results for it. `running` works only
+   * for a call to a custom tool that the request defines, and only when the model
+   * made that call directly, not from code execution. The request must then declare
+   * the `wait_20261101` tool. `completed` and `failed` end the call, and `failed`
+   * means the same as `is_error: true`. `status` and `is_error` cannot be sent
+   * together. Without `status`, the call ends as `failed` if `is_error` is true, and
+   * as `completed` otherwise.
+   */
+  status?: 'running' | 'completed' | 'failed';
+
+  /**
    * For a toolset member tool_result, the toolset family of the paired tool_use.
    */
   toolset_name?: string | null;
@@ -6472,7 +6610,8 @@ export type ToolUnion =
   | WebSearchTool20260318
   | WebFetchTool20260318
   | ToolSearchToolBm25_20251119
-  | ToolSearchToolRegex20251119;
+  | ToolSearchToolRegex20251119
+  | WaitTool20261101;
 
 export interface ToolUseBlock {
   id: string;
@@ -6620,6 +6759,42 @@ export interface UserMessageParam {
   content: MessageContentParam;
 
   role: 'user';
+}
+
+/**
+ * The tool that the model calls when it has nothing to do until a running tool
+ * call has a result.
+ *
+ * Declare it from the first request of a conversation, so that `tools` does not
+ * change midway. A request must declare it once `messages` holds a `tool_result`
+ * whose `status` is `running`, or a later result for the same call.
+ *
+ * The API does not wait. After a `wait` call, send your next request when a result
+ * is ready, or when any `timeout_seconds` in the `wait` call's input or your
+ * `max_wait_seconds` has passed. In that request, answer the `wait` call with a
+ * `tool_result` of its own, and send each ready result as a `tool_result` with the
+ * `tool_use_id` of the call that it belongs to.
+ */
+export interface WaitTool20261101 {
+  /**
+   * Name of the tool.
+   *
+   * This is how the tool will be called by the model and in `tool_use` blocks.
+   */
+  name: 'wait';
+
+  type: 'wait_20261101';
+
+  /**
+   * Create a cache control breakpoint at this content block.
+   */
+  cache_control?: CacheControlEphemeral | null;
+
+  /**
+   * The longest that one wait may last, in seconds. The model is told this limit.
+   * The API does not enforce it, so your code must end the wait.
+   */
+  max_wait_seconds?: number;
 }
 
 export interface WebFetchBlock {
@@ -8216,7 +8391,10 @@ Messages.CompactionNothingToSummarizeError = CompactionNothingToSummarizeError;
 Messages.CompactionSignatureInvalidError = CompactionSignatureInvalidError;
 Messages.CompactionTooManyToolReferencesError = CompactionTooManyToolReferencesError;
 Messages.CompactionToolChangesMismatchError = CompactionToolChangesMismatchError;
+Messages.DocumentTextLimitExceededError = DocumentTextLimitExceededError;
 Messages.ImageDimensionsTooLargeError = ImageDimensionsTooLargeError;
+Messages.MediaDownloadFailedError = MediaDownloadFailedError;
+Messages.MediaProcessingFailedError = MediaProcessingFailedError;
 Messages.ThreadAlreadyContinuedError = ThreadAlreadyContinuedError;
 Messages.ThreadContinueInFlightError = ThreadContinueInFlightError;
 Messages.ThreadFingerprintMismatchError = ThreadFingerprintMismatchError;
@@ -8224,6 +8402,7 @@ Messages.ThreadUnsupportedRequestError = ThreadUnsupportedRequestError;
 Messages.ToolNameConflictError = ToolNameConflictError;
 Messages.ToolReferenceUnresolvedError = ToolReferenceUnresolvedError;
 Messages.ThreadNotFoundError = ThreadNotFoundError;
+Messages.SchemaCompilationRateLimitExceededError = SchemaCompilationRateLimitExceededError;
 Messages.CompactionUnavailableError = CompactionUnavailableError;
 Messages.Batches = Batches;
 
@@ -8238,7 +8417,10 @@ export declare namespace Messages {
     CompactionSignatureInvalidError as CompactionSignatureInvalidError,
     CompactionTooManyToolReferencesError as CompactionTooManyToolReferencesError,
     CompactionToolChangesMismatchError as CompactionToolChangesMismatchError,
+    DocumentTextLimitExceededError as DocumentTextLimitExceededError,
     ImageDimensionsTooLargeError as ImageDimensionsTooLargeError,
+    MediaDownloadFailedError as MediaDownloadFailedError,
+    MediaProcessingFailedError as MediaProcessingFailedError,
     ThreadAlreadyContinuedError as ThreadAlreadyContinuedError,
     ThreadContinueInFlightError as ThreadContinueInFlightError,
     ThreadFingerprintMismatchError as ThreadFingerprintMismatchError,
@@ -8246,6 +8428,7 @@ export declare namespace Messages {
     ToolNameConflictError as ToolNameConflictError,
     ToolReferenceUnresolvedError as ToolReferenceUnresolvedError,
     ThreadNotFoundError as ThreadNotFoundError,
+    SchemaCompilationRateLimitExceededError as SchemaCompilationRateLimitExceededError,
     CompactionUnavailableError as CompactionUnavailableError,
     type AssistantMessageParam as AssistantMessageParam,
     type AvailableToolsLimitExceededErrorDetails as AvailableToolsLimitExceededErrorDetails,
@@ -8491,6 +8674,7 @@ export declare namespace Messages {
     type DirectCaller as DirectCaller,
     type DocumentBlock as DocumentBlock,
     type DocumentBlockParam as DocumentBlockParam,
+    type DocumentTextLimitExceededErrorDetails as DocumentTextLimitExceededErrorDetails,
     type EncryptedCodeExecutionResultBlock as EncryptedCodeExecutionResultBlock,
     type EncryptedCodeExecutionResultBlockParam as EncryptedCodeExecutionResultBlockParam,
     type FileDocumentSource as FileDocumentSource,
@@ -8500,6 +8684,8 @@ export declare namespace Messages {
     type ImageTransformationsParam as ImageTransformationsParam,
     type InputJSONDelta as InputJSONDelta,
     type JSONOutputFormat as JSONOutputFormat,
+    type MediaDownloadFailedErrorDetails as MediaDownloadFailedErrorDetails,
+    type MediaProcessingFailedErrorDetails as MediaProcessingFailedErrorDetails,
     type MemoryTool20250818 as MemoryTool20250818,
     type Message as Message,
     type MessageContentParam as MessageContentParam,
@@ -8525,6 +8711,7 @@ export declare namespace Messages {
     type RedactedThinkingBlock as RedactedThinkingBlock,
     type RedactedThinkingBlockParam as RedactedThinkingBlockParam,
     type RefusalStopDetails as RefusalStopDetails,
+    type SchemaCompilationRateLimitExceededErrorDetails as SchemaCompilationRateLimitExceededErrorDetails,
     type SearchResultBlockParam as SearchResultBlockParam,
     type ServerToolCaller as ServerToolCaller,
     type ServerToolCaller20260120 as ServerToolCaller20260120,
@@ -8599,6 +8786,7 @@ export declare namespace Messages {
     type Usage as Usage,
     type UserLocation as UserLocation,
     type UserMessageParam as UserMessageParam,
+    type WaitTool20261101 as WaitTool20261101,
     type WebFetchBlock as WebFetchBlock,
     type WebFetchBlockParam as WebFetchBlockParam,
     type WebFetchTool20250910 as WebFetchTool20250910,

@@ -47,12 +47,25 @@ describe('resource apiKeys', () => {
           after_id: 'after_id',
           before_id: 'before_id',
           created_by_user_id: 'created_by_user_id',
+          key_types: ['user'],
           limit: 1,
+          principal_ids: ['string'],
           status: 'active',
           workspace_id: 'workspace_id',
         },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
+  });
+
+  test('delete', async () => {
+    const responsePromise = client.organization.apiKeys.delete('api_key_id');
+    const rawResponse = await responsePromise.asResponse();
+    expect(rawResponse).toBeInstanceOf(Response);
+    const response = await responsePromise;
+    expect(response).not.toBeInstanceOf(Response);
+    const dataAndResponse = await responsePromise.withResponse();
+    expect(dataAndResponse.data).toBe(response);
+    expect(dataAndResponse.response).toBe(rawResponse);
   });
 });

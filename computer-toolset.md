@@ -87,13 +87,15 @@ Override the tools your backend supports: `key`, `hold_key`, `type` (the method 
 
 - `configs: { zoom: { enabled: false } }` turns a tool off.
 - `toolConfigs: { cache_control: { type: 'ephemeral' } }` sets `cache_control` on the `tools[]` entry.
-- `confirm` is asked before each call runs, and only `true` approves: any other answer refuses the call, and so does an exception (throw `ToolError` to word the refusal). Without one, nothing is asked, clicks included. The constructor requires one while `type`, `key` or `hold_key` is enabled. Show the approver the tool and its input, with every invisible character escaped: the model may be relaying screen content, and what the approver reads must be what runs.
+- `confirm` is asked before each call runs, and only `true` approves: any other answer refuses the call, and so does an exception (throw `ToolError` to word the refusal). Without one, nothing is asked, clicks included. The constructor requires one while `type`, `key` or `hold_key` is enabled. Turning them off doesn't stop key presses, because the `text` of a click, scroll or drag still reaches your driver. Show the approver the tool and its input, with every invisible character escaped: the model may be relaying screen content, and what the approver reads must be what runs.
 
 ```ts
 import type { BetaComputerConfirmContext } from '@anthropic-ai/sdk/helpers/beta/toolsets';
 
 export async function confirm(ctx: BetaComputerConfirmContext): Promise<boolean> {
-  if (!['type', 'key', 'hold_key'].includes(ctx.member)) return true;
+  // the `text` of a click, scroll or drag can press any key
+  const pressesKeys = 'text' in ctx.input && !!ctx.input.text;
+  if (!['type', 'key', 'hold_key'].includes(ctx.member) && !pressesKeys) return true;
   // JSON.stringify leaves non-ASCII characters as they are: escape them all
   const escape = (ch: string) => `\\u{${ch.codePointAt(0)!.toString(16)}}`;
   return askUser(`Allow ${ctx.member}?\n${JSON.stringify(ctx.input, null, 2).replace(/[^\n -~]/gu, escape)}`);
@@ -107,5 +109,5 @@ export async function confirm(ctx: BetaComputerConfirmContext): Promise<boolean>
 What is on the screen steers the model: a page, a document or a message can try to make it type into the wrong window or trigger consequential actions. Before you run a driver against anything but a throwaway machine:
 
 1. **Isolate the desktop.** Run it in one container or VM per session, with no credentials or host mounts and egress only to the hosts the task needs. Keep the model loop, the toolset and the API key outside it.
-2. **Gate consequential actions with `confirm`.** It sees the tool and its input, not what a click does on the screen. If the desktop has applications that can send, pay or delete, have a person approve clicks too. With a terminal, a run dialog or a launcher focused, whatever is typed runs as a command.
+2. **Gate consequential actions with `confirm`.** It sees the tool and its input, not what a click does on the screen. If the desktop has applications that can send, pay or delete, have a person approve clicks too. With a terminal, a run dialog or a launcher focused, whatever is typed runs as a command. The `text` of a click, scroll or drag can press any key, so ask about those calls too.
 3. **Treat the screen as untrusted.** Never execute, store as trusted or forward screen contents, window titles or clipboard text unchecked.

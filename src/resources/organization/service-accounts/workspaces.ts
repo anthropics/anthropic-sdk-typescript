@@ -1,11 +1,11 @@
 import { APIResource } from '../../../core/resource';
 import * as ServiceAccountsAPI from './service-accounts';
 import { ServiceAccountWorkspaceMembersPageCursor } from './service-accounts';
-import * as OrganizationWorkspacesAPI from '../workspaces/workspaces';
+import * as WorkspacesAPI from '../workspaces/workspaces';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class Workspaces extends APIResource {
@@ -50,7 +50,7 @@ export class Workspaces extends APIResource {
       {
         query,
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.service_accounts.workspaces.list',
           options,
@@ -100,7 +100,7 @@ export class Workspaces extends APIResource {
     return this._client.post(path`/v1/organizations/service_accounts/${serviceAccountID}/workspaces`, {
       body,
       ...options,
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.service_accounts.workspaces.add',
         options,
@@ -151,7 +151,7 @@ export class Workspaces extends APIResource {
       path`/v1/organizations/service_accounts/${service_account_id}/workspaces/${workspaceID}`,
       {
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.service_accounts.workspaces.remove',
           options,
@@ -194,7 +194,7 @@ export interface WorkspaceAddParams {
   /**
    * Role to assign to the service account in this workspace.
    */
-  workspace_role: OrganizationWorkspacesAPI.NoBillingWorkspaceRole;
+  workspace_role: WorkspacesAPI.NoBillingWorkspaceRole;
 }
 
 export interface WorkspaceRemoveParams {

@@ -774,4 +774,29 @@ describe('credential resolution retries', () => {
     expect(getRequestHeaders).toHaveBeenCalledTimes(2);
     expect(mockFetch).not.toHaveBeenCalled();
   });
+
+  test('does not emit unhandledRejection when credentials fail to load; the error surfaces on the first request', async () => {
+    const loadFailure = new Error('Could not load the default credentials');
+
+    const handler = vi.fn();
+    process.on('unhandledRejection', handler);
+    try {
+      const client = new AnthropicVertex({
+        region: 'us-central1',
+        projectId: 'test-project',
+        googleAuth: { getClient: () => Promise.reject(loadFailure) } as any,
+        fetch: mockFetch as any,
+        maxRetries: 0,
+      });
+      await new Promise((r) => setImmediate(r));
+      expect(handler).not.toHaveBeenCalled();
+
+      const error = await client.messages.create(createParams).catch((err) => err);
+      expect(error).toBeInstanceOf(APIConnectionError);
+      expect(error.cause).toBe(loadFailure);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', handler);
+    }
+  });
 });

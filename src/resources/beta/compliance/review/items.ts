@@ -4,7 +4,7 @@ import * as MessagesAPI from '../../messages/messages';
 import { APIPromise } from '../../../../core/api-promise';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Items extends APIResource {
@@ -50,7 +50,7 @@ export class Items extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.compliance.review.items.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.compliance.review.items.retrieve', options, {
         route: '/v1/compliance/review/items/{item_id}',
         attributes: { 'anthropic.compliance.review.item.id': itemID },
       }),
@@ -59,7 +59,7 @@ export class Items extends APIResource {
 }
 
 /**
- * Who sent a message.
+ * Who a message is attributed to.
  */
 export type BetaComplianceReviewActor =
   | BetaComplianceReviewUserActor
@@ -67,7 +67,7 @@ export type BetaComplianceReviewActor =
   | BetaComplianceReviewServiceAccountActor;
 
 /**
- * An API key.
+ * An API key, when the message is attributed to no user or service account.
  */
 export interface BetaComplianceReviewAPIActor {
   /**
@@ -122,8 +122,8 @@ export interface BetaComplianceReviewItem {
   id: string;
 
   /**
-   * For a message, who sent it. Null when no sender was recorded. New types can
-   * appear, so accept a type that you don't know.
+   * For a message, who it is attributed to. Null when no sender was recorded. New
+   * types can appear, so accept a type that you don't know.
    */
   actor: BetaComplianceReviewActor | null;
 
@@ -225,7 +225,8 @@ export interface BetaComplianceReviewStoredCopyUnavailable {
 }
 
 /**
- * A signed-in user.
+ * A user: the signed-in user who sent the message, the user that the sending API
+ * key is linked to, or the creator of a key in a Claude Code Workspace.
  */
 export interface BetaComplianceReviewUserActor {
   /**

@@ -4,7 +4,7 @@ import * as AnalyticsAPI from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Cost extends APIResource {
   /**
@@ -49,13 +49,14 @@ export class Cost extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.cost.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.cost.list', options, {
           route: '/v1/organizations/analytics/cost',
           queryParams: [
             'actor_ids',
             'actor_types',
             'agent_ids',
             'api_key_ids',
+            'claude_project_ids',
             'claude_tag_categories',
             'claude_tag_user_ids',
             'context_windows',
@@ -78,6 +79,7 @@ export class Cost extends APIResource {
             'slack_channel_ids',
             'speeds',
             'starting_at',
+            'tags',
             'time_bucket_width',
             'user_profile_ids',
             'workspace_ids',
@@ -123,6 +125,25 @@ export interface BetaAnalyticsCostGroup {
    * `group_by[]`; null for usage not authenticated by an API key.
    */
   api_key_id: string | null;
+
+  /**
+   * claude.ai Project the usage ran in, as its Project ID (for example
+   * `claude_proj_...` or `chan_...`), never the Project name. Claude Enterprise
+   * organizations only: where the organization can't use this dimension, a request
+   * that groups or filters by it gets a 400. Null unless `claude_project_id` is in
+   * `group_by[]`; also null for usage outside a Project, for products that do not
+   * record a Project, for most usage from before Project IDs were captured, and for
+   * some usage that had no Project assigned when it ran. Grouping by it cannot be
+   * combined with `group_by[]=rbac_group_id` or the `rbac_group_ids[]` filter.
+   * Grouped only by it, by Project tags, or by both (on `/cost`, `cost_type` and
+   * `token_type` don't count as other dimensions), the date range may span at most 3
+   * days with `time_bucket_width` "1h" and at most 6 hours with "1m"; a parent
+   * organization's API key can group by it only with daily buckets or none, and
+   * can't group by a Project tag. Grouping by it or a Project tag with any other
+   * dimension needs daily buckets or none, an `ending_at`, and a date range of at
+   * most 3 days; a parent organization's API key can't group that way.
+   */
+  claude_project_id: string | null;
 
   /**
    * Claude Tag (Claude in Slack) spend category: `engaged` (a person addressed
@@ -181,7 +202,7 @@ export interface BetaAnalyticsCostGroup {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -195,14 +216,22 @@ export interface BetaAnalyticsCostGroup {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude_tag`, and
-   * `chat_cowork_unified`. `claude_tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude_tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude_tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -246,6 +275,17 @@ export interface BetaAnalyticsCostGroup {
   speed: AnalyticsAPI.BetaAnalyticsSpeed | null;
 
   /**
+   * The row's value for each tag in `group_by[]`, under its namespace, as in
+   * `{"claude_project": {"cost_code": "CC4410"}}`. A value is null for usage with no
+   * value for that key. Keys match ignoring case, so a row's key can differ in case
+   * from the key you sent. Under `claude_apps`, a value that isn't one of the key's
+   * values shows as `anthropic:unknown:<id>`, where `<id>` is the value's ID, or as
+   * `anthropic:unknown` if it has no ID. You can filter on these labels. Null unless
+   * a tag is in `group_by[]`.
+   */
+  tags: { [key: string]: { [key: string]: string | null } } | null;
+
+  /**
    * Token type when `cost_type` is `tokens`; null otherwise.
    */
   token_type: AnalyticsAPI.BetaAnalyticsTokenType | null;
@@ -271,6 +311,7 @@ export type BetaAnalyticsCostGroupBy =
   | 'actor_type'
   | 'agent_id'
   | 'api_key_id'
+  | 'claude_project_id'
   | 'claude_tag_category'
   | 'claude_tag_user_id'
   | 'context_window'
@@ -351,8 +392,9 @@ export type BetaAnalyticsCostOrderBy = 'amount' | 'list_amount' | 'time';
 
 export interface CostListParams extends ReportPageCursorParams {
   /**
-   * Query param: Start of range, inclusive. RFC 3339 tz-aware. Must be within the
-   * last 365 days and no earlier than 2026-01-01T00:00:00Z.
+   * Query param: Start of range, inclusive. RFC 3339 tz-aware. Must be no earlier
+   * than 2026-01-01T00:00:00Z and, on the first page, on a UTC day no more than 456
+   * days before the current UTC day.
    */
   starting_at: string;
 
@@ -388,6 +430,14 @@ export interface CostListParams extends ReportPageCursorParams {
   api_key_ids?: Array<string> | null;
 
   /**
+   * Query param: Filter to usage in specific claude.ai Projects, by Project ID (for
+   * example `claude_proj_...` or `chan_...`), matched exactly. Usage outside a
+   * Project never matches. Use `group_by[]=claude_project_id` to break out
+   * per-Project values.
+   */
+  claude_project_ids?: Array<string> | null;
+
+  /**
    * Query param: Filter to Claude Tag (Claude in Slack) usage in specific spend
    * categories. Usage with no category never matches. Use
    * `group_by[]=claude_tag_category` to break out per-category values.
@@ -419,7 +469,9 @@ export interface CostListParams extends ReportPageCursorParams {
   /**
    * Query param: End of range, exclusive. Required when `time_bucket_width` is set.
    * Without `time_bucket_width`, defaults to the earlier of now and `starting_at` +
-   * 31 days. The range may span at most 31 days.
+   * 31 days. The range may span at most 31 days. With `claude_project_id` or a tag
+   * in `group_by[]`, the limit can be lower and `ending_at` can be required: see the
+   * `claude_project_id` row field and `group_by[]`.
    */
   ending_at?: string | null;
 
@@ -448,9 +500,25 @@ export interface CostListParams extends ReportPageCursorParams {
    * Managed Agents session time); `token_type` returns one row per token type, each
    * with `cost_type: "tokens"`; combining both returns the per-token-type rows plus
    * the web-search, code-execution and session-usage rows. When omitted, a single
-   * row aggregates the whole range.
+   * row aggregates the whole range. Also takes up to 5 claude.ai Project tags, as
+   * `tags.claude_project[<key>]`, such as `tags.claude_project[cost_code]`; these
+   * don't count toward the 5 dimensions. `tags.claude_apps[<key>]` tags work the
+   * same way, and the two kinds share the limit of 5. A `tags.claude_apps[<key>]`
+   * tag shows the chat or session's value for usage with no `claude_project_id`, and
+   * otherwise the Project's value. If the Project has no value for the key, it's
+   * null. A value set on a chat or session while it's in that Project may or may not
+   * count. With `time_bucket_width` "1h" or "1m", `group_by[]` takes only 1 tag.
+   * Grouping by a tag has the date-range limits given on the `claude_project_id` row
+   * field, and cannot be combined with `group_by[]=rbac_group_id` or the
+   * `rbac_group_ids[]` filter. For those date-range limits, one
+   * `tags.claude_apps[<key>]` key counts as grouping by Project. Beside
+   * `claude_project_id`, it needs daily buckets or none. Beside a Project tag or
+   * another `tags.claude_apps[<key>]` key, it counts as another dimension for those
+   * limits, though not toward the 5 dimensions. For a parent organization's API key,
+   * or where the organization can't use these tags, a request that groups by one
+   * gets a 400.
    */
-  group_by?: Array<BetaAnalyticsCostGroupBy> | null;
+  group_by?: Array<BetaAnalyticsCostGroupBy | (string & {})> | null;
 
   /**
    * Query param: Filter to specific inference regions. `not_available` matches rows
@@ -536,13 +604,27 @@ export interface CostListParams extends ReportPageCursorParams {
   speeds?: Array<AnalyticsAPI.BetaAnalyticsSpeed> | null;
 
   /**
+   * Query param: Filters by tag value. `tags[claude_project][cost_code][]=CC4410`
+   * matches the tags of the claude.ai Project the usage ran in.
+   * `tags[claude_apps][cost_code][]=CC4410` matches the value that
+   * `tags.claude_apps[cost_code]` shows in `group_by[]`. Values for one key combine
+   * with OR, and different keys combine with AND. An empty value matches usage with
+   * no value for that key. A request may hold at most 20 values across all keys. A
+   * filter's keys and values are part of the URL, so they can appear in request
+   * logs. For a parent organization's API key, or where the organization can't use
+   * these tags, a request with this filter gets a 400.
+   */
+  tags?: CostListParams.Tags;
+
+  /**
    * Query param: Time-bucket granularity. When set, rows are returned per time
    * bucket (one per bucket and dimension combination with usage) and each row's
    * `starting_at` and `ending_at` are that bucket's bounds; the time bucket counts
    * toward `limit`. `ending_at` is required when `time_bucket_width` is set, and
-   * with `time_bucket_width="1m"` the range may span at most 24 hours. When omitted,
-   * each row aggregates the requested range with `starting_at` and `ending_at` each
-   * rounded down to the hour.
+   * with `time_bucket_width="1m"` the range may span at most 24 hours, or 6 hours
+   * when `group_by[]` has `claude_project_id` or a tag. When omitted, each row
+   * aggregates the requested range with `starting_at` and `ending_at` each rounded
+   * down to the hour.
    */
   time_bucket_width?: AnalyticsAPI.BetaAnalyticsTimeBucketWidth | null;
 
@@ -564,6 +646,25 @@ export interface CostListParams extends ReportPageCursorParams {
    * `analytics-usage-cost-2026-08-24` in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
+}
+
+export namespace CostListParams {
+  /**
+   * Filters by tag value. `tags[claude_project][cost_code][]=CC4410` matches the
+   * tags of the claude.ai Project the usage ran in.
+   * `tags[claude_apps][cost_code][]=CC4410` matches the value that
+   * `tags.claude_apps[cost_code]` shows in `group_by[]`. Values for one key combine
+   * with OR, and different keys combine with AND. An empty value matches usage with
+   * no value for that key. A request may hold at most 20 values across all keys. A
+   * filter's keys and values are part of the URL, so they can appear in request
+   * logs. For a parent organization's API key, or where the organization can't use
+   * these tags, a request with this filter gets a 400.
+   */
+  export interface Tags {
+    claude_apps?: { [key: string]: Array<string> };
+
+    claude_project?: { [key: string]: Array<string> };
+  }
 }
 
 export declare namespace Cost {

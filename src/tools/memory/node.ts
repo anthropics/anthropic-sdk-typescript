@@ -1,11 +1,10 @@
 export { betaMemoryTool } from '../../helpers/beta/memory';
 export type { MemoryToolHandlers } from '../../helpers/beta/memory';
 
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import { randomUUID } from 'crypto';
 import type { MemoryToolHandlers } from '../../helpers/beta/memory';
-import { openRegularFile } from '../../internal/file-store';
+import { Root, SecureFSError, TrustedPath } from '../../internal/secure-fs/node';
+import { CallQueue } from '../../lib/internal/toolsets/core';
+import { ToolError } from '../../lib/tools/ToolError';
 import {
   BetaMemoryTool20250818CreateCommand,
   BetaMemoryTool20250818DeleteCommand,
@@ -15,104 +14,18 @@ import {
   BetaMemoryTool20250818ViewCommand,
 } from '../../resources/beta';
 
-// Owner read/write only. Avoids the Node.js default of 0o666 which, in
-// environments with a permissive umask (e.g. Docker where umask is often
-// 0o000), would make memory files world-readable or even world-writable.
-const FILE_CREATE_MODE = 0o600;
-// fs.mkdir defaults to 0o777; restrict memory directories so they aren't
-// world-accessible in environments with permissive umasks.
-const DIR_CREATE_MODE = 0o700;
+const ROOT_OPTIONS = { replacedFiles: 'owner-only' } as const;
 
-async function exists(path: string) {
-  return await fs
-    .access(path)
-    .then(() => true)
-    .catch((err) => {
-      if (err.code === 'ENOENT') return false;
-      throw err;
-    });
+function pathInMemories(memoryPath: string): string {
+  if (!memoryPath.startsWith('/memories')) {
+    throw new Error(`Path must start with /memories, got: ${memoryPath}`);
+  }
+  return memoryPath.slice('/memories'.length).replace(/^\/+/, '');
 }
 
-/**
- * Atomically writes content to a file by writing to a temporary file first and then renaming it.
- * This ensures the target file is never in a partially written state, preventing data corruption
- * if the process crashes or is interrupted during the write operation. The rename operation is
- * atomic on most file systems, guaranteeing that readers will only ever see the complete old
- * content or the complete new content, never a mix or partial state.
- *
- * @param targetPath - The path where the file should be written
- * @param content - The content to write to the file
- */
-async function atomicWriteFile(targetPath: string, content: string): Promise<void> {
-  const dir = path.dirname(targetPath);
-  const tempPath = path.join(dir, `.tmp-${process.pid}-${randomUUID()}`);
-
-  let handle: fs.FileHandle | undefined;
-  try {
-    handle = await fs.open(tempPath, 'wx', FILE_CREATE_MODE);
-    await handle.writeFile(content, 'utf-8');
-    await handle.sync();
-    await handle.close();
-    handle = undefined;
-
-    await fs.rename(tempPath, targetPath);
-  } catch (err) {
-    if (handle) {
-      await handle.close().catch(() => {});
-    }
-    await fs.unlink(tempPath).catch(() => {});
-    throw err;
-  }
-}
-
-/**
- * Validates that a target path doesn't escape the memory root via symlinks.
- *
- * Prevents symlink attacks where a malicious symlink inside /memories points
- * outside (e.g., /memories/foo -> /etc), which would allow operations like
- * creating /memories/foo/passwd to actually write to /etc/passwd.
- *
- * Walks up from the target path to find the deepest existing ancestor,
- * then resolves it to ensure the real path stays within memoryRoot.
- */
-async function validateNoSymlinkEscape(targetPath: string, memoryRoot: string): Promise<string> {
-  const resolvedRoot = await fs.realpath(memoryRoot);
-
-  let current = targetPath;
-  while (true) {
-    try {
-      const resolved = await fs.realpath(current);
-      if (resolved !== resolvedRoot && !resolved.startsWith(resolvedRoot + path.sep)) {
-        throw new Error(`Path would escape /memories directory via symlink`);
-      }
-      return path.join(resolved, path.relative(current, targetPath));
-    } catch (err: any) {
-      if (err.code !== 'ENOENT') throw err;
-      const parent = path.dirname(current);
-      if (parent === current || current === memoryRoot) {
-        return targetPath;
-      }
-      current = parent;
-    }
-  }
-}
-
-async function readFileContent(realPath: string, memoryPath: string): Promise<string> {
-  try {
-    const handle = await openRegularFile(memoryPath, realPath);
-    try {
-      return await handle.readFile('utf-8');
-    } finally {
-      await handle.close();
-    }
-  } catch (err: any) {
-    if (err.code === 'ENOENT') {
-      throw new Error(
-        `The file ${memoryPath} no longer exists (may have been deleted or renamed concurrently).`,
-      );
-    }
-    throw err;
-  }
+function refused(e: unknown): never {
+  if (!(e instanceof SecureFSError)) throw e;
+  throw Object.assign(new ToolError(`memory: ${e.message}`), { cause: e });
 }
 
 function formatFileSize(bytes: number): string {
@@ -129,99 +42,66 @@ const MAX_LINES = 999999;
 const LINE_NUMBER_WIDTH = String(MAX_LINES).length;
 
 export class BetaLocalFilesystemMemoryTool implements MemoryToolHandlers {
-  private basePath: string;
-  private memoryRoot: string;
+  private readonly root: Root;
+  /** Calls that change files run one at a time, in the order they were made. */
+  private readonly changeQueue = new CallQueue();
 
   constructor(basePath: string = './memory') {
-    this.basePath = basePath;
-    this.memoryRoot = path.join(this.basePath, 'memories');
+    this.root = Root.at(TrustedPath.trust(basePath).child('memories'), ROOT_OPTIONS);
   }
 
   static async init(basePath: string = './memory'): Promise<BetaLocalFilesystemMemoryTool> {
-    const memory = new BetaLocalFilesystemMemoryTool(basePath);
+    await Root.ensure(TrustedPath.trust(basePath).child('memories'), ROOT_OPTIONS);
 
-    await fs.mkdir(memory.memoryRoot, { recursive: true, mode: DIR_CREATE_MODE });
-
-    return memory;
+    return new BetaLocalFilesystemMemoryTool(basePath);
   }
 
-  private async validatePath(memoryPath: string): Promise<{ fullPath: string; realPath: string }> {
-    if (!memoryPath.startsWith('/memories')) {
-      throw new Error(`Path must start with /memories, got: ${memoryPath}`);
+  private async read(memoryPath: string): Promise<string> {
+    const data = await this.root.read(pathInMemories(memoryPath), { maxBytes: null }).catch(refused);
+    if (!data) {
+      throw new Error(`The path ${memoryPath} does not exist. Please provide a valid path.`);
     }
+    return Buffer.from(data).toString('utf-8');
+  }
 
-    const relativePath = memoryPath.slice('/memories'.length).replace(/^\//, '');
-    const fullPath = relativePath ? path.join(this.memoryRoot, relativePath) : this.memoryRoot;
-
-    const resolvedPath = path.resolve(fullPath);
-    const resolvedRoot = path.resolve(this.memoryRoot);
-    if (resolvedPath !== resolvedRoot && !resolvedPath.startsWith(resolvedRoot + path.sep)) {
-      throw new Error(`Path ${memoryPath} would escape /memories directory`);
-    }
-
-    const realPath = await validateNoSymlinkEscape(resolvedPath, this.memoryRoot);
-
-    return { fullPath: resolvedPath, realPath };
+  private async write(memoryPath: string, content: string, ifExists: 'replace' | 'refuse'): Promise<void> {
+    await this.root.write(pathInMemories(memoryPath), content, { ifExists }).catch(refused);
   }
 
   async view(command: BetaMemoryTool20250818ViewCommand): Promise<string> {
-    const { realPath } = await this.validatePath(command.path);
+    const target = pathInMemories(command.path);
+    const stat = await this.root.stat(target).catch(refused);
 
-    let stat;
-    try {
-      stat = await fs.lstat(realPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
-      }
-      throw err;
-    }
-
-    if (stat.isDirectory()) {
+    if (stat?.kind === 'dir') {
       const items: Array<{ size: string; path: string }> = [];
 
-      const collectItems = async (dirPath: string, relativePath: string, depth: number): Promise<void> => {
-        if (depth > 2) return;
-
-        const dirContents = await fs.readdir(dirPath);
-
-        for (const item of dirContents.sort()) {
-          if (item.startsWith('.') || item === 'node_modules') {
-            continue;
+      await this.root
+        .walk(target, { ifUnlistable: 'skip', maxEntries: null, maxDepth: 2 }, async (entry) => {
+          const name = entry.path.split('/').pop()!;
+          if (name.startsWith('.') || name === 'node_modules') {
+            return 'skip';
           }
-          const itemPath = path.join(dirPath, item);
-          const itemRelativePath = relativePath ? `${relativePath}/${item}` : item;
-          let itemStat;
-          try {
-            await validateNoSymlinkEscape(itemPath, this.memoryRoot);
-            itemStat = await fs.stat(itemPath);
-          } catch {
-            continue;
+          const found =
+            entry.kind === 'link' ? await this.root.stat(entry.path).catch(() => undefined) : entry;
+          if (found?.kind === 'dir') {
+            items.push({ size: formatFileSize(found.size), path: `${entry.path}/` });
+          } else if (found?.kind === 'file') {
+            items.push({ size: formatFileSize(found.size), path: entry.path });
           }
-
-          if (itemStat.isDirectory()) {
-            items.push({ size: formatFileSize(itemStat.size), path: `${itemRelativePath}/` });
-            if (depth < 2) {
-              await collectItems(itemPath, itemRelativePath, depth + 1);
-            }
-          } else if (itemStat.isFile()) {
-            items.push({ size: formatFileSize(itemStat.size), path: itemRelativePath });
-          }
-        }
-      };
-
-      await collectItems(realPath, '', 1);
+          return undefined;
+        })
+        .catch(refused);
 
       const header = `Here're the files and directories up to 2 levels deep in ${command.path}, excluding hidden items and node_modules:`;
       const dirSize = formatFileSize(stat.size);
       const lines = [
         `${dirSize}\t${command.path}`,
-        ...items.map((item) => `${item.size}\t${command.path}/${item.path}`),
+        ...items.map((item) => `${item.size}\t/memories/${item.path}`),
       ];
 
       return `${header}\n${lines.join('\n')}`;
-    } else if (stat.isFile()) {
-      const content = await readFileContent(realPath, command.path);
+    } else {
+      const content = await this.read(command.path);
       const lines = content.split('\n');
 
       if (lines.length > MAX_LINES) {
@@ -247,165 +127,104 @@ export class BetaLocalFilesystemMemoryTool implements MemoryToolHandlers {
       );
 
       return `Here's the content of ${command.path} with line numbers:\n${numberedLines.join('\n')}`;
-    } else {
-      throw new Error(`Unsupported file type for ${command.path}`);
     }
   }
 
-  async create(command: BetaMemoryTool20250818CreateCommand): Promise<string> {
-    const { fullPath } = await this.validatePath(command.path);
+  create(command: BetaMemoryTool20250818CreateCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      await this.write(command.path, command.file_text, 'refuse');
 
-    await fs.mkdir(path.dirname(fullPath), { recursive: true, mode: DIR_CREATE_MODE });
-
-    let handle: fs.FileHandle | undefined;
-    try {
-      handle = await fs.open(fullPath, 'wx', FILE_CREATE_MODE);
-      await handle.writeFile(command.file_text, 'utf-8');
-      await handle.sync();
-    } catch (err: any) {
-      if (err?.code === 'EEXIST') {
-        throw new Error(`File ${command.path} already exists`);
-      }
-      throw err;
-    } finally {
-      await handle?.close().catch(() => {});
-    }
-
-    return `File created successfully at: ${command.path}`;
-  }
-
-  async str_replace(command: BetaMemoryTool20250818StrReplaceCommand): Promise<string> {
-    const { fullPath, realPath } = await this.validatePath(command.path);
-
-    let stat;
-    try {
-      stat = await fs.stat(fullPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
-      }
-      throw err;
-    }
-
-    if (!stat.isFile()) {
-      throw new Error(`The path ${command.path} is not a file.`);
-    }
-
-    const content = await readFileContent(realPath, command.path);
-    const lines = content.split('\n');
-
-    const matchingLines: number[] = [];
-    lines.forEach((line, index) => {
-      if (line.includes(command.old_str)) {
-        matchingLines.push(index + 1);
-      }
+      return `File created successfully at: ${command.path}`;
     });
+  }
 
-    if (matchingLines.length === 0) {
-      throw new Error(
-        `No replacement was performed, old_str \`${command.old_str}\` did not appear verbatim in ${command.path}.`,
-      );
-    } else if (matchingLines.length > 1) {
-      throw new Error(
-        `No replacement was performed. Multiple occurrences of old_str \`${
-          command.old_str
-        }\` in lines: ${matchingLines.join(', ')}. Please ensure it is unique`,
-      );
-    }
+  str_replace(command: BetaMemoryTool20250818StrReplaceCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const content = await this.read(command.path);
 
-    const newContent = content.replace(command.old_str, () => command.new_str);
-    await atomicWriteFile(fullPath, newContent);
+      const matchingLines: number[] = [];
+      let line = 1;
+      let previousMatch = 0;
+      let searchFrom = 0;
+      while (searchFrom <= content.length) {
+        const match = content.indexOf(command.old_str, searchFrom);
+        if (match === -1) break;
+        line += content.slice(previousMatch, match).split('\n').length - 1;
+        matchingLines.push(line);
+        previousMatch = match;
+        // An empty old_str matches at every position.
+        searchFrom = match + Math.max(command.old_str.length, 1);
+      }
 
-    const newLines = newContent.split('\n');
-    const changedLineIndex = matchingLines[0]! - 1;
-    const contextStart = Math.max(0, changedLineIndex - 2);
-    const contextEnd = Math.min(newLines.length, changedLineIndex + 3);
-    const snippet = newLines.slice(contextStart, contextEnd).map((line, i) => {
-      const lineNum = contextStart + i + 1;
-      return `${String(lineNum).padStart(LINE_NUMBER_WIDTH, ' ')}\t${line}`;
+      if (matchingLines.length === 0) {
+        throw new Error(
+          `No replacement was performed, old_str \`${command.old_str}\` did not appear verbatim in ${command.path}.`,
+        );
+      } else if (matchingLines.length > 1) {
+        const lines = [...new Set(matchingLines)].join(', ');
+        throw new Error(
+          `No replacement was performed. Multiple occurrences of old_str \`${command.old_str}\` in lines: ${lines}. Please ensure it is unique`,
+        );
+      }
+
+      const newContent = content.replace(command.old_str, () => command.new_str ?? '');
+      await this.write(command.path, newContent, 'replace');
+
+      const newLines = newContent.split('\n');
+      const changedLineIndex = matchingLines[0]! - 1;
+      const contextStart = Math.max(0, changedLineIndex - 2);
+      const contextEnd = Math.min(newLines.length, changedLineIndex + 3);
+      const snippet = newLines.slice(contextStart, contextEnd).map((line, i) => {
+        const lineNum = contextStart + i + 1;
+        return `${String(lineNum).padStart(LINE_NUMBER_WIDTH, ' ')}\t${line}`;
+      });
+
+      return `The memory file has been edited. Here is the snippet showing the change (with line numbers):\n${snippet.join(
+        '\n',
+      )}`;
     });
-
-    return `The memory file has been edited. Here is the snippet showing the change (with line numbers):\n${snippet.join(
-      '\n',
-    )}`;
   }
 
-  async insert(command: BetaMemoryTool20250818InsertCommand): Promise<string> {
-    const { fullPath, realPath } = await this.validatePath(command.path);
+  insert(command: BetaMemoryTool20250818InsertCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const content = await this.read(command.path);
+      const lines = content.split('\n');
 
-    let stat;
-    try {
-      stat = await fs.stat(fullPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist. Please provide a valid path.`);
+      if (command.insert_line < 0 || command.insert_line > lines.length) {
+        throw new Error(
+          `Invalid \`insert_line\` parameter: ${command.insert_line}. It should be within the range of lines of the file: [0, ${lines.length}]`,
+        );
       }
-      throw err;
-    }
 
-    if (!stat.isFile()) {
-      throw new Error(`The path ${command.path} is not a file.`);
-    }
-
-    const content = await readFileContent(realPath, command.path);
-    const lines = content.split('\n');
-
-    if (command.insert_line < 0 || command.insert_line > lines.length) {
-      throw new Error(
-        `Invalid \`insert_line\` parameter: ${command.insert_line}. It should be within the range of lines of the file: [0, ${lines.length}]`,
-      );
-    }
-
-    lines.splice(command.insert_line, 0, command.insert_text.replace(/\n$/, ''));
-    await atomicWriteFile(fullPath, lines.join('\n'));
-    return `The file ${command.path} has been edited.`;
+      lines.splice(command.insert_line, 0, command.insert_text.replace(/\n$/, ''));
+      await this.write(command.path, lines.join('\n'), 'replace');
+      return `The file ${command.path} has been edited.`;
+    });
   }
 
-  async delete(command: BetaMemoryTool20250818DeleteCommand): Promise<string> {
-    const { fullPath } = await this.validatePath(command.path);
+  delete(command: BetaMemoryTool20250818DeleteCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      const target = pathInMemories(command.path);
+      await this.root
+        .remove(target)
+        .catch((e) => {
+          if (e.code === 'not-found') throw new Error(`The path ${command.path} does not exist`);
+          if (e.code !== 'not-a-file') throw e;
+          return this.root.removeTree(target);
+        })
+        .catch(refused);
 
-    if (fullPath === path.resolve(this.memoryRoot)) {
-      throw new Error('Cannot delete the /memories directory itself');
-    }
-
-    try {
-      await fs.rm(fullPath, { recursive: true, force: false });
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.path} does not exist`);
-      }
-      throw err;
-    }
-
-    return `Successfully deleted ${command.path}`;
+      return `Successfully deleted ${command.path}`;
+    });
   }
 
-  async rename(command: BetaMemoryTool20250818RenameCommand): Promise<string> {
-    const { fullPath: oldFullPath } = await this.validatePath(command.old_path);
-    const { fullPath: newFullPath } = await this.validatePath(command.new_path);
+  rename(command: BetaMemoryTool20250818RenameCommand): Promise<string> {
+    return this.changeQueue.enqueue(null, async () => {
+      await this.root
+        .rename(pathInMemories(command.old_path), pathInMemories(command.new_path))
+        .catch(refused);
 
-    if (oldFullPath === path.resolve(this.memoryRoot)) {
-      throw new Error('Cannot rename the /memories directory itself');
-    }
-
-    // POSIX rename() silently overwrites existing files without error,
-    // so we can't catch this atomically. Best-effort check to warn user.
-    if (await exists(newFullPath)) {
-      throw new Error(`The destination ${command.new_path} already exists`);
-    }
-
-    const newDir = path.dirname(newFullPath);
-    await fs.mkdir(newDir, { recursive: true, mode: DIR_CREATE_MODE });
-
-    try {
-      await fs.rename(oldFullPath, newFullPath);
-    } catch (err: any) {
-      if (err.code === 'ENOENT') {
-        throw new Error(`The path ${command.old_path} does not exist`);
-      }
-      throw err;
-    }
-
-    return `Successfully renamed ${command.old_path} to ${command.new_path}`;
+      return `Successfully renamed ${command.old_path} to ${command.new_path}`;
+    });
   }
 }

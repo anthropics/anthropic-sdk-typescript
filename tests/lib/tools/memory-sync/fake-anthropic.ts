@@ -155,6 +155,7 @@ class MemoriesResource {
     await this.server.uploadHook?.(bare);
     this.server.received.push(created(bare, params.content));
     this.checkSize(params.content);
+    if (bare in this.server.files) throw statusError(409);
     this.server.files[bare] = params.content;
     return this.item(bare);
   }

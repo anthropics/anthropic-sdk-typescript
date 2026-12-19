@@ -62,7 +62,7 @@ import {
 } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class BedrockSessions extends APIResource {
@@ -71,14 +71,14 @@ export class BedrockSessions extends APIResource {
 
   /**
    * Creates a session. In a session that has an `s3_mount` or `s3_object` resource,
-   * `initial_events` start the sandbox, and the request does not wait for it: if the
-   * sandbox does not start, the session is still created. In such a session,
-   * `session.error` events report a failed mount or copy, or a `working_directory`
-   * that cannot be created, and can report other causes. Messages the session
-   * accepted in `initial_events` are kept if the sandbox does not start, so do not
-   * send them again. In a session with no S3 resource and no S3 skills folder, a
-   * request with `initial_events` can wait for the sandbox and fail if it does not
-   * start.
+   * a request with `initial_events` tries to start the sandbox and does not wait for
+   * it: if the sandbox does not start, the session is still created. In such a
+   * session, `session.error` events report a failed mount or copy, or a
+   * `working_directory` that cannot be created, and can report other causes.
+   * Messages the session accepted in `initial_events` are kept if the sandbox does
+   * not start, so do not send them again. In a session with no S3 resource and no S3
+   * skills folder, a request with `initial_events` can wait for the sandbox and fail
+   * if it does not start.
    */
   create(
     params: BedrockSessionCreateParams,
@@ -96,7 +96,7 @@ export class BedrockSessions extends APIResource {
     };
     return this._client.post('/v1/sessions', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.create', options, {
         route: '/v1/sessions',
         createdIDAttribute: 'anthropic.session.id',
         request,
@@ -120,7 +120,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.retrieve', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -144,7 +144,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.update', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -173,7 +173,7 @@ export class BedrockSessions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.sessions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.sessions.list', options, {
           route: '/v1/sessions',
           queryParams: [
             'agent_id',
@@ -211,7 +211,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.delete', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -234,7 +234,7 @@ export class BedrockSessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.archive', options, {
         route: '/v1/sessions/{session_id}/archive',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -291,7 +291,7 @@ export interface BetaManagedAgentsBedrockAgentWithOverridesParams {
   /**
    * Replacement tool list. Full replacement: the provided array becomes the tool
    * configuration. Send an empty array or null to clear; omit to preserve the
-   * agent's tools. Maximum 128. `web_fetch` and `web_search` are not supported on
+   * agent's tools. Maximum 256. `web_fetch` and `web_search` are not supported on
    * Amazon Bedrock: a `configs` entry that names either fails with a 400 error.
    */
   tools?: Array<BedrockAgentsAPI.BetaManagedAgentsBedrockAgentToolParams> | null;
@@ -902,8 +902,8 @@ export interface BetaManagedAgentsS3MountResource {
 
 /**
  * An S3 folder to mount into the session's sandbox. It is mounted each time the
- * sandbox starts. S3 folders and files must be turned on for your account (ask
- * your AWS contact), or the create-session request fails with a 400 error. The
+ * sandbox starts. If S3 folders and files are not turned on for your account, the
+ * create-session request fails with a 400 error: ask your AWS contact. The
  * session's `environment_id` must name an AgentCore Runtime on platform version
  * V2, or an endpoint of one, and that runtime's image must be able to mount S3
  * folders (the Claude Managed Agents for Amazon Bedrock guide shows how to build
@@ -1027,14 +1027,14 @@ export interface BetaManagedAgentsS3ObjectResource {
  * first starts, and again at a later start only if the copy is gone. To keep a
  * changed file, have the agent save it in an `s3_mount` folder mounted
  * `read_write`. An object can be up to 100 MB, and the objects of one session up
- * to 250 MB in all, where 1 MB is 1,000,000 bytes. S3 folders and files must be
- * turned on for your account (ask your AWS contact), or the create-session request
- * fails with a 400 error. The session's `environment_id` must name an AgentCore
+ * to 250 MB in all, where 1 MB is 1,000,000 bytes. If S3 folders and files are not
+ * turned on for your account, the create-session request fails with a 400 error:
+ * ask your AWS contact. The session's `environment_id` must name an AgentCore
  * Runtime on platform version V2, or an endpoint of one, and that runtime's image
- * must be able to mount S3 folders (the Claude Managed Agents for Amazon Bedrock
+ * must support S3 folders and files (the Claude Managed Agents for Amazon Bedrock
  * guide shows how to build one). Otherwise the create-session request fails with a
  * 400 error, or every start of the sandbox fails with `s3_copy_error`. The
- * session's agent must have the `read` tool enabled. The runtime's execution role
+ * session's agent must have the `read` tool enabled. The sandbox's execution role
  * must be able to read the object. That role is not the one in
  * `execution_identity`.
  */
@@ -1065,21 +1065,15 @@ export interface BetaManagedAgentsS3ObjectResourceParams {
    * Each folder name must begin with an ASCII letter or digit and hold only ASCII
    * letters, digits, `.`, `_` and `-`.
    *
-   * The object's own name can hold spaces and letters of any script, as in
-   * `Q3 report.xlsx`. It cannot hold a control character, a double quote, a
-   * backtick, a backslash, braces, square or angle brackets, or any of `#`, `$`,
-   * `%`, `*`, `?`, `^`, `|` and `~`. It cannot begin with `-`, begin or end with a
-   * space, or be `.` or `..`. Some invisible or unassigned characters also fail with
-   * a 400 error. Write the name as S3 stores it: a space stays a space, not `%20`.
+   * The object's own name is accepted if it follows the same rule. Other names can
+   * fail with a 400 error, as `Q3 report.xlsx` does, and a retry does not help. Copy
+   * the object to a name that follows the rule, and send that name. For more on
+   * object names, see the Claude Managed Agents for Amazon Bedrock guide.
    *
-   * If the service does not support spaces or other such characters in the object's
-   * name, the request fails with a 400 error, and a retry does not help. Copy the
-   * object to a name that begins with an ASCII letter or digit and holds only ASCII
-   * letters, digits, `.`, `_` and `-`, and send that name.
-   *
-   * Any name after the bucket can be exactly the template variable `{session_id}`,
-   * with no other text in that name. Send those characters as written: the service
-   * replaces them with the session's ID when the session is created.
+   * Any name after the bucket can instead be exactly the template variable
+   * `{session_id}`, with no other text in that name. Send those characters as
+   * written: the service replaces them with the session's ID when the session is
+   * created.
    */
   s3_uri: string;
 
@@ -1190,9 +1184,9 @@ export interface BedrockSessionCreateParams {
    * session. Every model the session can run (the agent's model and the model of
    * each agent in its `multiagent` roster) must have a list price, or the request
    * fails with a 400 error. If the service does not support this field, the request
-   * fails with a 400 error that says `budget` is an unknown field, and the session
-   * is not created. A retry does not help. A session created without this field has
-   * no spend ceiling, so send the request again without it only if you accept that.
+   * fails with a 400 error that names `budget`, and the session is not created. A
+   * retry does not help. A session created without this field has no spend ceiling,
+   * so send the request again without it only if you accept that.
    */
   budget?: SessionsAPI.BetaManagedAgentsBudgetLimit;
 
@@ -1298,10 +1292,10 @@ export interface BedrockSessionUpdateParams {
    * sandbox if none is running. If the sandbox does not start, the update still
    * succeeds. In such a session, `session.error` events report a failed mount or
    * copy, or a `working_directory` that cannot be created, and can report other
-   * causes. If the service does not support this field, the request fails, even with
-   * `null`, with a 400 error that says `budget` is an unknown field, and nothing is
-   * saved. A retry does not help. To make the other changes, send the request again
-   * without this field. The session's budget then stays as it was.
+   * causes. If the service does not support this field, the request fails with a 400
+   * error that names `budget`, even with `null`, and nothing is saved. A retry does
+   * not help. To make the other changes, send the request again without this field.
+   * The session's budget then stays as it was.
    */
   budget?: SessionsAPI.BetaManagedAgentsBudgetLimit | null;
 
@@ -1315,7 +1309,7 @@ export interface BedrockSessionUpdateParams {
   metadata?: { [key: string]: string | null } | null;
 
   /**
-   * Body param: Human-readable session title.
+   * Body param: Human-readable session title. Null leaves the title unchanged.
    */
   title?: string | null;
 

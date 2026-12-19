@@ -16,6 +16,9 @@ object for you).
 
 If you need to cancel a stream, you can `break` from a `for await` loop or call `stream.abort()`.
 
+If the stream fails, a `for await` loop yields the events that arrived before the failure and then throws the
+error.
+
 See an example of streaming helpers in action in [`examples/streaming.ts`](examples/streaming.ts).
 
 ## MessageStream API
@@ -550,6 +553,9 @@ const weatherTool = betaZodTool({
 
 Waits for the conversation to complete and returns the final message.
 
+The promise rejects if the run fails, which includes leaving the loop over a stream that has failed. The runner can
+then be iterated again, and a later `done()` call returns the promise for that next run.
+
 ```ts
 // Start consuming the iterator
 for await (const message of runner) {
@@ -757,8 +763,6 @@ The SDK exposes a few building blocks for serving managed-agents sessions from a
 - `client.beta.sessions.events.toolRunner(...)` — the sessions-side counterpart to `client.beta.messages.toolRunner` (a `SessionToolRunner`): runs the matching tool for each call the session is waiting on, posts the result, and yields a `DispatchedToolCall`. Use it directly to observe each call. It sends no heartbeats for the work item; the worker does.
 
 The tool implementations themselves live in a separate Node-only module — `@anthropic-ai/sdk/tools/agent-toolset/node` — alongside `@anthropic-ai/sdk/tools/memory/node`. `betaAgentToolset20260401(ctx)` returns the standard `agent_toolset_20260401` set (`bash`, `read`, `write`, `edit`, `glob`, `grep`) as `BetaRunnableTool` objects, the same shape `client.beta.messages.toolRunner` accepts. The individual factories — `betaBashTool`, `betaReadTool`, `betaWriteTool`, `betaEditTool`, `betaGlobTool`, `betaGrepTool` — are exported too.
-
-> **Node 22+ required.** The agent toolset uses the native `fs.glob` (added in Node 22) for its `glob` tool, so `@anthropic-ai/sdk/tools/agent-toolset/node` requires Node 22 or newer.
 
 ```ts
 import Anthropic from '@anthropic-ai/sdk';

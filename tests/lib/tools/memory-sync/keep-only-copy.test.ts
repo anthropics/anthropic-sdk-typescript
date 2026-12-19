@@ -9,7 +9,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { SessionMemoryStores } from '@anthropic-ai/sdk/tools/agent-toolset/node';
-import { FileStore, LocalFileStore } from '@anthropic-ai/sdk/internal/file-store';
+import { Root, SecureFSError } from '@anthropic-ai/sdk/internal/secure-fs/node';
 import { runSync } from './clock';
 import {
   MemoryServer,
@@ -173,19 +173,16 @@ test('a failed re-read does not resurrect a server-deleted memory', async () => 
   // mean "retry next sync", not "file gone": dropping the entry would make
   // the next sync upload the file as new, re-creating the memory the server
   // just deleted.
-  const { local, server, stores } = await downloaded({ 'z.md': 'v1', 'keep.md': 'v1' });
+  const { local, server, stores, memories } = await downloaded({ 'z.md': 'v1', 'keep.md': 'v1' });
   server.delete('z.md');
 
-  const realHashFile = LocalFileStore.prototype.hashFile;
-  const flakyHashFile = vi.spyOn(LocalFileStore.prototype, 'hashFile').mockImplementation(async function (
-    this: FileStore,
-    rel: string,
-  ) {
-    if (rel === 'z.md') throw Object.assign(new Error('I/O error'), { code: 'EIO' });
-    return realHashFile.call(this, rel);
-  });
-  await runSync(stores);
-  flakyHashFile.mockRestore();
+  const read = vi.spyOn(Root.prototype, 'readStream');
+  onTestFinished(() => read.mockRestore());
+  await listingInterruptedBy(
+    memories,
+    () => read.mockRejectedValueOnce(new SecureFSError('io', 'z.md', { errno: 'EIO' })),
+    () => runSync(stores),
+  );
 
   // The error held everything: file still on disk, nothing pushed.
   expect(fs.readFileSync(path.join(local, 'z.md'), 'utf-8')).toBe('v1');

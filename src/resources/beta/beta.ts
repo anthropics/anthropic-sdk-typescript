@@ -679,6 +679,10 @@ import {
   BetaMCPToolListingBlockParam,
   BetaMCPToolParam,
   BetaMCPToolResultBlock,
+  BetaMCPToolResultContent,
+  BetaMCPToolResultContentParam,
+  BetaMCPToolResultImageBlock,
+  BetaMCPToolResultImageBlockParam,
   BetaMCPToolUseBlock,
   BetaMCPToolUseBlockParam,
   BetaMCPToolset,
@@ -858,6 +862,7 @@ import {
   BetaUsage,
   BetaUserLocation,
   BetaUserMessageParam,
+  BetaWaitTool20261101,
   BetaWebFetchBlock,
   BetaWebFetchBlockParam,
   BetaWebFetchTool20250910,
@@ -905,6 +910,10 @@ import {
   BetaAuthorizationCheckUnavailableErrorDetails,
   BetaHumanReviewNotAvailableError,
   BetaHumanReviewNotAvailableErrorDetails,
+  BetaInvalidTagValueError,
+  BetaInvalidTagValueErrorDetails,
+  BetaLegalAttestationRequiredError,
+  BetaLegalAttestationRequiredErrorDetails,
   BetaOrganization,
   BetaOrganizationNotEligibleError,
   BetaOrganizationNotEligibleErrorDetails,
@@ -941,6 +950,12 @@ import {
   BetaManagedAgentsSession,
   BetaManagedAgentsSessionAgent,
   BetaManagedAgentsSessionAgentUpdate,
+  BetaManagedAgentsSessionAsyncTools,
+  BetaManagedAgentsSessionAsyncToolsDisabled,
+  BetaManagedAgentsSessionAsyncToolsDisabledParams,
+  BetaManagedAgentsSessionAsyncToolsEnabled,
+  BetaManagedAgentsSessionAsyncToolsEnabledParams,
+  BetaManagedAgentsSessionAsyncToolsParams,
   BetaManagedAgentsSessionMultiagent,
   BetaManagedAgentsSessionMultiagent20261001,
   BetaManagedAgentsSessionMultiagentCoordinator,
@@ -995,10 +1010,27 @@ import * as UserProfilesAPI from './user-profiles/user-profiles';
 import {
   BetaDeletedUserProfile,
   BetaUserProfile,
+  BetaUserProfileCyberProgram,
+  BetaUserProfileCyberRequirements,
+  BetaUserProfileCyberTier,
+  BetaUserProfileEfsFeature,
+  BetaUserProfileEfsProgram,
+  BetaUserProfileEnforcementAction,
+  BetaUserProfileEnforcementActionBan,
+  BetaUserProfileEnforcementActionNextStep,
+  BetaUserProfileEnforcementActionReason,
+  BetaUserProfileEnforcementActionRestriction,
+  BetaUserProfileEnforcementStatus,
   BetaUserProfileEnrollmentURL,
   BetaUserProfileExternalUserDetails,
   BetaUserProfileExternalUserDetailsParams,
-  BetaUserProfileTrustGrant,
+  BetaUserProfilePolicyAttestation,
+  BetaUserProfilePolicyAttestationDefinition,
+  BetaUserProfilePolicyAttestationListMatch,
+  BetaUserProfilePolicyAttestationParams,
+  BetaUserProfilePolicyAttestationUnspecified,
+  BetaUserProfileProgramStatus,
+  BetaUserProfilePrograms,
   BetaUserProfilesPageCursor,
   UserProfileCreateEnrollmentURLParams,
   UserProfileCreateParams,
@@ -1021,7 +1053,7 @@ import {
   VaultUpdateParams,
   Vaults,
 } from './vaults/vaults';
-import { BadRequestError, ConflictError } from '../../core/error';
+import { BadRequestError, ConflictError, PermissionDeniedError } from '../../core/error';
 
 /**
  * Anthropic has not approved customer-managed encryption keys for the
@@ -1034,6 +1066,30 @@ export class BetaCMEKNotApprovedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaCMEKNotApprovedError';
+}
+
+/**
+ * The request is not supported for an organization that may use customer-managed
+ * encryption keys.
+ */
+export class BetaCMEKNotRuledOutError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_ruled_out';
+  declare readonly details: BetaCMEKNotRuledOutErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKNotRuledOutError';
+}
+
+/**
+ * The request is not supported for an organization that uses customer-managed
+ * encryption keys.
+ */
+export class BetaCMEKOperationUnsupportedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_operation_unsupported';
+  declare readonly details: BetaCMEKOperationUnsupportedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCMEKOperationUnsupportedError';
 }
 
 /**
@@ -1070,6 +1126,19 @@ export class BetaGCPProjectNotVerifiedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaGCPProjectNotVerifiedError';
+}
+
+/**
+ * The model does not accept the name of an MCP server that the request names, in
+ * `mcp_servers` or in an `mcp_tool_use` block. Rename the server everywhere the
+ * request names it, then retry.
+ */
+export class BetaMCPServerNameInvalidError extends BadRequestError {
+  declare readonly errorCode: 'mcp_server_name_invalid';
+  declare readonly details: BetaMCPServerNameInvalidErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaMCPServerNameInvalidError';
 }
 
 /**
@@ -1122,15 +1191,38 @@ export class BetaStorageNotApprovedError extends BadRequestError {
 }
 
 /**
- * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
- * or US-ASCII. Send the request with no charset, or with one of these.
+ * The organization's IP allowlist is enforced, and the request came from an
+ * address outside it or from an unknown address.
  */
-export class BetaUnsupportedCharsetError extends BadRequestError {
-  declare readonly errorCode: 'unsupported_charset';
-  declare readonly details: BetaUnsupportedCharsetErrorDetails;
+export class BetaIPNotInAllowedRangeError extends PermissionDeniedError {
+  declare readonly errorCode: 'ip_not_in_allowed_range';
+  declare readonly details: BetaIPNotInAllowedRangeErrorDetails;
 
   /** @internal */
-  static override readonly _errorName: string = 'BetaUnsupportedCharsetError';
+  static override readonly _errorName: string = 'BetaIPNotInAllowedRangeError';
+}
+
+/**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export class BetaOrganizationMCPServersDisabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'organization_mcp_servers_disabled';
+  declare readonly details: BetaOrganizationMCPServersDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaOrganizationMCPServersDisabledError';
+}
+
+/**
+ * Remote sessions are not enabled for the organization.
+ */
+export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'remote_sessions_not_enabled';
+  declare readonly details: BetaRemoteSessionsNotEnabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRemoteSessionsNotEnabledError';
 }
 
 /**
@@ -1230,19 +1322,14 @@ export type AnthropicBeta =
   | 'message-threads-2026-08-12'
   | 'analytics-usage-cost-2026-08-24'
   | 'experimental-claude-tag-2026-10-21'
-  | 'message-batches-2024-09-24'
-  | 'prompt-caching-2024-07-31'
-  | 'pdfs-2024-09-25'
-  | 'token-counting-2024-11-01'
-  | 'token-efficient-tools-2025-02-19'
-  | 'files-api-2025-04-14'
-  | 'extended-cache-ttl-2025-04-11'
-  | 'skills-2025-10-02'
-  | 'cache-diagnosis-2026-04-07'
-  | 'ce-user-management-2026-07-13'
+  | 'admin-ip-allowlist-2026-10-22'
   | 'ce-claude-code-managed-settings-2026-10-06'
+  | 'ce-connectors-2026-09-16'
+  | 'ce-project-tags-2026-10-09'
   | 'efs-2026-10-01'
   | 'google-managed-data-controls-2026-09-01'
+  | 'mcp-client-2026-11-21'
+  | 'platform-efs-attestation-2026-11-05'
   | 'user-profiles-billing-2026-10-01';
 
 export interface BetaAPIErrorObject {
@@ -1291,6 +1378,22 @@ export interface BetaBillingErrorObject {
  */
 export interface BetaCMEKNotApprovedErrorDetails {
   error_code: 'cmek_not_approved';
+}
+
+/**
+ * The request is not supported for an organization that may use customer-managed
+ * encryption keys.
+ */
+export interface BetaCMEKNotRuledOutErrorDetails {
+  error_code: 'cmek_not_ruled_out';
+}
+
+/**
+ * The request is not supported for an organization that uses customer-managed
+ * encryption keys.
+ */
+export interface BetaCMEKOperationUnsupportedErrorDetails {
+  error_code: 'cmek_operation_unsupported';
 }
 
 export type BetaCurrency = 'USD';
@@ -1373,6 +1476,23 @@ export interface BetaInvalidRequestErrorObject {
 }
 
 /**
+ * The organization's IP allowlist is enforced, and the request came from an
+ * address outside it or from an unknown address.
+ */
+export interface BetaIPNotInAllowedRangeErrorDetails {
+  error_code: 'ip_not_in_allowed_range';
+}
+
+/**
+ * The model does not accept the name of an MCP server that the request names, in
+ * `mcp_servers` or in an `mcp_tool_use` block. Rename the server everywhere the
+ * request names it, then retry.
+ */
+export interface BetaMCPServerNameInvalidErrorDetails {
+  error_code: 'mcp_server_name_invalid';
+}
+
+/**
  * A monetary amount in a specific currency.
  */
 export interface BetaMonetaryAmount {
@@ -1402,6 +1522,14 @@ export interface BetaNotFoundErrorObject {
    * The broad category of the error.
    */
   type: 'not_found_error';
+}
+
+/**
+ * An admin of the organization has turned off MCP servers in the Console, so the
+ * request cannot use `mcp_servers`.
+ */
+export interface BetaOrganizationMCPServersDisabledErrorDetails {
+  error_code: 'organization_mcp_servers_disabled';
 }
 
 /**
@@ -1460,6 +1588,13 @@ export interface BetaRegionNotSupportedErrorDetails {
 }
 
 /**
+ * Remote sessions are not enabled for the organization.
+ */
+export interface BetaRemoteSessionsNotEnabledErrorDetails {
+  error_code: 'remote_sessions_not_enabled';
+}
+
+/**
  * The request body did not finish arriving in time, so nothing was done. Send a
  * smaller body, or send it over a faster connection.
  */
@@ -1481,14 +1616,6 @@ export interface BetaStorageInUseErrorDetails {
  */
 export interface BetaStorageNotApprovedErrorDetails {
   error_code: 'storage_not_approved';
-}
-
-/**
- * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
- * or US-ASCII. Send the request with no charset, or with one of these.
- */
-export interface BetaUnsupportedCharsetErrorDetails {
-  error_code: 'unsupported_charset';
 }
 
 /**
@@ -1542,14 +1669,19 @@ export type BetaPermissionError = BetaPermissionErrorObject;
 export type BetaRateLimitError = BetaRateLimitErrorObject;
 
 Beta.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
+Beta.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
+Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Beta.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
 Beta.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
 Beta.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
 Beta.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
 Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
-Beta.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
+Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
 Beta.Models = Models;
@@ -1577,6 +1709,8 @@ Beta.Compliance = Compliance;
 Beta.Organization = Organization;
 Beta.BetaApprovalRequiredError = BetaApprovalRequiredError;
 Beta.BetaHumanReviewNotAvailableError = BetaHumanReviewNotAvailableError;
+Beta.BetaInvalidTagValueError = BetaInvalidTagValueError;
+Beta.BetaLegalAttestationRequiredError = BetaLegalAttestationRequiredError;
 Beta.BetaOrganizationNotEligibleError = BetaOrganizationNotEligibleError;
 Beta.BetaReportPageTooLargeError = BetaReportPageTooLargeError;
 Beta.BetaTooManyReportGroupsError = BetaTooManyReportGroupsError;
@@ -1585,14 +1719,19 @@ Beta.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableE
 export declare namespace Beta {
   export {
     BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
+    BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
+    BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
     BetaRegionNotSupportedError as BetaRegionNotSupportedError,
     BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
     BetaStorageNotApprovedError as BetaStorageNotApprovedError,
-    BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
+    BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -1600,6 +1739,8 @@ export declare namespace Beta {
     type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
+    type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
+    type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,
@@ -1609,17 +1750,20 @@ export declare namespace Beta {
     type BetaGCPProjectControlledByAnotherOrganizationErrorDetails as BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
     type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
     type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
+    type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
+    type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
     type BetaMonetaryAmount as BetaMonetaryAmount,
     type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationMCPServersDisabledErrorDetails as BetaOrganizationMCPServersDisabledErrorDetails,
     type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
     type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
     type BetaPermissionErrorObject as BetaPermissionErrorObject,
     type BetaRateLimitErrorObject as BetaRateLimitErrorObject,
     type BetaRegionNotSupportedErrorDetails as BetaRegionNotSupportedErrorDetails,
+    type BetaRemoteSessionsNotEnabledErrorDetails as BetaRemoteSessionsNotEnabledErrorDetails,
     type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
     type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
     type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
-    type BetaUnsupportedCharsetErrorDetails as BetaUnsupportedCharsetErrorDetails,
     type BetaError as BetaError,
     type BetaAPIError as BetaAPIError,
     type BetaAuthenticationError as BetaAuthenticationError,
@@ -1938,6 +2082,10 @@ export declare namespace Beta {
     type BetaMCPToolListingBlockParam as BetaMCPToolListingBlockParam,
     type BetaMCPToolParam as BetaMCPToolParam,
     type BetaMCPToolResultBlock as BetaMCPToolResultBlock,
+    type BetaMCPToolResultContent as BetaMCPToolResultContent,
+    type BetaMCPToolResultContentParam as BetaMCPToolResultContentParam,
+    type BetaMCPToolResultImageBlock as BetaMCPToolResultImageBlock,
+    type BetaMCPToolResultImageBlockParam as BetaMCPToolResultImageBlockParam,
     type BetaMCPToolUseBlock as BetaMCPToolUseBlock,
     type BetaMCPToolUseBlockParam as BetaMCPToolUseBlockParam,
     type BetaMCPToolset as BetaMCPToolset,
@@ -2064,6 +2212,7 @@ export declare namespace Beta {
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
     type BetaUserMessageParam as BetaUserMessageParam,
+    type BetaWaitTool20261101 as BetaWaitTool20261101,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,
@@ -2336,6 +2485,12 @@ export declare namespace Beta {
     type BetaManagedAgentsSession as BetaManagedAgentsSession,
     type BetaManagedAgentsSessionAgent as BetaManagedAgentsSessionAgent,
     type BetaManagedAgentsSessionAgentUpdate as BetaManagedAgentsSessionAgentUpdate,
+    type BetaManagedAgentsSessionAsyncTools as BetaManagedAgentsSessionAsyncTools,
+    type BetaManagedAgentsSessionAsyncToolsDisabled as BetaManagedAgentsSessionAsyncToolsDisabled,
+    type BetaManagedAgentsSessionAsyncToolsDisabledParams as BetaManagedAgentsSessionAsyncToolsDisabledParams,
+    type BetaManagedAgentsSessionAsyncToolsEnabled as BetaManagedAgentsSessionAsyncToolsEnabled,
+    type BetaManagedAgentsSessionAsyncToolsEnabledParams as BetaManagedAgentsSessionAsyncToolsEnabledParams,
+    type BetaManagedAgentsSessionAsyncToolsParams as BetaManagedAgentsSessionAsyncToolsParams,
     type BetaManagedAgentsSessionMultiagent as BetaManagedAgentsSessionMultiagent,
     type BetaManagedAgentsSessionMultiagentCoordinator as BetaManagedAgentsSessionMultiagentCoordinator,
     type BetaManagedAgentsSessionMultiagentSubagents as BetaManagedAgentsSessionMultiagentSubagents,
@@ -2579,10 +2734,27 @@ export declare namespace Beta {
     UserProfiles as UserProfiles,
     type BetaDeletedUserProfile as BetaDeletedUserProfile,
     type BetaUserProfile as BetaUserProfile,
+    type BetaUserProfileCyberProgram as BetaUserProfileCyberProgram,
+    type BetaUserProfileCyberRequirements as BetaUserProfileCyberRequirements,
+    type BetaUserProfileCyberTier as BetaUserProfileCyberTier,
+    type BetaUserProfileEfsFeature as BetaUserProfileEfsFeature,
+    type BetaUserProfileEfsProgram as BetaUserProfileEfsProgram,
+    type BetaUserProfileEnforcementAction as BetaUserProfileEnforcementAction,
+    type BetaUserProfileEnforcementActionBan as BetaUserProfileEnforcementActionBan,
+    type BetaUserProfileEnforcementActionNextStep as BetaUserProfileEnforcementActionNextStep,
+    type BetaUserProfileEnforcementActionReason as BetaUserProfileEnforcementActionReason,
+    type BetaUserProfileEnforcementActionRestriction as BetaUserProfileEnforcementActionRestriction,
+    type BetaUserProfileEnforcementStatus as BetaUserProfileEnforcementStatus,
     type BetaUserProfileEnrollmentURL as BetaUserProfileEnrollmentURL,
     type BetaUserProfileExternalUserDetails as BetaUserProfileExternalUserDetails,
     type BetaUserProfileExternalUserDetailsParams as BetaUserProfileExternalUserDetailsParams,
-    type BetaUserProfileTrustGrant as BetaUserProfileTrustGrant,
+    type BetaUserProfilePolicyAttestation as BetaUserProfilePolicyAttestation,
+    type BetaUserProfilePolicyAttestationDefinition as BetaUserProfilePolicyAttestationDefinition,
+    type BetaUserProfilePolicyAttestationListMatch as BetaUserProfilePolicyAttestationListMatch,
+    type BetaUserProfilePolicyAttestationParams as BetaUserProfilePolicyAttestationParams,
+    type BetaUserProfilePolicyAttestationUnspecified as BetaUserProfilePolicyAttestationUnspecified,
+    type BetaUserProfileProgramStatus as BetaUserProfileProgramStatus,
+    type BetaUserProfilePrograms as BetaUserProfilePrograms,
     type BetaUserProfilesPageCursor as BetaUserProfilesPageCursor,
     type UserProfileCreateParams as UserProfileCreateParams,
     type UserProfileRetrieveParams as UserProfileRetrieveParams,
@@ -2640,6 +2812,8 @@ export declare namespace Beta {
     Organization as Organization,
     BetaApprovalRequiredError as BetaApprovalRequiredError,
     BetaHumanReviewNotAvailableError as BetaHumanReviewNotAvailableError,
+    BetaInvalidTagValueError as BetaInvalidTagValueError,
+    BetaLegalAttestationRequiredError as BetaLegalAttestationRequiredError,
     BetaOrganizationNotEligibleError as BetaOrganizationNotEligibleError,
     BetaReportPageTooLargeError as BetaReportPageTooLargeError,
     BetaTooManyReportGroupsError as BetaTooManyReportGroupsError,
@@ -2647,6 +2821,8 @@ export declare namespace Beta {
     type BetaApprovalRequiredErrorDetails as BetaApprovalRequiredErrorDetails,
     type BetaAuthorizationCheckUnavailableErrorDetails as BetaAuthorizationCheckUnavailableErrorDetails,
     type BetaHumanReviewNotAvailableErrorDetails as BetaHumanReviewNotAvailableErrorDetails,
+    type BetaInvalidTagValueErrorDetails as BetaInvalidTagValueErrorDetails,
+    type BetaLegalAttestationRequiredErrorDetails as BetaLegalAttestationRequiredErrorDetails,
     type BetaOrganization as BetaOrganization,
     type BetaOrganizationNotEligibleErrorDetails as BetaOrganizationNotEligibleErrorDetails,
     type BetaOrganizationRole as BetaOrganizationRole,

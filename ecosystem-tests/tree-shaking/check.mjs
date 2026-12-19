@@ -47,7 +47,9 @@ const imports = new Map(
         .readFileSync(file, 'utf8')
         .matchAll(/^\s*(?:import|export)\b\s*(?:[^'"\n]*?\bfrom\s*)?['"]([^'"]+)['"]/gm),
     ].map(([, specifier]) =>
-      specifier.startsWith('.') ? path.resolve(path.dirname(file), specifier) : specifier,
+      specifier.startsWith('.') ? path.resolve(path.dirname(file), specifier)
+      : specifier.startsWith(`${pkg.name}/`) ? path.join(pkgDir, `${specifier.slice(pkg.name.length)}.mjs`)
+      : specifier,
     ),
   ]),
 );
@@ -77,12 +79,6 @@ const noEffect =
   "module-level constant built by a constructor with no effect; webpack's minifier does not assume that";
 const arithmetic = 'constant arithmetic; esbuild keeps an unused binding whose initialiser uses << or *';
 const accepted = [
-  {
-    file: 'core/middleware.mjs',
-    why: noEffect,
-    pure: true,
-    statement: 'const fetchOriginErrors = new WeakSet();',
-  },
   {
     file: 'internal/headers.mjs',
     why: noEffect,

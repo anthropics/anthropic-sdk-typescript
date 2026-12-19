@@ -1,5 +1,14 @@
 import { APIResource } from '../../../../../core/resource';
 import * as BetaAPI from '../../../beta';
+import * as PluginsAPI from './plugins';
+import { BetaClaudeTagBundlePlugins, PluginRetrieveParams, PluginUpdateParams, Plugins } from './plugins';
+import * as RepositoriesAPI from './repositories';
+import {
+  BetaClaudeTagBundleRepositories,
+  Repositories,
+  RepositoryRetrieveParams,
+  RepositoryUpdateParams,
+} from './repositories';
 import * as TargetsAPI from './targets';
 import {
   BetaClaudeTagBundleTarget,
@@ -20,15 +29,17 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Bundles extends APIResource {
+  plugins: PluginsAPI.Plugins = new PluginsAPI.Plugins(this._client);
+  repositories: RepositoriesAPI.Repositories = new RepositoriesAPI.Repositories(this._client);
   targets: TargetsAPI.Targets = new TargetsAPI.Targets(this._client);
 
   /**
-   * Get one Bundle. What the Bundle grants (connectors, repositories and
-   * credentials) is never returned.
+   * Get one Bundle. What the Bundle grants is not returned. Get Bundle Plugins and
+   * Get Bundle Repositories return its Plugins and repositories.
    *
    * @throws {BetaAPIKeyScopeMissingError}
    * @throws {BetaClaudeTagWritesNotEnabledError}
@@ -56,7 +67,7 @@ export class Bundles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.claude_tag.bundles.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.retrieve', options, {
         route: '/v1/organizations/claude_tag/bundles/{bundle_id}',
         attributes: { 'anthropic.organization.claude_tag.bundle.id': bundleID },
       }),
@@ -101,7 +112,7 @@ export class Bundles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.claude_tag.bundles.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.update', options, {
         route: '/v1/organizations/claude_tag/bundles/{bundle_id}',
         attributes: { 'anthropic.organization.claude_tag.bundle.id': bundleID },
       }),
@@ -138,7 +149,7 @@ export class Bundles extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.claude_tag.bundles.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.list', options, {
         route: '/v1/organizations/claude_tag/bundles',
         queryParams: ['limit', 'page'],
       }),
@@ -150,8 +161,8 @@ export type BetaClaudeTagBundlesPageCursor = PageCursor<BetaClaudeTagBundle>;
 
 /**
  * A named set of access that Claude can use in a Slack channel or a Slack
- * workspace: connectors, repositories and credentials. Created and edited in
- * claude.ai; Update Bundle also changes its instructions.
+ * workspace: connectors, Plugins, repositories and credentials. Created and edited
+ * in claude.ai; this API also changes its instructions, Plugins and repositories.
  */
 export interface BetaClaudeTagBundle {
   /**
@@ -219,6 +230,8 @@ export interface BundleListParams extends PageCursorParams {
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
 
+Bundles.Plugins = Plugins;
+Bundles.Repositories = Repositories;
 Bundles.Targets = Targets;
 
 export declare namespace Bundles {
@@ -228,6 +241,20 @@ export declare namespace Bundles {
     type BundleRetrieveParams as BundleRetrieveParams,
     type BundleUpdateParams as BundleUpdateParams,
     type BundleListParams as BundleListParams,
+  };
+
+  export {
+    Plugins as Plugins,
+    type BetaClaudeTagBundlePlugins as BetaClaudeTagBundlePlugins,
+    type PluginRetrieveParams as PluginRetrieveParams,
+    type PluginUpdateParams as PluginUpdateParams,
+  };
+
+  export {
+    Repositories as Repositories,
+    type BetaClaudeTagBundleRepositories as BetaClaudeTagBundleRepositories,
+    type RepositoryRetrieveParams as RepositoryRetrieveParams,
+    type RepositoryUpdateParams as RepositoryUpdateParams,
   };
 
   export {

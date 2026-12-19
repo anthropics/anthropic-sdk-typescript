@@ -1,4 +1,12 @@
-import { context, propagation, trace, SpanKind, SpanStatusCode, type Attributes } from '@opentelemetry/api';
+import {
+  context,
+  propagation,
+  trace,
+  SpanKind,
+  SpanStatusCode,
+  type Attributes,
+  type TextMapPropagator,
+} from '@opentelemetry/api';
 import { BasicTracerProvider, SamplingDecision } from '@opentelemetry/sdk-trace-base';
 import { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } from '@opentelemetry/core';
 import Anthropic, {
@@ -580,6 +588,25 @@ describe('OpenTelemetry spans', () => {
         propagation.disable();
         propagation.setGlobalPropagator(new W3CTraceContextPropagator());
       }
+    });
+
+    test('does not see a header of a propagator that an older copy of the OpenTelemetry API registered', async () => {
+      const key = Symbol.for('opentelemetry.js.api.1');
+      const registry = Reflect.get(globalThis, key);
+      onTestFinished(() => void Reflect.set(globalThis, key, registry));
+      const b3: TextMapPropagator = {
+        inject: (_ctx, carrier, setter) => setter.set(carrier, 'b3', 'from-the-propagator'),
+        extract: (ctx) => ctx,
+        fields: () => ['b3'],
+      };
+      Reflect.set(globalThis, key, { ...registry, version: '1.0.0', propagation: b3 });
+      const { client, signed, requests } = makeSigningClient([json(MESSAGE)]);
+
+      await client.messages.create(PARAMS);
+
+      expect(signed).toHaveLength(2);
+      expect(signed.flat()).not.toContain('b3');
+      expect(requests[0]!.get('b3')).toBe('from-the-propagator');
     });
 
     test('sends a call whose propagator lists a field that is not a header name', async () => {

@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsUsageReportTimeBucketsReportPageCursor } from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class UsageReport extends APIResource {
   /**
@@ -25,7 +25,7 @@ export class UsageReport extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const betaAnalyticsUsageReportTimeBucket of client.beta.organization.analytics.usageReport.list(
-   *   { starting_at: '2019-12-27T18:11:19.117Z' },
+   *   { starting_at: '2026-09-01T00:00:00Z' },
    * )) {
    *   // ...
    * }
@@ -45,7 +45,7 @@ export class UsageReport extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.analytics.usage_report.list',
           options,
@@ -78,8 +78,9 @@ export class UsageReport extends APIResource {
 
 export interface UsageReportListParams extends ReportPageCursorParams {
   /**
-   * Start of range, inclusive. RFC 3339 tz-aware. Must be within the last 365 days
-   * and no earlier than 2026-01-01T00:00:00Z.
+   * Start of range, inclusive. RFC 3339 tz-aware. Must be no earlier than
+   * 2026-01-01T00:00:00Z and, on the first page, on a UTC day no more than 456 days
+   * before the current UTC day.
    */
   starting_at: string;
 

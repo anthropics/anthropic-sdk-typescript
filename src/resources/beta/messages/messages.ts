@@ -7,7 +7,7 @@ import { MODEL_NONSTREAMING_TOKENS } from '../../../internal/constants';
 import { DEPRECATED_MODELS, MODELS_TO_WARN_WITH_THINKING_ENABLED } from '../../../internal/data';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import {
   messagesCreateSpanSettings,
   recordMessagesCreateRequest,
@@ -88,10 +88,15 @@ export class Messages extends APIResource {
    * @throws {CompactionTooManyToolReferencesError}
    * @throws {CompactionToolChangesMismatchError}
    * @throws {ImageDimensionsTooLargeError}
+   * @throws {InferenceGeoRequiredError}
+   * @throws {BetaMCPServerNameInvalidError}
+   * @throws {MediaDownloadFailedError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
@@ -101,6 +106,9 @@ export class Messages extends APIResource {
    * @throws {UserProfileRequiredError}
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
+   * @throws {LinkedBillingRequiredError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -109,6 +117,7 @@ export class Messages extends APIResource {
    * @throws {ContractSpendLimitReachedError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
+   * @throws {SchemaCompilationRateLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
    * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
@@ -175,7 +184,7 @@ export class Messages extends APIResource {
     // A client whose spans are disabled computes nothing for one, and returns its request as it is.
     const call =
       this._client._tracer &&
-      startApiCallSpan(
+      startAPICallSpan(
         this._client,
         'anthropic.messages.create',
         options,
@@ -202,10 +211,10 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.beta.messages.parse({
-   *   model: 'claude-3-5-sonnet-20241022',
+   *   model: 'claude-sonnet-5-5',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
-   *   output_format: zodOutputFormat(z.object({ answer: z.number() }), 'math'),
+   *   output_format: zodOutputFormat(z.object({ answer: z.number() })),
    * });
    *
    * console.log(message.parsed_output?.answer); // 4
@@ -255,12 +264,18 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {DocumentTextLimitExceededError}
+   * @throws {BetaMCPServerNameInvalidError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
    * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
@@ -297,7 +312,7 @@ export class Messages extends APIResource {
     };
     return this._client.post('/v1/messages/count_tokens', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.messages.count_tokens', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.count_tokens', options, {
         route: '/v1/messages/count_tokens',
         request,
       }),
@@ -3724,15 +3739,17 @@ export interface BetaCompact20260112Edit {
 }
 
 /**
- * A compaction block returned when autocompact is triggered.
+ * A summary that stands in for the messages it summarizes.
  *
- * When content is None, it indicates the compaction failed to produce a valid
- * summary (e.g., malformed output from the model). Clients may round-trip
- * compaction blocks with null content; the server treats them as no-ops.
+ * A block that carries a `signature` (the compact-2026-09-04 beta) never has null
+ * content. A block without a `signature` has null content when no summary was
+ * produced. A block with null content can be sent back as returned, and the server
+ * ignores it.
  */
 export interface BetaCompactionBlock {
   /**
-   * Summary of compacted content, or null if compaction failed
+   * The summary text, or null when no summary was produced. Never null on a block
+   * that carries a `signature`.
    */
   content: string | null;
 
@@ -3749,10 +3766,13 @@ export interface BetaCompactionBlock {
   signature?: string | null;
 
   /**
-   * The tool changes of the compacted range: the `tool_addition` and `tool_removal`
-   * blocks that take the request's `tools` to the tool set in effect at the end of
-   * the range, or `[]` when the range changed no tool. Absent when the server did
-   * not compute them. Send the block back unchanged.
+   * Under compact-2026-09-04, the `tool_addition` and `tool_removal` blocks that
+   * take the request's `tools` to the tool set in effect when the summarized
+   * messages end. Absent, never `[]`, when those messages held no tool block or the
+   * server did not record the changes. The request's `tools` then apply after the
+   * summary, and a caller that still needs the changes sends them itself in a
+   * `role: "system"` message after the block. Send the block back unchanged. `null`
+   * and `[]` sent back mean absent.
    */
   tool_changes?: Array<BetaResponseToolAdditionBlock | BetaResponseToolRemovalBlock> | null;
 }
@@ -5569,8 +5589,19 @@ export interface BetaFallbackRefusalTrigger {
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   type: 'refusal';
 }
@@ -5787,13 +5818,48 @@ export interface BetaMCPToolParam {
 }
 
 export interface BetaMCPToolResultBlock {
-  content: string | Array<BetaTextBlock>;
+  content: string | Array<BetaMCPToolResultContent>;
 
   is_error: boolean;
 
   tool_use_id: string;
 
   type: 'mcp_tool_result';
+}
+
+export type BetaMCPToolResultContent = BetaTextBlock | BetaMCPToolResultImageBlock;
+
+export type BetaMCPToolResultContentParam = BetaTextBlockParam | BetaMCPToolResultImageBlockParam;
+
+/**
+ * An image that an MCP tool returned. A `text` block takes the place of an image
+ * that is left out.
+ */
+export interface BetaMCPToolResultImageBlock {
+  /**
+   * The image's media type and base64 data.
+   */
+  source: BetaBase64ImageSource;
+
+  type: 'image';
+}
+
+/**
+ * An image from an MCP tool's result, sent back from an earlier response.
+ */
+export interface BetaMCPToolResultImageBlockParam {
+  /**
+   * The image's media type and base64 data.
+   */
+  source: BetaBase64ImageSource;
+
+  type: 'image';
+
+  /**
+   * Configures the transformations the server applies to this image before the model
+   * observes it.
+   */
+  transformations?: BetaImageTransformationsParam | null;
 }
 
 export interface BetaMCPToolUseBlock {
@@ -6572,8 +6638,19 @@ export interface BetaRefusalStopDetails {
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   /**
    * Human-readable explanation of the refusal.
@@ -6689,7 +6766,7 @@ export interface BetaRequestMCPToolResultBlockParam {
    */
   cache_control?: BetaCacheControlEphemeral | null;
 
-  content?: string | Array<BetaTextBlockParam>;
+  content?: string | Array<BetaMCPToolResultContentParam>;
 
   is_error?: boolean;
 }
@@ -6701,9 +6778,9 @@ export interface BetaRequestMCPToolResultBlockParam {
  * `tools`. Under the `inline-tools-2026-09-15` beta it may instead be a reference
  * to a tool defined earlier in `messages`, or a `tool_definition` object that
  * carries an inline tool definition in `definition` (the same object a `tools`
- * entry holds). An `mcp_toolset` definition also requires the
- * `mcp-client-2026-09-15` beta. The tool is offered to the model from this point
- * in the conversation onward.
+ * entry holds). An `mcp_toolset` definition also requires `mcp-client-2026-09-15`
+ * or a later MCP beta. The tool is offered to the model from this point in the
+ * conversation onward.
  */
 export interface BetaRequestToolAdditionBlock {
   tool:
@@ -6911,7 +6988,8 @@ export type BetaResponseToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaSearchResultBlockParam {
   content: Array<BetaTextBlockParam>;
@@ -6960,7 +7038,7 @@ export interface BetaServerToolUsage {
 export interface BetaServerToolUseBlock {
   id: string;
 
-  input: { [key: string]: unknown };
+  input: unknown;
 
   name:
     | 'advisor'
@@ -7414,13 +7492,13 @@ export type BetaThinkingConfigParam =
 
 export interface BetaThinkingDelta {
   /**
-   * Per-frame increment of a coarse, running estimate of the tokens this thinking
-   * block has produced so far. Present whenever the
-   * `thinking-token-count-2026-05-13` beta is set; `null` unless `thinking.display`
-   * resolves to `"omitted"` and a count is due this frame. Sum the increments across
-   * `thinking_delta` frames on this block for a progress indicator. Each increment
-   * is a non-negative multiple of a fixed quantum and the cadence is rate-limited,
-   * so this is a deliberately lossy display hint, not a billable count;
+   * Estimated number of thinking tokens generated since the previous count in this
+   * response. Sum the values across the response's `thinking_delta` events for a
+   * progress indicator. Present whenever the `thinking-token-count-2026-05-13` beta
+   * is set; `null` unless thinking text is being withheld (for example, when
+   * `thinking.display` is `"omitted"`) and a count is due. Each count is a
+   * non-negative multiple of a fixed quantum and the cadence is rate-limited, so
+   * this is a deliberately lossy display hint, not a billable count;
    * `usage.output_tokens` remains authoritative.
    */
   estimated_tokens: number | null;
@@ -7734,8 +7812,8 @@ export interface BetaToolChangeToolDefinition {
 
 /**
  * A tool defined by value: `definition` is a `tools` entry (any kind `tools`
- * accepts, an MCP toolset included). An `mcp_toolset` given here also requires the
- * `mcp-client-2026-09-15` beta.
+ * accepts, an MCP toolset included). An `mcp_toolset` given here also requires
+ * `mcp-client-2026-09-15` or a later MCP beta.
  */
 export interface BetaToolChangeToolDefinitionParam {
   definition: BetaToolUnion;
@@ -8009,6 +8087,18 @@ export interface BetaToolResultBlockParam {
       >;
 
   is_error?: boolean;
+
+  /**
+   * The state of the tool call after this result. `running` keeps the call open, so
+   * that later `user` messages can send more results for it. `running` works only
+   * for a call to a custom tool that the request defines, and only when the model
+   * made that call directly, not from code execution. The request must then declare
+   * the `wait_20261101` tool. `completed` and `failed` end the call, and `failed`
+   * means the same as `is_error: true`. `status` and `is_error` cannot be sent
+   * together. Without `status`, the call ends as `failed` if `is_error` is true, and
+   * as `completed` otherwise.
+   */
+  status?: 'running' | 'completed' | 'failed';
 
   /**
    * For a toolset member tool_result, the toolset family of the paired tool_use.
@@ -8295,7 +8385,8 @@ export type BetaToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaToolUseBlock {
   id: string;
@@ -8489,6 +8580,42 @@ export interface BetaUserMessageParam {
   content: BetaMessageContentParam;
 
   role: 'user';
+}
+
+/**
+ * The tool that the model calls when it has nothing to do until a running tool
+ * call has a result.
+ *
+ * Declare it from the first request of a conversation, so that `tools` does not
+ * change midway. A request must declare it once `messages` holds a `tool_result`
+ * whose `status` is `running`, or a later result for the same call.
+ *
+ * The API does not wait. After a `wait` call, send your next request when a result
+ * is ready, or when any `timeout_seconds` in the `wait` call's input or your
+ * `max_wait_seconds` has passed. In that request, answer the `wait` call with a
+ * `tool_result` of its own, and send each ready result as a `tool_result` with the
+ * `tool_use_id` of the call that it belongs to.
+ */
+export interface BetaWaitTool20261101 {
+  /**
+   * Name of the tool.
+   *
+   * This is how the tool will be called by the model and in `tool_use` blocks.
+   */
+  name: 'wait';
+
+  type: 'wait_20261101';
+
+  /**
+   * Create a cache control breakpoint at this content block.
+   */
+  cache_control?: BetaCacheControlEphemeral | null;
+
+  /**
+   * The longest that one wait may last, in seconds. The model is told this limit.
+   * The API does not enforce it, so your code must end the wait.
+   */
+  max_wait_seconds?: number;
 }
 
 export interface BetaWebFetchBlock {
@@ -9695,11 +9822,9 @@ export interface MessageCreateParamsBase {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
 
@@ -10052,11 +10177,9 @@ export interface MessageCountTokensParams {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
 
@@ -10208,6 +10331,7 @@ export interface MessageCountTokensParams {
     | BetaToolSearchToolBm25_20251119
     | BetaToolSearchToolRegex20251119
     | BetaMCPToolset
+    | BetaWaitTool20261101
   >;
 
   /**
@@ -10537,6 +10661,10 @@ export declare namespace Messages {
     type BetaMCPToolListingBlockParam as BetaMCPToolListingBlockParam,
     type BetaMCPToolParam as BetaMCPToolParam,
     type BetaMCPToolResultBlock as BetaMCPToolResultBlock,
+    type BetaMCPToolResultContent as BetaMCPToolResultContent,
+    type BetaMCPToolResultContentParam as BetaMCPToolResultContentParam,
+    type BetaMCPToolResultImageBlock as BetaMCPToolResultImageBlock,
+    type BetaMCPToolResultImageBlockParam as BetaMCPToolResultImageBlockParam,
     type BetaMCPToolUseBlock as BetaMCPToolUseBlock,
     type BetaMCPToolUseBlockParam as BetaMCPToolUseBlockParam,
     type BetaMCPToolset as BetaMCPToolset,
@@ -10671,6 +10799,7 @@ export declare namespace Messages {
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
     type BetaUserMessageParam as BetaUserMessageParam,
+    type BetaWaitTool20261101 as BetaWaitTool20261101,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,

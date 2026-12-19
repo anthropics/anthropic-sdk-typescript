@@ -11,24 +11,27 @@
  *   attempt. The application's HTTP instrumentation, when it has one, emits each "attempt span"
  *   as a child of the call span.
  *
- * Each SDK method starts the call span of the API call it makes (`startApiCallSpan`) and passes it
+ * Each SDK method starts the call span of the API call it makes (`startAPICallSpan`) and passes it
  * down in the call's request options (`__span`), so every part of the call records on it as things
  * happen. The client sends its trace context with each attempt (`injectTraceHeaders`), unless the
  * `propagation` option is off, and ends it with the call's result: at once when the call fails or
- * the response body has been parsed (`endApiCallSpan`), or, for a streamed body, when the
- * application has read or closed the stream (`endApiCallSpanWhenStreamEnds`).
+ * the response body has been parsed (`endAPICallSpan`), or, for a streamed body, when the
+ * application has read or closed the stream (`endAPICallSpanWhenStreamEnds`).
  */
 
 import {
   context,
+  defaultTextMapSetter,
   propagation,
   trace,
   SpanKind,
   SpanStatusCode,
   type Attributes,
   type AttributeValue,
+  type ContextManager,
   type Span,
-  type Tracer,
+  type TextMapPropagator,
+  type Tracer as OpenTelemetryTracer,
   type TracerProvider,
 } from '@opentelemetry/api';
 import { APIConnectionError, APIConnectionTimeoutError, APIError, APIUserAbortError } from '../core/error';
@@ -195,21 +198,20 @@ export function resolveOpenTelemetryOptions(
 
 /** What the environment variables give, for a client that is given no `openTelemetry` option. */
 function optionFromEnv(): OpenTelemetryOptions {
+  const contentMode = readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE')?.toLowerCase();
+  const maxContentBytes = readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_MAX_CONTENT_BYTES') ?? '';
   return {
     propagation: readEnv('ANTHROPIC_OPEN_TELEMETRY_PROPAGATION')?.toLowerCase() !== 'false',
     traces: {
       enabled: readEnv('ANTHROPIC_OPEN_TELEMETRY')?.toLowerCase() !== 'false',
-      contentMode:
-        readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE')?.toLowerCase() === 'content' ?
-          'content'
-        : 'metadata_only',
+      contentMode: contentMode === 'content' ? 'content' : 'metadata_only',
       // The variable holds decimal digits only: `1e3` and `0x10` are not sizes.
-      maxContentBytes: Number(
-        /^\d+$/.exec(readEnv('ANTHROPIC_OPEN_TELEMETRY_TRACES_MAX_CONTENT_BYTES') ?? '')?.[0] ?? NaN,
-      ),
+      maxContentBytes: Number(/^\d+$/.exec(maxContentBytes)?.[0] ?? NaN),
     },
   };
 }
+
+export type Tracer = Pick<OpenTelemetryTracer, 'startSpan'>;
 
 /**
  * The tracer for a client with the settled `openTelemetry` option `option`, or `undefined` when
@@ -227,7 +229,34 @@ export function getTracer(
     return undefined;
   }
   const scope = platform !== undefined ? `${INSTRUMENTATION_SCOPE}.${platform}` : INSTRUMENTATION_SCOPE;
-  return (option.tracerProvider ?? trace.getTracerProvider()).getTracer(scope, version);
+  if (option.tracerProvider) {
+    return option.tracerProvider.getTracer(scope, version);
+  }
+  // For each span: a tracer taken earlier never sees a provider that another API copy registers.
+  return {
+    startSpan: (name, options, parent = contextManager().active()) =>
+      (registered()?.trace ?? trace).getTracer(scope, version).startSpan(name, options, parent),
+  };
+}
+
+/** Use in place of the API's `context`, for the reason that {@link registered} gives. */
+export function contextManager(): Pick<ContextManager, 'active' | 'with'> {
+  return registered()?.context ?? context;
+}
+
+/** Use in place of the API's `propagation`, for the reason that {@link registered} gives. */
+export function propagator(): Pick<TextMapPropagator, 'inject' | 'fields'> {
+  return registered()?.propagation ?? propagation;
+}
+
+/**
+ * Every installed copy of OpenTelemetry API 1.x registers in this undocumented global. The SDK reads
+ * it directly because the API ignores a registration made by an older minor version.
+ */
+function registered():
+  | { trace?: TracerProvider; context?: ContextManager; propagation?: TextMapPropagator }
+  | undefined {
+  return Reflect.get(globalThis, Symbol.for('opentelemetry.js.api.1'));
 }
 
 /**
@@ -236,10 +265,7 @@ export function getTracer(
  * so what `step` throws goes to the logger of `client`, when there is one, and the result is then
  * `undefined`: the SDK goes on as if tracing were off for that step.
  */
-export function guardTracing<Result>(
-  client: BaseAnthropic | undefined,
-  step: () => Result,
-): Result | undefined {
+export function guardTracing<T>(client: BaseAnthropic | undefined, step: () => T): T | undefined {
   try {
     return step();
   } catch (problem) {
@@ -254,7 +280,7 @@ export function guardTracing<Result>(
  * The call span of an API call, with its name and start time, which a `Span` does not expose. It
  * travels in the call's request options, as `__span`.
  */
-export interface ApiCallSpan extends Omit<ApiCallSpanSettings, 'request'> {
+export interface APICallSpan extends Omit<APICallSpanSettings, 'request'> {
   span: Span;
   /** The span's name, which says which SDK method makes the API call. */
   name: string;
@@ -277,7 +303,7 @@ export interface ApiCallSpan extends Omit<ApiCallSpanSettings, 'request'> {
 /**
  * What an SDK method says of its API call when it starts the call span, besides the span's name.
  */
-export interface ApiCallSpanSettings {
+export interface APICallSpanSettings {
   /**
    * The endpoint's path as the API's description gives it, with the names of its parameters in
    * braces, for `http.route`.
@@ -331,12 +357,12 @@ export interface ApiCallSpanSettings {
  * with a valid context counts as propagating: it is the active span during the attempts, which the
  * application's HTTP instrumentation continues.
  */
-export function startApiCallSpan(
+export function startAPICallSpan(
   client: BaseAnthropic,
   name: string,
   options?: RequestOptions | undefined,
-  settings?: ApiCallSpanSettings | undefined,
-): ApiCallSpan | undefined {
+  settings?: APICallSpanSettings | undefined,
+): APICallSpan | undefined {
   if (options?.__span) {
     return options.__span;
   }
@@ -381,7 +407,7 @@ export function startApiCallSpan(
  * object from `data`, the call's parsed response: its `id`, or the field that the method named.
  * Does nothing for any other call, or when `data` has no string there.
  */
-export function setCreatedIDAttribute(call: ApiCallSpan, data: unknown): void {
+export function setCreatedIDAttribute(call: APICallSpan, data: unknown): void {
   if (call.createdIDAttribute === undefined || typeof data !== 'object' || data === null) {
     return;
   }
@@ -421,6 +447,8 @@ export interface SpanAttributes {
   readonly response?: ReadonlyArray<
     readonly [attribute: string, path: readonly string[], type: AttributeType]
   >;
+  /** Attributes that are sums over a list in the parsed body of the response. */
+  readonly responseSums?: ResponseSums;
 }
 
 /**
@@ -442,27 +470,37 @@ export const SPAN_ATTRIBUTES: { readonly [spanName: string]: SpanAttributes } = 
     response: [
       ['gen_ai.response.id', ['id'], 'string'],
       ['gen_ai.response.model', ['model'], 'string'],
-      ['gen_ai.usage.cache_write.input_tokens', ['usage', 'cache_creation_input_tokens'], 'integer'],
-      ['gen_ai.usage.cache_read.input_tokens', ['usage', 'cache_read_input_tokens'], 'integer'],
-      [
-        'anthropic.usage.cache_creation.ephemeral_5m_input_tokens',
-        ['usage', 'cache_creation', 'ephemeral_5m_input_tokens'],
-        'integer',
-      ],
-      [
-        'anthropic.usage.cache_creation.ephemeral_1h_input_tokens',
-        ['usage', 'cache_creation', 'ephemeral_1h_input_tokens'],
-        'integer',
-      ],
       ['anthropic.response.service_tier', ['usage', 'service_tier'], 'string'],
-      ['gen_ai.usage.output_tokens', ['usage', 'output_tokens'], 'integer'],
       [
         'gen_ai.usage.reasoning.output_tokens',
         ['usage', 'output_tokens_details', 'thinking_tokens'],
         'integer',
       ],
       ['anthropic.message.stop_reason', ['stop_reason'], 'string'],
+      ['anthropic.message.stop_details.category', ['stop_details', 'category'], 'string'],
     ],
+    responseSums: {
+      over: ['usage', 'iterations'],
+      types: ['message', 'fallback_message'],
+      otherwise: ['usage'],
+      attributes: [
+        [
+          'gen_ai.usage.input_tokens',
+          [['input_tokens'], ['cache_read_input_tokens'], ['cache_creation_input_tokens']],
+        ],
+        ['gen_ai.usage.output_tokens', [['output_tokens']]],
+        ['gen_ai.usage.cache_read.input_tokens', [['cache_read_input_tokens']]],
+        ['gen_ai.usage.cache_write.input_tokens', [['cache_creation_input_tokens']]],
+        [
+          'anthropic.usage.cache_creation.ephemeral_5m_input_tokens',
+          [['cache_creation', 'ephemeral_5m_input_tokens']],
+        ],
+        [
+          'anthropic.usage.cache_creation.ephemeral_1h_input_tokens',
+          [['cache_creation', 'ephemeral_1h_input_tokens']],
+        ],
+      ],
+    },
   },
   'anthropic.messages.count_tokens': {
     request: [['gen_ai.request.model', ['model'], 'string']],
@@ -485,11 +523,7 @@ export const SPAN_ATTRIBUTES: { readonly [spanName: string]: SpanAttributes } = 
  * the attribute's type, gives nothing. Neither does a read that throws ({@link guardTracing}): a
  * property of the body costs the span its own attribute, and the headers cost it theirs.
  */
-function requestAttributes(
-  client: BaseAnthropic,
-  name: string,
-  request: RequestOptions | undefined,
-): Attributes {
+function requestAttributes(client: BaseAnthropic, name: string, request?: RequestOptions): Attributes {
   const table = SPAN_ATTRIBUTES[name];
   if (!table) {
     return {};
@@ -532,6 +566,21 @@ export function setResponseAttributes(span: Span, name: string, data: unknown): 
       const value = attributeValue(dig(data, path), type);
       if (value !== undefined) {
         span.setAttribute(attribute, value);
+      }
+    } catch {}
+  }
+  const sums = SPAN_ATTRIBUTES[name]?.responseSums;
+  if (!sums) {
+    return;
+  }
+  for (const [attribute, paths] of sums.attributes) {
+    try {
+      const counts = summedEntries(data, sums)
+        .flatMap((entry) => paths.map((path) => dig(entry, path)))
+        .filter((count): count is number => typeof count === 'number');
+      if (counts.length > 0) {
+        const total = counts.reduce((sum, count) => sum + count);
+        span.setAttribute(attribute, total);
       }
     } catch {}
   }
@@ -584,6 +633,23 @@ function headerValue(value: string | null, type: AttributeType): AttributeValue 
   return typeof type === 'object' ? items : value;
 }
 
+interface ResponseSums {
+  /** The path of the list. */
+  readonly over: readonly string[];
+  /** An entry of the list counts when its `type` is one of these. */
+  readonly types: readonly string[];
+  /** The path of the object that counts when no entry does. */
+  readonly otherwise: readonly string[];
+  /** Each attribute with the paths, in an entry, of the numbers that it adds up. */
+  readonly attributes: ReadonlyArray<readonly [attribute: string, paths: ReadonlyArray<readonly string[]>]>;
+}
+
+function summedEntries(data: unknown, { over, types, otherwise }: ResponseSums): unknown[] {
+  const list = dig(data, over);
+  const entries = Array.isArray(list) ? list.filter((entry) => types.includes(entry?.type)) : [];
+  return entries.length > 0 ? entries : [dig(data, otherwise)];
+}
+
 /**
  * `server.address` and `server.port` for the server at `url`, a client's base URL.
  */
@@ -615,7 +681,7 @@ function serverAttributes(url: string): Attributes {
  * `recordsContent` is true.
  */
 export function recordAttempt(
-  call: ApiCallSpan,
+  call: APICallSpan,
   method: string,
   url: string,
   recordsContent: boolean = false,
@@ -699,7 +765,7 @@ export function injectTraceHeaders(span: Span, headers: HeadersLike): Headers {
 /**
  * The result of an API call made with `options`, as far as the call got.
  */
-export type ApiCallResult =
+export type APICallResult =
   | {
       /** `response` arrived. */
       status: 'success';
@@ -722,7 +788,7 @@ export type ApiCallResult =
  * `http.response.status_code` when a response arrived, and its status: `ERROR` with `error.type`
  * when the call failed, none when the application aborted it, and `OK` otherwise. The span of a
  * streamed body that the application has yet to read ends through
- * {@link endApiCallSpanWhenStreamEnds} instead.
+ * {@link endAPICallSpanWhenStreamEnds} instead.
  *
  * The span also gets the attributes that come from the response's headers
  * ({@link setResponseHeaderAttributes}).
@@ -733,7 +799,7 @@ export type ApiCallResult =
  * The span ends even when one of these steps throws. Does nothing to a span that is not recording,
  * such as one that already ended.
  */
-export function endApiCallSpan(span: Span, result: ApiCallResult): void {
+export function endAPICallSpan(span: Span, result: APICallResult): void {
   if (!span.isRecording()) {
     return;
   }
@@ -845,7 +911,7 @@ export function observeStream<Item>(
  * body `stream` ends. Server-sent events have no end event, so the server ending them is not `OK`;
  * any other body is complete at its end.
  */
-export function endApiCallSpanWhenStreamEnds(
+export function endAPICallSpanWhenStreamEnds(
   span: Span,
   stream: AsyncIterable<unknown>,
   props: APIResponseProps,
@@ -869,7 +935,7 @@ export function endApiCallSpanWhenStreamEnds(
  * Sets `http.response.status_code` on the call span from the response in `result`, or from its
  * error when that is an error response.
  */
-function setResponseStatusCode(span: Span, result: ApiCallResult): void {
+function setResponseStatusCode(span: Span, result: APICallResult): void {
   const status =
     result.response?.status ??
     (result.status === 'error' && result.error instanceof APIError ? result.error.status : undefined);
@@ -933,7 +999,7 @@ export function setErrorStatus(span: Span, error: unknown, type?: string): void 
  */
 function injectContext(span: Span): Record<string, string> {
   const carrier: Record<string, string> = {};
-  propagation.inject(trace.setSpan(context.active(), span), carrier);
+  propagator().inject(trace.setSpan(contextManager().active(), span), carrier, defaultTextMapSetter);
   return carrier;
 }
 

@@ -92,9 +92,11 @@ export const coerceFloat = (value: unknown): number => {
 };
 
 export const coerceBoolean = (value: unknown): boolean => {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') return value === 'true';
-  return Boolean(value);
+  const text = String(value).toLowerCase();
+  if (text === 'true' || text === '1') return true;
+  if (text === 'false' || text === '0') return false;
+
+  throw new AnthropicError(`Could not coerce ${value} (type: ${typeof value}) into a boolean`);
 };
 
 export const maybeCoerceInteger = (value: unknown): number | undefined => {

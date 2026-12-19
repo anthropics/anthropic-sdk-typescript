@@ -5,7 +5,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { Page, type PageParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { JSONLDecoder } from '../../../internal/decoders/jsonl';
 import { AnthropicError } from '../../../error';
 import { path } from '../../../internal/utils/path';
@@ -25,6 +25,7 @@ export class Batches extends APIResource {
    * @throws {CMEKKeyDisabledError}
    * @throws {OrganizationOnHoldError}
    * @throws {WorkspaceHumanReviewDisabledError}
+   * @throws {LinkedBillingRequiredError}
    * @throws {EnforcedSpendLimitReachedError}
    *
    * @example
@@ -60,7 +61,7 @@ export class Batches extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.messages.batches.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.batches.create', options, {
         route: '/v1/messages/batches',
         // A request without `requests` is for the API to refuse, not for this line to throw on.
         attributes: { 'anthropic.message.batch.request_count': body.requests?.length },
@@ -104,7 +105,7 @@ export class Batches extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.messages.batches.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.batches.retrieve', options, {
         route: '/v1/messages/batches/{message_batch_id}',
         attributes: { 'anthropic.message.batch.id': messageBatchID },
       }),
@@ -145,7 +146,7 @@ export class Batches extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.messages.batches.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.batches.list', options, {
         route: '/v1/messages/batches',
         queryParams: ['after_id', 'before_id', 'limit'],
       }),
@@ -188,7 +189,7 @@ export class Batches extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.messages.batches.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.batches.delete', options, {
         route: '/v1/messages/batches/{message_batch_id}',
         attributes: { 'anthropic.message.batch.id': messageBatchID },
       }),
@@ -236,7 +237,7 @@ export class Batches extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.messages.batches.cancel', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.batches.cancel', options, {
         route: '/v1/messages/batches/{message_batch_id}/cancel',
         attributes: { 'anthropic.message.batch.id': messageBatchID },
       }),
@@ -294,14 +295,14 @@ export class Batches extends APIResource {
         stream: true,
         __qualifiers: { beta: 'true' },
         __binaryResponse: true,
-        __span: startApiCallSpan(this._client, 'anthropic.messages.batches.results', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.messages.batches.results', options, {
           route: '/v1/messages/batches/{message_batch_id}/results',
           attributes: { 'anthropic.message.batch.id': messageBatchID },
         }),
       })
-      ._thenUnwrap((_, props) => JSONLDecoder.fromResponse(props.response, props.controller)) as APIPromise<
-      JSONLDecoder<BetaMessageBatchIndividualResponse>
-    >;
+      ._thenUnwrap((_, props) =>
+        JSONLDecoder.fromResponse(props.response, props.controller, props.streamIdleTimeout),
+      ) as APIPromise<JSONLDecoder<BetaMessageBatchIndividualResponse>>;
   }
 }
 
@@ -309,9 +310,14 @@ export type BetaMessageBatchesPage = Page<BetaMessageBatch>;
 
 export interface BetaDeletedMessageBatch {
   /**
-   * ID of the Message Batch.
+   * @deprecated Use `message_batch_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the Message Batch.
+   */
+  message_batch_id: string;
 
   /**
    * Deleted object type.

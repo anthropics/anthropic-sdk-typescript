@@ -5,7 +5,7 @@ import { BadRequestError, ConflictError } from '../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -96,6 +96,18 @@ export class BetaStorageAttachLimitReachedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaStorageAttachLimitReachedError';
+}
+
+/**
+ * Anthropic has no room for this External Storage at the moment. Contact your
+ * Anthropic account team.
+ */
+export class BetaStorageCapacityReachedError extends BadRequestError {
+  declare readonly errorCode: 'storage_capacity_reached';
+  declare readonly details: BetaStorageCapacityReachedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaStorageCapacityReachedError';
 }
 
 /**
@@ -193,7 +205,7 @@ export class ExternalStorage extends APIResource {
    *     provider_config: {
    *       account_id: '111122223333',
    *       bucket_name: 'acme-safety-retention',
-   *       region: 'us-east-2',
+   *       region: 'us-east-1',
    *       type: 'aws',
    *     },
    *   });
@@ -209,7 +221,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.create', options, {
         route: '/v1/organizations/external_storage',
         createdIDAttribute: 'anthropic.organization.external_storage.id',
       }),
@@ -242,7 +254,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.retrieve', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -278,7 +290,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.update', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -309,7 +321,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.list', options, {
         route: '/v1/organizations/external_storage',
         queryParams: ['limit', 'page', 'user_profile_ids'],
       }),
@@ -350,7 +362,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.delete', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -391,7 +403,7 @@ export class ExternalStorage extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_storage.activate', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_storage.activate', options, {
         route: '/v1/organizations/external_storage/{external_storage_id}/activate',
         attributes: { 'anthropic.organization.external_storage.id': externalStorageID },
       }),
@@ -486,12 +498,17 @@ export interface BetaAWSExternalStorageConfigParam {
 
 export interface BetaDeletedExternalStorage {
   /**
+   * @deprecated Use `external_storage_id` instead; `id` always has the same value.
+   */
+  id: string;
+
+  /**
    * The External Storage ID, which starts with `estrg_`. Through Claude Platform on
    * AWS, storage whose `provider_config.type` is `aws` has its bucket ARN as its ID
    * instead: `arn:<partition>:s3:::<bucket_name>`, where `<partition>` is the
    * partition of the bucket's region.
    */
-  id: string;
+  external_storage_id: string;
 
   type: 'external_storage_deleted';
 }
@@ -761,6 +778,19 @@ export interface BetaStorageAttachLimitReachedErrorDetails {
 }
 
 /**
+ * Anthropic has no room for this External Storage at the moment. Contact your
+ * Anthropic account team.
+ */
+export interface BetaStorageCapacityReachedErrorDetails {
+  error_code: 'storage_capacity_reached';
+
+  /**
+   * The request field at fault.
+   */
+  field: string;
+}
+
+/**
  * Another request changed this storage setting while this one was running, so this
  * request left it as it is. Read the Workspace and send the request again if you
  * still want the change.
@@ -904,6 +934,7 @@ ExternalStorage.BetaGrantRequiredError = BetaGrantRequiredError;
 ExternalStorage.BetaInvalidStorageARNError = BetaInvalidStorageARNError;
 ExternalStorage.BetaProviderNotAllowedError = BetaProviderNotAllowedError;
 ExternalStorage.BetaStorageAttachLimitReachedError = BetaStorageAttachLimitReachedError;
+ExternalStorage.BetaStorageCapacityReachedError = BetaStorageCapacityReachedError;
 ExternalStorage.BetaStorageNotAttachableError = BetaStorageNotAttachableError;
 ExternalStorage.BetaStorageProfileStillRequiredError = BetaStorageProfileStillRequiredError;
 ExternalStorage.BetaStorageVerificationFailedError = BetaStorageVerificationFailedError;
@@ -920,6 +951,7 @@ export declare namespace ExternalStorage {
     BetaInvalidStorageARNError as BetaInvalidStorageARNError,
     BetaProviderNotAllowedError as BetaProviderNotAllowedError,
     BetaStorageAttachLimitReachedError as BetaStorageAttachLimitReachedError,
+    BetaStorageCapacityReachedError as BetaStorageCapacityReachedError,
     BetaStorageNotAttachableError as BetaStorageNotAttachableError,
     BetaStorageProfileStillRequiredError as BetaStorageProfileStillRequiredError,
     BetaStorageVerificationFailedError as BetaStorageVerificationFailedError,
@@ -945,6 +977,7 @@ export declare namespace ExternalStorage {
     type BetaProviderNotAllowedErrorDetails as BetaProviderNotAllowedErrorDetails,
     type BetaStorageAlreadyRegisteredErrorDetails as BetaStorageAlreadyRegisteredErrorDetails,
     type BetaStorageAttachLimitReachedErrorDetails as BetaStorageAttachLimitReachedErrorDetails,
+    type BetaStorageCapacityReachedErrorDetails as BetaStorageCapacityReachedErrorDetails,
     type BetaStorageChangedConcurrentlyErrorDetails as BetaStorageChangedConcurrentlyErrorDetails,
     type BetaStorageNotAttachableErrorDetails as BetaStorageNotAttachableErrorDetails,
     type BetaStorageProfileStillRequiredErrorDetails as BetaStorageProfileStillRequiredErrorDetails,

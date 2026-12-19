@@ -8,7 +8,7 @@ import { APIPromise } from '../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagination';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class Deployments extends APIResource {
@@ -52,7 +52,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.create', options, {
         route: '/v1/deployments',
         createdIDAttribute: 'anthropic.deployment.id',
       }),
@@ -86,7 +86,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.retrieve', options, {
         route: '/v1/deployments/{deployment_id}',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -122,7 +122,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.update', options, {
         route: '/v1/deployments/{deployment_id}',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -156,7 +156,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.list', options, {
         route: '/v1/deployments',
         queryParams: [
           'agent_id',
@@ -198,7 +198,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.archive', options, {
         route: '/v1/deployments/{deployment_id}/archive',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -232,7 +232,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.pause', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.pause', options, {
         route: '/v1/deployments/{deployment_id}/pause',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -266,7 +266,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.run', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.run', options, {
         route: '/v1/deployments/{deployment_id}/run',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -300,7 +300,7 @@ export class Deployments extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.deployments.unpause', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.unpause', options, {
         route: '/v1/deployments/{deployment_id}/unpause',
         attributes: { 'anthropic.deployment.id': deploymentID },
       }),
@@ -396,6 +396,12 @@ export interface BetaManagedAgentsDeployment {
    * Time the deployment was archived. Null if not archived.
    */
   archived_at: string | null;
+
+  /**
+   * Whether the agent can keep working and respond to messages while its tool calls
+   * run. Applies to each session created from this deployment.
+   */
+  async_tools: SessionsAPI.BetaManagedAgentsSessionAsyncTools;
 
   /**
    * Time the deployment was created.
@@ -939,6 +945,14 @@ export interface DeploymentCreateParams {
   name: string;
 
   /**
+   * Body param: Whether the agent can keep working and respond to messages while its
+   * tool calls run. Applies to each session created from this deployment. With
+   * `enabled`, the request gets a 400 if a model that the agent can use does not
+   * support async tools. Defaults to `{"type": "disabled"}`.
+   */
+  async_tools?: SessionsAPI.BetaManagedAgentsSessionAsyncToolsParams;
+
+  /**
    * Body param: Enforced spend ceiling stamped onto each session created from this
    * deployment, copied at session-creation time. Omit to leave sessions uncapped.
    * The deployment agent's model must have a public list price, or the request is
@@ -1022,6 +1036,14 @@ export interface DeploymentUpdateParams {
    * preserve. Cannot be cleared.
    */
   agent?: string | SessionsAPI.BetaManagedAgentsAgentParams;
+
+  /**
+   * Body param: Whether the agent in future sessions can keep working and respond to
+   * messages while its tool calls run. With `enabled`, the request gets a 400 if a
+   * model that the agent can use does not support async tools. Omit to preserve;
+   * cannot be null. Applies from the next run.
+   */
+  async_tools?: SessionsAPI.BetaManagedAgentsSessionAsyncToolsParams;
 
   /**
    * Body param: Spend ceiling for future sessions. Full replacement. Omit to

@@ -12,7 +12,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Rules extends APIResource {
@@ -66,7 +66,7 @@ export class Rules extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.create', options, {
         route: '/v1/organizations/federation_rules',
         createdIDAttribute: 'anthropic.organization.federation_rule.id',
       }),
@@ -102,7 +102,7 @@ export class Rules extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.retrieve', options, {
         route: '/v1/organizations/federation_rules/{federation_rule_id}',
         attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
       }),
@@ -157,7 +157,7 @@ export class Rules extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.update', options, {
         route: '/v1/organizations/federation_rules/{federation_rule_id}',
         attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
       }),
@@ -196,7 +196,7 @@ export class Rules extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.list', options, {
         route: '/v1/organizations/federation_rules',
         queryParams: ['include_archived', 'issuer_id', 'limit', 'page'],
       }),
@@ -241,7 +241,7 @@ export class Rules extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.federation.rules.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.archive', options, {
         route: '/v1/organizations/federation_rules/{federation_rule_id}/archive',
         attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
       }),
