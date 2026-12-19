@@ -29,17 +29,24 @@ async function main() {
     stream.controller.abort();
   }, 1500);
 
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      process.stdout.write(event.delta.text);
+  const target = 'unwrap';
+  let tail = '';
+  try {
+    for await (const event of stream) {
+      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+        process.stdout.write(event.delta.text);
 
-      // Most typically, you can cancel the stream by using "break"
-      if (event.delta.text.includes('unwrap')) {
-        console.log('\nCancelling after seeing "unwrap".');
-        clearTimeout(timeout);
-        break;
+        // Most typically, you can cancel the stream by using "break"
+        const text = tail + event.delta.text;
+        if (text.includes(target)) {
+          console.log('\nCancelling after seeing "unwrap".');
+          break;
+        }
+        tail = text.slice(-(target.length - 1));
       }
     }
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
