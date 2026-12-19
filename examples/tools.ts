@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import Anthropic from '@anthropic-ai/sdk';
-import assert from 'node:assert';
 
 const client = new Anthropic(); // gets API Key from environment variable ANTHROPIC_API_KEY
 
@@ -30,12 +29,22 @@ async function main() {
   console.log('Initial response:');
   console.dir(message, { depth: 4 });
 
-  assert(message.stop_reason === 'tool_use');
+  if (message.stop_reason !== 'tool_use') return;
 
-  const tool = message.content.find(
-    (content): content is Anthropic.ToolUseBlock => content.type === 'tool_use',
-  );
-  assert(tool);
+  const toolCalls = message.content.filter((block) => block.type === 'tool_use');
+  if (toolCalls.length === 0) return;
+
+  const toolResults = toolCalls.map((tool): Anthropic.ToolResultBlockParam => {
+    if (tool.name === 'get_weather') {
+      return { type: 'tool_result', tool_use_id: tool.id, content: 'The weather is 73f' };
+    }
+    return {
+      type: 'tool_result',
+      tool_use_id: tool.id,
+      content: `Unknown tool: ${tool.name}`,
+      is_error: true,
+    };
+  });
 
   const result = await client.messages.create({
     model: 'claude-sonnet-5-5',
@@ -43,16 +52,7 @@ async function main() {
     messages: [
       userMessage,
       { role: message.role, content: message.content },
-      {
-        role: 'user',
-        content: [
-          {
-            type: 'tool_result',
-            tool_use_id: tool.id,
-            content: 'The weather is 73f',
-          },
-        ],
-      },
+      { role: 'user', content: toolResults },
     ],
     tools,
   });
