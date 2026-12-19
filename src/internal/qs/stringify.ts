@@ -172,7 +172,9 @@ function inner_stringify(
     const key = obj_keys[j];
     const value =
       // @ts-ignore
-      typeof key === 'object' && typeof key.value !== 'undefined' ? key.value : obj[key as any];
+      key !== null && typeof key === 'object' && typeof key.value !== 'undefined' ?
+        key.value
+      : obj[key as any];
 
     if (skipNulls && value === null) {
       continue;
