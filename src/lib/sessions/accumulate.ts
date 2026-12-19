@@ -56,6 +56,10 @@ export function accumulateManagedAgentsEvent(
         throw new AnthropicError(`event_delta for ${event.event_id} received before its event_start`);
       }
 
+      if (accumulated.id === event.event_id && accumulated.processed_at) {
+        return accumulated;
+      }
+
       const idx = event.delta.index ?? 0;
       const fragment = event.delta.content;
 

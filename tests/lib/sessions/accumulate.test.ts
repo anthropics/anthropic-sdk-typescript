@@ -211,4 +211,16 @@ describe('accumulateManagedAgentsEvent', () => {
     const next = accumulateManagedAgentsEvent(msg, ev);
     expect(next?.content).toEqual([{ type: 'text', text: 'kept' }]);
   });
+
+  test('late event_delta for same id does not mutate completed agent.message', () => {
+    const completed: BetaManagedAgentsAgentMessageEvent = {
+      id: 'evt_1',
+      type: 'agent.message',
+      content: [{ type: 'text', text: 'Authoritative final text' }],
+      processed_at: '2026-10-03T12:00:00Z',
+    };
+    const next = accumulateManagedAgentsEvent(completed, delta('evt_1', ' stale chunk', 0));
+    expect(next).toBe(completed);
+    expect(next?.content).toEqual([{ type: 'text', text: 'Authoritative final text' }]);
+  });
 });
