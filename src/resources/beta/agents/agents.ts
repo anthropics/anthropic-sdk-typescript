@@ -1049,6 +1049,8 @@ export interface BetaManagedAgentsMCPToolsetParams {
  * details and options.
  */
 export type BetaManagedAgentsModel =
+  | 'claude-opus-5-6'
+  | 'claude-sonnet-5-6'
   | 'claude-fable-5-2'
   | 'claude-haiku-5-5'
   | 'claude-sonnet-5-5'
