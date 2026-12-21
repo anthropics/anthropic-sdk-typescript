@@ -1855,6 +1855,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenUnusableErrorDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionUnavailable</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaSchemaEnforcementFailedStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSearchResultBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaServerTimeoutStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaServerToolCaller</a></code>

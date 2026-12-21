@@ -367,6 +367,7 @@ export {
   type BetaResumptionTokenRequiredErrorDetails,
   type BetaResumptionTokenUnusableErrorDetails,
   type BetaResumptionUnavailable,
+  type BetaSchemaEnforcementFailedStopDetails,
   type BetaSearchResultBlockParam,
   type BetaServerTimeoutStopDetails,
   type BetaServerToolCaller,

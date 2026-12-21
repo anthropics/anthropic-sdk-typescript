@@ -7329,6 +7329,13 @@ export interface BetaResumptionUnavailable {
   type: 'unavailable';
 }
 
+/**
+ * The model's output didn't match your schema.
+ */
+export interface BetaSchemaEnforcementFailedStopDetails {
+  type: 'schema_enforcement_failed';
+}
+
 export interface BetaSearchResultBlockParam {
   content: Array<BetaTextBlockParam>;
 
@@ -7470,7 +7477,8 @@ export type BetaStopDetails =
   | BetaToolUseStopDetails
   | BetaStopSequenceStopDetails
   | BetaCompactionStopDetails
-  | BetaModelContextWindowExceededStopDetails;
+  | BetaModelContextWindowExceededStopDetails
+  | BetaSchemaEnforcementFailedStopDetails;
 
 export type BetaStopDetailsResumption = BetaResumptionAvailable | BetaResumptionUnavailable;
 
@@ -11151,6 +11159,7 @@ export declare namespace Messages {
     type BetaResumptionTokenRequiredErrorDetails as BetaResumptionTokenRequiredErrorDetails,
     type BetaResumptionTokenUnusableErrorDetails as BetaResumptionTokenUnusableErrorDetails,
     type BetaResumptionUnavailable as BetaResumptionUnavailable,
+    type BetaSchemaEnforcementFailedStopDetails as BetaSchemaEnforcementFailedStopDetails,
     type BetaSearchResultBlockParam as BetaSearchResultBlockParam,
     type BetaServerTimeoutStopDetails as BetaServerTimeoutStopDetails,
     type BetaServerToolCaller as BetaServerToolCaller,
