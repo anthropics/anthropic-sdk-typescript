@@ -13,6 +13,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">CMEKKeyDisabledErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyNetworkBlockedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyUnreachableErrorDetails</a></code>
+- <code><a href="./src/resources/shared.ts">CMEKNotApprovedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">ContractSpendLimitReachedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">EnforcedSpendLimitReachedErrorDetails</a></code>
 - <code><a href="./src/resources/shared.ts">ErrorDetails</a></code>
@@ -56,6 +57,7 @@ Types:
 - <code><a href="./src/resources/shared.ts">ClaudeCodeVersionTooOldError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyDisabledError</a></code>
 - <code><a href="./src/resources/shared.ts">CMEKKeyNetworkBlockedError</a></code>
+- <code><a href="./src/resources/shared.ts">CMEKNotApprovedError</a></code>
 - <code><a href="./src/resources/shared.ts">InferenceGeoRequiredError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationOnHoldError</a></code>
 - <code><a href="./src/resources/shared.ts">OrganizationTypeNotSupportedError</a></code>
@@ -743,7 +745,6 @@ Types:
 - <code><a href="./src/resources/organization/api-keys.ts">APIKeyType</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">APIKeyUserActor</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">APIKeyWorkspaceScope</a></code>
-- <code><a href="./src/resources/organization/api-keys.ts">DeletedAPIKey</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">OrgAPIKeyLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">WorkspaceAPIKeyLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/organization/api-keys.ts">OrgAPIKeyLimitExceededError</a></code>
@@ -754,7 +755,6 @@ Methods:
 - <code title="get /v1/organizations/api_keys/{api_key_id}">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">retrieve</a>(apiKeyID) -> APIKey</code>
 - <code title="post /v1/organizations/api_keys/{api_key_id}">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">update</a>(apiKeyID, { ...params }) -> APIKey</code>
 - <code title="get /v1/organizations/api_keys">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">list</a>({ ...params }) -> APIKeysPage</code>
-- <code title="delete /v1/organizations/api_keys/{api_key_id}">client.organization.apiKeys.<a href="./src/resources/organization/api-keys.ts">delete</a>(apiKeyID) -> DeletedAPIKey</code>
 
 ## ExternalKeys
 
@@ -1378,6 +1378,24 @@ Methods:
 - <code title="post /v1/organizations/telemetry_destinations/{destination_id}/workspaces/{workspace_id}">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">add</a>(workspaceID, { ...params }) -> TelemetryDestinationWorkspace</code>
 - <code title="delete /v1/organizations/telemetry_destinations/{destination_id}/workspaces/{workspace_id}">client.organization.telemetryDestinations.workspaces.<a href="./src/resources/organization/telemetry-destinations/workspaces.ts">remove</a>(workspaceID, { ...params }) -> DeletedTelemetryDestinationWorkspace</code>
 
+## Academy
+
+### Enrollments
+
+Types:
+
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollment</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentCompletedStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentEnrolledStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentInProgressStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentStatus</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentUserActor</a></code>
+- <code><a href="./src/resources/organization/academy/enrollments.ts">AcademyEnrollmentWithdrawnStatus</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/academy/enrollments">client.organization.academy.enrollments.<a href="./src/resources/organization/academy/enrollments.ts">list</a>({ ...params }) -> AcademyEnrollmentsPageCursor</code>
+
 # Beta
 
 Types:
@@ -1386,7 +1404,6 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaAPIErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaAuthenticationErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaBillingErrorObject</a></code>
-- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCurrency</a></code>
@@ -1422,7 +1439,6 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaOverloadedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaPermissionError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitError</a></code>
-- <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotApprovedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyNotFoundError</a></code>
@@ -3072,14 +3088,12 @@ Types:
 - <code><a href="./src/resources/beta/organization/api-keys.ts">BetaAPIKeyType</a></code>
 - <code><a href="./src/resources/beta/organization/api-keys.ts">BetaAPIKeyUserActor</a></code>
 - <code><a href="./src/resources/beta/organization/api-keys.ts">BetaAPIKeyWorkspaceScope</a></code>
-- <code><a href="./src/resources/beta/organization/api-keys.ts">BetaDeletedAPIKey</a></code>
 
 Methods:
 
 - <code title="get /v1/organizations/api_keys/{api_key_id}">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">retrieve</a>(apiKeyID) -> BetaAPIKey</code>
 - <code title="post /v1/organizations/api_keys/{api_key_id}">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">update</a>(apiKeyID, { ...params }) -> BetaAPIKey</code>
 - <code title="get /v1/organizations/api_keys">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">list</a>({ ...params }) -> BetaAPIKeysPage</code>
-- <code title="delete /v1/organizations/api_keys/{api_key_id}">client.beta.organization.apiKeys.<a href="./src/resources/beta/organization/api-keys.ts">delete</a>(apiKeyID) -> BetaDeletedAPIKey</code>
 
 ### ExternalKeys
 
@@ -3872,6 +3886,24 @@ Methods:
 - <code title="get /v1/organizations/plugin_marketplaces">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">list</a>({ ...params }) -> BetaPluginMarketplacesPageCursor</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_archive">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateArchive</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
 - <code title="post /v1/organizations/plugin_marketplaces/validate_repository">client.beta.organization.pluginMarketplaces.<a href="./src/resources/beta/organization/plugin-marketplaces.ts">validateRepository</a>({ ...params }) -> BetaPluginMarketplaceValidationReport</code>
+
+### Academy
+
+#### Enrollments
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollment</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentCompletedStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentEnrolledStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentInProgressStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentStatus</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentUserActor</a></code>
+- <code><a href="./src/resources/beta/organization/academy/enrollments.ts">BetaAcademyEnrollmentWithdrawnStatus</a></code>
+
+Methods:
+
+- <code title="get /v1/organizations/academy/enrollments">client.beta.organization.academy.enrollments.<a href="./src/resources/beta/organization/academy/enrollments.ts">list</a>({ ...params }) -> BetaAcademyEnrollmentsPageCursor</code>
 
 ### Connectors
 

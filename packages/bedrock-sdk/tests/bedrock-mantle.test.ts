@@ -42,7 +42,7 @@ const getRequestUrl = (): string => {
 
 const getRequestHeaders = (call = 0): Headers => {
   const requestInit = mockFetch.mock.calls[call]![1] as RequestInit;
-  return new Headers(requestInit.headers as HeadersInit);
+  return new Headers(requestInit.headers);
 };
 
 const getRequestBody = (): unknown => {
@@ -171,7 +171,7 @@ describe('AnthropicBedrockMantle', () => {
       await makeRequest(client);
 
       const requestInit = mockFetch.mock.calls[0]![1] as RequestInit;
-      const headers = new Headers(requestInit.headers as HeadersInit);
+      const headers = new Headers(requestInit.headers);
       expect(headers.get('authorization')).toBe('Bearer test-bearer-token');
       expect(headers.get('x-api-key')).toBeNull();
     });
@@ -187,7 +187,7 @@ describe('AnthropicBedrockMantle', () => {
       await makeRequest(client);
 
       const requestInit = mockFetch.mock.calls[0]![1] as RequestInit;
-      const headers = new Headers(requestInit.headers as HeadersInit);
+      const headers = new Headers(requestInit.headers);
       expect(headers.get('authorization')).toBe('Bearer env-bearer-token');
       expect(headers.get('x-api-key')).toBeNull();
     });
@@ -218,7 +218,7 @@ describe('AnthropicBedrockMantle', () => {
       await makeRequest(client.withOptions({ apiKey: null }));
 
       const [, requestInit] = mockFetch.mock.calls[0]!;
-      const headers = new Headers(requestInit.headers as HeadersInit);
+      const headers = new Headers(requestInit.headers);
       expect(headers.get('authorization')).toBe('AWS4-HMAC-SHA256 Credential=mock');
     });
 

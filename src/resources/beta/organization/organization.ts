@@ -12,7 +12,6 @@ import {
   BetaAPIKeyUserActor,
   BetaAPIKeyWorkspaceScope,
   BetaAPIKeysPage,
-  BetaDeletedAPIKey,
 } from './api-keys';
 import * as ComplianceSettingsAPI from './compliance-settings';
 import {
@@ -219,6 +218,8 @@ import {
   WebhookUpdateParams,
   Webhooks,
 } from './webhooks';
+import * as AcademyAPI from './academy/academy';
+import { Academy } from './academy/academy';
 import * as AnalyticsAPI from './analytics/analytics';
 import {
   Analytics,
@@ -709,6 +710,7 @@ export class Organization extends APIResource {
   pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
     this._client,
   );
+  academy: AcademyAPI.Academy = new AcademyAPI.Academy(this._client);
   connectors: ConnectorsAPI.Connectors = new ConnectorsAPI.Connectors(this._client);
   connectorRequests: ConnectorRequestsAPI.ConnectorRequests = new ConnectorRequestsAPI.ConnectorRequests(
     this._client,
@@ -907,6 +909,7 @@ Organization.BetaRBACGroupNotFoundError = BetaRBACGroupNotFoundError;
 Organization.RBACRoles = RBACRoles;
 Organization.Plugins = Plugins;
 Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.Academy = Academy;
 Organization.Connectors = Connectors;
 Organization.BetaConnectorPreviouslyRemovedError = BetaConnectorPreviouslyRemovedError;
 Organization.BetaConnectorRequiresSetupError = BetaConnectorRequiresSetupError;
@@ -972,7 +975,6 @@ export declare namespace Organization {
     type BetaAPIKeyType as BetaAPIKeyType,
     type BetaAPIKeyUserActor as BetaAPIKeyUserActor,
     type BetaAPIKeyWorkspaceScope as BetaAPIKeyWorkspaceScope,
-    type BetaDeletedAPIKey as BetaDeletedAPIKey,
     type BetaAPIKeysPage as BetaAPIKeysPage,
     type APIKeyUpdateParams as APIKeyUpdateParams,
     type APIKeyListParams as APIKeyListParams,
@@ -1370,6 +1372,8 @@ export declare namespace Organization {
     type PluginMarketplaceValidateArchiveParams as PluginMarketplaceValidateArchiveParams,
     type PluginMarketplaceValidateRepositoryParams as PluginMarketplaceValidateRepositoryParams,
   };
+
+  export { Academy as Academy };
 
   export {
     Connectors as Connectors,

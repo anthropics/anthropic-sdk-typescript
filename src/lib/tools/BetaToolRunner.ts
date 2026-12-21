@@ -1383,6 +1383,7 @@ function determineNextStepFromStopReason(stopReason: BetaStopReason | null): Nex
     case 'max_tokens':
     case 'model_context_window_exceeded':
     case 'refusal':
+    case 'schema_enforcement_failed':
       return 'stop';
     default:
       // The union is forward-compatible, so a stop reason this SDK doesn't know yet ends the

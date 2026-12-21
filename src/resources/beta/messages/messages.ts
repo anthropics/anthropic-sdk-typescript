@@ -79,6 +79,7 @@ export class Messages extends APIResource {
    * @throws {ClaudeCodeVersionTooOldError}
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {CompactionBlockAmbiguousError}
    * @throws {CompactionBlockMisplacedError}
    * @throws {CompactionContentMismatchError}
@@ -5579,10 +5580,8 @@ export interface BetaFallbackRefusalTrigger {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
@@ -6173,22 +6172,25 @@ export interface BetaMessage {
   stop_details: BetaRefusalStopDetails | null;
 
   /**
-   * The reason that we stopped.
+   * The reason the response stopped.
    *
-   * This may be one the following values:
+   * Possible values:
    *
-   * - `"end_turn"`: the model reached a natural stopping point
-   * - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
-   * - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
-   * - `"tool_use"`: the model invoked one or more tools
-   * - `"pause_turn"`: we paused a long-running turn. You may provide the response
-   *   back as-is in a subsequent request to let the model continue.
-   * - `"refusal"`: when streaming classifiers intervene to handle potential policy
-   *   violations
-   * - `"model_context_window_exceeded"`: we exceeded the model's context window
+   * - `"end_turn"`: The model reached a natural stopping point.
+   * - `"max_tokens"`: The response reached your `max_tokens` limit or the model's
+   *   maximum.
+   * - `"stop_sequence"`: The model generated one of your `stop_sequences`.
+   * - `"tool_use"`: The model called one or more tools.
+   * - `"pause_turn"`: The API paused a long-running turn. To continue, send the
+   *   response back as-is in another request.
+   * - `"refusal"`: Streaming classifiers intervened to handle a possible policy
+   *   violation.
+   * - `"model_context_window_exceeded"`: The model reached its context window limit.
+   * - `"schema_enforcement_failed"`: The model's output didn't match the schema of
+   *   your output format or strict tool. Discard the response, and don't run its
+   *   tool calls.
    *
-   * In non-streaming mode this value is always non-null. In streaming mode, it is
-   * null in the `message_start` event and non-null otherwise.
+   * This value is null only in the `message_start` event of a streaming response.
    */
   stop_reason: BetaStopReason | null;
 
@@ -6628,10 +6630,8 @@ export interface BetaRefusalStopDetails {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
@@ -7119,7 +7119,8 @@ export type BetaStopReason =
   | 'pause_turn'
   | 'compaction'
   | 'refusal'
-  | 'model_context_window_exceeded';
+  | 'model_context_window_exceeded'
+  | 'schema_enforcement_failed';
 
 /**
  * Compact the whole conversation and return a signed `compaction` block, alone,
@@ -7428,7 +7429,7 @@ export interface BetaThinkingConfigAdaptive {
    * depends on the model; see
    * [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
    */
-  display?: 'summarized' | 'omitted' | 'updates' | null;
+  display?: 'summarized' | 'omitted' | 'updates' | 'titles' | null;
 }
 
 export interface BetaThinkingConfigBetweenTools {
@@ -7469,7 +7470,7 @@ export interface BetaThinkingConfigEnabled {
    * depends on the model; see
    * [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
    */
-  display?: 'summarized' | 'omitted' | 'updates' | null;
+  display?: 'summarized' | 'omitted' | 'updates' | 'titles' | null;
 }
 
 /**

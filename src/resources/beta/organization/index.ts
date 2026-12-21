@@ -7,11 +7,11 @@ export {
   type BetaAPIKeyType,
   type BetaAPIKeyUserActor,
   type BetaAPIKeyWorkspaceScope,
-  type BetaDeletedAPIKey,
   type APIKeyUpdateParams,
   type APIKeyListParams,
   type BetaAPIKeysPage,
 } from './api-keys';
+export { Academy } from './academy/index';
 export {
   Analytics,
   type BetaAnalyticsActor,

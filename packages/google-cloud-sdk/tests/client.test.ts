@@ -35,6 +35,9 @@ const getRequestHeaders = (): Headers => {
   return options.headers as Headers;
 };
 
+const spyOnProjectID = (googleAuth = GoogleAuth.prototype): MockInstance<() => Promise<string>> =>
+  vi.spyOn(googleAuth, 'getProjectId');
+
 const requestedURLs = (): string[] => mockFetch.mock.calls.map(([url]) => url);
 
 describe('AnthropicGoogleCloud', () => {
@@ -478,7 +481,7 @@ describe('AnthropicGoogleCloud', () => {
     test('prefers a caller-supplied googleAuth for project resolution even when bearerTokenProvider is set', async () => {
       getProjectIdSpy.mockResolvedValue('ambient-project');
       const googleAuth = new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
-      vi.spyOn(googleAuth, 'getProjectId').mockResolvedValue('caller-project');
+      spyOnProjectID(googleAuth).mockResolvedValue('caller-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -498,7 +501,7 @@ describe('AnthropicGoogleCloud', () => {
 
   describe('buildRequest gating', () => {
     test('the unresolved-state baseURL is an unroutable placeholder, never the default API host', () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockReturnValue(new Promise(() => {}));
+      spyOnProjectID().mockReturnValue(new Promise(() => {}));
 
       const client = new AnthropicGoogleCloud({ location: 'us-central1', workspaceId: 'wrkspc_test' });
 
@@ -507,9 +510,7 @@ describe('AnthropicGoogleCloud', () => {
 
     test('a direct buildRequest() call waits for resolution and targets the derived gateway URL', async () => {
       let resolveProject!: (project: string) => void;
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockReturnValue(
-        new Promise<string>((r) => (resolveProject = r)),
-      );
+      spyOnProjectID().mockReturnValue(new Promise<string>((r) => (resolveProject = r)));
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -536,7 +537,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('buildRequest() rejects when resolution failed — no default-host request can carry the bearer', async () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockRejectedValue(new Error('no project'));
+      spyOnProjectID().mockRejectedValue(new Error('no project'));
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -609,7 +610,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('a clone created mid-resolution resolves the project itself', async () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockResolvedValue('adc-project');
+      spyOnProjectID().mockResolvedValue('adc-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -627,7 +628,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('a clone created post-resolution inherits the derived URL without re-resolving', async () => {
-      const getProjectIdSpy = vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockResolvedValue('adc-project');
+      const getProjectIdSpy = spyOnProjectID().mockResolvedValue('adc-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -685,7 +686,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('a clone created mid-resolution derives with its overridden workspaceId', async () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockResolvedValue('adc-project');
+      spyOnProjectID().mockResolvedValue('adc-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',

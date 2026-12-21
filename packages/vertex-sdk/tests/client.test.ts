@@ -520,6 +520,22 @@ describe('AnthropicVertex', () => {
     );
   });
 
+  test('a raw request to an endpoint that Vertex lacks is sent', async () => {
+    const fetch = vi.fn().mockImplementation(async () => Response.json({}));
+    const client = new AnthropicVertex({
+      region: 'us-east5',
+      projectId: 'test-project',
+      baseURL: 'http://localhost:4010',
+      fetch,
+    });
+
+    await client.post('/v1/messages/future', { body: { model: 'claude-a' } });
+
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('http://localhost:4010/v1/messages/future');
+    expect(JSON.parse(init.body).model).toBe('claude-a');
+  });
+
   describe('ambient first-party credentials never reach Vertex', () => {
     const mockFetch = vi.fn().mockImplementation(() =>
       Promise.resolve({

@@ -1056,19 +1056,6 @@ import {
 import { BadRequestError, ConflictError, PermissionDeniedError } from '../../core/error';
 
 /**
- * Anthropic has not approved customer-managed encryption keys for the
- * organization, project or user profile this request applies to, or has paused or
- * withdrawn its approval. If you did not expect this, contact Anthropic.
- */
-export class BetaCMEKNotApprovedError extends BadRequestError {
-  declare readonly errorCode: 'cmek_not_approved';
-  declare readonly details: BetaCMEKNotApprovedErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaCMEKNotApprovedError';
-}
-
-/**
  * The request is not supported for an organization that may use customer-managed
  * encryption keys.
  */
@@ -1330,6 +1317,7 @@ export type AnthropicBeta =
   | 'google-managed-data-controls-2026-09-01'
   | 'mcp-client-2026-11-21'
   | 'platform-efs-attestation-2026-11-05'
+  | 'thinking-display-titles-2026-12-01'
   | 'user-profiles-billing-2026-10-01';
 
 export interface BetaAPIErrorObject {
@@ -1369,15 +1357,6 @@ export interface BetaBillingErrorObject {
    * The broad category of the error.
    */
   type: 'billing_error';
-}
-
-/**
- * Anthropic has not approved customer-managed encryption keys for the
- * organization, project or user profile this request applies to, or has paused or
- * withdrawn its approval. If you did not expect this, contact Anthropic.
- */
-export interface BetaCMEKNotApprovedErrorDetails {
-  error_code: 'cmek_not_approved';
 }
 
 /**
@@ -1668,7 +1647,6 @@ export type BetaPermissionError = BetaPermissionErrorObject;
  */
 export type BetaRateLimitError = BetaRateLimitErrorObject;
 
-Beta.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
 Beta.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
 Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
@@ -1718,7 +1696,6 @@ Beta.BetaAuthorizationCheckUnavailableError = BetaAuthorizationCheckUnavailableE
 
 export declare namespace Beta {
   export {
-    BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
     BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
     BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
@@ -1738,7 +1715,6 @@ export declare namespace Beta {
     type BetaAPIErrorObject as BetaAPIErrorObject,
     type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
     type BetaBillingErrorObject as BetaBillingErrorObject,
-    type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
     type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
     type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
     type BetaCurrency as BetaCurrency,
