@@ -685,7 +685,18 @@ export type ErrorDetails =
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
   | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails
-  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails;
+  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails
+  | BetaAPI.BetaCredentialAuthRequiredErrorDetails
+  | BetaAPI.BetaCredentialHostNotAllowedErrorDetails
+  | BetaAPI.BetaCredentialHostRestrictedErrorDetails
+  | BetaAPI.BetaCredentialLimitExceededErrorDetails
+  | BetaAPI.BetaCredentialAlreadyExistsErrorDetails
+  | BetaAPI.BetaCredentialHostInUseErrorDetails
+  | BetaAPI.BetaCredentialReadOnlyErrorDetails
+  | ClaudeTagAPI.BetaClaudeTagCredentialsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaDomainLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaDomainAlreadyExistsErrorDetails
+  | ClaudeTagAPI.BetaDomainReadOnlyErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject

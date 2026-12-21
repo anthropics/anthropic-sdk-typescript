@@ -1080,6 +1080,63 @@ export class BetaCMEKOperationUnsupportedError extends BadRequestError {
 }
 
 /**
+ * The update lets the credential match a request that it did not match before, or
+ * changes a setting in `auth`, and leaves the secret out.
+ */
+export class BetaCredentialAuthRequiredError extends BadRequestError {
+  declare readonly errorCode: 'credential_auth_required';
+  declare readonly details: BetaCredentialAuthRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialAuthRequiredError';
+}
+
+/**
+ * The request includes a host that no credential may reach.
+ */
+export class BetaCredentialHostNotAllowedError extends BadRequestError {
+  declare readonly errorCode: 'credential_host_not_allowed';
+  declare readonly details: BetaCredentialHostNotAllowedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialHostNotAllowedError';
+}
+
+/**
+ * The organization has a network rule that blocks requests to a host in the
+ * request or requires approval for them.
+ */
+export class BetaCredentialHostRestrictedError extends BadRequestError {
+  declare readonly errorCode: 'credential_host_restricted';
+  declare readonly details: BetaCredentialHostRestrictedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialHostRestrictedError';
+}
+
+/**
+ * The Bundle holds as many credentials as it can. Only a create returns this.
+ */
+export class BetaCredentialLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'credential_limit_exceeded';
+  declare readonly details: BetaCredentialLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialLimitExceededError';
+}
+
+/**
+ * The credential is read-only: it is changed in claude.ai.
+ */
+export class BetaCredentialReadOnlyError extends BadRequestError {
+  declare readonly errorCode: 'credential_read_only';
+  declare readonly details: BetaCredentialReadOnlyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialReadOnlyError';
+}
+
+/**
  * The organization has no active External Key with this ID. The message names the
  * field.
  */
@@ -1210,6 +1267,30 @@ export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaRemoteSessionsNotEnabledError';
+}
+
+/**
+ * Another credential of the Bundle has the same `allowed_hosts` and
+ * `path_prefixes`.
+ */
+export class BetaCredentialAlreadyExistsError extends ConflictError {
+  declare readonly errorCode: 'credential_already_exists';
+  declare readonly details: BetaCredentialAlreadyExistsErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialAlreadyExistsError';
+}
+
+/**
+ * `allowed_hosts` covers a host that a read-only credential of the Bundle also
+ * covers.
+ */
+export class BetaCredentialHostInUseError extends ConflictError {
+  declare readonly errorCode: 'credential_host_in_use';
+  declare readonly details: BetaCredentialHostInUseErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialHostInUseError';
 }
 
 /**
@@ -1373,6 +1454,69 @@ export interface BetaCMEKNotRuledOutErrorDetails {
  */
 export interface BetaCMEKOperationUnsupportedErrorDetails {
   error_code: 'cmek_operation_unsupported';
+}
+
+/**
+ * Another credential of the Bundle has the same `allowed_hosts` and
+ * `path_prefixes`.
+ */
+export interface BetaCredentialAlreadyExistsErrorDetails {
+  /**
+   * That credential's identifier, starting with `apc_`.
+   */
+  credential_id: string;
+
+  error_code: 'credential_already_exists';
+}
+
+/**
+ * The update lets the credential match a request that it did not match before, or
+ * changes a setting in `auth`, and leaves the secret out.
+ */
+export interface BetaCredentialAuthRequiredErrorDetails {
+  error_code: 'credential_auth_required';
+}
+
+/**
+ * `allowed_hosts` covers a host that a read-only credential of the Bundle also
+ * covers.
+ */
+export interface BetaCredentialHostInUseErrorDetails {
+  /**
+   * That credential's identifier, starting with `apc_`.
+   */
+  credential_id: string;
+
+  error_code: 'credential_host_in_use';
+}
+
+/**
+ * The request includes a host that no credential may reach.
+ */
+export interface BetaCredentialHostNotAllowedErrorDetails {
+  error_code: 'credential_host_not_allowed';
+}
+
+/**
+ * The organization has a network rule that blocks requests to a host in the
+ * request or requires approval for them.
+ */
+export interface BetaCredentialHostRestrictedErrorDetails {
+  error_code: 'credential_host_restricted';
+}
+
+/**
+ * The Bundle holds as many credentials as it can. Only a create returns this.
+ */
+export interface BetaCredentialLimitExceededErrorDetails {
+  error_code: 'credential_limit_exceeded';
+}
+
+/**
+ * The credential is read-only: it is changed in claude.ai.
+ */
+export interface BetaCredentialReadOnlyErrorDetails {
+  error_code: 'credential_read_only';
 }
 
 export type BetaCurrency = 'USD';
@@ -1649,6 +1793,11 @@ export type BetaRateLimitError = BetaRateLimitErrorObject;
 
 Beta.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
 Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
+Beta.BetaCredentialAuthRequiredError = BetaCredentialAuthRequiredError;
+Beta.BetaCredentialHostNotAllowedError = BetaCredentialHostNotAllowedError;
+Beta.BetaCredentialHostRestrictedError = BetaCredentialHostRestrictedError;
+Beta.BetaCredentialLimitExceededError = BetaCredentialLimitExceededError;
+Beta.BetaCredentialReadOnlyError = BetaCredentialReadOnlyError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -1660,6 +1809,8 @@ Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
+Beta.BetaCredentialAlreadyExistsError = BetaCredentialAlreadyExistsError;
+Beta.BetaCredentialHostInUseError = BetaCredentialHostInUseError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
 Beta.Models = Models;
@@ -1698,6 +1849,11 @@ export declare namespace Beta {
   export {
     BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
     BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
+    BetaCredentialAuthRequiredError as BetaCredentialAuthRequiredError,
+    BetaCredentialHostNotAllowedError as BetaCredentialHostNotAllowedError,
+    BetaCredentialHostRestrictedError as BetaCredentialHostRestrictedError,
+    BetaCredentialLimitExceededError as BetaCredentialLimitExceededError,
+    BetaCredentialReadOnlyError as BetaCredentialReadOnlyError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -1709,6 +1865,8 @@ export declare namespace Beta {
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
+    BetaCredentialAlreadyExistsError as BetaCredentialAlreadyExistsError,
+    BetaCredentialHostInUseError as BetaCredentialHostInUseError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -1717,6 +1875,13 @@ export declare namespace Beta {
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
     type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
+    type BetaCredentialAlreadyExistsErrorDetails as BetaCredentialAlreadyExistsErrorDetails,
+    type BetaCredentialAuthRequiredErrorDetails as BetaCredentialAuthRequiredErrorDetails,
+    type BetaCredentialHostInUseErrorDetails as BetaCredentialHostInUseErrorDetails,
+    type BetaCredentialHostNotAllowedErrorDetails as BetaCredentialHostNotAllowedErrorDetails,
+    type BetaCredentialHostRestrictedErrorDetails as BetaCredentialHostRestrictedErrorDetails,
+    type BetaCredentialLimitExceededErrorDetails as BetaCredentialLimitExceededErrorDetails,
+    type BetaCredentialReadOnlyErrorDetails as BetaCredentialReadOnlyErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,

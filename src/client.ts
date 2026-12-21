@@ -145,6 +145,20 @@ import {
   BetaCMEKNotRuledOutErrorDetails,
   BetaCMEKOperationUnsupportedError,
   BetaCMEKOperationUnsupportedErrorDetails,
+  BetaCredentialAlreadyExistsError,
+  BetaCredentialAlreadyExistsErrorDetails,
+  BetaCredentialAuthRequiredError,
+  BetaCredentialAuthRequiredErrorDetails,
+  BetaCredentialHostInUseError,
+  BetaCredentialHostInUseErrorDetails,
+  BetaCredentialHostNotAllowedError,
+  BetaCredentialHostNotAllowedErrorDetails,
+  BetaCredentialHostRestrictedError,
+  BetaCredentialHostRestrictedErrorDetails,
+  BetaCredentialLimitExceededError,
+  BetaCredentialLimitExceededErrorDetails,
+  BetaCredentialReadOnlyError,
+  BetaCredentialReadOnlyErrorDetails,
   BetaCurrency,
   BetaError,
   BetaErrorObject,
@@ -2457,6 +2471,11 @@ Anthropic.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
 Anthropic.Beta = Beta;
 Anthropic.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
 Anthropic.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
+Anthropic.BetaCredentialAuthRequiredError = BetaCredentialAuthRequiredError;
+Anthropic.BetaCredentialHostNotAllowedError = BetaCredentialHostNotAllowedError;
+Anthropic.BetaCredentialHostRestrictedError = BetaCredentialHostRestrictedError;
+Anthropic.BetaCredentialLimitExceededError = BetaCredentialLimitExceededError;
+Anthropic.BetaCredentialReadOnlyError = BetaCredentialReadOnlyError;
 Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -2468,6 +2487,8 @@ Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
+Anthropic.BetaCredentialAlreadyExistsError = BetaCredentialAlreadyExistsError;
+Anthropic.BetaCredentialHostInUseError = BetaCredentialHostInUseError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
   BetaGCPProjectControlledByAnotherOrganizationError;
 Anthropic.BetaStorageInUseError = BetaStorageInUseError;
@@ -3118,6 +3139,11 @@ export declare namespace Anthropic {
     Beta as Beta,
     BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
     BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
+    BetaCredentialAuthRequiredError as BetaCredentialAuthRequiredError,
+    BetaCredentialHostNotAllowedError as BetaCredentialHostNotAllowedError,
+    BetaCredentialHostRestrictedError as BetaCredentialHostRestrictedError,
+    BetaCredentialLimitExceededError as BetaCredentialLimitExceededError,
+    BetaCredentialReadOnlyError as BetaCredentialReadOnlyError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -3129,6 +3155,8 @@ export declare namespace Anthropic {
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
+    BetaCredentialAlreadyExistsError as BetaCredentialAlreadyExistsError,
+    BetaCredentialHostInUseError as BetaCredentialHostInUseError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -3137,6 +3165,13 @@ export declare namespace Anthropic {
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
     type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
+    type BetaCredentialAlreadyExistsErrorDetails as BetaCredentialAlreadyExistsErrorDetails,
+    type BetaCredentialAuthRequiredErrorDetails as BetaCredentialAuthRequiredErrorDetails,
+    type BetaCredentialHostInUseErrorDetails as BetaCredentialHostInUseErrorDetails,
+    type BetaCredentialHostNotAllowedErrorDetails as BetaCredentialHostNotAllowedErrorDetails,
+    type BetaCredentialHostRestrictedErrorDetails as BetaCredentialHostRestrictedErrorDetails,
+    type BetaCredentialLimitExceededErrorDetails as BetaCredentialLimitExceededErrorDetails,
+    type BetaCredentialReadOnlyErrorDetails as BetaCredentialReadOnlyErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,

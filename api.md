@@ -1406,6 +1406,13 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaBillingErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialAlreadyExistsErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialAuthRequiredErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialHostInUseErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialHostNotAllowedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialHostRestrictedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialLimitExceededErrorDetails</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialReadOnlyErrorDetails</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCurrency</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorObject</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaErrorResponse</a></code>
@@ -1441,6 +1448,11 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaRateLimitError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKNotRuledOutError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaCMEKOperationUnsupportedError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialAuthRequiredError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialHostNotAllowedError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialHostRestrictedError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialLimitExceededError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialReadOnlyError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyNotFoundError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaExternalKeyProviderMismatchError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectNotVerifiedError</a></code>
@@ -1452,6 +1464,8 @@ Types:
 - <code><a href="./src/resources/beta/beta.ts">BetaIPNotInAllowedRangeError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaOrganizationMCPServersDisabledError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaRemoteSessionsNotEnabledError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialAlreadyExistsError</a></code>
+- <code><a href="./src/resources/beta/beta.ts">BetaCredentialHostInUseError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaGCPProjectControlledByAnotherOrganizationError</a></code>
 - <code><a href="./src/resources/beta/beta.ts">BetaStorageInUseError</a></code>
 
@@ -4187,6 +4201,7 @@ Types:
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleAttachmentNotSupportedErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleOnCallErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagCredentialsNotEnabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagDefaultSettingSource</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagGuestPolicy</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagGuestPolicyAllow</a></code>
@@ -4211,6 +4226,9 @@ Types:
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagSlackWorkspaceSettingSource</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagWritesNotEnabledErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaComplianceConfigurationRestrictedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaDomainAlreadyExistsErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaDomainLimitExceededErrorDetails</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaDomainReadOnlyErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginLimitExceededErrorDetails</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginNotAvailableErrorDetails</a></code>
@@ -4225,6 +4243,8 @@ Types:
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleAttachmentNotSupportedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleLimitExceededError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaBundleOnCallError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaDomainLimitExceededError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaDomainReadOnlyError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginLimitExceededError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaPluginNotAvailableError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryLimitExceededError</a></code>
@@ -4234,10 +4254,12 @@ Types:
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaRepositoryWritableError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsRefusedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaAPIKeyScopeMissingError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagCredentialsNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaClaudeTagWritesNotEnabledError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaComplianceConfigurationRestrictedError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaOrganizationLevelScopedAPIKeyRequiredError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpEnvironmentNotFoundError</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaDomainAlreadyExistsError</a></code>
 - <code><a href="./src/resources/beta/organization/claude-tag/claude-tag.ts">BetaSlackChannelSetUpSettingsConflictError</a></code>
 
 #### SlackChannels
@@ -4301,6 +4323,65 @@ Methods:
 
 - <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/repositories">client.beta.organization.claudeTag.bundles.repositories.<a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">retrieve</a>(bundleID, { ...params }) -> BetaClaudeTagBundleRepositories</code>
 - <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/repositories">client.beta.organization.claudeTag.bundles.repositories.<a href="./src/resources/beta/organization/claude-tag/bundles/repositories.ts">update</a>(bundleID, { ...params }) -> BetaClaudeTagBundleRepositories</code>
+
+##### Credentials
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredential</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialAnthropicOIDCAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialAuthParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialAuthUpdate</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialAWSSigV4Auth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialBasicAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialBasicAuthParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialBearerAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialBearerAuthParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialBodyParamAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialGCPIAPAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthUpdate</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialHeader</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialHeaderParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialMCPOAuthAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialOAuth2AuthorizationCodeAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialOAuth2ClientCredentialsAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialOAuth2JWTBearerAuth</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthUpdate</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">BetaClaudeTagDeletedBundleCredential</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/credentials">client.beta.organization.claudeTag.bundles.credentials.<a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">create</a>(bundleID, { ...params }) -> BetaClaudeTagBundleCredential</code>
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/credentials/{credential_id}">client.beta.organization.claudeTag.bundles.credentials.<a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">retrieve</a>(credentialID, { ...params }) -> BetaClaudeTagBundleCredential</code>
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/credentials/{credential_id}">client.beta.organization.claudeTag.bundles.credentials.<a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">update</a>(credentialID, { ...params }) -> BetaClaudeTagBundleCredential</code>
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/credentials">client.beta.organization.claudeTag.bundles.credentials.<a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">list</a>(bundleID, { ...params }) -> BetaClaudeTagBundleCredentialsPageCursor</code>
+- <code title="delete /v1/organizations/claude_tag/bundles/{bundle_id}/credentials/{credential_id}">client.beta.organization.claudeTag.bundles.credentials.<a href="./src/resources/beta/organization/claude-tag/bundles/credentials.ts">delete</a>(credentialID, { ...params }) -> BetaClaudeTagDeletedBundleCredential</code>
+
+##### Domains
+
+Types:
+
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomain</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainAction</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainAllow</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainBlock</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainMatch</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainMatchParam</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainMatchUpdate</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagBundleDomainMethod</a></code>
+- <code><a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">BetaClaudeTagDeletedBundleDomain</a></code>
+
+Methods:
+
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/domains">client.beta.organization.claudeTag.bundles.domains.<a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">create</a>(bundleID, { ...params }) -> BetaClaudeTagBundleDomain</code>
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/domains/{domain_id}">client.beta.organization.claudeTag.bundles.domains.<a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">retrieve</a>(domainID, { ...params }) -> BetaClaudeTagBundleDomain</code>
+- <code title="post /v1/organizations/claude_tag/bundles/{bundle_id}/domains/{domain_id}">client.beta.organization.claudeTag.bundles.domains.<a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">update</a>(domainID, { ...params }) -> BetaClaudeTagBundleDomain</code>
+- <code title="get /v1/organizations/claude_tag/bundles/{bundle_id}/domains">client.beta.organization.claudeTag.bundles.domains.<a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">list</a>(bundleID, { ...params }) -> BetaClaudeTagBundleDomainsPageCursor</code>
+- <code title="delete /v1/organizations/claude_tag/bundles/{bundle_id}/domains/{domain_id}">client.beta.organization.claudeTag.bundles.domains.<a href="./src/resources/beta/organization/claude-tag/bundles/domains.ts">delete</a>(domainID, { ...params }) -> BetaClaudeTagDeletedBundleDomain</code>
 
 ##### Targets
 

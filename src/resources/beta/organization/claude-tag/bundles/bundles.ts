@@ -1,5 +1,58 @@
 import { APIResource } from '../../../../../core/resource';
 import * as BetaAPI from '../../../beta';
+import * as CredentialsAPI from './credentials';
+import {
+  BetaClaudeTagBundleCredential,
+  BetaClaudeTagBundleCredentialAWSSigV4Auth,
+  BetaClaudeTagBundleCredentialAnthropicOIDCAuth,
+  BetaClaudeTagBundleCredentialAuth,
+  BetaClaudeTagBundleCredentialAuthParam,
+  BetaClaudeTagBundleCredentialAuthUpdate,
+  BetaClaudeTagBundleCredentialBasicAuth,
+  BetaClaudeTagBundleCredentialBasicAuthParam,
+  BetaClaudeTagBundleCredentialBearerAuth,
+  BetaClaudeTagBundleCredentialBearerAuthParam,
+  BetaClaudeTagBundleCredentialBodyParamAuth,
+  BetaClaudeTagBundleCredentialGCPIAPAuth,
+  BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuth,
+  BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthParam,
+  BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthUpdate,
+  BetaClaudeTagBundleCredentialHeader,
+  BetaClaudeTagBundleCredentialHeaderParam,
+  BetaClaudeTagBundleCredentialMCPOAuthAuth,
+  BetaClaudeTagBundleCredentialOAuth2AuthorizationCodeAuth,
+  BetaClaudeTagBundleCredentialOAuth2ClientCredentialsAuth,
+  BetaClaudeTagBundleCredentialOAuth2JWTBearerAuth,
+  BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthParam,
+  BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthUpdate,
+  BetaClaudeTagBundleCredentialsPageCursor,
+  BetaClaudeTagDeletedBundleCredential,
+  CredentialCreateParams,
+  CredentialDeleteParams,
+  CredentialListParams,
+  CredentialRetrieveParams,
+  CredentialUpdateParams,
+  Credentials,
+} from './credentials';
+import * as DomainsAPI from './domains';
+import {
+  BetaClaudeTagBundleDomain,
+  BetaClaudeTagBundleDomainAction,
+  BetaClaudeTagBundleDomainAllow,
+  BetaClaudeTagBundleDomainBlock,
+  BetaClaudeTagBundleDomainMatch,
+  BetaClaudeTagBundleDomainMatchParam,
+  BetaClaudeTagBundleDomainMatchUpdate,
+  BetaClaudeTagBundleDomainMethod,
+  BetaClaudeTagBundleDomainsPageCursor,
+  BetaClaudeTagDeletedBundleDomain,
+  DomainCreateParams,
+  DomainDeleteParams,
+  DomainListParams,
+  DomainRetrieveParams,
+  DomainUpdateParams,
+  Domains,
+} from './domains';
 import * as PluginsAPI from './plugins';
 import { BetaClaudeTagBundlePlugins, PluginRetrieveParams, PluginUpdateParams, Plugins } from './plugins';
 import * as RepositoriesAPI from './repositories';
@@ -35,6 +88,8 @@ import { path } from '../../../../../internal/utils/path';
 export class Bundles extends APIResource {
   plugins: PluginsAPI.Plugins = new PluginsAPI.Plugins(this._client);
   repositories: RepositoriesAPI.Repositories = new RepositoriesAPI.Repositories(this._client);
+  credentials: CredentialsAPI.Credentials = new CredentialsAPI.Credentials(this._client);
+  domains: DomainsAPI.Domains = new DomainsAPI.Domains(this._client);
   targets: TargetsAPI.Targets = new TargetsAPI.Targets(this._client);
 
   /**
@@ -79,8 +134,9 @@ export class Bundles extends APIResource {
   }
 
   /**
-   * Get one Bundle. What the Bundle grants is not returned. Get Bundle Plugins and
-   * Get Bundle Repositories return its Plugins and repositories.
+   * Get one Bundle. What the Bundle grants is not returned. Get Bundle Plugins, Get
+   * Bundle Repositories, List Bundle Credentials, and List Bundle Domains return its
+   * Plugins, repositories, credentials (without any secret), and domains.
    *
    * @throws {BetaAPIKeyScopeMissingError}
    * @throws {BetaClaudeTagWritesNotEnabledError}
@@ -318,6 +374,8 @@ export interface BundleListParams extends PageCursorParams {
 
 Bundles.Plugins = Plugins;
 Bundles.Repositories = Repositories;
+Bundles.Credentials = Credentials;
+Bundles.Domains = Domains;
 Bundles.Targets = Targets;
 
 export declare namespace Bundles {
@@ -342,6 +400,59 @@ export declare namespace Bundles {
     type BetaClaudeTagBundleRepositories as BetaClaudeTagBundleRepositories,
     type RepositoryRetrieveParams as RepositoryRetrieveParams,
     type RepositoryUpdateParams as RepositoryUpdateParams,
+  };
+
+  export {
+    Credentials as Credentials,
+    type BetaClaudeTagBundleCredential as BetaClaudeTagBundleCredential,
+    type BetaClaudeTagBundleCredentialAnthropicOIDCAuth as BetaClaudeTagBundleCredentialAnthropicOIDCAuth,
+    type BetaClaudeTagBundleCredentialAuth as BetaClaudeTagBundleCredentialAuth,
+    type BetaClaudeTagBundleCredentialAuthParam as BetaClaudeTagBundleCredentialAuthParam,
+    type BetaClaudeTagBundleCredentialAuthUpdate as BetaClaudeTagBundleCredentialAuthUpdate,
+    type BetaClaudeTagBundleCredentialAWSSigV4Auth as BetaClaudeTagBundleCredentialAWSSigV4Auth,
+    type BetaClaudeTagBundleCredentialBasicAuth as BetaClaudeTagBundleCredentialBasicAuth,
+    type BetaClaudeTagBundleCredentialBasicAuthParam as BetaClaudeTagBundleCredentialBasicAuthParam,
+    type BetaClaudeTagBundleCredentialBearerAuth as BetaClaudeTagBundleCredentialBearerAuth,
+    type BetaClaudeTagBundleCredentialBearerAuthParam as BetaClaudeTagBundleCredentialBearerAuthParam,
+    type BetaClaudeTagBundleCredentialBodyParamAuth as BetaClaudeTagBundleCredentialBodyParamAuth,
+    type BetaClaudeTagBundleCredentialGCPIAPAuth as BetaClaudeTagBundleCredentialGCPIAPAuth,
+    type BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuth as BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuth,
+    type BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthParam as BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthParam,
+    type BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthUpdate as BetaClaudeTagBundleCredentialGCPServiceAccountKeyAuthUpdate,
+    type BetaClaudeTagBundleCredentialHeader as BetaClaudeTagBundleCredentialHeader,
+    type BetaClaudeTagBundleCredentialHeaderParam as BetaClaudeTagBundleCredentialHeaderParam,
+    type BetaClaudeTagBundleCredentialMCPOAuthAuth as BetaClaudeTagBundleCredentialMCPOAuthAuth,
+    type BetaClaudeTagBundleCredentialOAuth2AuthorizationCodeAuth as BetaClaudeTagBundleCredentialOAuth2AuthorizationCodeAuth,
+    type BetaClaudeTagBundleCredentialOAuth2ClientCredentialsAuth as BetaClaudeTagBundleCredentialOAuth2ClientCredentialsAuth,
+    type BetaClaudeTagBundleCredentialOAuth2JWTBearerAuth as BetaClaudeTagBundleCredentialOAuth2JWTBearerAuth,
+    type BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthParam as BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthParam,
+    type BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthUpdate as BetaClaudeTagBundleCredentialOAuth2JWTBearerAuthUpdate,
+    type BetaClaudeTagDeletedBundleCredential as BetaClaudeTagDeletedBundleCredential,
+    type BetaClaudeTagBundleCredentialsPageCursor as BetaClaudeTagBundleCredentialsPageCursor,
+    type CredentialCreateParams as CredentialCreateParams,
+    type CredentialRetrieveParams as CredentialRetrieveParams,
+    type CredentialUpdateParams as CredentialUpdateParams,
+    type CredentialListParams as CredentialListParams,
+    type CredentialDeleteParams as CredentialDeleteParams,
+  };
+
+  export {
+    Domains as Domains,
+    type BetaClaudeTagBundleDomain as BetaClaudeTagBundleDomain,
+    type BetaClaudeTagBundleDomainAction as BetaClaudeTagBundleDomainAction,
+    type BetaClaudeTagBundleDomainAllow as BetaClaudeTagBundleDomainAllow,
+    type BetaClaudeTagBundleDomainBlock as BetaClaudeTagBundleDomainBlock,
+    type BetaClaudeTagBundleDomainMatch as BetaClaudeTagBundleDomainMatch,
+    type BetaClaudeTagBundleDomainMatchParam as BetaClaudeTagBundleDomainMatchParam,
+    type BetaClaudeTagBundleDomainMatchUpdate as BetaClaudeTagBundleDomainMatchUpdate,
+    type BetaClaudeTagBundleDomainMethod as BetaClaudeTagBundleDomainMethod,
+    type BetaClaudeTagDeletedBundleDomain as BetaClaudeTagDeletedBundleDomain,
+    type BetaClaudeTagBundleDomainsPageCursor as BetaClaudeTagBundleDomainsPageCursor,
+    type DomainCreateParams as DomainCreateParams,
+    type DomainRetrieveParams as DomainRetrieveParams,
+    type DomainUpdateParams as DomainUpdateParams,
+    type DomainListParams as DomainListParams,
+    type DomainDeleteParams as DomainDeleteParams,
   };
 
   export {
