@@ -404,6 +404,22 @@ describe('AnthropicVertex', () => {
       );
     });
 
+    test.each([
+      { path: '/v1/projects/p/locations/us-east5/models', sent: '/v1/projects/p/locations/us-east5/models' },
+      { path: '/projects/p/locations/us-east5/models', sent: '/v1/projects/p/locations/us-east5/models' },
+      { path: '/v1/new?beta=true', sent: '/v1/new?beta=true' },
+    ])('a raw request to $path goes to $sent', async ({ path, sent }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        fetch: mockFetch as any,
+      });
+
+      await client.get(path);
+
+      expect(mockFetch.mock.calls[0]![0]).toBe(`https://us-east5-aiplatform.googleapis.com${sent}`);
+    });
+
     test.each(
       ['..', ';x', '.;x', '..;x'].flatMap((value) => [
         { name: 'project ID', value, override: { projectId: value } },

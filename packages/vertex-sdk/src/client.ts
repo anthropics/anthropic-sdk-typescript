@@ -300,6 +300,9 @@ export class AnthropicVertex extends BaseAnthropic {
       }
     }
 
+    // A raw request such as `/v1/projects/…` starts with the version that the base URL ends in.
+    url.pathname = url.pathname.replace('/v1/v1/', '/v1/');
+
     const adapted = {
       ...request,
       url: url.toString(),
