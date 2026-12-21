@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.4.0...bedrock-sdk-v1.4.1) (2026-12-21)
+
+### Chores
+
+* **internal:** share the AWS sign-in code between the AWS and Bedrock clients
+
 ## [1.4.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.3.1...bedrock-sdk-v1.4.0) (2026-12-16)
 
 ### Features
