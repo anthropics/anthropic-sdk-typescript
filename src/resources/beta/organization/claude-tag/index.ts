@@ -1,5 +1,6 @@
 export {
   BetaBundleAttachmentNotSupportedError,
+  BetaBundleLimitExceededError,
   BetaBundleOnCallError,
   BetaPluginLimitExceededError,
   BetaPluginNotAvailableError,
@@ -18,6 +19,7 @@ export {
   ClaudeTag,
   type BetaAPIKeyScopeMissingErrorDetails,
   type BetaBundleAttachmentNotSupportedErrorDetails,
+  type BetaBundleLimitExceededErrorDetails,
   type BetaBundleOnCallErrorDetails,
   type BetaClaudeTagDefaultSettingSource,
   type BetaClaudeTagGuestPolicy,
@@ -58,6 +60,7 @@ export {
 export {
   Bundles,
   type BetaClaudeTagBundle,
+  type BundleCreateParams,
   type BundleRetrieveParams,
   type BundleUpdateParams,
   type BundleListParams,

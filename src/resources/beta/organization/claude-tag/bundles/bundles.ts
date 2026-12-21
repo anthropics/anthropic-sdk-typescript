@@ -38,6 +38,47 @@ export class Bundles extends APIResource {
   targets: TargetsAPI.Targets = new TargetsAPI.Targets(this._client);
 
   /**
+   * Create a Bundle. The new Bundle grants nothing and is not attached to anything.
+   * Two Bundles can have the same `display_name`, so sending the request again
+   * creates a second Bundle. After a timeout or a 5xx error, wait briefly, then list
+   * the Bundles before you send the request again. The request returns 400 if the
+   * organization already has 400 or more Bundles.
+   *
+   * @throws {BetaBundleLimitExceededError}
+   * @throws {BetaCMEKNotRuledOutError}
+   * @throws {BetaCMEKOperationUnsupportedError}
+   * @throws {BetaAPIKeyScopeMissingError}
+   * @throws {BetaClaudeTagWritesNotEnabledError}
+   * @throws {BetaComplianceConfigurationRestrictedError}
+   * @throws {BetaOrganizationLevelScopedAPIKeyRequiredError}
+   * @throws {BetaRemoteSessionsNotEnabledError}
+   *
+   * @example
+   * ```ts
+   * const betaClaudeTagBundle =
+   *   await client.beta.organization.claudeTag.bundles.create({
+   *     display_name: 'display_name',
+   *   });
+   * ```
+   */
+  create(params: BundleCreateParams, options?: RequestOptions): APIPromise<BetaClaudeTagBundle> {
+    const { betas, ...body } = params;
+    return this._client.post('/v1/organizations/claude_tag/bundles', {
+      body,
+      ...options,
+      headers: buildHeaders([
+        { 'anthropic-beta': [...(betas ?? []), 'experimental-claude-tag-2026-10-21'].toString() },
+        options?.headers,
+      ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.organization.claude_tag.bundles.create', options, {
+        route: '/v1/organizations/claude_tag/bundles',
+        createdIDAttribute: 'anthropic.organization.claude_tag.bundle.id',
+      }),
+    });
+  }
+
+  /**
    * Get one Bundle. What the Bundle grants is not returned. Get Bundle Plugins and
    * Get Bundle Repositories return its Plugins and repositories.
    *
@@ -75,18 +116,22 @@ export class Bundles extends APIResource {
   }
 
   /**
-   * Change a Bundle's instructions. The update is partial: a field left out is
-   * unchanged, and `instructions` sent as null or as an empty string clears them.
-   * The later of two updates wins. Sessions that start after the change use the new
-   * instructions; sessions already running keep the ones they started with. Some
-   * Bundles are managed in claude.ai, and an update of one returns 400.
+   * Change a Bundle's name, description, or instructions. The update is partial: a
+   * field left out is unchanged. To clear `description` or `instructions`, send null
+   * or an empty string. The later of two updates wins. Sessions that start after the
+   * change use the new instructions; sessions already running keep the ones they
+   * started with. Some Bundles are managed in claude.ai, and an update of one
+   * returns 400.
    *
    * @throws {BetaBundleAttachmentNotSupportedError}
    * @throws {BetaBundleOnCallError}
+   * @throws {BetaCMEKNotRuledOutError}
+   * @throws {BetaCMEKOperationUnsupportedError}
    * @throws {BetaAPIKeyScopeMissingError}
    * @throws {BetaClaudeTagWritesNotEnabledError}
    * @throws {BetaComplianceConfigurationRestrictedError}
    * @throws {BetaOrganizationLevelScopedAPIKeyRequiredError}
+   * @throws {BetaRemoteSessionsNotEnabledError}
    * @throws {BetaSlackChannelSetUpSettingsConflictError}
    *
    * @example
@@ -161,8 +206,9 @@ export type BetaClaudeTagBundlesPageCursor = PageCursor<BetaClaudeTagBundle>;
 
 /**
  * A named set of access that Claude can use in a Slack channel or a Slack
- * workspace: connectors, Plugins, repositories and credentials. Created and edited
- * in claude.ai; this API also changes its instructions, Plugins and repositories.
+ * workspace: connectors, Plugins, repositories, credentials, and domains. You can
+ * create and edit a Bundle in claude.ai or through this API. You can change its
+ * connectors or delete the Bundle only in claude.ai.
  */
 export interface BetaClaudeTagBundle {
   /**
@@ -176,12 +222,12 @@ export interface BetaClaudeTagBundle {
   created_at: string;
 
   /**
-   * What the Bundle is for. Null when it has none. Read-only.
+   * What the Bundle is for. Null when it has none.
    */
   description: string | null;
 
   /**
-   * The Bundle's name. Always set. Read-only.
+   * The Bundle's name. Always set.
    */
   display_name: string;
 
@@ -199,6 +245,34 @@ export interface BetaClaudeTagBundle {
   updated_at: string;
 }
 
+export interface BundleCreateParams {
+  /**
+   * Body param: The Bundle's name: a single line of up to 200 bytes (UTF-8) that is
+   * not blank. Another Bundle can have the same name.
+   */
+  display_name: string;
+
+  /**
+   * Body param: What the Bundle is for, up to 2,000 bytes (UTF-8). Leading and
+   * trailing white space is removed. If null or blank, the Bundle has no
+   * description.
+   */
+  description?: string | null;
+
+  /**
+   * Body param: Instructions for Claude, up to 10,000 bytes (UTF-8), added to the
+   * instructions of every session that can use the Bundle. If null or empty, the
+   * Bundle has no instructions.
+   */
+  instructions?: string | null;
+
+  /**
+   * Header param: This endpoint is in beta: requests must send
+   * `experimental-claude-tag-2026-10-21` in this header.
+   */
+  betas?: Array<BetaAPI.AnthropicBeta>;
+}
+
 export interface BundleRetrieveParams {
   /**
    * This endpoint is in beta: requests must send
@@ -208,6 +282,18 @@ export interface BundleRetrieveParams {
 }
 
 export interface BundleUpdateParams {
+  /**
+   * Body param: What the Bundle is for, up to 2,000 bytes (UTF-8). Leading and
+   * trailing white space is removed. Null or blank clears it.
+   */
+  description?: string | null;
+
+  /**
+   * Body param: The Bundle's name: a single line of up to 200 bytes (UTF-8) that is
+   * not blank. Another Bundle can have the same name.
+   */
+  display_name?: string;
+
   /**
    * Body param: Instructions for Claude, up to 10,000 bytes (UTF-8), added to the
    * instructions of every session that can use the Bundle. Null or an empty string
@@ -238,6 +324,7 @@ export declare namespace Bundles {
   export {
     type BetaClaudeTagBundle as BetaClaudeTagBundle,
     type BetaClaudeTagBundlesPageCursor as BetaClaudeTagBundlesPageCursor,
+    type BundleCreateParams as BundleCreateParams,
     type BundleRetrieveParams as BundleRetrieveParams,
     type BundleUpdateParams as BundleUpdateParams,
     type BundleListParams as BundleListParams,

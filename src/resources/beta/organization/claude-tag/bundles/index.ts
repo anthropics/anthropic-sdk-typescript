@@ -1,6 +1,7 @@
 export {
   Bundles,
   type BetaClaudeTagBundle,
+  type BundleCreateParams,
   type BundleRetrieveParams,
   type BundleUpdateParams,
   type BundleListParams,

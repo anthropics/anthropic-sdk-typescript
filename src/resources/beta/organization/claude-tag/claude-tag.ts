@@ -24,6 +24,7 @@ import * as BundlesAPI from './bundles/bundles';
 import {
   BetaClaudeTagBundle,
   BetaClaudeTagBundlesPageCursor,
+  BundleCreateParams,
   BundleListParams,
   BundleRetrieveParams,
   BundleUpdateParams,
@@ -41,6 +42,17 @@ export class BetaBundleAttachmentNotSupportedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaBundleAttachmentNotSupportedError';
+}
+
+/**
+ * The organization has reached the limit on Bundles.
+ */
+export class BetaBundleLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'bundle_limit_exceeded';
+  declare readonly details: BetaBundleLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaBundleLimitExceededError';
 }
 
 /**
@@ -239,6 +251,13 @@ export interface BetaAPIKeyScopeMissingErrorDetails {
  */
 export interface BetaBundleAttachmentNotSupportedErrorDetails {
   error_code: 'bundle_attachment_not_supported';
+}
+
+/**
+ * The organization has reached the limit on Bundles.
+ */
+export interface BetaBundleLimitExceededErrorDetails {
+  error_code: 'bundle_limit_exceeded';
 }
 
 /**
@@ -762,6 +781,7 @@ export interface BetaSlackChannelSetUpSettingsRefusedErrorDetails {
 }
 
 ClaudeTag.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
+ClaudeTag.BetaBundleLimitExceededError = BetaBundleLimitExceededError;
 ClaudeTag.BetaBundleOnCallError = BetaBundleOnCallError;
 ClaudeTag.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
 ClaudeTag.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
@@ -784,6 +804,7 @@ ClaudeTag.Bundles = Bundles;
 export declare namespace ClaudeTag {
   export {
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
+    BetaBundleLimitExceededError as BetaBundleLimitExceededError,
     BetaBundleOnCallError as BetaBundleOnCallError,
     BetaPluginLimitExceededError as BetaPluginLimitExceededError,
     BetaPluginNotAvailableError as BetaPluginNotAvailableError,
@@ -801,6 +822,7 @@ export declare namespace ClaudeTag {
     BetaSlackChannelSetUpSettingsConflictError as BetaSlackChannelSetUpSettingsConflictError,
     type BetaAPIKeyScopeMissingErrorDetails as BetaAPIKeyScopeMissingErrorDetails,
     type BetaBundleAttachmentNotSupportedErrorDetails as BetaBundleAttachmentNotSupportedErrorDetails,
+    type BetaBundleLimitExceededErrorDetails as BetaBundleLimitExceededErrorDetails,
     type BetaBundleOnCallErrorDetails as BetaBundleOnCallErrorDetails,
     type BetaClaudeTagDefaultSettingSource as BetaClaudeTagDefaultSettingSource,
     type BetaClaudeTagGuestPolicy as BetaClaudeTagGuestPolicy,
@@ -864,6 +886,7 @@ export declare namespace ClaudeTag {
     Bundles as Bundles,
     type BetaClaudeTagBundle as BetaClaudeTagBundle,
     type BetaClaudeTagBundlesPageCursor as BetaClaudeTagBundlesPageCursor,
+    type BundleCreateParams as BundleCreateParams,
     type BundleRetrieveParams as BundleRetrieveParams,
     type BundleUpdateParams as BundleUpdateParams,
     type BundleListParams as BundleListParams,

@@ -673,13 +673,14 @@ export type ErrorDetails =
   | EnvironmentsAPI.BetaEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpSettingsConflictErrorDetails
-  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
-  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
+  | ClaudeTagAPI.BetaBundleLimitExceededErrorDetails
   | BetaAPI.BetaCMEKNotRuledOutErrorDetails
   | BetaAPI.BetaCMEKOperationUnsupportedErrorDetails
+  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
+  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
   | ClaudeTagAPI.BetaPluginLimitExceededErrorDetails
   | ClaudeTagAPI.BetaPluginNotAvailableErrorDetails
-  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
   | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails

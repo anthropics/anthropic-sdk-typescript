@@ -319,6 +319,8 @@ import {
   BetaAPIKeyScopeMissingErrorDetails,
   BetaBundleAttachmentNotSupportedError,
   BetaBundleAttachmentNotSupportedErrorDetails,
+  BetaBundleLimitExceededError,
+  BetaBundleLimitExceededErrorDetails,
   BetaBundleOnCallError,
   BetaBundleOnCallErrorDetails,
   BetaClaudeTagDefaultSettingSource,
@@ -928,6 +930,7 @@ Organization.Apps = Apps;
 Organization.ClaudeCode = ClaudeCode;
 Organization.ClaudeTag = ClaudeTag;
 Organization.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
+Organization.BetaBundleLimitExceededError = BetaBundleLimitExceededError;
 Organization.BetaBundleOnCallError = BetaBundleOnCallError;
 Organization.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
 Organization.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
@@ -1493,6 +1496,7 @@ export declare namespace Organization {
   export {
     ClaudeTag as ClaudeTag,
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
+    BetaBundleLimitExceededError as BetaBundleLimitExceededError,
     BetaBundleOnCallError as BetaBundleOnCallError,
     BetaPluginLimitExceededError as BetaPluginLimitExceededError,
     BetaPluginNotAvailableError as BetaPluginNotAvailableError,
@@ -1510,6 +1514,7 @@ export declare namespace Organization {
     BetaSlackChannelSetUpSettingsConflictError as BetaSlackChannelSetUpSettingsConflictError,
     type BetaAPIKeyScopeMissingErrorDetails as BetaAPIKeyScopeMissingErrorDetails,
     type BetaBundleAttachmentNotSupportedErrorDetails as BetaBundleAttachmentNotSupportedErrorDetails,
+    type BetaBundleLimitExceededErrorDetails as BetaBundleLimitExceededErrorDetails,
     type BetaBundleOnCallErrorDetails as BetaBundleOnCallErrorDetails,
     type BetaClaudeTagDefaultSettingSource as BetaClaudeTagDefaultSettingSource,
     type BetaClaudeTagGuestPolicy as BetaClaudeTagGuestPolicy,

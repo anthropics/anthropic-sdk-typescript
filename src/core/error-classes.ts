@@ -188,6 +188,7 @@ import {
 import {
   BetaAPIKeyScopeMissingError,
   BetaBundleAttachmentNotSupportedError,
+  BetaBundleLimitExceededError,
   BetaBundleOnCallError,
   BetaClaudeTagWritesNotEnabledError,
   BetaComplianceConfigurationRestrictedError,
@@ -245,6 +246,7 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 available_tools_limit_exceeded', AvailableToolsLimitExceededError],
   ['400 baa_confirmation_required', BAAConfirmationRequiredError],
   ['400 bundle_attachment_not_supported', BetaBundleAttachmentNotSupportedError],
+  ['400 bundle_limit_exceeded', BetaBundleLimitExceededError],
   ['400 bundle_on_call', BetaBundleOnCallError],
   ['400 cannot_invite_emails_with_unverified_domains', CannotInviteEmailsWithUnverifiedDomainsError],
   ['400 cannot_remove_last_member', CannotRemoveLastMemberError],

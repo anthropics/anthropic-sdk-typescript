@@ -150,6 +150,7 @@ export {
 } from './connector-request-blocks';
 export {
   BetaBundleAttachmentNotSupportedError,
+  BetaBundleLimitExceededError,
   BetaBundleOnCallError,
   BetaPluginLimitExceededError,
   BetaPluginNotAvailableError,
@@ -168,6 +169,7 @@ export {
   ClaudeTag,
   type BetaAPIKeyScopeMissingErrorDetails,
   type BetaBundleAttachmentNotSupportedErrorDetails,
+  type BetaBundleLimitExceededErrorDetails,
   type BetaBundleOnCallErrorDetails,
   type BetaClaudeTagDefaultSettingSource,
   type BetaClaudeTagGuestPolicy,
