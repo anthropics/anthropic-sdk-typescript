@@ -41,10 +41,13 @@ export {
 export { type APIRequest } from './core/api';
 export { type Middleware, type MiddlewareContext, type MiddlewareNext } from './core/middleware';
 export {
+  betaAutoResumeMiddleware,
   betaRefusalFallbackMiddleware,
   BetaFallbackState,
+  type BetaAutoResumeOptions,
   type BetaRefusalFallbackError,
   type BetaRefusalFallbackOptions,
+  type BetaAutoResumeContext,
 } from './lib/middleware';
 
 export type {

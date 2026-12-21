@@ -86,6 +86,9 @@ export interface MiddlewareContext {
    * @internal Sends `request` through `next` as an API call of its own, with the client's timeout, retries and errors.
    */
   _request?: <T>(request: APIRequest, next: MiddlewareNext) => APIPromise<T>;
+
+  /** @internal */
+  _streamIdleTimeout?: number | null;
 }
 
 /**
@@ -352,6 +355,8 @@ export function applyMiddleware(
     const ctx = createMiddlewareContext(options, client, request.url);
     if (client && options) {
       ctx._request = (request, next) => requestThroughNext(client, options, built, request, next);
+      ctx._streamIdleTimeout =
+        options.streamIdleTimeout === undefined ? client.streamIdleTimeout : options.streamIdleTimeout;
     }
     let next = fetchStep;
     for (let i = middleware.length - 1; i >= 0; i--) {

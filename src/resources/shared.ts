@@ -11,6 +11,7 @@ import * as SkillsAPI from './skills/skills';
 import * as UserProfilesAPI from './user-profiles/user-profiles';
 import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
+import * as BetaMessagesAPI from './beta/messages/messages';
 import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
 import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
@@ -583,7 +584,12 @@ export type ErrorDetails =
   | PluginsAPI.ScanFailedErrorDetails
   | PluginsAPI.ScanPendingErrorDetails
   | BetaAPI.BetaMCPServerNameInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionRequestChangedErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenRequiredErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenUnusableErrorDetails
   | BetaAPI.BetaOrganizationMCPServersDisabledErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenCheckUnavailableErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails

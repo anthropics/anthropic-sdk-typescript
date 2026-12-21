@@ -1676,6 +1676,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaCompactionConfig</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaCompactionContentBlockDelta</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaCompactionIterationUsage</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaCompactionStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaComputerCursorPositionConfig</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaComputerCursorPositionInput</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaComputerCursorPositionToolUseBlock</a></code>
@@ -1751,6 +1752,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaDocumentBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaEncryptedCodeExecutionResultBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaEncryptedCodeExecutionResultBlockParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaEndTurnStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaFallbackBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaFallbackBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaFallbackCreditNotApplied</a></code>
@@ -1767,6 +1769,12 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaFileImageSource</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaImageBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaImageTransformationsParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaIncompleteContentBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaIncompleteMCPToolUseBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaIncompleteServerToolUseBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaIncompleteTextBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaIncompleteThinkingBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaIncompleteToolUseBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaInputJSONDelta</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaJSONOutputFormat</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaInputTokensClearAtLeast</a></code>
@@ -1774,6 +1782,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaInputTransformation</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaIterationsUsage</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaJSONOutputFormat</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaMaxTokensStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPTool</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolConfig</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMCPToolDefaultConfig</a></code>
@@ -1804,8 +1813,10 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMessageThreadParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMessageTokensCount</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaMetadata</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaModelContextWindowExceededStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaOutputConfig</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaOutputTokensDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaPauseStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaPlainTextSource</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRawContentBlockDelta</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRawContentBlockDeltaEvent</a></code>
@@ -1818,6 +1829,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRedactedThinkingBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRedactedThinkingBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRefusalStopDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaRefusalStopDetailsResumption</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRequestDocumentBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRequestMCPServerToolConfiguration</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaRequestMCPServerURLDefinition</a></code>
@@ -1832,7 +1844,19 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResponseToolInputSchema</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResponseToolRemovalBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResponseToolUnion</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionAvailable</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionAvailableOnOtherModel</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionDisabled</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionEnabled</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionRequestChangedErrorDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenCheckUnavailableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenInvalidErrorDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenRequiredErrorDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenUnusableErrorDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionUnavailable</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSearchResultBlockParam</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaServerTimeoutStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaServerToolCaller</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaServerToolCaller20260120</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaServerToolUsage</a></code>
@@ -1840,7 +1864,10 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaServerToolUseBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSignatureDelta</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSkillParams</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaStopDetails</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaStopDetailsResumption</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaStopReason</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaStopSequenceStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSummarizeCompaction</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSystemMessageOutputConfig</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaSystemMessageParam</a></code>
@@ -1910,6 +1937,7 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaToolUseBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaToolUseBlockParam</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaToolUseCaller</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaToolUseStopDetails</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaToolUsesKeep</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaToolUsesTrigger</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaToolsetToolUseBlock</a></code>
@@ -2007,6 +2035,11 @@ Types:
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResponseComputerTypeToolUseBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResponseComputerWaitToolUseBlock</a></code>
 - <code><a href="./src/resources/beta/messages/messages.ts">BetaResponseComputerZoomToolUseBlock</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionRequestChangedError</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenInvalidError</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenRequiredError</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenUnusableError</a></code>
+- <code><a href="./src/resources/beta/messages/messages.ts">BetaResumptionTokenCheckUnavailableError</a></code>
 
 Methods:
 

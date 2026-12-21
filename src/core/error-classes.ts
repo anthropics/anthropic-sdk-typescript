@@ -120,6 +120,13 @@ import {
 } from '../resources/beta/environments/environments';
 import { BetaHeartbeatPreconditionFailedError } from '../resources/beta/environments/work';
 import {
+  BetaResumptionRequestChangedError,
+  BetaResumptionTokenCheckUnavailableError,
+  BetaResumptionTokenInvalidError,
+  BetaResumptionTokenRequiredError,
+  BetaResumptionTokenUnusableError,
+} from '../resources/beta/messages/messages';
+import {
   BetaBlockNotRecordedError,
   BetaBlockNotRemovedError,
 } from '../resources/beta/organization/connector-request-blocks';
@@ -351,6 +358,10 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['400 request_body_encoding_unsupported', RequestBodyEncodingUnsupportedError],
   ['400 request_body_timeout', BetaRequestBodyTimeoutError],
   ['400 request_json_values_limit_exceeded', RequestJSONValuesLimitExceededError],
+  ['400 resumption_request_changed', BetaResumptionRequestChangedError],
+  ['400 resumption_token_invalid', BetaResumptionTokenInvalidError],
+  ['400 resumption_token_required', BetaResumptionTokenRequiredError],
+  ['400 resumption_token_unusable', BetaResumptionTokenUnusableError],
   ['400 scan_failed', ScanFailedError],
   ['400 settings_document_limit_exceeded', BetaSettingsDocumentLimitExceededError],
   ['400 settings_history_limit_exceeded', BetaSettingsHistoryLimitExceededError],
@@ -456,4 +467,5 @@ export const ERROR_CODE_CLASSES = /* @__PURE__ */ new Map<string, typeof APIErro
   ['503 storage_not_ready', StorageNotReadyError],
   ['503 workspace_created_incomplete', WorkspaceCreatedIncompleteError],
   ['529 compaction_unavailable', CompactionUnavailableError],
+  ['529 resumption_token_check_unavailable', BetaResumptionTokenCheckUnavailableError],
 ]);

@@ -27,6 +27,7 @@ import {
   mockAPI,
   neverResponds,
   stalledToolUse,
+  stalledAfterIncompleteThinking,
   stalledBeforeStart,
   stalledBeforeStop,
   stalledText,
@@ -2021,6 +2022,17 @@ describe('BetaMessageThread', () => {
 
     expect(thread.messages.at(-1)).toEqual(assistant('Let me check.'));
     expect(thread.previousMessageId).toBeNull();
+  });
+
+  test('a partial reply drops an unfinished tool call that follows an incomplete block', async () => {
+    api.queue(stalledAfterIncompleteThinking('msg_a'));
+    const thread = makeThread(api);
+
+    const stream = thread.stream(user("What's the weather in SF?"));
+    stream.on('inputJson', () => stream.abort());
+    await expect(stream.done()).rejects.toThrow(APIUserAbortError);
+
+    expect(thread.messages.at(-1)!.content).toMatchObject([{ type: 'fallback' }]);
   });
 
   test('a stream that ends before any content stores the turn and send() repeats it', async () => {

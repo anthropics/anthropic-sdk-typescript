@@ -34,7 +34,7 @@ export type {
   ResolvedOpenTelemetryOptions,
 } from './internal/tracing';
 import { takeTraceHeaders, withoutTraceHeaders } from './internal/trace-headers';
-import { attemptAborts, continuedCalls } from './internal/request-state';
+import { attemptAborts, continuedCalls, lastFetches } from './internal/request-state';
 import { isFetchOriginError, isRetryableError, wrapFetchWithMiddleware } from './core/middleware';
 export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
 export type { APIRequest } from './core/api';
@@ -2056,6 +2056,8 @@ export class BaseAnthropic {
       } finally {
         clearTimeout(timeout);
         onFetched?.(performance.now() - fetchStart);
+        const bodyTimeout = ms - (performance.now() - fetchStart);
+        if (requestOptions) lastFetches.set(requestOptions, { controller: attempt, bodyTimeout });
       }
     };
 

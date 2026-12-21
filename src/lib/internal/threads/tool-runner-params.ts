@@ -1,5 +1,11 @@
-import type { BetaMessageParam } from '../../../resources/beta/messages/messages';
+import { SDK_HELPER_SYMBOL, wasCreatedByStainlessHelper } from '../../../internal/stainless-helper-header';
+import {
+  BETA_CLIENT_TOOL_UNION_KEYS,
+  type BetaMessageParam,
+  type BetaToolUnion,
+} from '../../../resources/beta';
 import type { BetaMessageThreadFields } from '../../threads/params';
+import type { BetaRunnableTool } from '../../tools/BetaRunnableTool';
 import type { BetaToolRunnerParams, BetaToolRunnerSettings } from '../../tools/BetaToolRunner';
 
 /**
@@ -19,4 +25,17 @@ export function splitToolRunnerParams(params: BetaToolRunnerParams): {
     );
   }
   return { settings: { stream, max_iterations, runToolsEagerly }, thread, threadParams };
+}
+
+export function toolDefinition(tool: BetaToolUnion | BetaRunnableTool): BetaToolUnion {
+  if (!('run' in tool)) {
+    return tool;
+  }
+
+  const apiKeys: readonly string[] = BETA_CLIENT_TOOL_UNION_KEYS;
+  const fields: object = 'toJSON' in tool && typeof tool.toJSON === 'function' ? tool.toJSON() : tool;
+  return {
+    ...Object.fromEntries(Object.entries(fields).filter(([key]) => apiKeys.includes(key))),
+    ...(wasCreatedByStainlessHelper(tool) && { [SDK_HELPER_SYMBOL]: tool[SDK_HELPER_SYMBOL] }),
+  } as BetaToolUnion;
 }
