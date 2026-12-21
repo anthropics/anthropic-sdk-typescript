@@ -203,7 +203,7 @@ export function parseWithStandardSchema<Schema extends StandardSchemaV1>(
 
 function formatIssue(issue: StandardSchemaV1.Issue): string {
   const path = (issue.path ?? [])
-    .map((segment) => String(typeof segment === 'object' ? segment.key : segment))
+    .map((segment) => String(segment !== null && typeof segment === 'object' ? segment.key : segment))
     .join('.');
   return path ? `  - ${path}: ${issue.message}` : `  - ${issue.message}`;
 }
