@@ -420,6 +420,19 @@ describe('AnthropicVertex', () => {
       expect(mockFetch.mock.calls[0]![0]).toBe(`https://us-east5-aiplatform.googleapis.com${sent}`);
     });
 
+    test('a message keeps a base URL that has the version twice', async () => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        baseURL: 'https://gateway.test/v1/v1',
+        fetch: mockFetch as any,
+      });
+
+      await client.messages.create(createParams);
+
+      expect(mockFetch.mock.calls[0]![0]).toMatch(/^https:\/\/gateway\.test\/v1\/v1\/projects\//);
+    });
+
     test.each(
       ['..', ';x', '.;x', '..;x'].flatMap((value) => [
         { name: 'project ID', value, override: { projectId: value } },
