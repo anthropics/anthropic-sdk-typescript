@@ -361,6 +361,11 @@ export class BetaToolRunner<Stream extends boolean> {
     return { ...this.#options, headers: buildHeaders([this.#helperHeader, headers]) };
   }
 
+  /** Tools run outside the thread's HTTP request, so resolve its signal here too. An explicit null clears it. */
+  #toolOptions(signal = this.#options.signal): BetaToolRunnerRequestOptions {
+    return { ...this.#options, signal: signal === undefined ? this.#thread._state.options.signal : signal };
+  }
+
   /** Sends the turn as a stream that starts each tool call while the reply streams. See `runToolsEagerly`. */
   #streamThatStartsTools(thread: BetaMessageThread<any>): BetaToolRunnerStream {
     const calls = new Map<string, ToolCallState>();
@@ -384,7 +389,7 @@ export class BetaToolRunner<Stream extends boolean> {
           this.#toolsetParams(),
           family,
           toolUse,
-          this.#options,
+          this.#toolOptions(),
           this.#thread._client,
           this.#toolRunnerOtelContext,
         );
@@ -406,7 +411,7 @@ export class BetaToolRunner<Stream extends boolean> {
         this.#runnableTools(),
         this.#availableToolNames(),
         toolUse,
-        this.#options,
+        this.#toolOptions(),
         this.#thread._client,
         this.#toolRunnerOtelContext,
       );
@@ -674,7 +679,7 @@ export class BetaToolRunner<Stream extends boolean> {
       this.#runnableTools(),
       this.#availableToolNames(),
       lastMessage,
-      { ...this.#options, signal },
+      this.#toolOptions(signal),
       this.#calls,
       this.#thread._client,
       toolOtelContext,
