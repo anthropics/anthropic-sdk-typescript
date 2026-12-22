@@ -43,7 +43,7 @@ async function main() {
       {
         type: 'file',
         file_id: file.id,
-        mount_path: 'data.csv',
+        mount_path: '/data.csv',
       },
     ],
   });
@@ -52,8 +52,10 @@ async function main() {
   const resources = await client.beta.sessions.resources.list(session.id);
   console.log('Listed session resources:', resources.data);
 
-  // Send a prompt asking the agent to read the mounted file and stream events
+  // Open the stream first: it only delivers events emitted after it opens.
+  // A mount_path of /data.csv is readable at /mnt/session/uploads/data.csv.
   console.log('Streaming events:');
+  const stream = await client.beta.sessions.events.stream(session.id);
   await client.beta.sessions.events.send(session.id, {
     events: [
       {
@@ -61,14 +63,12 @@ async function main() {
         content: [
           {
             type: 'text',
-            text: 'Read /uploads/data.csv and tell me the column names.',
+            text: 'Read /mnt/session/uploads/data.csv and tell me the column names.',
           },
         ],
       },
     ],
   });
-
-  const stream = await client.beta.sessions.events.stream(session.id);
   for await (const event of stream) {
     console.log(JSON.stringify(event, null, 2));
     if (event.type === 'session.status_idle') {

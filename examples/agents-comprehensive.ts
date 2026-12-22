@@ -93,13 +93,12 @@ async function main() {
   });
   console.log('Created session:', session.id);
 
-  // Send a prompt and stream events, answering the custom tool if called
+  // Open the stream first: it only delivers events emitted after it opens.
   console.log('Streaming events:');
+  const stream = await client.beta.sessions.events.stream(session.id);
   await client.beta.sessions.events.send(session.id, {
     events: [{ type: 'user.message', content: [{ type: 'text', text: PROMPT }] }],
   });
-
-  const stream = await client.beta.sessions.events.stream(session.id);
   for await (const event of stream) {
     console.log(JSON.stringify(event, null, 2));
     if (event.type === 'agent.custom_tool_use' && event.name === 'get_weather') {
