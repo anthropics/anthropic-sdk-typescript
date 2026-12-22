@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.4.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.4.1...bedrock-sdk-v1.4.2) (2026-12-22)
+
+### Documentation
+
+* use Claude Sonnet 5.6 in examples
+
 ## [1.4.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.4.0...bedrock-sdk-v1.4.1) (2026-12-21)
 
 ### Chores
