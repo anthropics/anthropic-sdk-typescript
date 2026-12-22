@@ -133,6 +133,38 @@ describe('BetaToolRunner over a thread', () => {
     },
   );
 
+  test.each([
+    ['non-streaming', message, {}],
+    ['streaming', streamed, { stream: true }],
+    ['streaming with `runToolsEagerly`', streamed, { stream: true, runToolsEagerly: true }],
+  ])(
+    "tools inherit the thread's abort signal unless the runner overrides it (%s)",
+    async (_kind, respond, settings) => {
+      const threadSignal = new AbortController().signal;
+      const runnerSignal = new AbortController().signal;
+      const seen: (AbortSignal | null | undefined)[] = [];
+      const tool: typeof weatherTool = {
+        ...weatherTool,
+        run(input, context) {
+          seen.push(context?.signal);
+          return weatherTool.run(input);
+        },
+      };
+      const thread = makeThread(api, { tools: [tool] }, { signal: threadSignal });
+
+      for (const [i, signal] of [undefined, runnerSignal, null].entries()) {
+        api.queue(respond(`msg_${i}`, '', { toolUseId: `toolu_${i}` }));
+        thread.append(WEATHER_QUESTION);
+        await thread.toolRunner({ ...settings, max_iterations: 1 }, { signal }).runUntilDone();
+      }
+
+      expect(seen).toHaveLength(3);
+      expect(seen[0]).toBe(threadSignal);
+      expect(seen[1]).toBe(runnerSignal);
+      expect(seen[2]).toBeNull();
+    },
+  );
+
   test.each(RESPONSE_KINDS)(
     'runner stopped at its limit after a tool turn leaves the tool results and the container on the thread (%s)',
     async (_kind, respond, stream) => {
