@@ -282,7 +282,7 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.beta.messages.parse({
-   *   model: 'claude-sonnet-5-5',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
    *   output_format: zodOutputFormat(z.object({ answer: z.number() })),
@@ -434,7 +434,7 @@ export class Messages extends APIResource {
    *
    * @example
    * ```ts
-   * const thread = client.beta.messages.thread({ model: 'claude-opus-5', max_tokens: 1024 });
+   * const thread = client.beta.messages.thread({ model: 'claude-opus-5-6', max_tokens: 1024 });
    * const first = await thread.send({ role: 'user', content: 'Hello, Claude' });
    * const second = await thread.send({ role: 'user', content: 'How are you?' });
    * ```
