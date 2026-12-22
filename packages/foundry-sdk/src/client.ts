@@ -54,6 +54,12 @@ export class AnthropicFoundry extends Anthropic {
 
   /** @ts-ignore Anthropic Foundry does not support models endpoint */
   override models = undefined;
+
+  /** @ts-ignore Anthropic Foundry does not support userProfiles endpoint */
+  override userProfiles = undefined;
+
+  /** @ts-ignore Anthropic Foundry does not support organization endpoint */
+  override organization = undefined;
   /**
    * API Client for interfacing with the Anthropic Foundry API.
    *

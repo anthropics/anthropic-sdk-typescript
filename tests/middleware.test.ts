@@ -14,6 +14,7 @@ import { BetaFallbackState, betaRefusalFallbackMiddleware } from '@anthropic-ai/
 import type { BetaFallbackParam } from '@anthropic-ai/sdk/resources/beta';
 import { wrapFetchWithMiddleware } from '@anthropic-ai/sdk/core/middleware';
 import { Stream as SSEStream } from '@anthropic-ai/sdk/core/streaming';
+import { continuedCalls } from '@anthropic-ai/sdk/internal/request-state';
 import { WorkloadIdentityError } from '@anthropic-ai/sdk/lib/credentials/types';
 
 const jsonResponse = (body: unknown = { a: 1 }, init: ResponseInit = {}) =>
@@ -2056,6 +2057,29 @@ describe('betaRefusalFallbackMiddleware', () => {
     expect(bodies).toHaveLength(0);
   });
 
+  test('throws when the request enables resumption', async () => {
+    const { client, bodies } = makeClient(
+      [message('primary-model')],
+      betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+    );
+
+    await expect(client.beta.messages.create({ ...params, resumption: { type: 'enabled' } })).rejects.toThrow(
+      '`betaRefusalFallbackMiddleware` does not support `resumption`',
+    );
+    expect(bodies).toHaveLength(0);
+  });
+
+  test('sends a request that disables resumption', async () => {
+    const { client, bodies } = makeClient(
+      [message('primary-model')],
+      betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+    );
+
+    await client.beta.messages.create({ ...params, resumption: { type: 'disabled' } });
+
+    expect(bodies[0]!['resumption']).toEqual({ type: 'disabled' });
+  });
+
   test('ignores the non-beta client.messages endpoint', async () => {
     const { client, bodies } = makeClient(
       [refusal('primary-model', 'credit-token'), message('fallback-model')],
@@ -2453,5 +2477,83 @@ describe('betaRefusalFallbackMiddleware', () => {
       await client.beta.messages.create({ ...params, betas: ['interleaved-thinking-2025-05-14'] });
       expect(betaHeaders).toEqual(['interleaved-thinking-2025-05-14,fallback-credit-2026-07-01']);
     });
+  });
+});
+
+describe('a request that middleware sends as a call of its own', () => {
+  test('has the timeout, the retries and the current credentials of the client', async () => {
+    const sent: unknown[] = [];
+    let keys = 0;
+    const client = new Anthropic({
+      apiKey: async () => `key-${++keys}`,
+      timeout: 20,
+      middleware: [
+        async (request, next, ctx) => {
+          await next(request);
+          return jsonResponse(await ctx._request!({ ...request, body: 'second' }, next));
+        },
+      ],
+      fetch: async (_url, init) => {
+        sent.push([init!.body, new Headers(init!.headers).get('authorization')]);
+        if (sent.length !== 2) return jsonResponse({ sent: sent.length });
+        return new Promise((_resolve, reject) =>
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)),
+        );
+      },
+    });
+
+    expect(await client.request({ path: '/foo', method: 'post', body: 'first' })).toEqual({ sent: 3 });
+    expect(sent).toEqual([
+      ['"first"', 'Bearer key-1'],
+      ['second', 'Bearer key-2'],
+      ['second', 'Bearer key-3'],
+    ]);
+  });
+
+  test.each([
+    ['an error', () => Promise.reject(new RetryableError('failed'))],
+    ['an error response', async () => new Response('failed', { status: 503 })],
+  ])('can continue a call, which is then not started over after %s', async (_name, fail) => {
+    const middleware = vi.fn<Middleware>(async (_request, _next, ctx) => {
+      continuedCalls.add(ctx.options!);
+      return fail();
+    });
+    const client = new Anthropic({ apiKey: 'k', middleware: [middleware] });
+
+    await expect(client.request({ path: '/foo', method: 'get' })).rejects.toThrow('failed');
+    expect(middleware).toHaveBeenCalledOnce();
+  });
+
+  test('leaves the retries of a later call with the same options alone', async () => {
+    const middleware = vi
+      .fn<Middleware>()
+      .mockImplementationOnce(async (_request, _next, ctx) => {
+        continuedCalls.add(ctx.options!);
+        return jsonResponse();
+      })
+      .mockResolvedValueOnce(jsonResponse({}, { status: 503, headers: { 'retry-after-ms': '1' } }))
+      .mockResolvedValueOnce(jsonResponse({ retried: true }));
+    const client = new Anthropic({ apiKey: 'k', middleware: [middleware] });
+    const options = { path: '/foo', method: 'get' } as const;
+
+    await client.request(options);
+
+    expect(await client.request(options)).toEqual({ retried: true });
+  });
+
+  test('is not started over after another call with the same options', async () => {
+    const backup = new Anthropic({
+      apiKey: 'k',
+      maxRetries: 0,
+      fetch: () => Promise.reject(new TypeError('fetch failed')),
+    });
+    const middleware = vi.fn<Middleware>(async (_request, _next, ctx) => {
+      continuedCalls.add(ctx.options!);
+      return backup.request(ctx.options!).asResponse();
+    });
+    const client = new Anthropic({ apiKey: 'k', middleware: [middleware] });
+
+    await expect(client.request({ path: '/foo', method: 'get' })).rejects.toThrow(APIConnectionError);
+    expect(middleware).toHaveBeenCalledOnce();
   });
 });

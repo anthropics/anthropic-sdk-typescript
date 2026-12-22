@@ -457,7 +457,7 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.messages.parse({
-   *   model: 'claude-sonnet-5-5',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
    *   output_config: {
@@ -486,7 +486,7 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const stream = client.messages.stream({
-   *   model: 'claude-sonnet-5-5',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
    *   output_config: {

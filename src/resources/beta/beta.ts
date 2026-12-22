@@ -577,6 +577,7 @@ import {
   BetaCompactionConfig,
   BetaCompactionContentBlockDelta,
   BetaCompactionIterationUsage,
+  BetaCompactionStopDetails,
   BetaComputerCursorPositionConfig,
   BetaComputerCursorPositionInput,
   BetaComputerCursorPositionToolUseBlock,
@@ -652,6 +653,7 @@ import {
   BetaDocumentBlock,
   BetaEncryptedCodeExecutionResultBlock,
   BetaEncryptedCodeExecutionResultBlockParam,
+  BetaEndTurnStopDetails,
   BetaFallbackBlock,
   BetaFallbackBlockParam,
   BetaFallbackCreditNotApplied,
@@ -668,6 +670,12 @@ import {
   BetaFileImageSource,
   BetaImageBlockParam,
   BetaImageTransformationsParam,
+  BetaIncompleteContentBlock,
+  BetaIncompleteMCPToolUseBlock,
+  BetaIncompleteServerToolUseBlock,
+  BetaIncompleteTextBlock,
+  BetaIncompleteThinkingBlock,
+  BetaIncompleteToolUseBlock,
   BetaInputJSONDelta,
   BetaJSONOutputFormat,
   BetaInputTokensClearAtLeast,
@@ -686,6 +694,7 @@ import {
   BetaMCPToolUseBlock,
   BetaMCPToolUseBlockParam,
   BetaMCPToolset,
+  BetaMaxTokensStopDetails,
   BetaMemoryTool20250818,
   BetaMemoryTool20250818Command,
   BetaMemoryTool20250818CreateCommand,
@@ -702,8 +711,10 @@ import {
   BetaMessageThreadParam,
   BetaMessageTokensCount,
   BetaMetadata,
+  BetaModelContextWindowExceededStopDetails,
   BetaOutputConfig,
   BetaOutputTokensDetails,
+  BetaPauseStopDetails,
   BetaPlainTextSource,
   BetaRawContentBlockDelta,
   BetaRawContentBlockDeltaEvent,
@@ -716,6 +727,7 @@ import {
   BetaRedactedThinkingBlock,
   BetaRedactedThinkingBlockParam,
   BetaRefusalStopDetails,
+  BetaRefusalStopDetailsResumption,
   BetaRequestDocumentBlock,
   BetaRequestMCPServerToolConfiguration,
   BetaRequestMCPServerURLDefinition,
@@ -781,7 +793,25 @@ import {
   BetaResponseToolRemovalBlock,
   BetaResponseToolUnion,
   BetaResponseToolUseBlockUnion,
+  BetaResumptionAvailable,
+  BetaResumptionAvailableOnOtherModel,
+  BetaResumptionDisabled,
+  BetaResumptionEnabled,
+  BetaResumptionParam,
+  BetaResumptionRequestChangedError,
+  BetaResumptionRequestChangedErrorDetails,
+  BetaResumptionTokenCheckUnavailableError,
+  BetaResumptionTokenCheckUnavailableErrorDetails,
+  BetaResumptionTokenInvalidError,
+  BetaResumptionTokenInvalidErrorDetails,
+  BetaResumptionTokenRequiredError,
+  BetaResumptionTokenRequiredErrorDetails,
+  BetaResumptionTokenUnusableError,
+  BetaResumptionTokenUnusableErrorDetails,
+  BetaResumptionUnavailable,
+  BetaSchemaEnforcementFailedStopDetails,
   BetaSearchResultBlockParam,
+  BetaServerTimeoutStopDetails,
   BetaServerToolCaller,
   BetaServerToolCaller20260120,
   BetaServerToolUsage,
@@ -789,7 +819,10 @@ import {
   BetaServerToolUseBlockParam,
   BetaSignatureDelta,
   BetaSkillParams,
+  BetaStopDetails,
+  BetaStopDetailsResumption,
   BetaStopReason,
+  BetaStopSequenceStopDetails,
   BetaSummarizeCompaction,
   BetaSystemMessageOutputConfig,
   BetaSystemMessageParam,
@@ -854,6 +887,7 @@ import {
   BetaToolUseBlock,
   BetaToolUseBlockParam,
   BetaToolUseCaller,
+  BetaToolUseStopDetails,
   BetaToolUsesKeep,
   BetaToolUsesTrigger,
   BetaToolsetToolUseBlock,
@@ -1080,6 +1114,63 @@ export class BetaCMEKOperationUnsupportedError extends BadRequestError {
 }
 
 /**
+ * The update lets the credential match a request that it did not match before, or
+ * changes a setting in `auth`, and leaves the secret out.
+ */
+export class BetaCredentialAuthRequiredError extends BadRequestError {
+  declare readonly errorCode: 'credential_auth_required';
+  declare readonly details: BetaCredentialAuthRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialAuthRequiredError';
+}
+
+/**
+ * The request includes a host that no credential may reach.
+ */
+export class BetaCredentialHostNotAllowedError extends BadRequestError {
+  declare readonly errorCode: 'credential_host_not_allowed';
+  declare readonly details: BetaCredentialHostNotAllowedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialHostNotAllowedError';
+}
+
+/**
+ * The organization has a network rule that blocks requests to a host in the
+ * request or requires approval for them.
+ */
+export class BetaCredentialHostRestrictedError extends BadRequestError {
+  declare readonly errorCode: 'credential_host_restricted';
+  declare readonly details: BetaCredentialHostRestrictedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialHostRestrictedError';
+}
+
+/**
+ * The Bundle holds as many credentials as it can. Only a create returns this.
+ */
+export class BetaCredentialLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'credential_limit_exceeded';
+  declare readonly details: BetaCredentialLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialLimitExceededError';
+}
+
+/**
+ * The credential is read-only: it is changed in claude.ai.
+ */
+export class BetaCredentialReadOnlyError extends BadRequestError {
+  declare readonly errorCode: 'credential_read_only';
+  declare readonly details: BetaCredentialReadOnlyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialReadOnlyError';
+}
+
+/**
  * The organization has no active External Key with this ID. The message names the
  * field.
  */
@@ -1213,6 +1304,30 @@ export class BetaRemoteSessionsNotEnabledError extends PermissionDeniedError {
 }
 
 /**
+ * Another credential of the Bundle has the same `allowed_hosts` and
+ * `path_prefixes`.
+ */
+export class BetaCredentialAlreadyExistsError extends ConflictError {
+  declare readonly errorCode: 'credential_already_exists';
+  declare readonly details: BetaCredentialAlreadyExistsErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialAlreadyExistsError';
+}
+
+/**
+ * `allowed_hosts` covers a host that a read-only credential of the Bundle also
+ * covers.
+ */
+export class BetaCredentialHostInUseError extends ConflictError {
+  declare readonly errorCode: 'credential_host_in_use';
+  declare readonly details: BetaCredentialHostInUseErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaCredentialHostInUseError';
+}
+
+/**
  * Another organization has data controls turned on for this Google Cloud project,
  * or turned them off recently. The message says how long to wait.
  */
@@ -1317,6 +1432,7 @@ export type AnthropicBeta =
   | 'google-managed-data-controls-2026-09-01'
   | 'mcp-client-2026-11-21'
   | 'platform-efs-attestation-2026-11-05'
+  | 'resumption-2026-10-08'
   | 'thinking-display-titles-2026-12-01'
   | 'user-profiles-billing-2026-10-01';
 
@@ -1373,6 +1489,69 @@ export interface BetaCMEKNotRuledOutErrorDetails {
  */
 export interface BetaCMEKOperationUnsupportedErrorDetails {
   error_code: 'cmek_operation_unsupported';
+}
+
+/**
+ * Another credential of the Bundle has the same `allowed_hosts` and
+ * `path_prefixes`.
+ */
+export interface BetaCredentialAlreadyExistsErrorDetails {
+  /**
+   * That credential's identifier, starting with `apc_`.
+   */
+  credential_id: string;
+
+  error_code: 'credential_already_exists';
+}
+
+/**
+ * The update lets the credential match a request that it did not match before, or
+ * changes a setting in `auth`, and leaves the secret out.
+ */
+export interface BetaCredentialAuthRequiredErrorDetails {
+  error_code: 'credential_auth_required';
+}
+
+/**
+ * `allowed_hosts` covers a host that a read-only credential of the Bundle also
+ * covers.
+ */
+export interface BetaCredentialHostInUseErrorDetails {
+  /**
+   * That credential's identifier, starting with `apc_`.
+   */
+  credential_id: string;
+
+  error_code: 'credential_host_in_use';
+}
+
+/**
+ * The request includes a host that no credential may reach.
+ */
+export interface BetaCredentialHostNotAllowedErrorDetails {
+  error_code: 'credential_host_not_allowed';
+}
+
+/**
+ * The organization has a network rule that blocks requests to a host in the
+ * request or requires approval for them.
+ */
+export interface BetaCredentialHostRestrictedErrorDetails {
+  error_code: 'credential_host_restricted';
+}
+
+/**
+ * The Bundle holds as many credentials as it can. Only a create returns this.
+ */
+export interface BetaCredentialLimitExceededErrorDetails {
+  error_code: 'credential_limit_exceeded';
+}
+
+/**
+ * The credential is read-only: it is changed in claude.ai.
+ */
+export interface BetaCredentialReadOnlyErrorDetails {
+  error_code: 'credential_read_only';
 }
 
 export type BetaCurrency = 'USD';
@@ -1649,6 +1828,11 @@ export type BetaRateLimitError = BetaRateLimitErrorObject;
 
 Beta.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
 Beta.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
+Beta.BetaCredentialAuthRequiredError = BetaCredentialAuthRequiredError;
+Beta.BetaCredentialHostNotAllowedError = BetaCredentialHostNotAllowedError;
+Beta.BetaCredentialHostRestrictedError = BetaCredentialHostRestrictedError;
+Beta.BetaCredentialLimitExceededError = BetaCredentialLimitExceededError;
+Beta.BetaCredentialReadOnlyError = BetaCredentialReadOnlyError;
 Beta.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Beta.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Beta.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -1660,10 +1844,17 @@ Beta.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Beta.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Beta.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Beta.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
+Beta.BetaCredentialAlreadyExistsError = BetaCredentialAlreadyExistsError;
+Beta.BetaCredentialHostInUseError = BetaCredentialHostInUseError;
 Beta.BetaGCPProjectControlledByAnotherOrganizationError = BetaGCPProjectControlledByAnotherOrganizationError;
 Beta.BetaStorageInUseError = BetaStorageInUseError;
 Beta.Models = Models;
 Beta.Messages = Messages;
+Beta.BetaResumptionRequestChangedError = BetaResumptionRequestChangedError;
+Beta.BetaResumptionTokenInvalidError = BetaResumptionTokenInvalidError;
+Beta.BetaResumptionTokenRequiredError = BetaResumptionTokenRequiredError;
+Beta.BetaResumptionTokenUnusableError = BetaResumptionTokenUnusableError;
+Beta.BetaResumptionTokenCheckUnavailableError = BetaResumptionTokenCheckUnavailableError;
 Beta.Agents = Agents;
 Beta.Environments = Environments;
 Beta.BetaEnvironmentArchivedError = BetaEnvironmentArchivedError;
@@ -1698,6 +1889,11 @@ export declare namespace Beta {
   export {
     BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
     BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
+    BetaCredentialAuthRequiredError as BetaCredentialAuthRequiredError,
+    BetaCredentialHostNotAllowedError as BetaCredentialHostNotAllowedError,
+    BetaCredentialHostRestrictedError as BetaCredentialHostRestrictedError,
+    BetaCredentialLimitExceededError as BetaCredentialLimitExceededError,
+    BetaCredentialReadOnlyError as BetaCredentialReadOnlyError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -1709,6 +1905,8 @@ export declare namespace Beta {
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
+    BetaCredentialAlreadyExistsError as BetaCredentialAlreadyExistsError,
+    BetaCredentialHostInUseError as BetaCredentialHostInUseError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
@@ -1717,6 +1915,13 @@ export declare namespace Beta {
     type BetaBillingErrorObject as BetaBillingErrorObject,
     type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
     type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
+    type BetaCredentialAlreadyExistsErrorDetails as BetaCredentialAlreadyExistsErrorDetails,
+    type BetaCredentialAuthRequiredErrorDetails as BetaCredentialAuthRequiredErrorDetails,
+    type BetaCredentialHostInUseErrorDetails as BetaCredentialHostInUseErrorDetails,
+    type BetaCredentialHostNotAllowedErrorDetails as BetaCredentialHostNotAllowedErrorDetails,
+    type BetaCredentialHostRestrictedErrorDetails as BetaCredentialHostRestrictedErrorDetails,
+    type BetaCredentialLimitExceededErrorDetails as BetaCredentialLimitExceededErrorDetails,
+    type BetaCredentialReadOnlyErrorDetails as BetaCredentialReadOnlyErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,
@@ -1771,6 +1976,11 @@ export declare namespace Beta {
 
   export {
     Messages as Messages,
+    BetaResumptionRequestChangedError as BetaResumptionRequestChangedError,
+    BetaResumptionTokenInvalidError as BetaResumptionTokenInvalidError,
+    BetaResumptionTokenRequiredError as BetaResumptionTokenRequiredError,
+    BetaResumptionTokenUnusableError as BetaResumptionTokenUnusableError,
+    BetaResumptionTokenCheckUnavailableError as BetaResumptionTokenCheckUnavailableError,
     type BetaAdvisorMessageIterationUsage as BetaAdvisorMessageIterationUsage,
     type BetaAdvisorRedactedResultBlock as BetaAdvisorRedactedResultBlock,
     type BetaAdvisorRedactedResultBlockParam as BetaAdvisorRedactedResultBlockParam,
@@ -1954,6 +2164,7 @@ export declare namespace Beta {
     type BetaCompactionConfig as BetaCompactionConfig,
     type BetaCompactionContentBlockDelta as BetaCompactionContentBlockDelta,
     type BetaCompactionIterationUsage as BetaCompactionIterationUsage,
+    type BetaCompactionStopDetails as BetaCompactionStopDetails,
     type BetaComputerCursorPositionConfig as BetaComputerCursorPositionConfig,
     type BetaComputerCursorPositionInput as BetaComputerCursorPositionInput,
     type BetaComputerCursorPositionToolUseBlock as BetaComputerCursorPositionToolUseBlock,
@@ -2029,6 +2240,7 @@ export declare namespace Beta {
     type BetaDocumentBlock as BetaDocumentBlock,
     type BetaEncryptedCodeExecutionResultBlock as BetaEncryptedCodeExecutionResultBlock,
     type BetaEncryptedCodeExecutionResultBlockParam as BetaEncryptedCodeExecutionResultBlockParam,
+    type BetaEndTurnStopDetails as BetaEndTurnStopDetails,
     type BetaFallbackBlock as BetaFallbackBlock,
     type BetaFallbackBlockParam as BetaFallbackBlockParam,
     type BetaFallbackCreditNotApplied as BetaFallbackCreditNotApplied,
@@ -2045,12 +2257,19 @@ export declare namespace Beta {
     type BetaFileImageSource as BetaFileImageSource,
     type BetaImageBlockParam as BetaImageBlockParam,
     type BetaImageTransformationsParam as BetaImageTransformationsParam,
+    type BetaIncompleteContentBlock as BetaIncompleteContentBlock,
+    type BetaIncompleteMCPToolUseBlock as BetaIncompleteMCPToolUseBlock,
+    type BetaIncompleteServerToolUseBlock as BetaIncompleteServerToolUseBlock,
+    type BetaIncompleteTextBlock as BetaIncompleteTextBlock,
+    type BetaIncompleteThinkingBlock as BetaIncompleteThinkingBlock,
+    type BetaIncompleteToolUseBlock as BetaIncompleteToolUseBlock,
     type BetaInputJSONDelta as BetaInputJSONDelta,
     type BetaJSONOutputFormat as BetaJSONOutputFormat,
     type BetaInputTokensClearAtLeast as BetaInputTokensClearAtLeast,
     type BetaInputTokensTrigger as BetaInputTokensTrigger,
     type BetaInputTransformation as BetaInputTransformation,
     type BetaIterationsUsage as BetaIterationsUsage,
+    type BetaMaxTokensStopDetails as BetaMaxTokensStopDetails,
     type BetaMCPTool as BetaMCPTool,
     type BetaMCPToolConfig as BetaMCPToolConfig,
     type BetaMCPToolDefaultConfig as BetaMCPToolDefaultConfig,
@@ -2081,8 +2300,10 @@ export declare namespace Beta {
     type BetaMessageThreadParam as BetaMessageThreadParam,
     type BetaMessageTokensCount as BetaMessageTokensCount,
     type BetaMetadata as BetaMetadata,
+    type BetaModelContextWindowExceededStopDetails as BetaModelContextWindowExceededStopDetails,
     type BetaOutputConfig as BetaOutputConfig,
     type BetaOutputTokensDetails as BetaOutputTokensDetails,
+    type BetaPauseStopDetails as BetaPauseStopDetails,
     type BetaPlainTextSource as BetaPlainTextSource,
     type BetaRawContentBlockDelta as BetaRawContentBlockDelta,
     type BetaRawContentBlockDeltaEvent as BetaRawContentBlockDeltaEvent,
@@ -2095,6 +2316,7 @@ export declare namespace Beta {
     type BetaRedactedThinkingBlock as BetaRedactedThinkingBlock,
     type BetaRedactedThinkingBlockParam as BetaRedactedThinkingBlockParam,
     type BetaRefusalStopDetails as BetaRefusalStopDetails,
+    type BetaRefusalStopDetailsResumption as BetaRefusalStopDetailsResumption,
     type BetaRequestDocumentBlock as BetaRequestDocumentBlock,
     type BetaRequestMCPServerToolConfiguration as BetaRequestMCPServerToolConfiguration,
     type BetaRequestMCPServerURLDefinition as BetaRequestMCPServerURLDefinition,
@@ -2109,7 +2331,20 @@ export declare namespace Beta {
     type BetaResponseToolInputSchema as BetaResponseToolInputSchema,
     type BetaResponseToolRemovalBlock as BetaResponseToolRemovalBlock,
     type BetaResponseToolUnion as BetaResponseToolUnion,
+    type BetaResumptionAvailable as BetaResumptionAvailable,
+    type BetaResumptionAvailableOnOtherModel as BetaResumptionAvailableOnOtherModel,
+    type BetaResumptionDisabled as BetaResumptionDisabled,
+    type BetaResumptionEnabled as BetaResumptionEnabled,
+    type BetaResumptionParam as BetaResumptionParam,
+    type BetaResumptionRequestChangedErrorDetails as BetaResumptionRequestChangedErrorDetails,
+    type BetaResumptionTokenCheckUnavailableErrorDetails as BetaResumptionTokenCheckUnavailableErrorDetails,
+    type BetaResumptionTokenInvalidErrorDetails as BetaResumptionTokenInvalidErrorDetails,
+    type BetaResumptionTokenRequiredErrorDetails as BetaResumptionTokenRequiredErrorDetails,
+    type BetaResumptionTokenUnusableErrorDetails as BetaResumptionTokenUnusableErrorDetails,
+    type BetaResumptionUnavailable as BetaResumptionUnavailable,
+    type BetaSchemaEnforcementFailedStopDetails as BetaSchemaEnforcementFailedStopDetails,
     type BetaSearchResultBlockParam as BetaSearchResultBlockParam,
+    type BetaServerTimeoutStopDetails as BetaServerTimeoutStopDetails,
     type BetaServerToolCaller as BetaServerToolCaller,
     type BetaServerToolCaller20260120 as BetaServerToolCaller20260120,
     type BetaServerToolUsage as BetaServerToolUsage,
@@ -2117,7 +2352,10 @@ export declare namespace Beta {
     type BetaServerToolUseBlockParam as BetaServerToolUseBlockParam,
     type BetaSignatureDelta as BetaSignatureDelta,
     type BetaSkillParams as BetaSkillParams,
+    type BetaStopDetails as BetaStopDetails,
+    type BetaStopDetailsResumption as BetaStopDetailsResumption,
     type BetaStopReason as BetaStopReason,
+    type BetaStopSequenceStopDetails as BetaStopSequenceStopDetails,
     type BetaSummarizeCompaction as BetaSummarizeCompaction,
     type BetaSystemMessageOutputConfig as BetaSystemMessageOutputConfig,
     type BetaSystemMessageParam as BetaSystemMessageParam,
@@ -2180,6 +2418,7 @@ export declare namespace Beta {
     type BetaToolUseBlock as BetaToolUseBlock,
     type BetaToolUseBlockParam as BetaToolUseBlockParam,
     type BetaToolUseCaller as BetaToolUseCaller,
+    type BetaToolUseStopDetails as BetaToolUseStopDetails,
     type BetaToolUsesKeep as BetaToolUsesKeep,
     type BetaToolUsesTrigger as BetaToolUsesTrigger,
     type BetaToolsetToolUseBlock as BetaToolsetToolUseBlock,

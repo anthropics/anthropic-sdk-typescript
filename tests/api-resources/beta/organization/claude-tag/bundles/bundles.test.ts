@@ -7,6 +7,28 @@ const client = new Anthropic({
 });
 
 describe('resource bundles', () => {
+  test('create: only required params', async () => {
+    const responsePromise = client.beta.organization.claudeTag.bundles.create({
+      display_name: 'display_name',
+    });
+    const rawResponse = await responsePromise.asResponse();
+    expect(rawResponse).toBeInstanceOf(Response);
+    const response = await responsePromise;
+    expect(response).not.toBeInstanceOf(Response);
+    const dataAndResponse = await responsePromise.withResponse();
+    expect(dataAndResponse.data).toBe(response);
+    expect(dataAndResponse.response).toBe(rawResponse);
+  });
+
+  test('create: required and optional params', async () => {
+    const response = await client.beta.organization.claudeTag.bundles.create({
+      display_name: 'display_name',
+      description: 'description',
+      instructions: 'instructions',
+      betas: ['computer-use-2024-10-22'],
+    });
+  });
+
   test('retrieve', async () => {
     const responsePromise = client.beta.organization.claudeTag.bundles.retrieve(
       'capp_011CZkZjLP1cWxj5EtMmdgbq',

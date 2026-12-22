@@ -95,7 +95,8 @@ export interface UserCostReportListParams extends ReportPageCursorParams {
    * The time bucket counts toward `limit`, so one page can return multiple rows for
    * the same actor. `ending_at` is required when `bucket_width` is set, and with
    * `bucket_width="1m"` the range may span at most 24 hours. When omitted, each row
-   * aggregates the full `[starting_at, ending_at)` range.
+   * aggregates the requested range with `starting_at` and `ending_at` each rounded
+   * down to the hour.
    */
   bucket_width?: '1d' | '1h' | '1m' | null;
 
@@ -122,7 +123,9 @@ export interface UserCostReportListParams extends ReportPageCursorParams {
 
   /**
    * End of range, exclusive. When omitted, defaults to the earlier of now and
-   * `starting_at` + 31 days. The range may span at most 31 days.
+   * `starting_at` + 31 days. The range may span at most 31 days. A `starting_at` or
+   * `ending_at` in the last second of a minute, such as 23:59:59, counts as the
+   * start of the next minute.
    */
   ending_at?: string | null;
 
