@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import Anthropic from '@anthropic-ai/sdk';
 import { Stream, _iterSSEMessages, type ServerSentEvent } from '@anthropic-ai/sdk/core/streaming';
 import { APIConnectionError, APIError } from '@anthropic-ai/sdk/core/error';
+import { MessageStream } from '@anthropic-ai/sdk/lib/MessageStream';
+import { BetaMessageStream } from '@anthropic-ai/sdk/lib/BetaMessageStream';
 import { ReadableStreamFrom } from '@anthropic-ai/sdk/internal/shims';
 
 async function decode(body: AsyncGenerator<Buffer>): Promise<ServerSentEvent[]> {
@@ -371,6 +373,38 @@ test('rawEvents() yields the events of a response as they were sent', async () =
   }
 
   expect(events).toEqual([{ event: 'ping', data: 'not JSON', raw: ['event: ping', 'data: not JSON'] }]);
+});
+
+test.each([
+  ['MessageStream', MessageStream],
+  ['BetaMessageStream', BetaMessageStream],
+] as const)('%s.fromReadableStream() cancels a pending read on abort', async (_, Messages) => {
+  const cancel = vi.fn();
+  const body = new ReadableStream({ cancel });
+  const stream = Messages.fromReadableStream(body);
+  expect(body.locked).toBe(true);
+
+  stream.abort();
+
+  expect(cancel).toHaveBeenCalledTimes(1);
+  await expect(stream.done()).rejects.toThrow(Anthropic.APIUserAbortError);
+  expect(body.locked).toBe(false);
+});
+
+test('cancelling a forwarded stream releases its input while waiting for a line', async () => {
+  const cancel = vi.fn();
+  const body = new ReadableStream({ cancel });
+  const reader = Stream.fromReadableStream(body, new AbortController()).toReadableStream().getReader();
+  const read = reader.read();
+  await new Promise(setImmediate);
+  expect(body.locked).toBe(true);
+
+  const cancelled = reader.cancel();
+
+  expect(cancel).toHaveBeenCalledTimes(1);
+  await cancelled;
+  await expect(read).resolves.toMatchObject({ done: true });
+  expect(body.locked).toBe(false);
 });
 
 test('cancelling toReadableStream() aborts the request, unless it reads half of a tee()', async () => {
