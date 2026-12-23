@@ -996,6 +996,16 @@ export interface ClientOptions {
    * Pass `new console.Console(process.stderr)` to send every line to stderr.
    */
   logger?: Logger | undefined;
+
+  /**
+   * When `true`, do not read configuration or credentials from process environment variables
+   * (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`,
+   * `ANTHROPIC_WEBHOOK_SIGNING_KEY`, `ANTHROPIC_LOG`, `ANTHROPIC_CUSTOM_HEADERS`,
+   * `ANTHROPIC_OPEN_TELEMETRY*`, or default credential-chain lookups).
+   *
+   * @default false
+   */
+  ignoreEnvironment?: boolean | undefined;
 }
 
 /**
@@ -1109,14 +1119,23 @@ export class BaseAnthropic {
    * @param {HeadersLike} opts.defaultHeaders - Default headers to include with every request to the API.
    * @param {Record<string, string | undefined>} opts.defaultQuery - Default query parameters to include with every request to the API.
    * @param {boolean} [opts.dangerouslyAllowBrowser=false] - By default, client-side use of this library is not allowed, as it risks exposing your secret API credentials to attackers.
+   * @param {boolean} [opts.ignoreEnvironment=false] - When true, do not read configuration or credentials from process environment variables.
    */
   constructor({
-    baseURL = readEnv('ANTHROPIC_BASE_URL'),
+    baseURL,
     apiKey,
     authToken,
-    webhookKey = readEnv('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null,
+    webhookKey,
     ...opts
   }: ClientOptions = {}) {
+    const ignoreEnvironment = opts.ignoreEnvironment ?? false;
+    if (!ignoreEnvironment) {
+      baseURL ??= readEnv('ANTHROPIC_BASE_URL');
+      webhookKey ??= readEnv('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null;
+    } else {
+      webhookKey ??= null;
+    }
+
     const given: ClientOptions = { apiKey, authToken, ...opts };
     const passed = CREDENTIAL_OPTIONS.filter((name) => given[name] != null);
     if (passed.length > 1) {
@@ -1127,7 +1146,7 @@ export class BaseAnthropic {
     // A credential passed in code is the client's only one, so the environment
     // is not read for another. `null` keeps that option's variable unread.
     const env =
-      passedName != null ? null : (
+      passedName != null || ignoreEnvironment ? null : (
         {
           apiKey: apiKey === undefined ? readEnv('ANTHROPIC_API_KEY') : undefined,
           authToken: authToken === undefined ? readEnv('ANTHROPIC_AUTH_TOKEN') : undefined,
@@ -1168,7 +1187,9 @@ export class BaseAnthropic {
     this.logLevel = defaultLogLevel;
     this.logLevel =
       parseLogLevel(options.logLevel, 'ClientOptions.logLevel', loggerFor(this)) ??
-      parseLogLevel(readEnv('ANTHROPIC_LOG'), "process.env['ANTHROPIC_LOG']", loggerFor(this)) ??
+      (ignoreEnvironment ? undefined : (
+        parseLogLevel(readEnv('ANTHROPIC_LOG'), "process.env['ANTHROPIC_LOG']", loggerFor(this))
+      )) ??
       defaultLogLevel;
     if (env?.apiKey != null && env.authToken != null && !warnedOfKeyAndTokenInEnv) {
       warnedOfKeyAndTokenInEnv = true;
@@ -1179,7 +1200,9 @@ export class BaseAnthropic {
     this.fetchOptions = options.fetchOptions;
     this.maxRetries = validatePositiveInteger('maxRetries', options.maxRetries ?? 2);
     const scope = this._instrumentationScope();
-    this.#openTelemetry = resolveOpenTelemetryOptions(options.openTelemetry);
+    this.#openTelemetry = resolveOpenTelemetryOptions(
+      options.openTelemetry ?? (ignoreEnvironment ? {} : undefined),
+    );
     options.openTelemetry = this.#openTelemetry;
     this._tracer = guardTracing(this, () => getTracer(this.#openTelemetry, scope.version, scope.platform));
     this.fetch = options.fetch ?? Shims.getDefaultFetch();
@@ -1187,7 +1210,7 @@ export class BaseAnthropic {
 
     this.middleware = [...(options.middleware ?? [])];
 
-    const customHeadersEnv = readEnv('ANTHROPIC_CUSTOM_HEADERS');
+    const customHeadersEnv = ignoreEnvironment ? undefined : readEnv('ANTHROPIC_CUSTOM_HEADERS');
     if (customHeadersEnv) {
       const parsed: Record<string, string> = {};
       for (const line of customHeadersEnv.split('\n')) {
@@ -1243,7 +1266,7 @@ export class BaseAnthropic {
           this._authState.resolution = this._resolveDefaultCredentials(credential.value);
           break;
         case 'defaultChain':
-          if (this._shouldResolveDefaultCredentials()) {
+          if (!ignoreEnvironment && this._shouldResolveDefaultCredentials()) {
             // No explicit auth provided — lazily resolve from the credential
             // chain on first request. Errors are captured into _auth.error and
             // surfaced on first use rather than as an unhandled rejection.

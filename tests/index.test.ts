@@ -597,6 +597,78 @@ describe('instantiate client', () => {
     const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
     expect(client.apiKey).toBe('my-anthropic-api-key');
   });
+
+  test('ignoreEnvironment disables all ANTHROPIC_* env vars and calls apiKey function per attempt', async () => {
+    const prevEnv = { ...process.env };
+    try {
+      process.env['ANTHROPIC_API_KEY'] = 'env-api-key';
+      process.env['ANTHROPIC_AUTH_TOKEN'] = 'env-auth-token';
+      process.env['ANTHROPIC_BASE_URL'] = 'https://env.example.com';
+      process.env['ANTHROPIC_WEBHOOK_SIGNING_KEY'] = 'env-webhook-key';
+      process.env['ANTHROPIC_LOG'] = 'debug';
+      process.env['ANTHROPIC_CUSTOM_HEADERS'] = 'X-From-Env: bad';
+      process.env['ANTHROPIC_OPEN_TELEMETRY'] = 'false';
+      process.env['ANTHROPIC_PROFILE'] = 'nonexistent-profile';
+
+      let calls = 0;
+      const seenHeaders: Headers[] = [];
+      const seenUrls: string[] = [];
+      const mockFetch: typeof fetch = async (url, init) => {
+        seenUrls.push(String(url));
+        seenHeaders.push(new Headers(init?.headers));
+        if (seenUrls.length === 1) {
+          return new Response(JSON.stringify({ error: { message: 'retry' } }), {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      };
+
+      const client = new Anthropic({
+        apiKey: async () => `dynamic-token-${++calls}`,
+        baseURL: 'https://explicit.example.com',
+        ignoreEnvironment: true,
+        maxRetries: 1,
+        fetch: mockFetch,
+      });
+
+      expect(client.baseURL).toBe('https://explicit.example.com');
+      expect(client.webhookKey).toBeNull();
+      expect(client.logLevel).toBe('warn');
+
+      await client.post('/v1/messages', { body: {} });
+      expect(calls).toBe(2);
+      expect(seenUrls).toEqual([
+        'https://explicit.example.com/v1/messages',
+        'https://explicit.example.com/v1/messages',
+      ]);
+      expect(seenHeaders[0]?.get('authorization')).toBe('Bearer dynamic-token-1');
+      expect(seenHeaders[1]?.get('authorization')).toBe('Bearer dynamic-token-2');
+      expect(seenHeaders[0]?.get('x-from-env')).toBeNull();
+      expect(seenHeaders[0]?.get('x-api-key')).toBeNull();
+    } finally {
+      for (const key of Object.keys(process.env)) {
+        if (!(key in prevEnv)) delete process.env[key];
+      }
+      Object.assign(process.env, prevEnv);
+    }
+  });
+
+  test('sending a key in a different header with apiKey: null and defaultHeaders', async () => {
+    const client = new Anthropic({
+      apiKey: null,
+      ignoreEnvironment: true,
+      defaultHeaders: { 'X-Custom-Api-Key': 'custom-secret', Authorization: null },
+    });
+    const { req } = await client.buildRequest({ path: '/foo', method: 'post' });
+    expect(req.headers.get('x-custom-api-key')).toBe('custom-secret');
+    expect(req.headers.get('x-api-key')).toBeNull();
+    expect(req.headers.get('authorization')).toBeNull();
+  });
 });
 
 describe('request building', () => {
