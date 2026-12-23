@@ -33,19 +33,38 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
   const strictSchema: JSONSchema = {};
 
   // `$defs` must be handled before the `$ref` early-return so that a root-level
-  // `$ref` with sibling `$defs` keeps its (transformed) definitions.
+  // `$ref` with sibling `$defs` keeps its (transformed) definitions. The
+  // draft-07 spelling, `definitions`, is moved into `$defs` the same way, and
+  // refs to it are rewritten below; left in place it would fall into the
+  // description and leave every `#/definitions/...` ref dangling. On a name
+  // clash the `$defs` entry wins, since refs to it already point there.
   const defs = pop(jsonSchema, '$defs');
-  if (defs !== undefined) {
-    const strictDefs: Record<string, any> = {};
-    strictSchema['$defs'] = strictDefs;
-    for (const [name, defSchema] of Object.entries(defs)) {
-      strictDefs[name] = _transformJSONSchema(defSchema as JSONSchema);
+  const definitions = pop(jsonSchema, 'definitions');
+  const hasDefinitions =
+    definitions !== null && typeof definitions === 'object' && !Array.isArray(definitions);
+  if (defs !== undefined || hasDefinitions) {
+    const entries: Array<[string, JSONSchema]> = [];
+    if (hasDefinitions) {
+      for (const [name, defSchema] of Object.entries(definitions)) {
+        entries.push([name, _transformJSONSchema(defSchema as JSONSchema)]);
+      }
     }
+    if (defs !== undefined) {
+      for (const [name, defSchema] of Object.entries(defs)) {
+        entries.push([name, _transformJSONSchema(defSchema as JSONSchema)]);
+      }
+    }
+    strictSchema['$defs'] = Object.fromEntries(entries);
+  } else if (definitions !== undefined) {
+    jsonSchema['definitions'] = definitions;
   }
 
   const ref = pop(jsonSchema, '$ref');
   if (ref !== undefined) {
-    strictSchema['$ref'] = ref;
+    strictSchema['$ref'] =
+      typeof ref === 'string' && (ref === '#/definitions' || ref.startsWith('#/definitions/')) ?
+        '#/$defs' + ref.slice('#/definitions'.length)
+      : ref;
     if (jsonSchema['description'] !== undefined) {
       strictSchema['description'] = jsonSchema['description'];
     }

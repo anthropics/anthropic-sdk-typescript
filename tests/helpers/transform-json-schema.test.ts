@@ -741,4 +741,78 @@ describe('transformJsonSchema', () => {
 }
 `);
   });
+
+  it('should move draft-07 definitions to $defs and rewrite refs to them', () => {
+    const input = {
+      type: 'object',
+      definitions: {
+        Item: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', pattern: '^[A-Za-z]+$' },
+            child: { $ref: '#/definitions/Item' },
+          },
+          required: ['name'],
+        },
+      },
+      properties: {
+        item: { $ref: '#/definitions/Item' },
+        items: { type: 'array', items: { $ref: '#/definitions/Item' } },
+      },
+      required: ['item'],
+    };
+
+    expect(transformJSONSchema(input)).toEqual({
+      $defs: {
+        Item: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: '{pattern: "^[A-Za-z]+$"}' },
+            child: { $ref: '#/$defs/Item' },
+          },
+          additionalProperties: false,
+          required: ['name'],
+        },
+      },
+      type: 'object',
+      properties: {
+        item: { $ref: '#/$defs/Item' },
+        items: { type: 'array', items: { $ref: '#/$defs/Item' } },
+      },
+      additionalProperties: false,
+      required: ['item'],
+    });
+  });
+
+  it('should keep definitions beside a root $ref, merged with any $defs', () => {
+    const input = {
+      $ref: '#/definitions/Item',
+      definitions: { Item: { type: 'string' } },
+      $defs: { Other: { type: 'integer' } },
+    };
+
+    expect(transformJSONSchema(input)).toEqual({
+      $defs: { Item: { type: 'string' }, Other: { type: 'integer' } },
+      $ref: '#/$defs/Item',
+    });
+  });
+
+  it('should not rewrite refs that do not point at local definitions', () => {
+    const input = {
+      type: 'object',
+      properties: {
+        external: { $ref: 'https://example.com/schemas.json#/definitions/Item' },
+        current: { $ref: '#/$defs/Item' },
+      },
+    };
+
+    expect(transformJSONSchema(input)).toEqual({
+      type: 'object',
+      properties: {
+        external: { $ref: 'https://example.com/schemas.json#/definitions/Item' },
+        current: { $ref: '#/$defs/Item' },
+      },
+      additionalProperties: false,
+    });
+  });
 });
