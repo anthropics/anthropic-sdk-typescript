@@ -1,3 +1,4 @@
+import { APIConnectionError } from '../../../core/error';
 import { withLazyInput } from '../../../internal/message-stream-utils';
 import type {
   BetaIncompleteContentBlock,
@@ -47,14 +48,17 @@ export async function* joinStreams(
   let streamed = first;
   for (;;) {
     let resuming = false;
+    let stopped = false;
     try {
       for await (const event of streamed.events) {
         yield* part.feed(event);
         if (event.type !== 'message_stop') continue;
+        stopped = true;
         resuming = await part.startResume(streamed.response);
         if (!resuming) yield* part.ending();
       }
     } catch (error) {
+      if (!stopped && error instanceof APIConnectionError) yield* part.ending();
       if (!resuming) throw error;
     }
     if (!resuming) break;
