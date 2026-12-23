@@ -791,3 +791,89 @@ test('breaking out of both tee branches leaves the request open and the branches
   }
   expect(rest).toEqual([{ n: 2 }]);
 });
+
+// A \r at the end of a chunk is a line ending on its own (the SSE grammar allows CR, LF or CRLF), so an
+// event that ends with CR CR must be delivered even if the stream stays open. A following LF is the
+// second half of a CRLF and must not end another line.
+describe('events ending with a carriage return are yielded before the next chunk arrives', () => {
+  const openStreams: Array<() => void> = [];
+  afterEach(() => {
+    while (openStreams.length) openStreams.pop()!();
+  });
+
+  function openBody(chunks: string[]) {
+    let release!: () => void;
+    let push!: (chunk: string) => void;
+    const queue: string[] = [...chunks];
+    let notify: (() => void) | null = null;
+    let closed = false;
+    openStreams.push(() => {
+      closed = true;
+      notify?.();
+    });
+    async function* body(): AsyncGenerator<Buffer> {
+      while (true) {
+        if (queue.length) {
+          yield Buffer.from(queue.shift()!, 'latin1');
+          continue;
+        }
+        if (closed) return;
+        await new Promise<void>((resolve) => {
+          notify = resolve;
+        });
+        notify = null;
+      }
+    }
+    release = () => {
+      closed = true;
+      notify?.();
+    };
+    push = (chunk: string) => {
+      queue.push(chunk);
+      notify?.();
+    };
+    const stream = _iterSSEMessages(new Response(ReadableStreamFrom(body())), new AbortController())[
+      Symbol.asyncIterator
+    ]();
+    return { stream, push, release };
+  }
+
+  const withTimeout = <T>(p: Promise<T>) =>
+    Promise.race([
+      p,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('timed out waiting for event')), 1000),
+      ),
+    ]);
+
+  test.each([
+    { name: 'CR CR', chunk: 'event: message_stop\rdata: {"type":"message_stop"}\r\r' },
+    { name: 'CR LF then CR', chunk: 'event: message_stop\r\ndata: {"type":"message_stop"}\r\r' },
+    { name: 'LF then CR CR', chunk: 'event: message_stop\ndata: {"type":"message_stop"}\r\r' },
+  ])('$name', async ({ chunk }) => {
+    const { stream } = openBody([chunk]);
+    expect((await withTimeout(stream.next())).value).toEqual({
+      event: 'message_stop',
+      data: '{"type":"message_stop"}',
+      raw: ['event: message_stop', 'data: {"type":"message_stop"}'],
+    });
+  });
+
+  test('a CRLF split after the CR does not end an extra line', async () => {
+    const { stream, push, release } = openBody(['data: 1\r']);
+    push('\n\r\ndata: 2\r\n\r\n');
+    expect((await withTimeout(stream.next())).value).toEqual({ event: null, data: '1', raw: ['data: 1'] });
+    expect((await withTimeout(stream.next())).value).toEqual({ event: null, data: '2', raw: ['data: 2'] });
+    release();
+    expect((await stream.next()).done).toBe(true);
+  });
+
+  test('a CRLF split after the CR that ends the event does not dispatch it twice', async () => {
+    const { stream, push, release } = openBody(['data: 1\r\n\r']);
+    push('\ndata: 2\n\n');
+    expect((await withTimeout(stream.next())).value).toEqual({ event: null, data: '1', raw: ['data: 1'] });
+    expect((await withTimeout(stream.next())).value).toEqual({ event: null, data: '2', raw: ['data: 2'] });
+    release();
+    expect((await stream.next()).done).toBe(true);
+  });
+});
