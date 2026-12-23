@@ -246,7 +246,9 @@ export async function* _iterSSEMessages(
 
   const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
   let text = '';
-  let endsWithCR = false;
+  // Set when a chunk ended with a CR that was already handled as a line ending. If the next chunk
+  // starts with an LF, that LF is the second half of a CRLF and is skipped.
+  let skipLeadingLF = false;
   let event: string | null = null;
   let data: string[] = [];
   let raw: string[] = [];
@@ -284,8 +286,12 @@ export async function* _iterSSEMessages(
 
     const decoded = decoder.decode(typeof chunk === 'string' ? encodeUTF8(chunk) : chunk, { stream: true });
     text += decoded;
+    if (skipLeadingLF && text) {
+      if (text.charCodeAt(0) === 0x0a) text = text.slice(1);
+      skipLeadingLF = false;
+    }
     // Searching `text` after `+=` copies the whole pending line, so wait for a chunk with a line ending.
-    if (!endsWithCR && !decoded.includes('\n') && !decoded.includes('\r')) continue;
+    if (!decoded.includes('\n') && !decoded.includes('\r')) continue;
 
     let start = 0;
     if (!text.includes('\r')) {
@@ -299,7 +305,9 @@ export async function* _iterSSEMessages(
       for (let i = 0; i < text.length; i++) {
         const char = text[i];
         if (char !== '\n' && char !== '\r') continue;
-        if (char === '\r' && i + 1 === text.length) break;
+        // A CR at the end of the buffer is a line ending by itself; only a CRLF split across chunks
+        // continues with an LF, which is skipped when the next chunk arrives.
+        if (char === '\r' && i + 1 === text.length) skipLeadingLF = true;
 
         const sse = takeLine(text.slice(start, i));
         if (char === '\r' && text[i + 1] === '\n') i++;
@@ -308,7 +316,6 @@ export async function* _iterSSEMessages(
       }
     }
     text = text.slice(start);
-    endsWithCR = text.endsWith('\r');
   }
 
   text += decoder.decode();
