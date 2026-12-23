@@ -361,16 +361,23 @@ describe('dropped streams', { timeout: 60_000 }, () => {
   });
 
   describe('Stream methods', () => {
-    test('stays open while both halves of tee() are held', async () => {
+    test('replays buffered items in order when only the tee() iterators are held', async () => {
       const [left, right] = (await requestStream()).tee().map((half) => half[Symbol.asyncIterator]());
       const connection = lastConnection;
-      await left!.next();
+      const first = await left!.next();
+      connection.send();
+      const second = await left!.next();
       await collectGarbage();
 
+      expect(first).toEqual({ done: false, value: { n: 0 } });
+      expect(second).toEqual({ done: false, value: { n: 1 } });
+      expect((await right!.next()).value).toBe(first.value);
+      expect((await right!.next()).value).toBe(second.value);
+
       connection.send();
-      expect(await left!.next()).toEqual({ done: false, value: { n: 1 } });
-      expect(await right!.next()).toEqual({ done: false, value: { n: 0 } });
-      expect(await right!.next()).toEqual({ done: false, value: { n: 1 } });
+      const [a, b] = await Promise.all([left!.next(), right!.next()]);
+      expect(a).toEqual({ done: false, value: { n: 2 } });
+      expect(b.value).toBe(a.value);
     });
 
     test('stays open while one half of tee() is held', async () => {
