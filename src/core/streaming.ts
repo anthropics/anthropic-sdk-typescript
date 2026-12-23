@@ -16,6 +16,21 @@ import { selfTimedResponses } from '../internal/request-state';
 
 type Bytes = string | ArrayBuffer | Uint8Array | null | undefined;
 
+const STATUS_BY_ERROR_TYPE: Partial<Record<ErrorType, number>> = {
+  invalid_request_error: 400,
+  authentication_error: 401,
+  billing_error: 402,
+  permission_error: 403,
+  not_found_error: 404,
+  conflict_error: 409,
+  memory_path_conflict_error: 409,
+  memory_precondition_failed_error: 412,
+  rate_limit_error: 429,
+  api_error: 500,
+  timeout_error: 504,
+  overloaded_error: 529,
+};
+
 export type ServerSentEvent = {
   event: string | null;
   data: string;
@@ -81,6 +96,10 @@ export class Stream<Item> implements AsyncIterable<Item> {
           if (sse.event === 'error') {
             const body = safeJSON(sse.data) ?? sse.data;
             const type = body?.error?.type as ErrorType | undefined;
+            const status = type ? STATUS_BY_ERROR_TYPE[type] : undefined;
+            if (status !== undefined) {
+              throw APIError.generate(status, body, undefined, response.headers, errorOptions);
+            }
             throw new APIError(undefined, body, undefined, response.headers, type, errorOptions);
           } else {
             if (!sse.data) continue;
