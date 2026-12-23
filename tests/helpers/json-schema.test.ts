@@ -312,5 +312,23 @@ describe('GA json-schema helpers', () => {
       expect(parsed.homeAddress.city).toBe('San Francisco');
       expect(parsed.workAddress!.street).toBe('456 Office Blvd');
     });
+
+    it.each(['Item', '__proto__'])('preserves the referenced definition named %s', (name) => {
+      const ref = { $ref: `#/$defs/${name}` };
+      const definition = { type: 'object', properties: { label: { type: 'string' } } } as const;
+      const schema = {
+        type: 'object',
+        $defs: { [name]: definition },
+        properties: { item: ref },
+      } as const;
+
+      const format = jsonSchemaOutputFormat(schema);
+
+      expect(JSON.parse(JSON.stringify(format.schema))).toEqual({
+        ...schema,
+        additionalProperties: false,
+        $defs: { [name]: { ...definition, additionalProperties: false } },
+      });
+    });
   });
 });
