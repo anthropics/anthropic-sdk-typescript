@@ -32,6 +32,39 @@ const message = await client.messages.create({
 console.log(message.content);
 ```
 
+## Credentials from another system
+
+Pass at most one credential option (`apiKey`, `authToken`, `credentials`, `config`, or `profile`). Passing any of them skips reading `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from the environment:
+
+| Option | Header sent | Notes |
+| --- | --- | --- |
+| `apiKey` (string) | `X-Api-Key: <key>` | Static API key. |
+| `apiKey` (function) | `Authorization: Bearer <token>` | Called once per HTTP attempt, including retries. |
+| `authToken` | `Authorization: Bearer <token>` | Static bearer token. |
+| `credentials` | `Authorization: Bearer <token>` | Wrapped in `TokenCache` (refreshes near expiry, retries once on `401`) and adds `anthropic-beta: oauth-2025-04-20`. |
+| `config` / `profile` | `Authorization: Bearer <token>` | Resolves credentials and optional `baseURL` from SDK config/profile. |
+
+Headers are merged in increasing priority order: client `authHeaders` / credential `extraHeaders`, `defaultHeaders` (and `ANTHROPIC_CUSTOM_HEADERS` unless `ignoreEnvironment: true`), then per-request `headers`. Setting a header value to `null` omits it. Requests are sent to `baseURL` (default `https://api.anthropic.com`) using the configured `fetch` implementation (standard `fetch` redirect behavior applies).
+
+To send an API key in a different header instead of `X-Api-Key` or `Authorization`, explicitly omit `Authorization` with `null`:
+
+```ts
+const client = new Anthropic({
+  apiKey: null,
+  defaultHeaders: { 'X-Custom-Api-Key': 'my-key', Authorization: null },
+});
+```
+
+To prevent the client from reading any `ANTHROPIC_*` environment variables (such as `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_WEBHOOK_SIGNING_KEY`, `ANTHROPIC_LOG`, `ANTHROPIC_CUSTOM_HEADERS`, `ANTHROPIC_OPEN_TELEMETRY*`, or `ANTHROPIC_PROFILE`), set `ignoreEnvironment: true`:
+
+```ts
+const client = new Anthropic({
+  apiKey: async () => getExternalBearerToken(),
+  baseURL: 'https://example.com/v1',
+  ignoreEnvironment: true,
+});
+```
+
 ## Requirements
 
 TypeScript >= 5.0 is supported.
