@@ -17,7 +17,7 @@ const SUPPORTED_STRING_FORMATS = new Set([
 export type JSONSchema = Record<string, any>;
 
 function deepClone<T>(obj: T): T {
-  return JSON.parse(JSON.stringify(obj));
+  return structuredClone(obj);
 }
 
 function isPrimitive(value: unknown): boolean {
