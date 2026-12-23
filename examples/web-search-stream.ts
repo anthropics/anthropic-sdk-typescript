@@ -32,7 +32,11 @@ async function main() {
     })
     .on('streamEvent', (event) => {
       // Track when web search is being used
-      if (event.type === 'content_block_start' && event.content_block.type === 'web_search_tool_result') {
+      if (
+        event.type === 'content_block_start' &&
+        event.content_block.type === 'server_tool_use' &&
+        event.content_block.name === 'web_search'
+      ) {
         process.stdout.write('\n[Web search started...]');
       }
     });
