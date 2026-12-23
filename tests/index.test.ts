@@ -1804,7 +1804,7 @@ describe('retries', () => {
     expect(count).toEqual(3);
   });
 
-  test.concurrent.each(['junk', '0', '-1', 'Thu, 01 Jan 1970 00:00:00 GMT', '2147484'])(
+  test.concurrent.each(['junk', '0', '-1', 'Thu, 01 Jan 1970 00:00:00 GMT', '61', '86400', '2147484'])(
     'retry-after of %j falls back to the default backoff',
     async (retryAfter) => {
       const attempts: number[] = [];
@@ -1820,8 +1820,8 @@ describe('retries', () => {
 
       expect(await client.request({ path: '/foo', method: 'get' })).toEqual({ a: 1 });
       expect(attempts.length).toEqual(2);
-      // An unusable Retry-After (including one too large for a single timer) must not shorten the wait
-      // below the default first-retry backoff: 75% of the 0.5s initial delay, less 20ms slack.
+      // An unusable Retry-After (one too long to wait out, including one too large for a single timer) must not
+      // shorten the wait below the default first-retry backoff: 75% of the 0.5s initial delay, less 20ms slack.
       expect(attempts[1]! - attempts[0]!).toBeGreaterThanOrEqual(0.5 * 1000 * 0.75 - 20);
     },
   );
