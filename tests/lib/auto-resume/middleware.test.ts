@@ -252,6 +252,48 @@ test.each([0, 1])('a break at block %i does not keep the request', { timeout: 30
   await expect.poll(() => (gc(), messages.deref() === undefined), { timeout: 20_000 }).toBe(true);
 });
 
+test.each([1, 2])('keeps buffered events if response %i drops before message_stop', async (count) => {
+  const events = timeout('T2', [LONG], { cut: 6 }).events(count, 'm');
+  let bytes: Uint8Array | undefined = new TextEncoder().encode(toSSE(events.slice(0, -1)));
+  const failure = new TypeError('terminated');
+  const body = new ReadableStream({
+    pull(controller) {
+      if (!bytes) return controller.error(failure);
+      controller.enqueue(bytes);
+      bytes = undefined;
+    },
+  });
+  const server = new Server(...[timeout('T1'), new Response(body)].slice(-count));
+  const request = server.client(autoResume).beta.messages.create({ ...PARAMS, stream: true });
+  const seen: JSONObject[] = [];
+  const read = async () => {
+    for await (const event of await request) seen.push(event);
+  };
+
+  await expect(read()).rejects.toMatchObject({ name: 'APIConnectionError', cause: failure });
+  expect(server.bodies).toHaveLength(count);
+  expect(seen.filter((event) => event['type'] === 'message_stop')).toHaveLength(0);
+  expect(seen.filter((event) => event['type'] === 'message_delta')).toHaveLength(1);
+  expect(seen.slice(-2)).toMatchObject([
+    { type: 'content_block_stop', incomplete: true, index: count - 1 },
+    { type: 'message_delta', delta: { stop_reason: 'server_timeout' }, usage: { output_tokens: 5 } },
+  ]);
+});
+
+test('a failure in shouldResume does not flush a completed turn', async () => {
+  const failure = new APIConnectionError({ message: 'callback failed' });
+  const server = new Server(timeout('T1'));
+  const middleware = betaAutoResumeMiddleware({ shouldResume: () => Promise.reject(failure) });
+  const request = server.client(middleware).beta.messages.create({ ...PARAMS, stream: true });
+  const seen: string[] = [];
+  const read = async () => {
+    for await (const event of await request) seen.push(event.type);
+  };
+  await expect(read()).rejects.toBe(failure);
+  expect(seen).not.toContain('message_stop');
+  expect(seen).not.toContain('message_delta');
+});
+
 test('aborting during a resumed response fails the raw body', async () => {
   const aborter = new AbortController();
   const pull = (body: ReadableStreamDefaultController) => {
