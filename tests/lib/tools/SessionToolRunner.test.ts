@@ -2329,6 +2329,17 @@ describe('aborting and cleaning up', () => {
     expect(aborted).toEqual([false, true]);
   });
 
+  test('abort() detaches a runner cancelled before iteration', () => {
+    const { events } = new Anthropic({ apiKey: 'api_key' }).beta.sessions;
+    const { signal } = new AbortController();
+    const runner = events.toolRunner('sesn_1', { tools: [], signal });
+
+    runner.abort();
+
+    expect(runner.signal.aborted).toBe(true);
+    expect(getEventListeners(signal, 'abort')).toEqual([]);
+  });
+
   test('the runner stops listening to its signal when iteration ends', async () => {
     const { signal } = new AbortController();
 

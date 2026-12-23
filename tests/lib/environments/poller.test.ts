@@ -165,6 +165,17 @@ describe('ending the iteration', () => {
     expect(trace.cancelledAt).toEqual({});
   });
 
+  test('abort() detaches a poller cancelled before its first poll', () => {
+    const { work } = new Anthropic({ apiKey: 'key' }).beta.environments;
+    const { signal } = new AbortController();
+    const poller = work.poller({ environmentId: ENVIRONMENT, environmentKey: ENVIRONMENT_KEY, signal });
+
+    poller.abort();
+
+    expect(poller.signal.aborted).toBe(true);
+    expect(getEventListeners(signal, 'abort')).toEqual([]);
+  });
+
   test('no listener is left on the signal', async () => {
     const { signal } = new AbortController();
 

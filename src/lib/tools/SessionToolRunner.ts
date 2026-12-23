@@ -264,6 +264,7 @@ export class SessionToolRunner implements AsyncIterable<DispatchedToolCall> {
    * then exits cleanly.
    */
   abort(): void {
+    this.#detachExternal(); // The iterator may never start, so its finally may never run.
     this.#controller.abort();
   }
 
