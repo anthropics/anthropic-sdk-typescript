@@ -151,6 +151,7 @@ export class WorkPoller implements AsyncIterable<BetaSelfHostedWork> {
 
   /** Abort the iterator. The current `for await` will exit cleanly. */
   abort(): void {
+    this.#detachExternal(); // The iterator may never start, so its finally may never run.
     this.#controller.abort();
   }
 
