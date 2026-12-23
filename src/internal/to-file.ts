@@ -115,7 +115,9 @@ export async function toFile(
   const parts = await getBytes(value);
 
   if (!options?.type) {
-    const type = parts.find((part) => typeof part === 'object' && 'type' in part && part.type);
+    const type = parts.find(
+      (part) => part !== null && typeof part === 'object' && 'type' in part && part.type,
+    );
     if (typeof type === 'string') {
       options = { ...options, type };
     }
