@@ -762,6 +762,42 @@ test('error event exposes error type', async () => {
     expect(err).toBeInstanceOf(APIError);
     if (err instanceof APIError) {
       expect(err.type).toBe('overloaded_error');
+      expect(err.status).toBe(529);
+    }
+  }
+});
+
+test('error event maps known error types to HTTP status subclasses and preserves fallback', async () => {
+  const cases = [
+    { type: 'overloaded_error', status: 529 },
+    { type: 'rate_limit_error', status: 429 },
+    { type: 'invalid_request_error', status: 400 },
+    { type: 'unknown_future_error', status: undefined },
+  ] as const;
+
+  for (const { type, status } of cases) {
+    async function* body(): AsyncGenerator<Buffer> {
+      yield Buffer.from('event: error\n');
+      yield Buffer.from(`data: ${JSON.stringify({ type: 'error', error: { type, message: 'msg' } })}\n\n`);
+    }
+
+    const stream = Stream.fromSSEResponse(
+      new Response(await ReadableStreamFrom(body())),
+      new AbortController(),
+    );
+
+    let caught: unknown;
+    try {
+      for await (const _event of stream) {
+      }
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(APIError);
+    if (caught instanceof APIError) {
+      expect(caught.type).toBe(type);
+      expect(caught.status).toBe(status);
     }
   }
 });
