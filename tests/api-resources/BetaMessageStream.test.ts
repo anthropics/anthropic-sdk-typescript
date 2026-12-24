@@ -1,5 +1,7 @@
 import Anthropic, { APIConnectionError, APIUserAbortError } from '@anthropic-ai/sdk';
 import { AnthropicError } from '@anthropic-ai/sdk/error';
+import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import type { ParsedBetaMessage } from '@anthropic-ai/sdk/lib/beta-parser';
 import { BetaMessageStream } from '@anthropic-ai/sdk/lib/BetaMessageStream';
 import {
   BetaCompactionBlock,
@@ -11,8 +13,10 @@ import {
   BetaRawMessageStreamEvent,
 } from '@anthropic-ai/sdk/resources/beta/messages';
 import * as partialJsonParser from '@anthropic-ai/sdk/_vendor/partial-json-parser/parser';
+import { z } from 'zod/v4';
 import { mockFetch } from '../lib/mock-fetch';
 import { loadFixture, parseSSEFixture, sseResponse } from '../lib/sse-helpers';
+import { compareType } from '../utils/typing';
 
 // Wrap the real `partialParse` in a `vi.fn` so tests can count calls.
 vi.mock('@anthropic-ai/sdk/_vendor/partial-json-parser/parser', async () => {
@@ -1404,6 +1408,93 @@ describe('BetaMessageStream class', () => {
         .done();
 
       expect(listener.mock.calls).toEqual([args]);
+    });
+  });
+
+  describe('parsed output in message events', () => {
+    function mockTextStream(text: string) {
+      const { fetch, handleStreamEvents } = mockFetch();
+      handleStreamEvents([
+        {
+          type: 'message_start',
+          message: {
+            type: 'message',
+            id: 'msg_test',
+            role: 'assistant',
+            content: [],
+            model: 'claude-opus-4-8',
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { output_tokens: 0, input_tokens: 10 },
+          },
+        },
+        { type: 'content_block_start', content_block: { type: 'text', text: '' }, index: 0 },
+        { type: 'content_block_delta', delta: { type: 'text_delta', text }, index: 0 },
+        { type: 'content_block_stop', index: 0 },
+        {
+          type: 'message_delta',
+          usage: { output_tokens: 5 },
+          delta: { stop_reason: 'end_turn', stop_sequence: null },
+        },
+        { type: 'message_stop' },
+      ]);
+      return new Anthropic({ apiKey: 'test-key', fetch });
+    }
+
+    it('passes the parsed message to listeners when structured outputs are used', async () => {
+      type Order = { id: string; quantity: number };
+      const stream = mockTextStream('{"id":"order_1","quantity":2}').beta.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Extract the order' }],
+        output_config: { format: betaZodOutputFormat(z.object({ id: z.string(), quantity: z.number() })) },
+      });
+
+      const widened: BetaMessageStream<unknown> = stream;
+      expect(widened).toBe(stream);
+
+      const outputs: (Order | null)[] = [];
+      stream.on('message', (message) => {
+        compareType<typeof message, ParsedBetaMessage<Order>>(true);
+        outputs.push(message.parsed_output);
+      });
+      stream.once('finalMessage', (message) => {
+        compareType<typeof message, ParsedBetaMessage<Order>>(true);
+        outputs.push(message.parsed_output);
+      });
+      const emitted = stream.emitted('finalMessage');
+      compareType<Awaited<typeof emitted>, ParsedBetaMessage<Order>>(true);
+
+      outputs.push((await emitted).parsed_output);
+
+      const order = { id: 'order_1', quantity: 2 };
+      expect(outputs).toEqual([order, order, order]);
+    });
+
+    it('passes a null parsed_output to listeners by default', async () => {
+      const stream = mockTextStream('Hello').beta.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello' }],
+      });
+
+      const outputs: null[] = [];
+      stream.on('message', (message) => {
+        compareType<typeof message, ParsedBetaMessage<null>>(true);
+        outputs.push(message.parsed_output);
+      });
+      stream.on('finalMessage', (message) => {
+        compareType<typeof message, ParsedBetaMessage<null>>(true);
+        outputs.push(message.parsed_output);
+      });
+      const messages: BetaMessage[] = [];
+      const onMessage = (message: BetaMessage) => messages.push(message);
+      stream.on('message', onMessage);
+
+      await stream.done();
+
+      expect(outputs).toEqual([null, null]);
+      expect(messages).toMatchObject([{ id: 'msg_test', content: [{ type: 'text', text: 'Hello' }] }]);
     });
   });
 });

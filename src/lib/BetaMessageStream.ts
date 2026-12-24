@@ -29,7 +29,7 @@ import { recordStreamedMessageContent } from './internal/tracing';
 import type { MessagesCreateSpan } from './internal/tracing/types';
 import { JSON_BUF_PROPERTY, withLazyInput } from '../internal/message-stream-utils';
 
-export interface MessageStreamEvents {
+export interface MessageStreamEvents<ParsedT = null> {
   connect: () => void;
   /** @internal Every stream event. `streamEvent` needs a snapshot, so it starts at `message_start`. */
   _rawEvent: (event: BetaMessageStreamEvent) => void;
@@ -40,18 +40,19 @@ export interface MessageStreamEvents {
   thinking: (thinkingDelta: string, thinkingSnapshot: string) => void;
   signature: (signature: string) => void;
   compaction: (compactedContent: string) => void;
-  message: (message: BetaMessage) => void;
+  message: (message: ParsedBetaMessage<ParsedT>) => void;
   contentBlock: (content: BetaContentBlock) => void;
   /** Fired in place of `contentBlock` for a block that was cut off. */
   incompleteContentBlock: (content: BetaIncompleteContentBlock) => void;
-  finalMessage: (message: BetaMessage) => void;
+  finalMessage: (message: ParsedBetaMessage<ParsedT>) => void;
   error: (error: AnthropicError) => void;
   abort: (error: APIUserAbortError) => void;
   end: () => void;
 }
 
+// `any` keeps a `BetaMessageStream<T>` assignable to `BetaMessageStream<unknown>`.
 type MessageStreamEventListeners<Event extends keyof MessageStreamEvents> = {
-  listener: MessageStreamEvents[Event];
+  listener: MessageStreamEvents<any>[Event];
   once?: boolean;
 }[];
 
@@ -347,7 +348,10 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
    * called, multiple times.
    * @returns this MessageStream, so that calls can be chained
    */
-  on<Event extends keyof MessageStreamEvents>(event: Event, listener: MessageStreamEvents[Event]): this {
+  on<Event extends keyof MessageStreamEvents<ParsedT>>(
+    event: Event,
+    listener: MessageStreamEvents<ParsedT>[Event],
+  ): this {
     const listeners: MessageStreamEventListeners<Event> =
       this.#listeners[event] || (this.#listeners[event] = []);
     listeners.push({ listener });
@@ -361,7 +365,10 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
    * off() must be called multiple times to remove each instance.
    * @returns this MessageStream, so that calls can be chained
    */
-  off<Event extends keyof MessageStreamEvents>(event: Event, listener: MessageStreamEvents[Event]): this {
+  off<Event extends keyof MessageStreamEvents<ParsedT>>(
+    event: Event,
+    listener: MessageStreamEvents<ParsedT>[Event],
+  ): this {
     const listeners = this.#listeners[event];
     if (!listeners) return this;
     const index = listeners.findIndex((l) => l.listener === listener);
@@ -374,7 +381,10 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
    * this listener is removed and then invoked.
    * @returns this MessageStream, so that calls can be chained
    */
-  once<Event extends keyof MessageStreamEvents>(event: Event, listener: MessageStreamEvents[Event]): this {
+  once<Event extends keyof MessageStreamEvents<ParsedT>>(
+    event: Event,
+    listener: MessageStreamEvents<ParsedT>[Event],
+  ): this {
     const listeners: MessageStreamEventListeners<Event> =
       this.#listeners[event] || (this.#listeners[event] = []);
     listeners.push({ listener, once: true });
@@ -392,12 +402,12 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
    *
    *   const message = await stream.emitted('message') // rejects if the stream errors
    */
-  emitted<Event extends keyof MessageStreamEvents>(
+  emitted<Event extends keyof MessageStreamEvents<ParsedT>>(
     event: Event,
   ): Promise<
-    Parameters<MessageStreamEvents[Event]> extends [infer Param] ? Param
-    : Parameters<MessageStreamEvents[Event]> extends [] ? void
-    : Parameters<MessageStreamEvents[Event]>
+    Parameters<MessageStreamEvents<ParsedT>[Event]> extends [infer Param] ? Param
+    : Parameters<MessageStreamEvents<ParsedT>[Event]> extends [] ? void
+    : Parameters<MessageStreamEvents<ParsedT>[Event]>
   > {
     return new Promise((resolve, reject) => {
       this.#catchingPromiseCreated = true;
@@ -425,7 +435,7 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
   /**
    * @returns a promise that resolves with the the final assistant Message response,
    * or rejects if an error occurred or the stream ended prematurely without producing a Message.
-   * If structured outputs were used, this will be a ParsedMessage with a `parsed` field.
+   * If structured outputs were used, this will be a ParsedBetaMessage with a `parsed_output` field.
    */
   async finalMessage(): Promise<ParsedBetaMessage<ParsedT>> {
     await this.done();
@@ -481,9 +491,9 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
     return this._emit('error', new AnthropicError(String(error)));
   };
 
-  protected _emit<Event extends keyof MessageStreamEvents>(
+  protected _emit<Event extends keyof MessageStreamEvents<ParsedT>>(
     event: Event,
-    ...args: Parameters<MessageStreamEvents[Event]>
+    ...args: Parameters<MessageStreamEvents<ParsedT>[Event]>
   ) {
     // make sure we don't emit any MessageStreamEvents after end
     if (this.#ended) return;
