@@ -4,7 +4,7 @@ import * as PluginsAPI from './plugins';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Shares extends APIResource {
@@ -13,21 +13,24 @@ export class Shares extends APIResource {
    * of the organization, to an RBAC Group, or to one member — most recently granted
    * first.
    *
-   * Shares are read-only in this API: members give and withdraw them in claude.ai,
-   * and who gave a share is recorded on the Compliance API activity feed rather than
-   * on the share. An organization-owned Plugin has installation settings instead, so
-   * this path returns 404 for one.
+   * Shares are read-only in this API: members give and withdraw them in claude.ai.
+   * The Plugin's `owner` gave each share listed. An organization-owned Plugin has
+   * installation settings instead of shares, so this path returns 404 for one.
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -52,11 +55,11 @@ export class Shares extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.shares.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.shares.list', options, {
           route: '/v1/organizations/plugins/{plugin_id}/shares',
           queryParams: ['limit', 'organization_id', 'page', 'target_type'],
           attributes: { 'anthropic.organization.plugin.id': pluginID },
@@ -70,8 +73,8 @@ export type BetaPluginSharesPageCursor = PageCursor<BetaPluginShare>;
 
 /**
  * One share the owner of a member-owned Plugin has given. Shares are read-only in
- * this API and have no ID of their own; who gave a share is recorded on the
- * Compliance API activity feed, not here.
+ * this API and have no ID of their own. The Plugin's `owner` is the member who
+ * gave the share.
  */
 export interface BetaPluginShare {
   /**
@@ -89,10 +92,7 @@ export interface BetaPluginShare {
    * Who the Plugin is shared with: `organization` (every member), `rbac_group` (one
    * RBAC Group), or `organization_member` (one member).
    */
-  target:
-    | PluginsAPI.BetaPluginTargetOrganization
-    | PluginsAPI.BetaPluginTargetRBACGroup
-    | PluginsAPI.BetaPluginTargetOrganizationMember;
+  target: PluginsAPI.BetaPluginShareTarget;
 
   /**
    * Always `plugin_share`.
@@ -108,7 +108,8 @@ export interface ShareListParams extends PageCursorParams {
    * the organization's UUID or its `org_`-prefixed ID. A value that is neither
    * returns a 400; an organization that is not a child of the key's parent, or where
    * the Plugins API is not available, returns a 404. Any other key may pass only its
-   * own organization's ID here; another organization returns a 404.
+   * own organization's ID here; another organization returns a 404. A key with no
+   * organization of its own must always pass `organization_id`.
    */
   organization_id?: string | null;
 
@@ -119,8 +120,7 @@ export interface ShareListParams extends PageCursorParams {
   target_type?: 'organization' | 'organization_member' | 'rbac_group' | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }

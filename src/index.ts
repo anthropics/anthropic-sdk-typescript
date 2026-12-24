@@ -12,11 +12,11 @@ export {
 export { PagePromise } from './core/pagination';
 export {
   AnthropicError,
+  CredentialsError,
   APIError,
   APIConnectionError,
   APIConnectionTimeoutError,
   APIUserAbortError,
-  RetryableError,
   NotFoundError,
   ConflictError,
   RateLimitError,
@@ -27,6 +27,7 @@ export {
   InternalServerError,
   NotImplementedError,
   GatewayTimeoutError,
+  PaymentRequiredError,
   ContentTooLargeError,
   PermissionDeniedError,
   PreconditionFailedError,
@@ -34,15 +35,19 @@ export {
   UnprocessableEntityError,
   ClientClosedRequestError,
   RequestHeaderFieldsTooLargeError,
+  RetryableError,
 } from './core/error';
 
-export { type APIRequest } from './client';
+export { type APIRequest } from './core/api';
 export { type Middleware, type MiddlewareContext, type MiddlewareNext } from './core/middleware';
 export {
+  betaAutoResumeMiddleware,
   betaRefusalFallbackMiddleware,
   BetaFallbackState,
+  type BetaAutoResumeOptions,
   type BetaRefusalFallbackError,
   type BetaRefusalFallbackOptions,
+  type BetaAutoResumeContext,
 } from './lib/middleware';
 
 export type {

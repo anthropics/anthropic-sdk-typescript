@@ -2,8 +2,9 @@ import type { RequestInit, RequestInfo, BodyInit } from './internal/builtin-type
 import type { HTTPMethod, PromiseOrValue, MergedRequestInit, FinalizedRequestInit } from './internal/types';
 import { validatePositiveInteger, isAbsoluteURL, safeJSON } from './internal/utils/values';
 import { sleep } from './internal/utils/sleep';
+import { withTimeout } from './internal/utils/timeout';
 export type { Logger, LogLevel } from './internal/utils/log';
-import { castToError, isAbortError } from './internal/errors';
+import { castToError, describeFetchFailure, isAbortError, toFetchOriginError } from './internal/errors';
 import type { APIResponseProps } from './internal/parse';
 import { getPlatformHeaders } from './internal/detect-platform';
 import {
@@ -14,15 +15,17 @@ import {
 import * as Shims from './internal/shims';
 import * as Opts from './internal/request-options';
 import {
-  endApiCallSpan,
+  contextManager,
+  endAPICallSpan,
   getTracer,
   guardTracing,
   injectTraceHeaders,
   recordAttempt,
   resolveOpenTelemetryOptions,
-  type ApiCallResult,
+  type APICallResult,
   type OpenTelemetryOptions,
   type ResolvedOpenTelemetryOptions,
+  type Tracer,
 } from './internal/tracing';
 export type {
   OpenTelemetryOptions,
@@ -30,25 +33,21 @@ export type {
   OpenTelemetryTracesOptions,
   ResolvedOpenTelemetryOptions,
 } from './internal/tracing';
+import { takeTraceHeaders, withoutTraceHeaders } from './internal/trace-headers';
+import { attemptAborts, continuedCalls, lastFetches } from './internal/request-state';
+import { isFetchOriginError, isRetryableError, wrapFetchWithMiddleware } from './core/middleware';
+export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
+export type { APIRequest } from './core/api';
 import { stringifyQuery } from './internal/utils/query';
-import { context, trace, type Span, type Tracer } from '@opentelemetry/api';
+import { trace, type Span } from '@opentelemetry/api';
 import { VERSION } from './version';
 import { ERROR_CODE_CLASSES } from './core/error-classes';
 import * as Errors from './core/error';
 import type { AccessTokenProvider } from './lib/credentials/types';
 import { OAUTH_API_BETA_HEADER } from './lib/credentials/types';
 import { TokenCache } from './lib/credentials/token-cache';
-import { takeTraceHeaders, withoutTraceHeaders } from './lib/internal/tracing';
 import { defaultCredentials, resolveCredentialsFromConfig } from './lib/credentials/credential-chain';
 import type { AnthropicConfig } from './core/credentials';
-import {
-  type Middleware,
-  isFetchOriginError,
-  isRetryableError,
-  wrapFetchWithMiddleware,
-} from './core/middleware';
-export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
-export type { APIRequest } from './core/api';
 import * as Pagination from './core/pagination';
 import {
   type BidirectionalPageCursor,
@@ -70,6 +69,7 @@ import {
 import * as Uploads from './core/uploads';
 import * as API from './resources/index';
 import { APIPromise } from './core/api-promise';
+import { type Middleware } from './core/middleware';
 import {
   DeletedFile,
   FileDeleteParams,
@@ -107,36 +107,101 @@ import {
   CMEKKeyDisabledError,
   CMEKKeyNetworkBlockedError,
   CMEKKeyUnreachableError,
+  CMEKNotApprovedError,
   ClaudeCodeKeyCreatorNotMemberError,
   ClaudeCodeVersionTooOldError,
+  ContractSpendLimitReachedError,
   EnforcedSpendLimitReachedError,
+  InferenceGeoRequiredError,
+  LinkedBillingRequiredError,
+  LinkedOrganizationBillingUnavailableError,
+  LinkedOrganizationSpendLimitReachedError,
+  OrganizationMediaURLsDisabledError,
   OrganizationOnHoldError,
   OrganizationTypeNotSupportedError,
+  OrganizationURLFetchDisabledError,
+  ParentOrganizationRequiredError,
   RampLimitExceededError,
   RequestBodyEncodingInvalidError,
   RequestBodyEncodingUnsupportedError,
   RequestBodyTooLargeAfterDecodingError,
+  RequestJSONValuesLimitExceededError,
+  SandboxEgressRestrictedError,
+  SkillNameTakenError,
+  StorageNotReadyError,
+  UnsupportedCharsetError,
+  WorkspaceHumanReviewDisabledError,
 } from './resources/shared';
 import {
   AnthropicBeta,
   Beta,
   BetaAPIError,
+  BetaAPIErrorObject,
   BetaAuthenticationError,
+  BetaAuthenticationErrorObject,
   BetaBillingError,
+  BetaBillingErrorObject,
+  BetaCMEKNotRuledOutError,
+  BetaCMEKNotRuledOutErrorDetails,
+  BetaCMEKOperationUnsupportedError,
+  BetaCMEKOperationUnsupportedErrorDetails,
+  BetaCredentialAlreadyExistsError,
+  BetaCredentialAlreadyExistsErrorDetails,
+  BetaCredentialAuthRequiredError,
+  BetaCredentialAuthRequiredErrorDetails,
+  BetaCredentialHostInUseError,
+  BetaCredentialHostInUseErrorDetails,
+  BetaCredentialHostNotAllowedError,
+  BetaCredentialHostNotAllowedErrorDetails,
+  BetaCredentialHostRestrictedError,
+  BetaCredentialHostRestrictedErrorDetails,
+  BetaCredentialLimitExceededError,
+  BetaCredentialLimitExceededErrorDetails,
+  BetaCredentialReadOnlyError,
+  BetaCredentialReadOnlyErrorDetails,
   BetaCurrency,
   BetaError,
+  BetaErrorObject,
   BetaErrorResponse,
+  BetaExternalKeyNotFoundError,
+  BetaExternalKeyNotFoundErrorDetails,
+  BetaExternalKeyProviderMismatchError,
+  BetaExternalKeyProviderMismatchErrorDetails,
+  BetaGCPProjectControlledByAnotherOrganizationError,
+  BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
+  BetaGCPProjectNotVerifiedError,
+  BetaGCPProjectNotVerifiedErrorDetails,
   BetaGatewayTimeoutError,
+  BetaGatewayTimeoutErrorObject,
+  BetaIPNotInAllowedRangeError,
+  BetaIPNotInAllowedRangeErrorDetails,
   BetaInvalidRequestError,
+  BetaInvalidRequestErrorObject,
+  BetaMCPServerNameInvalidError,
+  BetaMCPServerNameInvalidErrorDetails,
   BetaMonetaryAmount,
   BetaNotFoundError,
+  BetaNotFoundErrorObject,
+  BetaOrganizationMCPServersDisabledError,
+  BetaOrganizationMCPServersDisabledErrorDetails,
   BetaOrganizationNotEnrolledInBetaError,
   BetaOrganizationNotEnrolledInBetaErrorDetails,
   BetaOverloadedError,
+  BetaOverloadedErrorObject,
   BetaPermissionError,
+  BetaPermissionErrorObject,
   BetaRateLimitError,
-  BetaUnsupportedCharsetError,
-  BetaUnsupportedCharsetErrorDetails,
+  BetaRateLimitErrorObject,
+  BetaRegionNotSupportedError,
+  BetaRegionNotSupportedErrorDetails,
+  BetaRemoteSessionsNotEnabledError,
+  BetaRemoteSessionsNotEnabledErrorDetails,
+  BetaRequestBodyTimeoutError,
+  BetaRequestBodyTimeoutErrorDetails,
+  BetaStorageInUseError,
+  BetaStorageInUseErrorDetails,
+  BetaStorageNotApprovedError,
+  BetaStorageNotApprovedErrorDetails,
 } from './resources/beta/beta';
 import {
   AssistantMessageParam,
@@ -152,6 +217,7 @@ import {
   BashCodeExecutionToolResultBlockParam,
   BashCodeExecutionToolResultError,
   BashCodeExecutionToolResultErrorCode,
+  BashCodeExecutionToolResultErrorObject,
   BashCodeExecutionToolResultErrorParam,
   BrowserClickTarget,
   BrowserCloseTabConfig,
@@ -301,6 +367,7 @@ import {
   CodeExecutionToolResultBlockParamContent,
   CodeExecutionToolResultError,
   CodeExecutionToolResultErrorCode,
+  CodeExecutionToolResultErrorObject,
   CodeExecutionToolResultErrorParam,
   CompactionBlockAmbiguousError,
   CompactionBlockAmbiguousErrorDetails,
@@ -394,14 +461,22 @@ import {
   DirectCaller,
   DocumentBlock,
   DocumentBlockParam,
+  DocumentTextLimitExceededError,
+  DocumentTextLimitExceededErrorDetails,
   EncryptedCodeExecutionResultBlock,
   EncryptedCodeExecutionResultBlockParam,
   FileDocumentSource,
   FileImageSource,
   ImageBlockParam,
+  ImageDimensionsTooLargeError,
+  ImageDimensionsTooLargeErrorDetails,
   ImageTransformationsParam,
   InputJSONDelta,
   JSONOutputFormat,
+  MediaDownloadFailedError,
+  MediaDownloadFailedErrorDetails,
+  MediaProcessingFailedError,
+  MediaProcessingFailedErrorDetails,
   MemoryTool20250818,
   Message,
   MessageContentParam,
@@ -487,6 +562,8 @@ import {
   ResponseComputerWaitToolUseBlock,
   ResponseComputerZoomToolUseBlock,
   ResponseToolUseBlockUnion,
+  SchemaCompilationRateLimitExceededError,
+  SchemaCompilationRateLimitExceededErrorDetails,
   SearchResultBlockParam,
   ServerToolCaller,
   ServerToolCaller20260120,
@@ -510,6 +587,7 @@ import {
   TextEditorCodeExecutionToolResultBlockParam,
   TextEditorCodeExecutionToolResultError,
   TextEditorCodeExecutionToolResultErrorCode,
+  TextEditorCodeExecutionToolResultErrorObject,
   TextEditorCodeExecutionToolResultErrorParam,
   TextEditorCodeExecutionViewResultBlock,
   TextEditorCodeExecutionViewResultBlockParam,
@@ -552,6 +630,7 @@ import {
   ToolSearchToolResultBlockParam,
   ToolSearchToolResultError,
   ToolSearchToolResultErrorCode,
+  ToolSearchToolResultErrorObject,
   ToolSearchToolResultErrorParam,
   ToolSearchToolSearchResultBlock,
   ToolSearchToolSearchResultBlockParam,
@@ -568,6 +647,7 @@ import {
   Usage,
   UserLocation,
   UserMessageParam,
+  WaitTool20261101,
   WebFetchBlock,
   WebFetchBlockParam,
   WebFetchTool20250910,
@@ -591,14 +671,20 @@ import {
   WebSearchTool20260209,
   WebSearchTool20260318,
   WebSearchToolRequestError,
+  WebSearchToolRequestErrorObject,
   WebSearchToolResultBlock,
   WebSearchToolResultBlockContent,
   WebSearchToolResultBlockParam,
   WebSearchToolResultBlockParamContent,
   WebSearchToolResultError,
   WebSearchToolResultErrorCode,
+  WebSearchToolResultErrorObject,
 } from './resources/messages/messages';
 import {
+  APIKeyRequesterUnconfirmedError,
+  APIKeyRequesterUnconfirmedErrorDetails,
+  ChangeOutcomeUnknownError,
+  ChangeOutcomeUnknownErrorDetails,
   ConcurrentMembershipChangeError,
   ConcurrentMembershipChangeErrorDetails,
   OrgMemberLimitExceededError,
@@ -606,6 +692,8 @@ import {
   Organization,
   OrganizationInfo,
   OrganizationRole,
+  RBACRoleNotFoundError,
+  RBACRoleNotFoundErrorDetails,
 } from './resources/organization/organization';
 import {
   DeletedSkill,
@@ -624,6 +712,8 @@ import {
   DeletedUserProfile,
   UserProfile,
   UserProfileAccessType,
+  UserProfileBillingNotAuthorizedError,
+  UserProfileBillingNotAuthorizedErrorDetails,
   UserProfileCreateParams,
   UserProfileCyberProgram,
   UserProfileCyberRequirements,
@@ -644,10 +734,14 @@ import {
   UserProfileListOrder,
   UserProfileListOrderBy,
   UserProfileListParams,
+  UserProfileNotBillableError,
+  UserProfileNotBillableErrorDetails,
   UserProfileNotFoundError,
   UserProfileNotFoundErrorDetails,
   UserProfileProgramStatus,
   UserProfilePrograms,
+  UserProfileRequiredError,
+  UserProfileRequiredErrorDetails,
   UserProfileRetrieveParams,
   UserProfileUpdateParams,
   UserProfiles,
@@ -788,7 +882,8 @@ export interface ClientOptions {
 
   /**
    * The maximum amount of time (in milliseconds) that the client should wait for a response
-   * from the server before timing out a single request.
+   * from the server before timing out a single request. This includes the response's body, except
+   * that of a stream, a binary response or `asResponse()`.
    *
    * Note that request timeouts are retried by default, so in a worst-case scenario you may wait
    * much longer than this timeout before the promise succeeds or fails.
@@ -796,6 +891,20 @@ export interface ClientOptions {
    * @unit milliseconds
    */
   timeout?: number | undefined;
+
+  /**
+   * The maximum amount of time (in milliseconds) that a stream can go without receiving any
+   * data, or `null` for no limit. A stream that reaches it throws an
+   * `APIConnectionTimeoutError` and is not retried.
+   *
+   * Node's `fetch` has a limit of 5 minutes of its own, so a longer one also needs a
+   * `dispatcher` with a longer `bodyTimeout` in `fetchOptions`.
+   *
+   * @default 300000
+   * @unit milliseconds
+   */
+  streamIdleTimeout?: number | null | undefined;
+
   /**
    * Additional `RequestInit` options to be passed to `fetch` calls.
    * Properties will be overridden by per-request `fetchOptions`.
@@ -883,7 +992,8 @@ export interface ClientOptions {
   /**
    * Set the logger.
    *
-   * Defaults to globalThis.console.
+   * Defaults to globalThis.console, which writes 'debug' and 'info' lines to stdout in Node.js.
+   * Pass `new console.Console(process.stderr)` to send every line to stderr.
    */
   logger?: Logger | undefined;
 }
@@ -923,6 +1033,7 @@ export class BaseAnthropic {
   baseURL: string;
   maxRetries: number;
   timeout: number;
+  streamIdleTimeout: number | null;
   logger: Logger;
   logLevel: LogLevel | undefined;
   fetchOptions: MergedRequestInit | undefined;
@@ -991,6 +1102,7 @@ export class BaseAnthropic {
    * @param {string | null | undefined} [opts.webhookKey=process.env['ANTHROPIC_WEBHOOK_SIGNING_KEY'] ?? null]
    * @param {string} [opts.baseURL=process.env['ANTHROPIC_BASE_URL'] ?? https://api.anthropic.com] - Override the default base URL for the API.
    * @param {number} [opts.timeout=10 minutes] - The maximum amount of time (in milliseconds) the client will wait for a response before timing out.
+   * @param {number | null} [opts.streamIdleTimeout=5 minutes] - The maximum amount of time (in milliseconds) that a stream can go without receiving any data.
    * @param {MergedRequestInit} [opts.fetchOptions] - Additional `RequestInit` options to be passed to `fetch` calls.
    * @param {Fetch} [opts.fetch] - Specify a custom `fetch` function implementation.
    * @param {number} [opts.maxRetries=2] - The maximum number of times the client will retry a request.
@@ -1049,6 +1161,8 @@ export class BaseAnthropic {
     // clone doesn't mistake the inherited baseURL for a caller-supplied one.
     this._baseURLIsExplicit = (opts as InternalClientOptions).__baseURLIsExplicit ?? !!baseURL;
     this.timeout = options.timeout ?? BaseAnthropic.DEFAULT_TIMEOUT /* 10 minutes */;
+    this.streamIdleTimeout =
+      options.streamIdleTimeout === undefined ? 300000 /* 5 minutes */ : options.streamIdleTimeout;
     this.logger = options.logger ?? console;
     // Set default logLevel early so that we can log a warning in parseLogLevel.
     this.logLevel = defaultLogLevel;
@@ -1082,7 +1196,10 @@ export class BaseAnthropic {
           parsed[line.substring(0, colon).trim()] = line.substring(colon + 1).trim();
         }
       }
-      options.defaultHeaders = { ...parsed, ...options.defaultHeaders };
+      options.defaultHeaders =
+        options.defaultHeaders instanceof Headers || Array.isArray(options.defaultHeaders) ?
+          buildHeaders([parsed, options.defaultHeaders])
+        : { ...parsed, ...options.defaultHeaders };
     }
 
     const inherited = (opts as InternalClientOptions).__auth;
@@ -1181,9 +1298,6 @@ export class BaseAnthropic {
       onCacheWriteError: (err: unknown) => {
         loggerFor(this).debug('credential cache write failed (best-effort)', err);
       },
-      onSafetyWarning: (msg: string) => {
-        loggerFor(this).warn(msg);
-      },
     };
   }
 
@@ -1195,9 +1309,24 @@ export class BaseAnthropic {
    * a minted token is shared across requests, so attributing the exchange
    * to any one request's per-request middleware would be arbitrary. For the
    * same reason, `ctx.options` is undefined for these requests.
+   *
+   * A failure of the underlying `fetch` is raised as an `APIConnectionError`.
    */
   private _credentialsFetch(): Fetch {
-    return wrapFetchWithMiddleware(this.fetch, this.middleware, undefined, this);
+    const fetch: Fetch = async (url, init) => {
+      try {
+        // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
+        return await this.fetch.call(undefined, url, { ...this.fetchOptions, ...init });
+      } catch (err) {
+        const error = castToError(err);
+        throw new Errors.APIConnectionError({
+          message: `Failed to reach token endpoint: ${describeFetchFailure(error)}`,
+          // Some runtimes quote the URL in the error, and it may hold a password.
+          cause: String(url).includes('@') ? undefined : error,
+        });
+      }
+    };
+    return wrapFetchWithMiddleware(fetch, this.middleware, undefined, this);
   }
 
   private _makeTokenCache(provider: AccessTokenProvider): TokenCache {
@@ -1238,6 +1367,7 @@ export class BaseAnthropic {
       ...(this._baseURLIsExplicit ? { baseURL: this.baseURL } : {}),
       maxRetries: this.maxRetries,
       timeout: this.timeout,
+      streamIdleTimeout: this.streamIdleTimeout,
       logger: this.logger,
       logLevel: this.logLevel,
       fetch: this.fetch,
@@ -1328,7 +1458,7 @@ export class BaseAnthropic {
       return;
     }
 
-    throw new Error(
+    throw new Errors.CredentialsError(
       'Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set. Or for the "Authorization" header to be explicitly omitted',
     );
   }
@@ -1404,16 +1534,17 @@ export class BaseAnthropic {
     error: Object,
     message: string | undefined,
     headers: Headers,
+    options?: Errors.APIErrorOptions,
   ): Errors.APIError {
     const body = (error ?? {}) as any;
     const errorCode = body.error?.details?.error_code;
     const errorClass =
       typeof errorCode === 'string' ? ERROR_CODE_CLASSES.get(`${status} ${errorCode}`) : undefined;
     if (errorClass) {
-      return new errorClass(status, error, message, headers);
+      return new errorClass(status, error, message, headers, undefined, options);
     }
 
-    return Errors.APIError.generate(status, error, message, headers);
+    return Errors.APIError.generate(status, error, message, headers, options);
   }
 
   buildURL(
@@ -1509,16 +1640,13 @@ export class BaseAnthropic {
   /**
    * Internal {@link Middleware} composed innermost in the chain — inside both
    * client-level and per-request middleware, immediately around the underlying
-   * `fetch`. Subclasses for third-party backends override this to adapt the
-   * canonical Anthropic-shaped request to the backend's wire shape (URL/body
-   * rewriting, request signing) and to normalize the wire response back to the
-   * canonical shape (e.g. AWS EventStream to SSE).
+   * `fetch`. Subclasses for other backends override this to adapt the
+   * canonical request to the backend's wire shape (URL/body rewriting, request
+   * signing) and to normalize the wire response back to the canonical shape.
    *
-   * Running inside the user's middleware means user middleware always observes
-   * canonical Anthropic-shaped traffic, and the adaptation re-runs (e.g.
-   * re-signs) on every `next()` invocation, covering whatever the middleware
-   * mutated. It does not see the trace-context headers of a traced call: see
-   * {@link prepareRequest}.
+   * The adaptation re-runs (e.g. re-signs) on every `next()` invocation,
+   * covering whatever the user's middleware mutated. It does not see the
+   * trace-context headers of a traced call: see {@link prepareRequest}.
    *
    * Errors thrown here follow the middleware error policy: they propagate to
    * the caller as-is — no retries, no `APIConnectionError` wrapping — unless
@@ -1565,6 +1693,7 @@ export class BaseAnthropic {
     options: PromiseOrValue<FinalRequestOptions>,
     remainingRetries: number | null = null,
   ): APIPromise<Rsp> {
+    options = Promise.resolve(options).then((options) => ({ ...options }));
     if (!this._tracer) {
       return new APIPromise(this, this.makeRequest(options, remainingRetries, undefined));
     }
@@ -1585,13 +1714,25 @@ export class BaseAnthropic {
     if (!span) {
       return this.makeRequest(options, retriesRemaining, undefined);
     }
+    return this.insideCallSpan(span, options, () =>
+      this.makeRequest(options, retriesRemaining, undefined, span),
+    );
+  }
+
+  /**
+   * Runs `request`, which sends the API call made with `options`, inside `span`, its call span,
+   * and ends the span when `request` fails.
+   */
+  private async insideCallSpan(
+    span: Span,
+    options: FinalRequestOptions,
+    request: () => Promise<APIResponseProps>,
+  ): Promise<APIResponseProps> {
     try {
-      return await context.with(trace.setSpan(context.active(), span), () =>
-        this.makeRequest(options, retriesRemaining, undefined, span),
-      );
+      return await contextManager().with(trace.setSpan(contextManager().active(), span), request);
     } catch (error) {
-      const result: ApiCallResult = { status: 'error', options, error };
-      guardTracing(this, () => endApiCallSpan(span, result));
+      const result: APICallResult = { status: 'error', options, error };
+      guardTracing(this, () => endAPICallSpan(span, result));
       throw error;
     }
   }
@@ -1624,7 +1765,8 @@ export class BaseAnthropic {
     const requestLogID = 'log_' + ((Math.random() * (1 << 24)) | 0).toString(16).padStart(6, '0');
     const retryLogStr = retryOfRequestLogID === undefined ? '' : `, retryOf: ${retryOfRequestLogID}`;
     if (span && this.openTelemetry.propagation) {
-      req.headers = guardTracing(this, () => injectTraceHeaders(span, req.headers)) ?? req.headers;
+      const { headers } = req;
+      req.headers = guardTracing(this, () => injectTraceHeaders(span, headers)) ?? headers;
     }
     const startTime = Date.now();
 
@@ -1633,11 +1775,19 @@ export class BaseAnthropic {
     }
 
     const controller = new AbortController();
-    const response = await this.fetchWithTimeout(url, req, timeout, controller, options, {
-      requestLogID,
-      retryOfRequestLogID,
-    }).catch(castToError);
+    let bodyTimeout = timeout;
+    const onFetched = (ms: number) => (bodyTimeout = timeout - ms);
+    const response = await this.fetchWithTimeout(
+      url,
+      req,
+      timeout,
+      controller,
+      options,
+      { requestLogID, retryOfRequestLogID },
+      onFetched,
+    ).catch(castToError);
     const headersTime = Date.now();
+    if (continuedCalls.has(options)) retriesRemaining = 0;
 
     if (response instanceof globalThis.Error) {
       releaseRequestSignal(controller);
@@ -1651,18 +1801,12 @@ export class BaseAnthropic {
       // others do not provide enough information to distinguish timeouts from other connection errors
       const isTimeout =
         isAbortError(response) ||
-        /timed? ?out/i.test(String(response) + ('cause' in response ? String(response.cause) : ''));
+        (isFetchOriginError(response) &&
+          /timed? ?out/i.test(String(response) + ('cause' in response ? String(response.cause) : '')));
 
-      // Errors thrown by middleware (user middleware and the backend adaptation
-      // alike) propagate to the caller as-is — no retries, no APIConnectionError
-      // wrapping — except retryable errors (timeouts/aborts, APIConnectionErrors,
-      // and RetryableErrors, directly or in the `cause` chain), which stay on the
-      // retry path.
-      const hasMiddleware =
-        this.middleware.length > 0 || !!options.middleware?.length || this.backendMiddleware().length > 0;
-      if (hasMiddleware && !isTimeout && !isRetryableError(response)) {
-        loggerFor(this).info(`[${requestLogID}] middleware error (not retryable)`);
-        debugLogRequestDetails(loggerFor(this), `[${requestLogID}] middleware error (not retryable)`, {
+      if (continuedCalls.has(options) || (!isTimeout && !isRetryableError(response))) {
+        loggerFor(this).info(`[${requestLogID}] error (not retryable)`);
+        debugLogRequestDetails(loggerFor(this), `[${requestLogID}] error (not retryable)`, {
           retryOfRequestLogID,
           url,
           durationMs: headersTime - startTime,
@@ -1699,15 +1843,19 @@ export class BaseAnthropic {
           message: response.message,
         },
       );
+      const host = new URL(url).host;
       if (isTimeout) {
-        throw new Errors.APIConnectionTimeoutError();
+        // a timeout that the runtime reports says nothing about how long this client waited
+        const waited = controller.signal.aborted ? ` after ${timeout / 1000}s` : '';
+        throw new Errors.APIConnectionTimeoutError({ message: `Request to ${host} timed out${waited}` });
       }
-      // a retryable middleware-origin error is still the caller's error: once retries are
-      // exhausted it propagates as-is rather than wrapped in APIConnectionError
-      if (hasMiddleware && !isFetchOriginError(response)) {
+      if (!isFetchOriginError(response)) {
         throw response;
       }
-      throw new Errors.APIConnectionError({ cause: response });
+      throw new Errors.APIConnectionError({
+        message: `Connection to ${host} failed: ${describeFetchFailure(response)}`,
+        cause: response,
+      });
     }
 
     const specialHeaders = [...response.headers.entries()]
@@ -1717,6 +1865,11 @@ export class BaseAnthropic {
     const responseInfo = `[${requestLogID}${retryLogStr}${specialHeaders}] ${req.method} ${url} ${
       response.ok ? 'succeeded' : 'failed'
     } with status ${response.status} in ${headersTime - startTime}ms`;
+    // Not the query of `response.url`, where a custom `fetch` or a redirect can put a secret.
+    const { origin, pathname } = new URL(response.url || url, url);
+    const errorOptions = {
+      request: { method: options.method, url: origin + pathname + new URL(url).search },
+    };
 
     if (!response.ok) {
       const shouldRetry = await this.shouldRetry(response, options);
@@ -1747,7 +1900,12 @@ export class BaseAnthropic {
 
       loggerFor(this).info(`${responseInfo} - ${retryMessage}`);
 
-      const errText = await response.text().catch((err: any) => castToError(err).message);
+      const errText = await withTimeout(
+        response.text(),
+        bodyTimeout,
+        controller,
+        'Timed out reading the response body.',
+      ).catch((err: any) => castToError(err).message);
       const errJSON = safeJSON(errText) as any;
       const errMessage = errJSON ? undefined : errText;
 
@@ -1756,12 +1914,12 @@ export class BaseAnthropic {
         url: response.url,
         status: response.status,
         headers: response.headers,
-        message: errMessage,
+        body: errJSON ?? errText,
         durationMs: Date.now() - startTime,
       });
 
       releaseRequestSignal(controller);
-      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers);
+      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers, errorOptions);
       throw err;
     }
 
@@ -1774,8 +1932,37 @@ export class BaseAnthropic {
       durationMs: headersTime - startTime,
     });
 
+    const retries = retriesRemaining;
+    let resend!: () => void;
+    // `.then` is called here, not in `retry`, so that the resend runs in the `AsyncLocalStorage` context of the call.
+    const resent = new Promise<void>((resolve) => (resend = resolve)).then(() => {
+      loggerFor(this).info(
+        `[${requestLogID}] connection failed while reading the response - retrying, ${retries} attempts remaining`,
+      );
+      const request = () => this.retryRequest(options, retries, retryOfRequestLogID ?? requestLogID, span);
+      return span ? this.insideCallSpan(span, options, request) : request();
+    });
+    const retry =
+      retries && response.headers.get('x-should-retry') !== 'false' ?
+        () => {
+          resend();
+          return resent;
+        }
+      : undefined;
     armAbandonmentBackstop(response.body ?? response, controller);
-    return { response, options, controller, requestLogID, retryOfRequestLogID, startTime };
+    return {
+      response,
+      options,
+      controller,
+      requestLogID,
+      retryOfRequestLogID,
+      startTime,
+      bodyTimeout,
+      streamIdleTimeout:
+        options.streamIdleTimeout === undefined ? this.streamIdleTimeout : options.streamIdleTimeout,
+      errorOptions,
+      retry,
+    };
   }
 
   getAPIList<Item, PageClass extends Pagination.AbstractPage<Item> = Pagination.AbstractPage<Item>>(
@@ -1813,6 +2000,7 @@ export class BaseAnthropic {
     controller: AbortController,
     requestOptions?: FinalRequestOptions | undefined,
     logCtx?: { requestLogID: string; retryOfRequestLogID?: string | undefined } | undefined,
+    onFetched?: ((ms: number) => void) | undefined,
   ): Promise<Response> {
     const { signal, method, ...options } = init || {};
     // Avoid creating a closure over `this`, `init`, or `options` to prevent memory leaks.
@@ -1843,26 +2031,37 @@ export class BaseAnthropic {
       fetchOptions.method = method.toUpperCase();
     }
 
-    // Arm the timeout around the underlying fetch only, not the middleware
-    // chain — middleware can take arbitrarily long (or call `next` more than
-    // once), and each inner-fetch invocation gets its own `ms` timer.
+    // Each inner fetch gets its own timer, and middleware is not timed.
     const baseFetch = this.fetch;
-    const timedFetch: Fetch = async (innerUrl, innerInit) => {
-      const timeout = setTimeout(abort, ms);
+    let attempt = controller;
+    attemptAborts.set(controller.signal, abort);
+    const timedFetch: Fetch = async (innerUrl, innerInit = {}) => {
+      attempt = controller;
+      let abortAttempt = attemptAborts.get(innerInit.signal as AbortSignal) ?? abort;
+      if (innerInit.signal === controller.signal) {
+        // A signal of its own, so that middleware can call `next()` again after a timeout.
+        attempt = new AbortController();
+        abortAttempt = this._makeAbort(attempt);
+        if (controller.signal.aborted) abortAttempt();
+        controller.signal.addEventListener('abort', abortAttempt, { once: true });
+        innerInit = { ...innerInit, signal: attempt.signal as any };
+      }
+      const timeout = setTimeout(abortAttempt, ms);
+      const fetchStart = performance.now();
       try {
+        // use undefined this binding; fetch errors if bound to something else in browser/cloudflare
         return await baseFetch.call(undefined, innerUrl, innerInit);
+      } catch (err) {
+        throw toFetchOriginError(err);
       } finally {
         clearTimeout(timeout);
+        onFetched?.(performance.now() - fetchStart);
+        const bodyTimeout = ms - (performance.now() - fetchStart);
+        if (requestOptions) lastFetches.set(requestOptions, { controller: attempt, bodyTimeout });
       }
     };
 
-    // Prepare the request (auth signing and other `prepareRequest` hooks) as
-    // the innermost step, after any middleware — including the backend
-    // middleware, so it sees exactly what goes over the wire, except the trace
-    // headers. Runs per inner-fetch invocation, so a request middleware rewrote
-    // — or replayed via a second `next()` call — is prepared fresh each time.
-    // Preparation is outside the timeout timer, matching its pre-middleware
-    // behavior.
+    // Innermost, so that a signature covers what middleware changed.
     const innerFetch: Fetch =
       requestOptions === undefined ? timedFetch : (
         async (innerUrl, innerInit = {}) => {
@@ -1915,7 +2114,16 @@ export class BaseAnthropic {
       requestMiddleware?.length || backendMiddleware.length ?
         [...this.middleware, ...(requestMiddleware ?? []), ...backendMiddleware]
       : this.middleware;
-    return await wrapFetchWithMiddleware(innerFetch, allMiddleware, requestOptions, this)(url, fetchOptions);
+    const send = wrapFetchWithMiddleware(
+      innerFetch,
+      requestOptions?.__middleware ?? allMiddleware,
+      requestOptions,
+      this,
+    );
+    return await send(url, fetchOptions).catch((err) => {
+      if (attempt.signal.aborted) abort();
+      throw err;
+    });
   }
 
   private async shouldRetry(response: Response, options: FinalRequestOptions): Promise<boolean> {
@@ -2175,6 +2383,7 @@ export class BaseAnthropic {
   static DEFAULT_TIMEOUT = 600000; // 10 minutes
 
   static AnthropicError = Errors.AnthropicError;
+  static CredentialsError = Errors.CredentialsError;
   static APIError = Errors.APIError;
   static APIConnectionError = Errors.APIConnectionError;
   static APIConnectionTimeoutError = Errors.APIConnectionTimeoutError;
@@ -2189,6 +2398,7 @@ export class BaseAnthropic {
   static InternalServerError = Errors.InternalServerError;
   static NotImplementedError = Errors.NotImplementedError;
   static GatewayTimeoutError = Errors.GatewayTimeoutError;
+  static PaymentRequiredError = Errors.PaymentRequiredError;
   static ContentTooLargeError = Errors.ContentTooLargeError;
   static PermissionDeniedError = Errors.PermissionDeniedError;
   static PreconditionFailedError = Errors.PreconditionFailedError;
@@ -2211,6 +2421,9 @@ export class Anthropic extends BaseAnthropic {
   models: API.Models = new API.Models(this);
   files: API.Files = new API.Files(this);
   skills: API.Skills = new API.Skills(this);
+  /**
+   * Register the end customers that your platform serves, so each request can name who it's for. To get started, see the [User profiles guide](https://platform.claude.com/docs/en/manage-claude/user-profiles).
+   */
   userProfiles: API.UserProfiles = new API.UserProfiles(this);
   organization: API.Organization = new API.Organization(this);
   beta: API.Beta = new API.Beta(this);
@@ -2226,6 +2439,10 @@ Anthropic.CompactionNothingToSummarizeError = CompactionNothingToSummarizeError;
 Anthropic.CompactionSignatureInvalidError = CompactionSignatureInvalidError;
 Anthropic.CompactionTooManyToolReferencesError = CompactionTooManyToolReferencesError;
 Anthropic.CompactionToolChangesMismatchError = CompactionToolChangesMismatchError;
+Anthropic.DocumentTextLimitExceededError = DocumentTextLimitExceededError;
+Anthropic.ImageDimensionsTooLargeError = ImageDimensionsTooLargeError;
+Anthropic.MediaDownloadFailedError = MediaDownloadFailedError;
+Anthropic.MediaProcessingFailedError = MediaProcessingFailedError;
 Anthropic.ThreadAlreadyContinuedError = ThreadAlreadyContinuedError;
 Anthropic.ThreadContinueInFlightError = ThreadContinueInFlightError;
 Anthropic.ThreadFingerprintMismatchError = ThreadFingerprintMismatchError;
@@ -2233,6 +2450,7 @@ Anthropic.ThreadUnsupportedRequestError = ThreadUnsupportedRequestError;
 Anthropic.ToolNameConflictError = ToolNameConflictError;
 Anthropic.ToolReferenceUnresolvedError = ToolReferenceUnresolvedError;
 Anthropic.ThreadNotFoundError = ThreadNotFoundError;
+Anthropic.SchemaCompilationRateLimitExceededError = SchemaCompilationRateLimitExceededError;
 Anthropic.CompactionUnavailableError = CompactionUnavailableError;
 Anthropic.Models = Models;
 Anthropic.Files = Files;
@@ -2243,25 +2461,67 @@ Anthropic.Skills = Skills;
 Anthropic.SkillReadBlockedUndecryptableError = SkillReadBlockedUndecryptableError;
 Anthropic.UserProfiles = UserProfiles;
 Anthropic.UserProfileNotFoundError = UserProfileNotFoundError;
+Anthropic.UserProfileRequiredError = UserProfileRequiredError;
+Anthropic.UserProfileBillingNotAuthorizedError = UserProfileBillingNotAuthorizedError;
+Anthropic.UserProfileNotBillableError = UserProfileNotBillableError;
 Anthropic.Organization = Organization;
 Anthropic.OrgMemberLimitExceededError = OrgMemberLimitExceededError;
+Anthropic.APIKeyRequesterUnconfirmedError = APIKeyRequesterUnconfirmedError;
+Anthropic.RBACRoleNotFoundError = RBACRoleNotFoundError;
 Anthropic.ConcurrentMembershipChangeError = ConcurrentMembershipChangeError;
+Anthropic.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
 Anthropic.Beta = Beta;
+Anthropic.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
+Anthropic.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
+Anthropic.BetaCredentialAuthRequiredError = BetaCredentialAuthRequiredError;
+Anthropic.BetaCredentialHostNotAllowedError = BetaCredentialHostNotAllowedError;
+Anthropic.BetaCredentialHostRestrictedError = BetaCredentialHostRestrictedError;
+Anthropic.BetaCredentialLimitExceededError = BetaCredentialLimitExceededError;
+Anthropic.BetaCredentialReadOnlyError = BetaCredentialReadOnlyError;
+Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
+Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
+Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
+Anthropic.BetaMCPServerNameInvalidError = BetaMCPServerNameInvalidError;
 Anthropic.BetaOrganizationNotEnrolledInBetaError = BetaOrganizationNotEnrolledInBetaError;
-Anthropic.BetaUnsupportedCharsetError = BetaUnsupportedCharsetError;
+Anthropic.BetaRegionNotSupportedError = BetaRegionNotSupportedError;
+Anthropic.BetaRequestBodyTimeoutError = BetaRequestBodyTimeoutError;
+Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
+Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
+Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
+Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
+Anthropic.BetaCredentialAlreadyExistsError = BetaCredentialAlreadyExistsError;
+Anthropic.BetaCredentialHostInUseError = BetaCredentialHostInUseError;
+Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
+  BetaGCPProjectControlledByAnotherOrganizationError;
+Anthropic.BetaStorageInUseError = BetaStorageInUseError;
 Anthropic.ClaudeCodeKeyCreatorNotMemberError = ClaudeCodeKeyCreatorNotMemberError;
 Anthropic.ClaudeCodeVersionTooOldError = ClaudeCodeVersionTooOldError;
 Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
+Anthropic.CMEKNotApprovedError = CMEKNotApprovedError;
+Anthropic.InferenceGeoRequiredError = InferenceGeoRequiredError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
+Anthropic.OrganizationURLFetchDisabledError = OrganizationURLFetchDisabledError;
+Anthropic.ParentOrganizationRequiredError = ParentOrganizationRequiredError;
 Anthropic.RequestBodyEncodingInvalidError = RequestBodyEncodingInvalidError;
 Anthropic.RequestBodyEncodingUnsupportedError = RequestBodyEncodingUnsupportedError;
+Anthropic.RequestJSONValuesLimitExceededError = RequestJSONValuesLimitExceededError;
+Anthropic.UnsupportedCharsetError = UnsupportedCharsetError;
+Anthropic.WorkspaceHumanReviewDisabledError = WorkspaceHumanReviewDisabledError;
+Anthropic.LinkedOrganizationBillingUnavailableError = LinkedOrganizationBillingUnavailableError;
+Anthropic.LinkedOrganizationSpendLimitReachedError = LinkedOrganizationSpendLimitReachedError;
+Anthropic.LinkedBillingRequiredError = LinkedBillingRequiredError;
+Anthropic.OrganizationMediaURLsDisabledError = OrganizationMediaURLsDisabledError;
+Anthropic.SandboxEgressRestrictedError = SandboxEgressRestrictedError;
+Anthropic.SkillNameTakenError = SkillNameTakenError;
 Anthropic.RequestBodyTooLargeAfterDecodingError = RequestBodyTooLargeAfterDecodingError;
+Anthropic.ContractSpendLimitReachedError = ContractSpendLimitReachedError;
 Anthropic.EnforcedSpendLimitReachedError = EnforcedSpendLimitReachedError;
 Anthropic.RampLimitExceededError = RampLimitExceededError;
 Anthropic.CMEKContextUnavailableError = CMEKContextUnavailableError;
 Anthropic.CMEKKeyUnreachableError = CMEKKeyUnreachableError;
+Anthropic.StorageNotReadyError = StorageNotReadyError;
 
 export declare namespace Anthropic {
   export type RequestOptions = Opts.RequestOptions;
@@ -2306,6 +2566,10 @@ export declare namespace Anthropic {
     CompactionSignatureInvalidError as CompactionSignatureInvalidError,
     CompactionTooManyToolReferencesError as CompactionTooManyToolReferencesError,
     CompactionToolChangesMismatchError as CompactionToolChangesMismatchError,
+    DocumentTextLimitExceededError as DocumentTextLimitExceededError,
+    ImageDimensionsTooLargeError as ImageDimensionsTooLargeError,
+    MediaDownloadFailedError as MediaDownloadFailedError,
+    MediaProcessingFailedError as MediaProcessingFailedError,
     ThreadAlreadyContinuedError as ThreadAlreadyContinuedError,
     ThreadContinueInFlightError as ThreadContinueInFlightError,
     ThreadFingerprintMismatchError as ThreadFingerprintMismatchError,
@@ -2313,6 +2577,7 @@ export declare namespace Anthropic {
     ToolNameConflictError as ToolNameConflictError,
     ToolReferenceUnresolvedError as ToolReferenceUnresolvedError,
     ThreadNotFoundError as ThreadNotFoundError,
+    SchemaCompilationRateLimitExceededError as SchemaCompilationRateLimitExceededError,
     CompactionUnavailableError as CompactionUnavailableError,
     type AssistantMessageParam as AssistantMessageParam,
     type AvailableToolsLimitExceededErrorDetails as AvailableToolsLimitExceededErrorDetails,
@@ -2324,8 +2589,8 @@ export declare namespace Anthropic {
     type BashCodeExecutionResultBlockParam as BashCodeExecutionResultBlockParam,
     type BashCodeExecutionToolResultBlock as BashCodeExecutionToolResultBlock,
     type BashCodeExecutionToolResultBlockParam as BashCodeExecutionToolResultBlockParam,
-    type BashCodeExecutionToolResultError as BashCodeExecutionToolResultError,
     type BashCodeExecutionToolResultErrorCode as BashCodeExecutionToolResultErrorCode,
+    type BashCodeExecutionToolResultErrorObject as BashCodeExecutionToolResultErrorObject,
     type BashCodeExecutionToolResultErrorParam as BashCodeExecutionToolResultErrorParam,
     type BrowserClickTarget as BrowserClickTarget,
     type BrowserCloseTabConfig as BrowserCloseTabConfig,
@@ -2473,8 +2738,8 @@ export declare namespace Anthropic {
     type CodeExecutionToolResultBlockContent as CodeExecutionToolResultBlockContent,
     type CodeExecutionToolResultBlockParam as CodeExecutionToolResultBlockParam,
     type CodeExecutionToolResultBlockParamContent as CodeExecutionToolResultBlockParamContent,
-    type CodeExecutionToolResultError as CodeExecutionToolResultError,
     type CodeExecutionToolResultErrorCode as CodeExecutionToolResultErrorCode,
+    type CodeExecutionToolResultErrorObject as CodeExecutionToolResultErrorObject,
     type CodeExecutionToolResultErrorParam as CodeExecutionToolResultErrorParam,
     type CompactionBlockAmbiguousErrorDetails as CompactionBlockAmbiguousErrorDetails,
     type CompactionBlockMisplacedErrorDetails as CompactionBlockMisplacedErrorDetails,
@@ -2559,14 +2824,18 @@ export declare namespace Anthropic {
     type DirectCaller as DirectCaller,
     type DocumentBlock as DocumentBlock,
     type DocumentBlockParam as DocumentBlockParam,
+    type DocumentTextLimitExceededErrorDetails as DocumentTextLimitExceededErrorDetails,
     type EncryptedCodeExecutionResultBlock as EncryptedCodeExecutionResultBlock,
     type EncryptedCodeExecutionResultBlockParam as EncryptedCodeExecutionResultBlockParam,
     type FileDocumentSource as FileDocumentSource,
     type FileImageSource as FileImageSource,
     type ImageBlockParam as ImageBlockParam,
+    type ImageDimensionsTooLargeErrorDetails as ImageDimensionsTooLargeErrorDetails,
     type ImageTransformationsParam as ImageTransformationsParam,
     type InputJSONDelta as InputJSONDelta,
     type JSONOutputFormat as JSONOutputFormat,
+    type MediaDownloadFailedErrorDetails as MediaDownloadFailedErrorDetails,
+    type MediaProcessingFailedErrorDetails as MediaProcessingFailedErrorDetails,
     type MemoryTool20250818 as MemoryTool20250818,
     type Message as Message,
     type MessageContentParam as MessageContentParam,
@@ -2595,6 +2864,7 @@ export declare namespace Anthropic {
     type RedactedThinkingBlock as RedactedThinkingBlock,
     type RedactedThinkingBlockParam as RedactedThinkingBlockParam,
     type RefusalStopDetails as RefusalStopDetails,
+    type SchemaCompilationRateLimitExceededErrorDetails as SchemaCompilationRateLimitExceededErrorDetails,
     type SearchResultBlockParam as SearchResultBlockParam,
     type ServerToolCaller as ServerToolCaller,
     type ServerToolCaller20260120 as ServerToolCaller20260120,
@@ -2616,8 +2886,8 @@ export declare namespace Anthropic {
     type TextEditorCodeExecutionStrReplaceResultBlockParam as TextEditorCodeExecutionStrReplaceResultBlockParam,
     type TextEditorCodeExecutionToolResultBlock as TextEditorCodeExecutionToolResultBlock,
     type TextEditorCodeExecutionToolResultBlockParam as TextEditorCodeExecutionToolResultBlockParam,
-    type TextEditorCodeExecutionToolResultError as TextEditorCodeExecutionToolResultError,
     type TextEditorCodeExecutionToolResultErrorCode as TextEditorCodeExecutionToolResultErrorCode,
+    type TextEditorCodeExecutionToolResultErrorObject as TextEditorCodeExecutionToolResultErrorObject,
     type TextEditorCodeExecutionToolResultErrorParam as TextEditorCodeExecutionToolResultErrorParam,
     type TextEditorCodeExecutionViewResultBlock as TextEditorCodeExecutionViewResultBlock,
     type TextEditorCodeExecutionViewResultBlockParam as TextEditorCodeExecutionViewResultBlockParam,
@@ -2651,8 +2921,8 @@ export declare namespace Anthropic {
     type ToolSearchToolRegex20251119 as ToolSearchToolRegex20251119,
     type ToolSearchToolResultBlock as ToolSearchToolResultBlock,
     type ToolSearchToolResultBlockParam as ToolSearchToolResultBlockParam,
-    type ToolSearchToolResultError as ToolSearchToolResultError,
     type ToolSearchToolResultErrorCode as ToolSearchToolResultErrorCode,
+    type ToolSearchToolResultErrorObject as ToolSearchToolResultErrorObject,
     type ToolSearchToolResultErrorParam as ToolSearchToolResultErrorParam,
     type ToolSearchToolSearchResultBlock as ToolSearchToolSearchResultBlock,
     type ToolSearchToolSearchResultBlockParam as ToolSearchToolSearchResultBlockParam,
@@ -2669,6 +2939,7 @@ export declare namespace Anthropic {
     type Usage as Usage,
     type UserLocation as UserLocation,
     type UserMessageParam as UserMessageParam,
+    type WaitTool20261101 as WaitTool20261101,
     type WebFetchBlock as WebFetchBlock,
     type WebFetchBlockParam as WebFetchBlockParam,
     type WebFetchTool20250910 as WebFetchTool20250910,
@@ -2691,13 +2962,19 @@ export declare namespace Anthropic {
     type WebSearchTool20250305 as WebSearchTool20250305,
     type WebSearchTool20260209 as WebSearchTool20260209,
     type WebSearchTool20260318 as WebSearchTool20260318,
-    type WebSearchToolRequestError as WebSearchToolRequestError,
+    type WebSearchToolRequestErrorObject as WebSearchToolRequestErrorObject,
     type WebSearchToolResultBlock as WebSearchToolResultBlock,
     type WebSearchToolResultBlockContent as WebSearchToolResultBlockContent,
     type WebSearchToolResultBlockParam as WebSearchToolResultBlockParam,
     type WebSearchToolResultBlockParamContent as WebSearchToolResultBlockParamContent,
-    type WebSearchToolResultError as WebSearchToolResultError,
     type WebSearchToolResultErrorCode as WebSearchToolResultErrorCode,
+    type WebSearchToolResultErrorObject as WebSearchToolResultErrorObject,
+    type WebSearchToolResultError as WebSearchToolResultError,
+    type WebSearchToolRequestError as WebSearchToolRequestError,
+    type CodeExecutionToolResultError as CodeExecutionToolResultError,
+    type BashCodeExecutionToolResultError as BashCodeExecutionToolResultError,
+    type TextEditorCodeExecutionToolResultError as TextEditorCodeExecutionToolResultError,
+    type ToolSearchToolResultError as ToolSearchToolResultError,
     type ResponseToolUseBlockUnion as ResponseToolUseBlockUnion,
     type ResponseBrowserToolUseBlock as ResponseBrowserToolUseBlock,
     type ResponseBrowserCloseTabToolUseBlock as ResponseBrowserCloseTabToolUseBlock,
@@ -2807,9 +3084,13 @@ export declare namespace Anthropic {
   export {
     UserProfiles as UserProfiles,
     UserProfileNotFoundError as UserProfileNotFoundError,
+    UserProfileRequiredError as UserProfileRequiredError,
+    UserProfileBillingNotAuthorizedError as UserProfileBillingNotAuthorizedError,
+    UserProfileNotBillableError as UserProfileNotBillableError,
     type DeletedUserProfile as DeletedUserProfile,
     type UserProfile as UserProfile,
     type UserProfileAccessType as UserProfileAccessType,
+    type UserProfileBillingNotAuthorizedErrorDetails as UserProfileBillingNotAuthorizedErrorDetails,
     type UserProfileCyberProgram as UserProfileCyberProgram,
     type UserProfileCyberRequirements as UserProfileCyberRequirements,
     type UserProfileCyberTier as UserProfileCyberTier,
@@ -2827,9 +3108,11 @@ export declare namespace Anthropic {
     type UserProfileExternalUserEntityType as UserProfileExternalUserEntityType,
     type UserProfileListOrder as UserProfileListOrder,
     type UserProfileListOrderBy as UserProfileListOrderBy,
+    type UserProfileNotBillableErrorDetails as UserProfileNotBillableErrorDetails,
     type UserProfileNotFoundErrorDetails as UserProfileNotFoundErrorDetails,
     type UserProfileProgramStatus as UserProfileProgramStatus,
     type UserProfilePrograms as UserProfilePrograms,
+    type UserProfileRequiredErrorDetails as UserProfileRequiredErrorDetails,
     type UserProfilesPageCursor as UserProfilesPageCursor,
     type UserProfileCreateParams as UserProfileCreateParams,
     type UserProfileRetrieveParams as UserProfileRetrieveParams,
@@ -2841,33 +3124,89 @@ export declare namespace Anthropic {
   export {
     Organization as Organization,
     OrgMemberLimitExceededError as OrgMemberLimitExceededError,
+    APIKeyRequesterUnconfirmedError as APIKeyRequesterUnconfirmedError,
+    RBACRoleNotFoundError as RBACRoleNotFoundError,
     ConcurrentMembershipChangeError as ConcurrentMembershipChangeError,
+    ChangeOutcomeUnknownError as ChangeOutcomeUnknownError,
+    type APIKeyRequesterUnconfirmedErrorDetails as APIKeyRequesterUnconfirmedErrorDetails,
+    type ChangeOutcomeUnknownErrorDetails as ChangeOutcomeUnknownErrorDetails,
     type ConcurrentMembershipChangeErrorDetails as ConcurrentMembershipChangeErrorDetails,
     type OrgMemberLimitExceededErrorDetails as OrgMemberLimitExceededErrorDetails,
     type OrganizationInfo as OrganizationInfo,
     type OrganizationRole as OrganizationRole,
+    type RBACRoleNotFoundErrorDetails as RBACRoleNotFoundErrorDetails,
   };
 
   export {
     Beta as Beta,
+    BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
+    BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
+    BetaCredentialAuthRequiredError as BetaCredentialAuthRequiredError,
+    BetaCredentialHostNotAllowedError as BetaCredentialHostNotAllowedError,
+    BetaCredentialHostRestrictedError as BetaCredentialHostRestrictedError,
+    BetaCredentialLimitExceededError as BetaCredentialLimitExceededError,
+    BetaCredentialReadOnlyError as BetaCredentialReadOnlyError,
+    BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
+    BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
+    BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
+    BetaMCPServerNameInvalidError as BetaMCPServerNameInvalidError,
     BetaOrganizationNotEnrolledInBetaError as BetaOrganizationNotEnrolledInBetaError,
-    BetaUnsupportedCharsetError as BetaUnsupportedCharsetError,
+    BetaRegionNotSupportedError as BetaRegionNotSupportedError,
+    BetaRequestBodyTimeoutError as BetaRequestBodyTimeoutError,
+    BetaStorageNotApprovedError as BetaStorageNotApprovedError,
+    BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
+    BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
+    BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
+    BetaCredentialAlreadyExistsError as BetaCredentialAlreadyExistsError,
+    BetaCredentialHostInUseError as BetaCredentialHostInUseError,
+    BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
+    BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
+    type BetaAPIErrorObject as BetaAPIErrorObject,
+    type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
+    type BetaBillingErrorObject as BetaBillingErrorObject,
+    type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
+    type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
+    type BetaCredentialAlreadyExistsErrorDetails as BetaCredentialAlreadyExistsErrorDetails,
+    type BetaCredentialAuthRequiredErrorDetails as BetaCredentialAuthRequiredErrorDetails,
+    type BetaCredentialHostInUseErrorDetails as BetaCredentialHostInUseErrorDetails,
+    type BetaCredentialHostNotAllowedErrorDetails as BetaCredentialHostNotAllowedErrorDetails,
+    type BetaCredentialHostRestrictedErrorDetails as BetaCredentialHostRestrictedErrorDetails,
+    type BetaCredentialLimitExceededErrorDetails as BetaCredentialLimitExceededErrorDetails,
+    type BetaCredentialReadOnlyErrorDetails as BetaCredentialReadOnlyErrorDetails,
+    type BetaCurrency as BetaCurrency,
+    type BetaErrorObject as BetaErrorObject,
+    type BetaErrorResponse as BetaErrorResponse,
+    type BetaExternalKeyNotFoundErrorDetails as BetaExternalKeyNotFoundErrorDetails,
+    type BetaExternalKeyProviderMismatchErrorDetails as BetaExternalKeyProviderMismatchErrorDetails,
+    type BetaGatewayTimeoutErrorObject as BetaGatewayTimeoutErrorObject,
+    type BetaGCPProjectControlledByAnotherOrganizationErrorDetails as BetaGCPProjectControlledByAnotherOrganizationErrorDetails,
+    type BetaGCPProjectNotVerifiedErrorDetails as BetaGCPProjectNotVerifiedErrorDetails,
+    type BetaInvalidRequestErrorObject as BetaInvalidRequestErrorObject,
+    type BetaIPNotInAllowedRangeErrorDetails as BetaIPNotInAllowedRangeErrorDetails,
+    type BetaMCPServerNameInvalidErrorDetails as BetaMCPServerNameInvalidErrorDetails,
+    type BetaMonetaryAmount as BetaMonetaryAmount,
+    type BetaNotFoundErrorObject as BetaNotFoundErrorObject,
+    type BetaOrganizationMCPServersDisabledErrorDetails as BetaOrganizationMCPServersDisabledErrorDetails,
+    type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
+    type BetaOverloadedErrorObject as BetaOverloadedErrorObject,
+    type BetaPermissionErrorObject as BetaPermissionErrorObject,
+    type BetaRateLimitErrorObject as BetaRateLimitErrorObject,
+    type BetaRegionNotSupportedErrorDetails as BetaRegionNotSupportedErrorDetails,
+    type BetaRemoteSessionsNotEnabledErrorDetails as BetaRemoteSessionsNotEnabledErrorDetails,
+    type BetaRequestBodyTimeoutErrorDetails as BetaRequestBodyTimeoutErrorDetails,
+    type BetaStorageInUseErrorDetails as BetaStorageInUseErrorDetails,
+    type BetaStorageNotApprovedErrorDetails as BetaStorageNotApprovedErrorDetails,
+    type BetaError as BetaError,
     type BetaAPIError as BetaAPIError,
     type BetaAuthenticationError as BetaAuthenticationError,
-    type BetaBillingError as BetaBillingError,
-    type BetaCurrency as BetaCurrency,
-    type BetaError as BetaError,
-    type BetaErrorResponse as BetaErrorResponse,
-    type BetaGatewayTimeoutError as BetaGatewayTimeoutError,
     type BetaInvalidRequestError as BetaInvalidRequestError,
-    type BetaMonetaryAmount as BetaMonetaryAmount,
+    type BetaBillingError as BetaBillingError,
+    type BetaGatewayTimeoutError as BetaGatewayTimeoutError,
     type BetaNotFoundError as BetaNotFoundError,
-    type BetaOrganizationNotEnrolledInBetaErrorDetails as BetaOrganizationNotEnrolledInBetaErrorDetails,
     type BetaOverloadedError as BetaOverloadedError,
     type BetaPermissionError as BetaPermissionError,
     type BetaRateLimitError as BetaRateLimitError,
-    type BetaUnsupportedCharsetErrorDetails as BetaUnsupportedCharsetErrorDetails,
   };
 
   export {
@@ -2875,41 +3214,105 @@ export declare namespace Anthropic {
     ClaudeCodeVersionTooOldError as ClaudeCodeVersionTooOldError,
     CMEKKeyDisabledError as CMEKKeyDisabledError,
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
+    CMEKNotApprovedError as CMEKNotApprovedError,
+    InferenceGeoRequiredError as InferenceGeoRequiredError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
+    OrganizationURLFetchDisabledError as OrganizationURLFetchDisabledError,
+    ParentOrganizationRequiredError as ParentOrganizationRequiredError,
     RequestBodyEncodingInvalidError as RequestBodyEncodingInvalidError,
     RequestBodyEncodingUnsupportedError as RequestBodyEncodingUnsupportedError,
+    RequestJSONValuesLimitExceededError as RequestJSONValuesLimitExceededError,
+    UnsupportedCharsetError as UnsupportedCharsetError,
+    WorkspaceHumanReviewDisabledError as WorkspaceHumanReviewDisabledError,
+    LinkedOrganizationBillingUnavailableError as LinkedOrganizationBillingUnavailableError,
+    LinkedOrganizationSpendLimitReachedError as LinkedOrganizationSpendLimitReachedError,
+    LinkedBillingRequiredError as LinkedBillingRequiredError,
+    OrganizationMediaURLsDisabledError as OrganizationMediaURLsDisabledError,
+    SandboxEgressRestrictedError as SandboxEgressRestrictedError,
+    SkillNameTakenError as SkillNameTakenError,
     RequestBodyTooLargeAfterDecodingError as RequestBodyTooLargeAfterDecodingError,
+    ContractSpendLimitReachedError as ContractSpendLimitReachedError,
     EnforcedSpendLimitReachedError as EnforcedSpendLimitReachedError,
     RampLimitExceededError as RampLimitExceededError,
     CMEKContextUnavailableError as CMEKContextUnavailableError,
     CMEKKeyUnreachableError as CMEKKeyUnreachableError,
+    StorageNotReadyError as StorageNotReadyError,
   };
 
   export type APIErrorObject = API.APIErrorObject;
-  export type AuthenticationError = API.AuthenticationError;
-  export type BillingError = API.BillingError;
+  export type AuthenticationErrorObject = API.AuthenticationErrorObject;
+  export type BillingErrorObject = API.BillingErrorObject;
   export type ClaudeCodeKeyCreatorNotMemberErrorDetails = API.ClaudeCodeKeyCreatorNotMemberErrorDetails;
   export type ClaudeCodeVersionTooOldErrorDetails = API.ClaudeCodeVersionTooOldErrorDetails;
   export type CMEKContextUnavailableErrorDetails = API.CMEKContextUnavailableErrorDetails;
   export type CMEKKeyDisabledErrorDetails = API.CMEKKeyDisabledErrorDetails;
   export type CMEKKeyNetworkBlockedErrorDetails = API.CMEKKeyNetworkBlockedErrorDetails;
   export type CMEKKeyUnreachableErrorDetails = API.CMEKKeyUnreachableErrorDetails;
+  export type CMEKNotApprovedErrorDetails = API.CMEKNotApprovedErrorDetails;
+  export type ContractSpendLimitReachedErrorDetails = API.ContractSpendLimitReachedErrorDetails;
   export type EnforcedSpendLimitReachedErrorDetails = API.EnforcedSpendLimitReachedErrorDetails;
   export type ErrorDetails = API.ErrorDetails;
   export type ErrorObject = API.ErrorObject;
   export type ErrorResponse = API.ErrorResponse;
   export type ErrorType = API.ErrorType;
-  export type GatewayTimeoutError = API.GatewayTimeoutError;
-  export type InvalidRequestError = API.InvalidRequestError;
-  export type NotFoundError = API.NotFoundError;
+  export type GatewayTimeoutErrorObject = API.GatewayTimeoutErrorObject;
+  export type InferenceGeoRequiredErrorDetails = API.InferenceGeoRequiredErrorDetails;
+  export type InvalidRequestErrorObject = API.InvalidRequestErrorObject;
+  export type LinkedBillingRequiredErrorDetails = API.LinkedBillingRequiredErrorDetails;
+  export type LinkedOrganizationBillingUnavailableErrorDetails =
+    API.LinkedOrganizationBillingUnavailableErrorDetails;
+  export type LinkedOrganizationSpendLimitReachedErrorDetails =
+    API.LinkedOrganizationSpendLimitReachedErrorDetails;
+  export type NotFoundErrorObject = API.NotFoundErrorObject;
+  export type OrganizationMediaURLsDisabledErrorDetails = API.OrganizationMediaURLsDisabledErrorDetails;
   export type OrganizationOnHoldErrorDetails = API.OrganizationOnHoldErrorDetails;
   export type OrganizationTypeNotSupportedErrorDetails = API.OrganizationTypeNotSupportedErrorDetails;
-  export type OverloadedError = API.OverloadedError;
-  export type PermissionError = API.PermissionError;
+  export type OrganizationURLFetchDisabledErrorDetails = API.OrganizationURLFetchDisabledErrorDetails;
+  export type OverloadedErrorObject = API.OverloadedErrorObject;
+  export type ParentOrganizationRequiredErrorDetails = API.ParentOrganizationRequiredErrorDetails;
+  export type PermissionErrorObject = API.PermissionErrorObject;
   export type RampLimitExceededErrorDetails = API.RampLimitExceededErrorDetails;
-  export type RateLimitError = API.RateLimitError;
+  export type RateLimitErrorObject = API.RateLimitErrorObject;
   export type RequestBodyEncodingInvalidErrorDetails = API.RequestBodyEncodingInvalidErrorDetails;
   export type RequestBodyEncodingUnsupportedErrorDetails = API.RequestBodyEncodingUnsupportedErrorDetails;
   export type RequestBodyTooLargeAfterDecodingErrorDetails = API.RequestBodyTooLargeAfterDecodingErrorDetails;
+  export type RequestJSONValuesLimitExceededErrorDetails = API.RequestJSONValuesLimitExceededErrorDetails;
+  export type SandboxEgressRestrictedErrorDetails = API.SandboxEgressRestrictedErrorDetails;
+  export type SkillNameTakenErrorDetails = API.SkillNameTakenErrorDetails;
+  export type StorageNotReadyErrorDetails = API.StorageNotReadyErrorDetails;
+  export type UnsupportedCharsetErrorDetails = API.UnsupportedCharsetErrorDetails;
+  export type WorkspaceHumanReviewDisabledErrorDetails = API.WorkspaceHumanReviewDisabledErrorDetails;
+  export type AuthenticationError = API.AuthenticationError;
+  export type InvalidRequestError = API.InvalidRequestError;
+  export type BillingError = API.BillingError;
+  export type GatewayTimeoutError = API.GatewayTimeoutError;
+  export type NotFoundError = API.NotFoundError;
+  export type OverloadedError = API.OverloadedError;
+  export type PermissionError = API.PermissionError;
+  export type RateLimitError = API.RateLimitError;
+
+  export type AnthropicError = Errors.AnthropicError;
+  export type CredentialsError = Errors.CredentialsError;
+  export type APIError<
+    TStatus extends number | undefined = number | undefined,
+    THeaders extends Headers | undefined = Headers | undefined,
+    TError extends Object | undefined = Object | undefined,
+  > = Errors.APIError<TStatus, THeaders, TError>;
+  export type APIConnectionError = Errors.APIConnectionError;
+  export type APIConnectionTimeoutError = Errors.APIConnectionTimeoutError;
+  export type APIUserAbortError = Errors.APIUserAbortError;
+  export type ConflictError = Errors.ConflictError;
+  export type BadRequestError = Errors.BadRequestError;
+  export type RequestTimeoutError = Errors.RequestTimeoutError;
+  export type InternalServerError = Errors.InternalServerError;
+  export type NotImplementedError = Errors.NotImplementedError;
+  export type PaymentRequiredError = Errors.PaymentRequiredError;
+  export type ContentTooLargeError = Errors.ContentTooLargeError;
+  export type PermissionDeniedError = Errors.PermissionDeniedError;
+  export type PreconditionFailedError = Errors.PreconditionFailedError;
+  export type ServiceUnavailableError = Errors.ServiceUnavailableError;
+  export type UnprocessableEntityError = Errors.UnprocessableEntityError;
+  export type ClientClosedRequestError = Errors.ClientClosedRequestError;
+  export type RequestHeaderFieldsTooLargeError = Errors.RequestHeaderFieldsTooLargeError;
 }

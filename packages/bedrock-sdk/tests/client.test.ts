@@ -1,8 +1,11 @@
 import type { Mock } from 'vitest';
+import type { Middleware } from '@anthropic-ai/sdk';
 import { getAuthHeaders } from '@anthropic-ai/bedrock-sdk/core/auth';
+import { Bedrock } from '@anthropic-ai/sdk/resources/beta/bedrock/bedrock';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { copyClientForHelper } from '@anthropic-ai/sdk/lib/helper-client';
 import AnthropicBedrock from '../src';
+import { BadRequestError } from '../src/core/error';
 import * as fs from 'fs';
 import { mkdtempSync } from 'fs';
 import * as path from 'path';
@@ -119,6 +122,41 @@ describe('Bedrock model ARN URL encoding integration test', () => {
 
     // Verify the exact URL matches what we expect
     expect(fetchUrl).toBe(expectedUrl);
+  });
+
+  const createWithModel = (model: string, stream: boolean) =>
+    new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+    }).messages.create({
+      model,
+      stream,
+      max_tokens: 1024,
+      messages: [{ content: 'Test message', role: 'user' }],
+    });
+
+  test.each([
+    { stream: false, sent: 'a;b/invoke' },
+    { stream: true, sent: 'a;b/invoke-with-response-stream' },
+  ])('model a;b with stream $stream is sent as $sent', async ({ stream, sent }) => {
+    await createWithModel('a;b', stream);
+
+    expect(mockFetch.mock.calls.map(([wireUrl]) => wireUrl)).toEqual([`http://localhost:4010/model/${sent}`]);
+  });
+
+  test.each(
+    ['', '.', '..', ';x', '.;x', '..;x'].flatMap((model) => [
+      { model, stream: false },
+      { model, stream: true },
+    ]),
+  )('model $model with stream $stream throws before any request is sent', async ({ model, stream }) => {
+    await expect(createWithModel(model, stream)).rejects.toThrow(
+      `Value "${model}" can't be safely passed as a path parameter`,
+    );
+
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });
 
@@ -595,6 +633,35 @@ describe('middleware order (Bedrock adaptation runs inside user middleware)', ()
     expect(signedProps.url).toBe(`http://localhost:4010/model/${createParams.model}/invoke`);
   });
 
+  test('sends the user profile ID in the body, not the header', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+    });
+
+    await client.messages.create({ ...createParams, user_profile_id: 'uprof_test' });
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(new Headers(wireInit.headers).has('anthropic-user-profile-id')).toBe(false);
+    expect(JSON.parse(wireInit.body).user_profile_id).toBe('uprof_test');
+  });
+
+  test('no user profile ID sends no body field', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+    });
+
+    await client.messages.create(createParams);
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(JSON.parse(wireInit.body)).not.toHaveProperty('user_profile_id');
+  });
+
   test('anthropic-beta headers set by middleware move into the body', async () => {
     const client = new AnthropicBedrock({
       awsRegion: 'us-east-1',
@@ -614,6 +681,296 @@ describe('middleware order (Bedrock adaptation runs inside user middleware)', ()
     const [, wireInit] = mockFetch.mock.calls[0]!;
     const wireBody = JSON.parse(wireInit.body);
     expect(wireBody.anthropic_beta).toEqual(['beta-1', 'beta-2']);
+  });
+});
+
+describe('token counting', () => {
+  const model = 'anthropic.claude-haiku-4-5-20251001-v1:0';
+  const params = { model, messages: [{ role: 'user' as const, content: 'Héllo, 世界 👋' }] };
+  const countTokensURL = `http://localhost:4010/model/${model}/count-tokens`;
+
+  const jsonResponse = (body: unknown, init: { status?: number; headers?: Record<string, string> } = {}) =>
+    new Response(JSON.stringify(body), {
+      status: init.status ?? 200,
+      headers: { 'content-type': 'application/json', ...init.headers },
+    });
+
+  const mockFetch = vi.fn();
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    mockFetch.mockImplementation(async () => jsonResponse({ inputTokens: 42 }));
+    (getAuthHeaders as Mock).mockClear();
+  });
+
+  const newClient = (extra: object = {}) =>
+    new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      fetch: mockFetch as any,
+      ...extra,
+    });
+
+  const countedBody = (wireBody: string) =>
+    JSON.parse(Buffer.from(JSON.parse(wireBody).input.invokeModel.body, 'base64').toString('utf8'));
+
+  describe.each<
+    [string, (client: AnthropicBedrock, extra?: object) => Promise<{ input_tokens: number }>, object]
+  >([
+    ['messages.countTokens', (client, extra) => client.messages.countTokens({ ...params, ...extra }), {}],
+    [
+      'beta.messages.countTokens',
+      (client, extra) => client.beta.messages.countTokens({ ...params, betas: ['beta-1'], ...extra }),
+      { anthropic_beta: expect.arrayContaining(['beta-1']) },
+    ],
+  ])('%s', (_name, countTokens, betas) => {
+    test('sends a Bedrock CountTokens request and returns its count as input_tokens', async () => {
+      const system = 'Be brief.';
+      const tools = [{ name: 'get_weather', input_schema: { type: 'object' } }];
+      const client = newClient({ defaultHeaders: { 'anthropic-version': '2030-01-01' } });
+
+      const count = await countTokens(client, { system, tools });
+
+      expect(count).toEqual({ input_tokens: 42 });
+      const [wireUrl, wireInit] = mockFetch.mock.calls[0]!;
+      expect(wireUrl).toBe(countTokensURL);
+      expect(new Headers(wireInit.headers).has('anthropic-version')).toBe(false);
+      expect(JSON.parse(wireInit.body)).toEqual({ input: { invokeModel: { body: expect.any(String) } } });
+      expect(countedBody(wireInit.body)).toEqual({
+        anthropic_version: '2030-01-01',
+        ...betas,
+        max_tokens: 1024,
+        messages: params.messages,
+        system,
+        tools,
+      });
+    });
+
+    test('middleware observes the canonical Anthropic request and response', async () => {
+      const observed: { url?: string; body?: unknown; response?: unknown } = {};
+      const client = newClient({
+        middleware: [
+          async (request, next) => {
+            observed.url = request.url;
+            observed.body = JSON.parse(request.body as string);
+            const response = await next(request);
+            observed.response = await response.clone().json();
+            return response;
+          },
+        ] satisfies Middleware[],
+      });
+
+      await countTokens(client);
+
+      expect(observed).toEqual({
+        url: 'http://localhost:4010/v1/messages/count_tokens',
+        body: params,
+        response: { input_tokens: 42 },
+      });
+    });
+
+    test.each([
+      { name: 'no thinking', extra: {}, sent: 1024 },
+      { name: 'adaptive thinking', extra: { thinking: { type: 'adaptive' } }, sent: 1024 },
+      { name: 'a budget of 512', extra: { thinking: { type: 'enabled', budget_tokens: 512 } }, sent: 1024 },
+      { name: 'a budget of 1024', extra: { thinking: { type: 'enabled', budget_tokens: 1024 } }, sent: 1025 },
+      { name: 'a budget of 2048', extra: { thinking: { type: 'enabled', budget_tokens: 2048 } }, sent: 2049 },
+      { name: 'a null max_tokens', extra: { max_tokens: null }, sent: 1024 },
+      { name: 'a max_tokens the caller set', extra: { max_tokens: 1 }, sent: 1 },
+      {
+        name: 'a max_tokens the caller set with a budget',
+        extra: { max_tokens: 4096, thinking: { type: 'enabled', budget_tokens: 2048 } },
+        sent: 4096,
+      },
+    ])('$name counts with max_tokens $sent', async ({ extra, sent }) => {
+      await countTokens(newClient(), extra);
+
+      const [, wireInit] = mockFetch.mock.calls[0]!;
+      expect(countedBody(wireInit.body).max_tokens).toBe(sent);
+    });
+
+    test.each<{ name: string; defaultHeaders?: Record<string, string>; extra?: object }>([
+      { name: 'the argument', extra: { user_profile_id: 'uprof_test' } },
+      { name: 'a client default header', defaultHeaders: { 'anthropic-user-profile-id': 'uprof_test' } },
+    ])('a user profile ID from $name is left out of the request', async ({ defaultHeaders, extra }) => {
+      await countTokens(newClient({ defaultHeaders }), extra);
+
+      const [, wireInit] = mockFetch.mock.calls[0]!;
+      expect(new Headers(wireInit.headers).has('anthropic-user-profile-id')).toBe(false);
+      expect(JSON.parse(wireInit.body)).toEqual({ input: { invokeModel: { body: expect.any(String) } } });
+      expect(countedBody(wireInit.body)).not.toHaveProperty('user_profile_id');
+    });
+  });
+
+  test('a `user_profile_id` the caller put in the body is counted as sent', async () => {
+    await newClient().post('/v1/messages/count_tokens', {
+      body: { ...params, user_profile_id: 'uprof_body' },
+      headers: { 'anthropic-user-profile-id': 'uprof_header' },
+    });
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(new Headers(wireInit.headers).has('anthropic-user-profile-id')).toBe(false);
+    expect(countedBody(wireInit.body).user_profile_id).toBe('uprof_body');
+  });
+
+  test("the caller's betas are counted", async () => {
+    await newClient().beta.messages.countTokens({ ...params, betas: ['beta-1', 'beta-2'] });
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(countedBody(wireInit.body).anthropic_beta).toEqual(expect.arrayContaining(['beta-1', 'beta-2']));
+  });
+
+  test.each([
+    { name: 'a body value the caller set', body: { anthropic_version: '2030-01-02' }, sent: '2030-01-02' },
+    {
+      name: 'a body value over a header',
+      headers: { 'anthropic-version': '2030-01-01' },
+      body: { anthropic_version: '2030-01-02' },
+      sent: '2030-01-02',
+    },
+  ])('$name counts with anthropic_version $sent', async ({ headers, body, sent }) => {
+    await newClient({ defaultHeaders: headers }).messages.countTokens({ ...params, ...body });
+
+    const [, wireInit] = mockFetch.mock.calls[0]!;
+    expect(countedBody(wireInit.body).anthropic_version).toBe(sent);
+  });
+
+  test('SigV4 signing covers the count-tokens URL and the wrapped body', async () => {
+    const client = newClient({
+      skipAuth: false,
+      apiKey: null,
+      awsAccessKey: 'access-key',
+      awsSecretKey: 'secret-key',
+    });
+
+    await client.messages.countTokens({ ...params, user_profile_id: 'uprof_test' });
+
+    expect(getAuthHeaders).toHaveBeenCalledTimes(1);
+    const [signedRequest, signedProps] = (getAuthHeaders as Mock).mock.calls[0]!;
+    expect(signedProps.url).toBe(countTokensURL);
+    expect(new Headers(signedRequest.headers).has('anthropic-user-profile-id')).toBe(false);
+    expect(signedRequest.body).toBe(mockFetch.mock.calls[0]![1].body);
+    expect(countedBody(signedRequest.body).messages).toEqual(params.messages);
+  });
+
+  test('a Bedrock API key is sent as a bearer token, unsigned', async () => {
+    await newClient({ skipAuth: false, apiKey: 'test-bearer-token' }).messages.countTokens(params);
+
+    const [wireUrl, wireInit] = mockFetch.mock.calls[0]!;
+    expect(wireUrl).toBe(countTokensURL);
+    expect(new Headers(wireInit.headers).get('Authorization')).toBe('Bearer test-bearer-token');
+    expect(getAuthHeaders).not.toHaveBeenCalled();
+  });
+
+  test('a 400 from Bedrock throws BadRequestError with the body intact', async () => {
+    const body = { message: "The provided model doesn't support counting tokens." };
+    mockFetch.mockImplementation(async () =>
+      jsonResponse(body, { status: 400, headers: { 'x-amzn-errortype': 'ValidationException' } }),
+    );
+
+    const error = await newClient()
+      .messages.countTokens(params)
+      .catch((err) => err);
+
+    expect(mockFetch.mock.calls[0]![0]).toBe(countTokensURL);
+    expect(error).toBeInstanceOf(BadRequestError);
+    expect(error.error).toEqual(body);
+  });
+
+  test('a retry sends the same singly wrapped body', async () => {
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse({ message: 'Service unavailable' }, { status: 503, headers: { 'retry-after-ms': '1' } }),
+    );
+
+    const count = await newClient().messages.countTokens(params);
+
+    expect(count).toEqual({ input_tokens: 42 });
+    const bodies = mockFetch.mock.calls.map(([, init]) => init.body);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toBe(bodies[0]);
+    expect(countedBody(bodies[1]).messages).toEqual(params.messages);
+  });
+
+  test.each([
+    {
+      model: 'arn:aws:bedrock:us-east-2:1234:inference-profile/us.anthropic.claude-3-7-sonnet-20250219-v1:0',
+      sent: 'arn:aws:bedrock:us-east-2:1234:inference-profile%2Fus.anthropic.claude-3-7-sonnet-20250219-v1:0',
+    },
+    { model: 'a;b', sent: 'a;b' },
+  ])('model $model is sent as $sent', async ({ model, sent }) => {
+    await newClient().messages.countTokens({ ...params, model });
+
+    expect(mockFetch.mock.calls.map(([wireUrl]) => wireUrl)).toEqual([
+      `http://localhost:4010/model/${sent}/count-tokens`,
+    ]);
+  });
+
+  test.each(['', '.', '..', ';x', '.;x', '..;x'])('refuses the model %j', async (invalid) => {
+    await expect(newClient().messages.countTokens({ ...params, model: invalid })).rejects.toThrow(
+      `Value "${invalid}"`,
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  test('preserves a base URL path prefix and drops the `?beta=true` marker', async () => {
+    const client = newClient({ baseURL: 'http://localhost:4010/prefix' });
+
+    await client.post('/v1/messages/count_tokens?beta=true', { body: params });
+
+    expect(mockFetch.mock.calls[0]![0]).toBe(`http://localhost:4010/prefix/model/${model}/count-tokens`);
+  });
+
+  test('a response that already has `input_tokens` passes through', async () => {
+    mockFetch.mockImplementation(async () => jsonResponse({ input_tokens: 7 }));
+
+    const count = await newClient().messages.countTokens(params);
+
+    expect(count).toEqual({ input_tokens: 7 });
+    expect(mockFetch.mock.calls[0]![0]).toBe(countTokensURL);
+  });
+
+  test("a request sent straight to Bedrock's count-tokens path keeps Bedrock's response", async () => {
+    const body = { input: { invokeModel: { body: 'e30=' } } };
+
+    const count = await newClient().post(`/model/${model}/count-tokens`, { body });
+
+    expect(count).toEqual({ inputTokens: 42 });
+    expect(mockFetch.mock.calls[0]![0]).toBe(countTokensURL);
+  });
+
+  test("middleware that takes over the wire shape keeps Bedrock's response", async () => {
+    const observed: { response?: unknown } = {};
+    const client = newClient({
+      middleware: [
+        async (request, next) => {
+          const response = await next({ ...request, url: countTokensURL });
+          observed.response = await response.clone().json();
+          return response;
+        },
+      ] satisfies Middleware[],
+    });
+
+    await client.messages.countTokens(params);
+
+    expect(observed.response).toEqual({ inputTokens: 42 });
+    expect(JSON.parse(mockFetch.mock.calls[0]![1].body).input).toBeUndefined();
+  });
+
+  test("a resource that only Amazon Bedrock has keeps its body and Bedrock's response", async () => {
+    const body = { name: 'test' };
+
+    const created = await newClient().beta.memoryStores.create(body);
+
+    expect(created).toEqual({ inputTokens: 42 });
+    expect(mockFetch.mock.calls[0]![1].body).toBe(JSON.stringify(body));
+  });
+
+  test('batches stay off the client', () => {
+    const client = newClient();
+
+    expect('batches' in client.messages).toBe(false);
+    expect('batches' in client.beta.messages).toBe(false);
   });
 });
 
@@ -683,6 +1040,147 @@ describe('AnthropicBedrock user profiles', () => {
     expect(() => clone.userProfiles).toThrow(unavailable);
     expect(() => (clone.beta as any).userProfiles).toThrow(unavailable);
   });
+});
+
+describe('AnthropicBedrock resources that only Amazon Bedrock has', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    async () => new Response('{}', { headers: { 'content-type': 'application/json' } }),
+  );
+  const agentParams = {
+    model: 'global.anthropic.claude-sonnet-5-5',
+    name: 'My First Agent',
+    execution_identity: {
+      type: 'aws_role' as const,
+      role_arn: 'arn:aws:iam::111122223333:role/ExampleAgentRole',
+    },
+  };
+  const messageParams = {
+    model: 'global.anthropic.claude-sonnet-5-5',
+    max_tokens: 1,
+    messages: [{ role: 'user' as const, content: 'Hello' }],
+  };
+  const gateway = 'https://gateway.example.com';
+
+  beforeEach(() => {
+    fetch.mockClear();
+    (getAuthHeaders as Mock).mockClear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test.each(Object.entries(new Bedrock(new AnthropicBedrock({ apiKey: 'test-key' }))))(
+    'beta.%s is that of the generated class',
+    (name, value) => {
+      const client = new AnthropicBedrock({ apiKey: 'test-key' });
+
+      expect(client.beta).toHaveProperty(name, expect.any(value.constructor));
+    },
+  );
+
+  test.each([
+    {
+      name: 'derived from the region',
+      bedrock: 'https://bedrock.eu-west-1.amazonaws.com/anthropic',
+      runtime: 'https://bedrock-runtime.eu-west-1.amazonaws.com',
+    },
+    { name: 'from the baseURL option', baseURL: gateway, bedrock: gateway, runtime: gateway },
+    {
+      name: 'from a baseURL option that ends in /anthropic',
+      baseURL: `${gateway}/anthropic`,
+      bedrock: `${gateway}/anthropic`,
+      runtime: `${gateway}/anthropic`,
+    },
+    { name: 'from ANTHROPIC_BEDROCK_BASE_URL', env: gateway, bedrock: gateway, runtime: gateway },
+  ])('a client and its copy send to a base URL $name', async ({ env, baseURL, bedrock, runtime }) => {
+    vi.stubEnv('ANTHROPIC_BEDROCK_BASE_URL', env);
+    const client = new AnthropicBedrock({ awsRegion: 'eu-west-1', apiKey: 'test-key', fetch, baseURL });
+    vi.unstubAllEnvs();
+    const copy = client.withOptions({});
+
+    await client.beta.agents.list({ limit: 1 });
+    await client.beta.files.list({ limit: 1 });
+    await copy.beta.agents.list({ limit: 1 });
+    await copy.beta.files.list({ limit: 1 });
+    await client.messages.create(messageParams);
+    await client.messages.countTokens(messageParams);
+    await copy.messages.countTokens(messageParams);
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${bedrock}/v1/agents?limit=1`,
+      `${runtime}/v1/files?limit=1`,
+      `${bedrock}/v1/agents?limit=1`,
+      `${runtime}/v1/files?limit=1`,
+      `${runtime}/model/${messageParams.model}/invoke`,
+      `${runtime}/model/${messageParams.model}/count-tokens`,
+      `${runtime}/model/${messageParams.model}/count-tokens`,
+    ]);
+  });
+
+  test('a copy given a base URL sends to it', async () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
+
+    await client.withOptions({ baseURL: gateway }).beta.agents.list();
+
+    expect(fetch.mock.calls[0]![0]).toBe(`${gateway}/v1/agents`);
+  });
+
+  test('the version and the betas stay in the headers, and the body is as given', async () => {
+    const client = new AnthropicBedrock({ apiKey: 'test-key', fetch });
+
+    await client.beta.agents.create(agentParams);
+
+    const init = fetch.mock.calls[0]![1]!;
+    const headers = new Headers(init.headers);
+    expect(init.body).toBe(JSON.stringify(agentParams));
+    expect(headers.has('anthropic-version')).toBe(true);
+    expect(headers.get('anthropic-beta')).toBe('managed-agents-2026-04-01');
+    expect(headers.get('authorization')).toBe('Bearer test-key');
+  });
+
+  test('SigV4 signing covers the URL that is sent', async () => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'eu-west-1',
+      apiKey: null,
+      awsAccessKey: 'access-key',
+      awsSecretKey: 'secret-key',
+      fetch,
+    });
+
+    await client.beta.agents.create(agentParams);
+
+    expect(getAuthHeaders).toHaveBeenCalledWith(
+      expect.objectContaining({ body: JSON.stringify(agentParams) }),
+      expect.objectContaining({
+        url: 'https://bedrock.eu-west-1.amazonaws.com/anthropic/v1/agents',
+        regionName: 'eu-west-1',
+      }),
+    );
+  });
+});
+
+test('beta.organization throws an explanatory error', () => {
+  const client = new AnthropicBedrock({
+    awsAccessKey: 'access-key',
+    awsSecretKey: 'secret-key',
+    awsRegion: 'us-east-1',
+  });
+
+  expect(() => (client.beta as any).organization).toThrow(
+    'The Admin API is not available on `AnthropicBedrock`',
+  );
+});
+
+test('a raw request to an endpoint that Bedrock lacks is sent', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({}));
+  const client = new AnthropicBedrock({ apiKey: 'key', baseURL: 'http://localhost:4010', fetch });
+
+  await client.post('/v1/messages/future', { body: { model: 'claude-a' } });
+
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(url).toBe('http://localhost:4010/v1/messages/future');
+  expect(JSON.parse(init.body).model).toBe('claude-a');
 });
 
 describe('AnthropicBedrock user agent', () => {

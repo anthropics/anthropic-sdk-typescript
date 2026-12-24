@@ -3,14 +3,18 @@ import * as BetaAPI from '../beta';
 import * as MemoriesAPI from './memories';
 import {
   BetaManagedAgentsConflictError,
+  BetaManagedAgentsConflictErrorObject,
   BetaManagedAgentsContentSha256Precondition,
   BetaManagedAgentsDeletedMemory,
   BetaManagedAgentsError,
+  BetaManagedAgentsErrorObject,
   BetaManagedAgentsMemory,
   BetaManagedAgentsMemoryListItem,
   BetaManagedAgentsMemoryListItemsPageCursor,
   BetaManagedAgentsMemoryPathConflictError,
+  BetaManagedAgentsMemoryPathConflictErrorObject,
   BetaManagedAgentsMemoryPreconditionFailedError,
+  BetaManagedAgentsMemoryPreconditionFailedErrorObject,
   BetaManagedAgentsMemoryPrefix,
   BetaManagedAgentsMemoryView,
   BetaManagedAgentsPrecondition,
@@ -40,7 +44,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class MemoryStores extends APIResource {
@@ -72,7 +76,7 @@ export class MemoryStores extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.create', options, {
         route: '/v1/memory_stores',
         createdIDAttribute: 'gen_ai.memory.store.id',
       }),
@@ -106,7 +110,7 @@ export class MemoryStores extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.retrieve', options, {
         route: '/v1/memory_stores/{memory_store_id}',
         attributes: { 'gen_ai.memory.store.id': memoryStoreID },
       }),
@@ -142,7 +146,7 @@ export class MemoryStores extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.update', options, {
         route: '/v1/memory_stores/{memory_store_id}',
         attributes: { 'gen_ai.memory.store.id': memoryStoreID },
       }),
@@ -176,7 +180,7 @@ export class MemoryStores extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.list', options, {
         route: '/v1/memory_stores',
         queryParams: ['created_at[gte]', 'created_at[lte]', 'include_archived', 'limit', 'page'],
       }),
@@ -208,7 +212,7 @@ export class MemoryStores extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.delete', options, {
         route: '/v1/memory_stores/{memory_store_id}',
         attributes: { 'gen_ai.memory.store.id': memoryStoreID },
       }),
@@ -240,7 +244,7 @@ export class MemoryStores extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.archive', options, {
         route: '/v1/memory_stores/{memory_store_id}/archive',
         attributes: { 'gen_ai.memory.store.id': memoryStoreID },
       }),
@@ -526,17 +530,21 @@ export declare namespace MemoryStores {
 
   export {
     Memories as Memories,
-    type BetaManagedAgentsConflictError as BetaManagedAgentsConflictError,
+    type BetaManagedAgentsConflictErrorObject as BetaManagedAgentsConflictErrorObject,
     type BetaManagedAgentsContentSha256Precondition as BetaManagedAgentsContentSha256Precondition,
     type BetaManagedAgentsDeletedMemory as BetaManagedAgentsDeletedMemory,
-    type BetaManagedAgentsError as BetaManagedAgentsError,
+    type BetaManagedAgentsErrorObject as BetaManagedAgentsErrorObject,
     type BetaManagedAgentsMemory as BetaManagedAgentsMemory,
     type BetaManagedAgentsMemoryListItem as BetaManagedAgentsMemoryListItem,
-    type BetaManagedAgentsMemoryPathConflictError as BetaManagedAgentsMemoryPathConflictError,
-    type BetaManagedAgentsMemoryPreconditionFailedError as BetaManagedAgentsMemoryPreconditionFailedError,
+    type BetaManagedAgentsMemoryPathConflictErrorObject as BetaManagedAgentsMemoryPathConflictErrorObject,
+    type BetaManagedAgentsMemoryPreconditionFailedErrorObject as BetaManagedAgentsMemoryPreconditionFailedErrorObject,
     type BetaManagedAgentsMemoryPrefix as BetaManagedAgentsMemoryPrefix,
     type BetaManagedAgentsMemoryView as BetaManagedAgentsMemoryView,
     type BetaManagedAgentsPrecondition as BetaManagedAgentsPrecondition,
+    type BetaManagedAgentsMemoryPathConflictError as BetaManagedAgentsMemoryPathConflictError,
+    type BetaManagedAgentsMemoryPreconditionFailedError as BetaManagedAgentsMemoryPreconditionFailedError,
+    type BetaManagedAgentsConflictError as BetaManagedAgentsConflictError,
+    type BetaManagedAgentsError as BetaManagedAgentsError,
     type BetaManagedAgentsMemoryListItemsPageCursor as BetaManagedAgentsMemoryListItemsPageCursor,
     type MemoryCreateParams as MemoryCreateParams,
     type MemoryRetrieveParams as MemoryRetrieveParams,

@@ -1,5 +1,836 @@
 # Changelog
 
+## [1.25.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.24.0...sdk-v1.25.0) (2026-12-22)
+
+### Features
+
+* **api:** add schema_enforcement_failed to the beta stop_details types
+* **api:** add support for Claude Tag Bundle credentials and domains
+* **api:** add support for creating and renaming Claude Tag Bundles
+* **api:** add support for resumption and server timeouts
+
+  Send the `resumption-2026-10-08` beta and enable `resumption` to continue a response that stopped at a limit. `server_timeout_minutes` sets how long the server works on a request. In the beta types, `stop_details` is now a union, so check its type before reading a refusal's fields.
+
+* **middleware:** add betaAutoResumeMiddleware, which resumes a turn that stops early
+* **threads:** resume a turn from its token
+
+
+### Bug Fixes
+
+* **tools:** continue a paused turn before a tool runner sends tool changes or a compaction
+
+
+### Performance Improvements
+
+* **threads:** don't serialize every reply on each tool runner turn
+
+
+### Chores
+
+* **docs:** describe how analytics reports round date ranges
+
+
+### Documentation
+
+* **api:** describe who can set Workspace safeguards_storage to none
+* **api:** say when analytics reports withhold a former member's email address
+* use Claude Opus 5.6 and Sonnet 5.6 in examples
+
+## [1.24.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.23.0...sdk-v1.24.0) (2026-12-21)
+
+### Features
+
+* **api:** add claude-opus-5-6, claude-sonnet-5-6, the schema_enforcement_failed stop reason, and thinking titles (beta)
+* **api:** add resource-named ID fields to more delete responses and deprecate `id`
+* **api:** add support for Academy enrollments
+* **api:** add the cmek_not_approved error code to message creation
+* **api:** remove the endpoint that deletes Admin API keys
+
+
+### Chores
+
+* **internal:** generate the reuse of temporary AWS credentials
+
+
+### Documentation
+
+* **api:** note that adjacent AI research can trigger frontier_llm refusals
+* **api:** say which credentials can read a compliance review item
+* **api:** update the frontier_llm refusal category description
+
+## [1.23.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.22.0...sdk-v1.23.0) (2026-12-18)
+
+### Features
+
+* **api:** add Claude Science to the product filter of the usage and cost reports
+* **api:** add connector file upload and download counts to user analytics
+* **api:** add each user's tagged request count to the analytics users report
+* **api:** add images in MCP tool results
+
+  Send `mcp-client-2026-11-21` in place of earlier MCP beta headers. In the beta types, the items of `mcp_tool_result` content are now text or image blocks, so code that assumes text needs to check each item's type.
+
+* **api:** add none to Workspace safeguards_storage for zero data retention
+* **api:** add organization_mcp_servers_disabled and organization_media_urls_disabled error codes
+* **api:** add resource-named ID fields to Claude Tag delete responses and deprecate `id`
+* **api:** add the schema_compilation_rate_limit_exceeded error code
+
+
+### Bug Fixes
+
+* **api:** declare organization_mcp_servers_disabled and organization_media_urls_disabled as 403 errors
+* **tools:** keep the agent toolset's file tools in their directories while symlinks change
+
+  `read`, `write`, `edit`, `glob` and `grep` now refuse a path through an absolute symlink, and a name with a control or text-direction character. Relative symlinks that stay inside `workdir`, or inside one of `allowedRoots`, still work. `write` no longer creates a missing directory of `allowedRoots`. The module `tools/agent-toolset/fs-util` is gone.
+
+* **tools:** keep the glob tool and the browser toolset's file policy inside their directories
+
+  `glob` and `betaCheckUploadPath` now refuse a path through an absolute symlink, and `BetaNodeFilePolicy` hides a download behind one. `glob` no longer enters a symlink that a wildcard matches, and leaves out names with a control or text-direction character. Its patterns no longer support `@(a|b)`, `{1..3}` or `[[:alpha:]]`, and one of more than 1,000 characters or alternatives is refused. The agent toolset no longer needs Node 22. `betaCheckUploadPath` also refuses such names, a file that does not exist, a symlink from one upload root into another, a root that is a file and, on Windows, a path that spells a root in another letter case. `BetaNodeFilePolicy` no longer throws for a directory that is a broken symlink.
+
+* **tools:** keep the memory tool and the memory sync inside their folders
+
+  Both now refuse absolute symlinks, and the errors of the memory tool for existing files and paths outside `/memories` have a new text. Memory files with a backslash in their name now sync, and ones with a control or text-direction character no longer do.
+
+* **tools:** read a skill's zip archive in process
+
+  Installing a skill no longer needs `unzip` or `tar`. The installed files are readable only by their owner, and a `skills` directory that is an absolute symlink, or one that leads outside `workdir`, is refused. `extractSkillArchive` takes only zip archives with at most 10,000 files and directories and 1 GiB of content, and `tools/agent-toolset/skills` no longer exports `classifyArchiveListing` and `assertOnlyPlainEntries`.
+
+* **tools:** run ripgrep in the grep tool with a time limit and without the process's environment
+
+  `rg` is stopped after 60 seconds. It gets only the locale, `TZ` and `TMPDIR` from the environment. On Windows, `grep` always uses the built-in search.
+
+* **tools:** stop the `bash` tool's jobs in their own process group too
+
+  The output has no control characters or `\r`, and at most 8 MiB of each of stdout and stderr is kept. `PATH` and the loader's variables, such as `LD_LIBRARY_PATH`, lose their empty and relative entries. `new BashSession()` no longer throws if the shell cannot start: `exec` rejects instead. `exec` refuses a `timeoutMs` below 1 or above 2,147,483,647, and a command with half of a surrogate pair.
+
+
+### Chores
+
+* **api:** deprecate five webhook event types that are never sent
+* **api:** remove deprecated beta header values
+
+  Delete `message-batches-2024-09-24`, `prompt-caching-2024-07-31`, `pdfs-2024-09-25`, `token-counting-2024-11-01`, `token-efficient-tools-2025-02-19`, `extended-cache-ttl-2025-04-11`, `cache-diagnosis-2026-04-07` and `ce-user-management-2026-07-13` from your requests. `files-api-2025-04-14` and `skills-2025-10-02` select the beta response shapes, so pass them as strings until you have followed the [Files API](https://platform.claude.com/docs/en/build-with-claude/files#migrate-from-files-api-2025-04-14) and [Skills](https://platform.claude.com/docs/en/build-with-claude/skills-guide#migrate-from-skills-2025-10-02) migration guides.
+
+* **docs:** clarify sandbox, skill and S3 descriptions on Amazon Bedrock
+* **docs:** reword the transcripts_storage_required error description
+* **internal:** add file system and process modules
+* **internal:** remove unreleased code
+* **internal:** use newer TLS and SSH settings in the dev container
+
+
+### Documentation
+
+* **api:** attaching safeguards storage turns retention on with zero data retention
+
+
+### Refactors
+
+* **credentials:** read credential and config files through the internal file system module
+
+  A profile name may now contain any character that a file name may, such as a space. A credentials file is now also refused if others can execute it, or if it belongs to another user who is not root, and `loadCredentials` makes the same checks. A config file is refused if other users can change it. For a file that they cannot read or refuse, `loadConfig` and `loadCredentials` throw a `CredentialsError`. On Deno, a profile needs `--allow-sys=uid`.
+  `checkCredentialsFileSafety` is no longer exported from `lib/credentials/types`, and the `onSafetyWarning` option is gone.
+
+## [1.22.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.21.0...sdk-v1.22.0) (2026-12-16)
+
+### Features
+
+* **api:** add IAM user and root user caller types for Amazon Bedrock
+* **api:** add plugin IDs to organization plugin analytics
+* **api:** add support for telemetry destinations outside beta
+* **api:** remove deprecated fields from beta telemetry destinations
+
+  The beta telemetry destinations resource no longer sends a beta value by default and has the same fields as the generally available API.
+
+  Read `last_error`, `last_error_at` and `last_success_at` under `delivery_health.traces` instead of directly under `delivery_health`. The API's response to a delete has `telemetry_destination_id` instead of `id`.
+
+
+### Bug Fixes
+
+* **aws:** don't reuse fallback credentials in place of a named profile's
+* **client:** correct the token usage reported for server-side and streamed fallbacks, including on OpenTelemetry spans
+
+
+### Chores
+
+* **deps:** bump vite and cross-spawn in the dev lockfile
+* **deps:** update the AWS dependencies of the Bedrock and AWS packages
+* **docs:** clarify when Compliance Access Keys are accepted
+* **docs:** describe plugin retry codes, scan findings and rate limits
+* **docs:** name flat fees as a case where the Analytics API model field is null
+* **docs:** update field descriptions for Amazon Bedrock
+* **docs:** use us-east-1 in the External Storage region examples
+* **internal:** add a cache for temporary credentials
+* **internal:** add a script that updates the lockfile
+* **internal:** generate the clients for other platforms
+* **internal:** remove unused dev dependencies
+* **internal:** set up the dev container's TLS before its features
+* **internal:** update code owners
+* **internal:** update what the dev container installs
+
+
+### Documentation
+
+* **api:** clarify compaction block descriptions
+
+## [1.21.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.20.0...sdk-v1.21.0) (2026-12-14)
+
+### Features
+
+* **api:** add `skill_id`, `message_batch_id` and similar fields to delete responses and deprecate their `id`
+* **api:** add allow_on_chats_and_sessions to Project tag keys
+* **api:** add chat and session tags to the usage and cost reports
+* **api:** add Claude Meetings to the product filter of the usage and cost reports
+* **api:** add named resource IDs such as session_id to webhook event data and deprecate data.id
+* **api:** add read-only repositories to Claude Tag Bundles
+* **api:** add support for plugins and plugin marketplaces outside beta
+
+  The beta plugins methods and commands no longer send the
+  ce-plugins-2026-09-01 beta header, which the API no longer needs.
+
+  In the SDK libraries, for beta callers: the errors and details types for
+  plugin_name_taken, registration_pending, scan_failed, scan_pending,
+  skill_name_taken and unsupported_charset lose their Beta prefix and move out of
+  the beta namespace. Plugin types that were nested under each use are now shared
+  named types. An installation setting's target no longer has an
+  organization_member variant. Names for the gitlab
+  marketplace source and the cli component type now follow each language's
+  spelling of GitLab and CLI.
+
+  content_scan.reason is now an enum, and its values change from kebab-case to
+  snake_case: credential-exposure becomes credential_exposure. Code that
+  compares the old strings stops matching, with no error.
+
+  In the SDK libraries and the CLI, the beta method and command that write a
+  plugin's installation setting are renamed from set to update, the name they
+  have outside beta.
+
+  Names with the word sha now follow each language's spelling of SHA: commit_sha
+  and last_sync_read_sha on plugin marketplaces, and sha on the beta Managed
+  Agents commit checkout.
+
+* **api:** add telemetry_destination_id to the telemetry destination delete response and deprecate id
+* **api:** add the mcp_server_name_invalid error code
+* **api:** filter the API key list by type and principal, list Admin API keys, and add `key_type`
+* **api:** read, update and delete Admin API keys
+* **api:** report automatic approvals of spend-limit increases
+* **client:** add the refusal category to OpenTelemetry spans
+* **types:** accept a plain map for a custom tool's input schema
+
+
+### Bug Fixes
+
+* **api:** accept null traces when creating telemetry destinations
+* **api:** document the storage_quota_exceeded error on Skills uploads
+* **client:** keep the API key out of header errors
+
+  The `TypeError` for a header value with a line break or another invalid character now gives the header's name and leaves out the value.
+
+* **helpers:** keep a schema's keywords when its `type` is a list
+
+  The output format helpers treated `{ type: ['object', 'null'], properties: { ... } }` as a schema with no known type. They moved `properties`, `required`, `format` and `minItems` into the description and left out `additionalProperties: false`, so the API rejected a nullable object. Each type named in the list now gets the handling it gets on its own, and `type` is still sent as the list you wrote. Two things are handled as before: a list beside `anyOf`, `oneOf` or `allOf`, and the `items` of a list that names `array`, which stay in the description.
+
+  The schema sent for such a field changes, so answers can change. A property with no `type` under such a field now throws, as it already does under `type: 'object'`.
+
+* **streaming:** throw errors that arrive between reads when iterating MessageStream and BetaMessageStream
+* **tools:** delete `old_str` when the memory tool's `str_replace` gets no `new_str`
+* **tools:** find an `old_str` that spans lines in the memory tool's `str_replace`
+* **tools:** keep every edit when memory tool calls run at the same time
+
+  `BetaLocalFilesystemMemoryTool` now runs `create`, `str_replace`, `insert`, `delete` and `rename` one at a time, in the order they were called.
+
+* **tools:** reject an `old_str` that appears twice on one line in the memory tool's `str_replace`
+
+  It used to replace the first one. An empty `old_str` now only works on an empty file.
+
+* **tools:** reject the tool runner's done() when its loop is left over a failed stream
+
+
+### Chores
+
+* **api:** deprecate three delivery_health fields on telemetry destinations
+* **docs:** clarify when thinking deltas include estimated_tokens
+* **internal:** change how the dev container sets TLS for Node.js
+* **internal:** keep sq out of the dev container
+* **internal:** read boolean client options from the environment in one way
+* **internal:** remove an unused lint exception
+* **internal:** remove unused Deno build files
+* **internal:** rename tracing internals
+* **internal:** run the ecosystem tests workflow only in anthropics/anthropic-sdk-typescript
+* **internal:** shorten an import alias
+* **internal:** shorten two signatures in the tracing module
+* **internal:** split up long statements in the logger, tracing and tests
+* **internal:** stop a random test failure when a thread resumes as a tool call ends
+* **internal:** tidy tests and tool configs
+* **internal:** use newer TLS settings in CI
+* **internal:** use newer TLS settings in the dev container
+
+
+### Documentation
+
+* **helpers:** fix the example in the `beta.messages.parse()` doc comment
+
+## [1.20.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.19.0...sdk-v1.20.0) (2026-12-10)
+
+### Features
+
+* **api:** add claude.ai Project filtering and grouping to the usage and cost reports
+* **api:** add delivery_health.traces to beta telemetry destinations
+* **api:** add Project tag filtering and grouping to the usage and cost reports
+* **api:** add support for Project tags in the Admin API
+
+
+### Bug Fixes
+
+* **client:** apply the request timeout to reading the response body
+* **client:** record the created resource's ID on spans for union responses
+* **credentials:** use `fetchOptions` for token requests
+
+  A proxy or certificate set in `fetchOptions` now also applies when the client signs in with workload identity federation or a profile.
+
+* **middleware:** include the request in errors from streams that ctx.parse() returns
+
+
+### Chores
+
+* **docs:** clarify plugin usage and unified chat counts in analytics
+* **docs:** correct the descriptions of plugin warnings and `reach`
+
+  A warning in a marketplace validation report can be a note that leaves nothing out of the plugin. The descriptions no longer say that every warning is something left out.
+
+  A shell command marked with `!` in the text of a plugin's skills or commands can make the plugin's `reach` `privileged`. The description of `reach` now says so.
+
+* **docs:** simplify descriptions of analytics counts
+* **docs:** state the 456-day limit on how far back usage reports can start
+* **internal:** fix a test that fails on some random data
+* **internal:** support per-branch baselines in breaking change detection
+* **internal:** tell reviewers how public names are cased
+
+
+### Documentation
+
+* **api:** clarify when linked_billing_required is returned
+
+## [1.19.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.18.0...sdk-v1.19.0) (2026-12-09)
+
+### Features
+
+* **api:** add async tools and Managed Agents custom tool policies
+
+  Adds `status` on tool results, the `wait_20261101` tool and `capabilities.async_tools`. Managed Agents gains `async_tools` on sessions and deployments, and `permission_policy` on custom tools.
+
+* **api:** add Claude Tag Bundle repositories and plugins endpoints
+* **api:** add compliance_api_in_use error for compliance settings updates
+* **api:** add Connectors, Connector Requests and Connector Request Blocks to the Admin API
+* **api:** add cryptanalysis refusal category
+* **api:** add error codes for JSON value and document text limits
+* **api:** add session error types for images and documents that an agent went on without
+* **api:** add support for reading and replacing the IP allowlist
+* **api:** add the baa_confirmation_required error to workspace create and update
+* **api:** add the inference_geo_required error code to messages
+* **api:** add the linked_billing_required error code
+* **api:** add the media_download_failed and media_processing_failed error codes
+* **api:** name the compliance review case action refusal
+* **client:** support using the client's error classes as types
+* support importing package.json from each package
+
+
+### Bug Fixes
+
+* **client:** end streams that receive no data for 5 minutes
+
+  Set `streamIdleTimeout` on the client or a request to change the limit, or to `null` to turn it off.
+
+* **client:** support bundling for platforms other than node and browser
+* **helpers:** throw a clear error when a Zod 3 schema is passed to the Zod helpers
+* **streaming:** abort the request as soon as `toReadableStream()` is cancelled
+* **threads:** keep threading when `thread_not_found` follows a change to the request
+* **types:** type the input of beta server tool use blocks as unknown
+
+
+### Performance Improvements
+
+* **client:** read large Message Batches results faster
+
+
+### Chores
+
+* **api:** remove retired Claude Mythos Preview model
+* **docs:** add deprecation messages to deprecated fields
+* **docs:** clarify what the Analytics file count includes
+* **docs:** clarify when a plugin's skill name is already taken
+* **docs:** drop workspace removal advice from telemetry destinations
+* **docs:** say that Managed Agents keeps queued messages after an error
+* **docs:** use valid dates in Analytics API examples
+* **internal:** let middleware send a request as a call of its own
+* **internal:** use the current names of the tool use block types
+
+
+### Documentation
+
+* **api:** list the supported order_by values for the analytics endpoints
+* **api:** name the action that a compliance review case records
+* **api:** say what to check when storage_not_ready lasts
+* **computer-use:** have the sample confirm ask before a click, scroll or drag presses a key
+* name the current permission for detaching External Storage
+* tell contributors to keep documentation out of the README
+
+## [1.18.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.17.0...sdk-v1.18.0) (2026-12-07)
+
+### Features
+
+* **api:** add plugin_id to organization skills analytics
+* **api:** add policy attestations and eligibility lists to beta user profiles
+
+  The beta user profiles resource no longer sends a beta value by default and has the same fields as the generally available resource, plus policy_attestations. It keeps the enrollment URL method.
+
+  Added: policy_attestations, eligibility list methods (list, retrieve, download), programs, enforcement_status, enforcement_actions and a filter on enforcement status when listing.
+
+  Removed: trust_grants and its type, external_id and external_user_onboarded_at. Use programs, external_user_details.reference_id and external_user_details.onboarded_at.
+
+  To read or write policy_attestations, pass the beta value platform-efs-attestation-2026-11-05. Each value is an object, or null to withdraw it. The eligibility list methods send that beta value themselves. Passing user-profiles-2026-08-18 or user-profiles-2026-09-04 returns that older format, which these types do not describe.
+
+* **api:** add storage_capacity_reached error code on workspaces
+* **api:** add typed errors for the eligibility list methods
+* **api:** add user_profile_ids filter to list workspaces
+
+
+### Bug Fixes
+
+* **client:** finish a call whose middleware stops reading a parsed stream early
+* **client:** hide sensitive values when a response is printed
+
+  A response property that the API marks as sensitive now prints `REDACTED` in `console.log` and `util.inspect`. Reading it still returns its value.
+
+* **client:** let middleware retry after a timeout, and stop retrying errors that middleware or `prepareRequest` throws
+* **client:** raise APIConnectionError when a connection drops on Cloudflare Workers or Bun 1.3
+
+  On these runtimes, a connection that dropped part-way through a response raised the runtime's own error, and the request was not retried.
+  It now raises `APIConnectionError`, with the original error as its `cause`, and is retried as on other runtimes.
+  On every runtime, `Stream.fromReadableStream()` now raises it too when the stream that it reads is cut off.
+  `APIConnectionError` is also an `APIError`. Code that reconnects unless the error is an `APIError` should check for `APIConnectionError` first.
+
+* **client:** raise APIConnectionError when a token request loses its connection
+
+  A request for an access token, for workload identity federation or a saved login, used to raise `WorkloadIdentityError` when it couldn't reach the token endpoint, and the runtime's own error, which on Node is `TypeError: terminated`, when the connection dropped part-way through the response.
+  It now raises `APIConnectionError`, with the original error as its `cause`.
+  The `cause` is left out if the request never got a response and the base URL holds an `@`, because the error can quote the URL and its password.
+  Code that catches `WorkloadIdentityError` to handle a failed connection should check for `APIConnectionError` instead.
+  A token request that the token endpoint refuses still raises `WorkloadIdentityError`.
+
+* **client:** trace when the application has another version of `@opentelemetry/api`
+
+  If two versions of `@opentelemetry/api` are installed, for example 1.9 for your OpenTelemetry packages and 1.10 for the SDK, the SDK could create no spans and send no trace context headers. It now uses the tracer provider, context manager and propagator that your application registered, so those spans and headers start after upgrading. To disable them, pass `openTelemetry: false` to the client or set `ANTHROPIC_OPEN_TELEMETRY=false`.
+
+* **environments:** fail a `write` or `edit` that the memory store does not save
+
+  In the environment worker, a `write` or `edit` of a memory file now uploads the content first. If the store refuses it, another session changed the memory, or the store does not confirm the upload within 30 seconds, the call returns an error with the reason. The change is then not made to the file. After a conflict, the worker downloads the other session's version at once. If the store saved an upload that it did not confirm, the next sync downloads that version.
+
+  The call also fails for the store's `.anthropic-memory-store` file under any spelling of its name, a path with a backslash, and a folder that lost that file. A memory whose name is another spelling of `.anthropic-memory-store` no longer syncs. A memory file written by `write` or `edit` is readable only by its owner.
+
+  After the first download, each try of a background sync request now times out after 30 seconds, even if the client's `timeout` is longer.
+
+* **environments:** protect memory folders and read-only directories from paths with another spelling
+
+  Some disks find a file under several spellings of its name. The macOS default ignores letter case, for example. A `write` or `edit` now fails for a path that the disk puts in a memory folder or in one of `readOnlyRoots` under another spelling. While one of those folders cannot be looked up, every `write` and `edit` fails. On a disk that ignores letter case, a write to `NOTE.md` updates the memory `note.md`.
+
+  On an HFS+ disk, the lookup of `rg` and the `downloadDir` check of `BetaNodeFilePolicy` now also recognize a directory by a name that differs only in characters that the disk ignores.
+
+* **environments:** report memory files that are not saved after `bash`
+
+  After a `bash` command, the environment worker uploads the memory files that changed and waits at most 5 seconds for that. The result of the call then ends with a list of the memory files that are not saved, with the reason for each. A file is listed again only if it or its reason changes.
+
+  An uploaded memory file now keeps its byte-order mark.
+
+* **pagination:** auto-paging continues past an empty page while last_id is set
+* **streaming:** stop an aborted stream from hanging on Node 22
+* **tools:** raise APIConnectionError when a skill download loses its connection
+
+  A connection that drops while `extractSkillArchive()` reads the download used to raise the runtime's own error, which on Node is `TypeError: terminated`.
+  It now raises `APIConnectionError`, with the original error as its `cause`.
+  Code that looks for the old error around that call should check for `APIConnectionError` instead.
+  `setupSkills()` still logs the failure and goes on to the next skill.
+
+* **tools:** return images and PDFs from the agent toolset read tool as content blocks
+
+  The `read` tool used to return a PNG, JPEG, GIF, WebP or PDF file as garbled text. It now returns an `image` or `document` block, and takes the media type from the file's first bytes, so a text file named `.png` is still read as text. Two new options on `AgentToolContext` cap the size of these files: `maxImageBase64Bytes` (5 MiB by default) and `maxPdfBytes` (20 MiB by default).
+
+  `read` and `edit` now refuse text that isn't valid UTF-8. `read` used to return it with the invalid bytes replaced, and `edit` used to save the file that way. Both check the whole file, except that a `read` with `view_range` of a file over the size cap checks only the selected lines.
+
+
+### Chores
+
+* **docs:** clarify that a service account's roles limit its org:admin token
+* **docs:** clarify when a user profile can be deleted
+* **docs:** correct the availability note on the project usage endpoint
+* **docs:** reword Claude Code managed settings descriptions
+* **docs:** update telemetry destination descriptions
+* **internal:** print an edited copy of a response with its own values
+* **tests:** use the API examples' values for maps of any values in generated tests
+
+
+### Documentation
+
+* **api:** say which user a compliance review item's actor names
+
+
+### Refactors
+
+* **client:** generate the middleware code
+
+## [1.17.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.16.0...sdk-v1.17.0) (2026-12-03)
+
+### Features
+
+* **api:** add the beta analytics list of projects in the new projects experience
+* **api:** add the organization_url_fetch_disabled error code
+* **client:** throw CredentialsError when no credentials are found
+
+
+### Bug Fixes
+
+* **client:** name the host, cause and timeout in connection error messages
+* **client:** resend a request in the async context of the call that made it
+* **client:** retry when the connection drops part-way through a response
+
+  A connection that drops while a response body is read used to fail the call at once with the runtime's own error, which on Node is `TypeError: terminated`.
+  The request is now sent again, as after other connection errors and within `maxRetries`, and once retries run out the call raises `APIConnectionError` with the original error as its `cause`.
+  This applies where the drop is reported as a `TypeError`, as on Node; a runtime or a custom `fetch` that reports it another way still fails the call at once with that error.
+  This can repeat a POST that already succeeded, because the response that was cut may have been a 2xx; set `maxRetries: 0` on the client or on the request to turn it off.
+  The request is not sent again when the response has `x-should-retry: false`, after `.asResponse()`, or for a stream or a binary response.
+
+* **client:** stop a kept promise from holding on to the request body
+* **client:** use the API's error message, not the whole response body, as the error message
+
+  The message also shows the error code, request ID, request path and error type, then any further error details. `APIError` has a new `request` property with the method and URL of the failed request. On a client that rewrites the URL, such as the Bedrock and Vertex clients, both show the URL that was requested.
+
+* **credentials:** keep a base URL's password out of token endpoint errors
+* **deps:** keep standardwebhooks below 1.4.0
+
+  1.4.0 makes bundles that esbuild builds as ESM for Node crash when they load.
+
+* **helpers:** keep a description that sits beside a $ref
+
+  The output format helpers dropped a `description` written next to a `$ref`. That is where zod puts `.describe()` on a schema used more than once and, on zod 4.3.2 or newer, on an `.optional()` or `.default()` field. The schema sent for such a field now has it, so answers can change. A changed `output_config.format` also invalidates any prompt cache for that conversation thread, once.
+
+  The SDK now sends these descriptions, so the API can reject one schema that it accepted before: an `allOf` whose members give one key the same `$ref` but different descriptions. It comes from a hand-written schema or, on zod 4.4 or older, from `.and()` of two objects that share a schema. When they don't share it, the API already rejects the different descriptions. Use the same description in each member, or `.extend()` in place of `.and()`.
+
+* **streaming:** raise APIConnectionError when batch results are cut off
+
+  A connection that drops while the results of `messages.batches.results()` are iterated used to raise the runtime's own error, which on Node is `TypeError: terminated`.
+  It now raises `APIConnectionError`, with the original error as its `cause`, after every complete result has been yielded.
+  Code that looks for the old error around that loop should check for `APIConnectionError` instead.
+  The client does not send the request again.
+
+* **streaming:** raise APIConnectionError when the connection drops mid-stream
+
+  A connection that drops while a stream is read used to raise the runtime's own error, which on Node is `TypeError: terminated`, and `messages.stream()` reported it as a plain `AnthropicError` with that message.
+  Both now raise `APIConnectionError`, with the original error as its `cause`.
+  Code that looks for the old error around a stream should check for `APIConnectionError` instead.
+  The client does not send the request again for a stream it has handed to the caller.
+
+* **tools:** give the model the whole error message when the API refuses a tool's result
+
+  The session tool runner's error result has the error's `message`, which also shows the error code, request ID, path, type and details. It had only the status and the API's own message.
+
+* **tools:** refuse a `replace_all` edit whose result is over the file size limit
+
+  This applies to a `replace_all` edit of two or more matches. The limit is `maxFileBytes`, 256 KiB by default, and the file is left unchanged.
+
+
+### Performance Improvements
+
+* **client:** read Message Batches results faster
+* **tools:** read only tool and status events from a session's history
+* **tools:** skip unused system/tools serialization in unthreaded tool runs
+
+
+### Chores
+
+* **docs:** clarify what a federation rule's match must contain
+* **docs:** update example request bodies
+* **docs:** use example.com in example email addresses
+* **tests:** give each ecosystem upload test its own file
+
+
+### Documentation
+
+* **api:** clarify that max_tokens applies to each model call
+* **api:** clarify when SCIM-provisioned RBAC groups can be changed
+* **api:** say to retry storage_not_ready in a minute
+
+## [1.16.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.15.0...sdk-v1.16.0) (2026-12-01)
+
+### Features
+
+* **api:** add support for Claude Managed Agents on Amazon Bedrock
+* **api:** add the storage_not_ready error code
+* **tools:** add `maxConcurrentCalls` to the session tool runner and the environment worker
+
+  With a value above 1, or `null` for no limit, the calls of different session threads run concurrently. Calls still run one at a time by default.
+
+
+### Bug Fixes
+
+* **environments:** claim a work item before serving it and do not stop items whose lease was lost
+
+  - The poller's `autoStop` now sends a force stop.
+  - `handleItem()` logs a failure instead of throwing it if the lease was lost. `run()` resolves when its signal was aborted.
+  - Memory files are also uploaded when the session goes idle, and the skills of subagents are downloaded too. Of two skills with one name, the first is kept (was the last).
+
+* **tools:** kill what the `bash` tool's shell started, and save long output to a file
+
+  - A timeout or an abort kills the shell and its background jobs. Once a shell has ended, `bash` refuses calls until one passes `restart`.
+  - A command may run for 295 seconds (was 120). Output is stdout and then stderr (stderr first for a failed command), cut after 30,000 characters (was the last 100 KiB), with the path of a file that has the rest.
+  - `read` asks for a `view_range` above 110,000 bytes (was 256 KiB).
+  - `new BashSession()` throws if the shell cannot start.
+
+* **tools:** run only the session tool calls that the session is waiting on
+
+  - The `signal` of a running tool is aborted when the session no longer accepts its result or the runner stops. The tool timeout is 325 seconds (was 120).
+  - `bash` keeps one shell for each session thread.
+  - A permanent API error from reading the session, such as the 404 for a deleted session, is thrown.
+
+* **tools:** wait at most 150 seconds for a cancelled tool when the session tool runner stops
+
+## [1.15.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.14.0...sdk-v1.15.0) (2026-11-30)
+
+### Features
+
+* **api:** add api_key_requester_unconfirmed error code to the Admin API
+* **api:** add error codes for cost report size limits
+* **api:** add the user_profile_cleared error code to workspace updates
+
+
+### Chores
+
+* **api:** remove retired Claude Sonnet 4.5 models
+* **docs:** clarify which speed needs the fast mode beta header
+* **docs:** explain the compliance review policy category values
+
+## [1.14.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.13.0...sdk-v1.14.0) (2026-11-24)
+
+### Features
+
+* **api:** add Google-managed data controls for Google Cloud projects
+* **api:** add Google-managed data controls for user profiles
+* **api:** add support for compliance review cases, notices, and items
+
+
+### Chores
+
+* **docs:** name both causes of the tool use limit error
+* **docs:** update example workspace and API key IDs
+
+## [1.13.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.12.0...sdk-v1.13.0) (2026-11-23)
+
+### Features
+
+* **api:** add an error code to Message Batches creation
+* **api:** add External Storage to the Admin API beta
+* **api:** add webhook events for external storage failure and recovery
+
+
+### Bug Fixes
+
+* **api:** type beta batch request params as message create params
+
+
+### Chores
+
+* **api:** mark Claude Opus 4.5 as deprecated (end-of-life January 22, 2027)
+* **client:** read deprecated models from generated data and warn on claude-mythos-preview again
+* **docs:** clarify when plugin archive downloads are recorded and who gave a share
+* **docs:** correct organization-type notes in usage and cost reports
+* **docs:** describe the user profile endpoints and link to the guide
+* **docs:** use realistic example values in more request bodies
+
+
+### Documentation
+
+* **api:** shorten the human_review description
+
+## [1.12.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.11.0...sdk-v1.12.0) (2026-11-20)
+
+### Features
+
+* **api:** add the image_dimensions_too_large error code
+
+
+### Bug Fixes
+
+* **client:** merge ANTHROPIC_CUSTOM_HEADERS with Headers or pairs in defaultHeaders
+
+
+### Chores
+
+* **docs:** clarify billing_policy in batches and two billing errors
+
+## [1.11.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.10.0...sdk-v1.11.0) (2026-11-19)
+
+### Features
+
+* **api:** add Claude Code managed settings to the Admin API
+* **api:** add the sandbox_egress_restricted error to Admin API plugin methods
+
+
+### Performance Improvements
+
+* **client:** speed up streaming of large events
+
+
+### Chores
+
+* **docs:** explain how the input-token rate limit types differ
+* **docs:** name Claude Security in the usage and cost report descriptions
+* **docs:** note that a Google Cloud external key's provider and key_name can't be changed
+
+## [1.10.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.9.0...sdk-v1.10.0) (2026-11-17)
+
+### Features
+
+* **api:** add beta support for the billing_policy request parameter
+* **api:** add contract_spend_limit_reached error code to messages
+* **api:** add error codes for linked billing refusals
+* **api:** add the user_profile_billing_not_authorized error code
+* **api:** add webhook events for external key failure and recovery
+
+
+### Bug Fixes
+
+* **tools:** keep the session tool runner's maxIdleMs countdown running when a session thread terminates
+
+  If the runner fails to read the session's event history after a reconnect, a termination that then arrives on the event stream still cancels the countdown, until the next idle or successful read.
+
+* **tools:** stop EnvironmentWorker from running tools for a terminated session
+
+  For a terminated session, the worker now force-stops the work item right after it retrieves the session, before it downloads skills or memory stores. It no longer throws `SessionMemoryError` for such a session. The API reports an archived session as `terminated`.
+
+* **tools:** stop the session tool runner from running the tool calls of a terminated session thread
+
+  The runner also stops waiting for a confirmation of these calls and no longer yields them, including a denied call (`confirmation: 'deny'`) and a call to a tool that it does not own. A call that the runner starts before it reads the session thread's `session.thread_status_terminated` event still runs to the end, and the runner yields it with `posted: false` when the API refuses the result.
+
+
+### Chores
+
+* **api:** rename error data models, deprecating the old names
+* **docs:** clarify which AWS KMS keys a workspace can use on Claude Platform on AWS
+* **docs:** clarify which credential work get, update and list accept
+* **docs:** clarify which uploads a plugin pin holds back
+* **docs:** note that a plugin scan's reason also covers errored scans
+
+  `content_scan.reason` on an errored scan now says why there is no verdict. It is not a security finding, so code that treats any `reason` as a concern should also check `status`.
+
+## [1.9.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.8.0...sdk-v1.9.0) (2026-11-16)
+
+### Features
+
+* **api:** add source and error codes to the RBAC Role read endpoints
+* **api:** add Update Bundle, which sets a Claude Tag Bundle's instructions, and return instructions on Bundle
+
+
+### Bug Fixes
+
+* **helpers:** keep $schema out of the transformed schema description
+* **streaming:** reject characters that aren't JSON in streamed tool input
+
+  The lenient parser for streamed tool input used to skip characters and words that aren't JSON, such as a comment, and to join numbers such as `12 3`, so it could return a value that the text doesn't contain. It now rejects such text, and a stream with such tool input fails with an error, as it already did for a bad escape or a missing comma. Valid and truncated JSON parse as before.
+
+* **tools:** bound the grep tool's search at 60s where ripgrep is missing, and keep its regex off the main thread
+* **tools:** compare directory names exactly when confining file paths on Windows
+* **tools:** fully resolve file tool paths that pass through a dangling symlink
+* **tools:** ignore ripgrep config files in the agent toolset grep tool
+* **tools:** leave symlinks that point outside /memories out of listings
+* **tools:** normalize file modes of extracted skill files
+
+  Extracted files now get `0644`, or `0755` if any execute bit is set, in `0700` directories, whatever the archive recorded. The system `tar` must accept `--no-same-owner` and `--no-same-permissions`.
+
+* **tools:** pass over a tar or unzip inside the directories the agent toolset's file tools can write
+
+  `setupSkills` takes `tar`, `unzip` and a helper that `tar` starts, such as `gzip`, only from the `PATH` entries outside `workdir` and `allowedRoots`, and passes over a link that leads inside them. A host whose only `tar` or `unzip` is inside those directories can no longer download skills until one is installed outside. Only when no `PATH` entry is outside them, as with a `workdir` of `/`, is all of `PATH` still searched. A `tar` or `unzip` that fails now rejects with an `AnthropicError`.
+
+* **tools:** pass over an rg inside the directories the agent toolset's file tools can write
+
+  `grep` passes over an `rg` that resolves to somewhere inside `workdir` or `allowedRoots`. It uses the next `rg` on `PATH`, or the built-in search when there is none. With a `workdir` that holds every `rg` on the host, such as `/`, every search is a built-in search. `rg`, and the `tar` and `unzip` that extract skills, no longer get the `ANTHROPIC_*` variables of the process, like the shell of `bash`.
+
+* **tools:** read memory files only through the path that was validated
+* **tools:** stop looking for rg, tar and unzip in the current directory
+* **tools:** stop the grep tool's built-in search at a NUL byte in a file
+
+  The built-in search of `grep` reads no further into a file once it meets a NUL byte, much as ripgrep does. A very large binary file with no line break used to end the process with an uncaught `RangeError`.
+
+
+### Chores
+
+* **api:** deprecate old beta header values
+
+  The API still accepts these values, but a later release removes them from the SDKs. Delete `prompt-caching-2024-07-31`, `pdfs-2024-09-25`, `token-counting-2024-11-01`, `token-efficient-tools-2025-02-19`, `extended-cache-ttl-2025-04-11`, `cache-diagnosis-2026-04-07` and `ce-user-management-2026-07-13` from your requests. `files-api-2025-04-14` and `skills-2025-10-02` select the beta response shapes, so follow the Files API and Skills migration guides before you delete them.
+
+  In C#, the `AnthropicBeta` enum's members have new numbers, so code compiled against an earlier SDK version sends a different beta value, with no error, until you rebuild it.
+
+* **api:** stop sending an old beta header on batch requests
+
+  `beta.messages.batches` no longer sends `message-batches-2024-09-24`, which the API doesn't need. If your client sets a default `anthropic-beta` header, these requests now send it, where in some SDKs the old value replaced it. The API still accepts the old value. If you set it yourself, delete it: a later release removes it from the SDKs.
+
+* **docs:** add an example value for the workspace name
+* **docs:** clarify when the auto permission policy denies a tool call
+* **docs:** clarify which workspaces an external key can be attached to
+* **docs:** recommend multiagent_20261001 over the coordinator type
+* **docs:** say when organization_id is required on plugin reads
+
+## [1.8.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.7.0...sdk-v1.8.0) (2026-11-10)
+
+### Features
+
+* **api:** add Claude Tag metrics to the analytics summaries and users reports
+* **api:** add reply_mode to Claude Tag Slack channel settings
+
+
+### Chores
+
+* **docs:** clarify display_name for RBAC Roles created by Anthropic
+* **docs:** clarify plugin delete and skill name conflict descriptions
+* **docs:** clarify when to omit user_profile_id on external keys
+* **docs:** note that Claude Tag settings accept self-hosted runner pools
+
+
+### Documentation
+
+* **examples:** show multiagent when creating a Managed Agents agent
+
+## [1.7.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.6.0...sdk-v1.7.0) (2026-11-09)
+
+### Features
+
+* **api:** accept user_profile.program_status_updated on organization webhook endpoints
+* **api:** add claude-fable-5-2 and claude-mythos-5-2
+* **api:** add parent organization filtering and grouping to the usage and cost reports
+* **api:** add the sandbox_egress_restricted error to Admin API write methods
+* **api:** add the user_profile.program_status_updated webhook event
+
+
+### Bug Fixes
+
+* **client:** include the body of a failed response in debug logs
+* **helpers:** keep const and enum in structured output schemas
+
+
+### Chores
+
+* **api:** remove some error detail types and update descriptions
+* **docs:** say when a work heartbeat does not compare its value
+* **internal:** add this repository's review rules
+
+
+### Documentation
+
+* **client:** list error code types in api.md
+* **client:** say where the default logger writes and how to log to stderr
+* **helpers:** import from zod/v4 in the examples, for Zod 3.25 users
+
+
+### Refactors
+
+* **client:** declare the name of every AnthropicError subclass the same way
+
 ## [1.6.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/sdk-v1.5.0...sdk-v1.6.0) (2026-11-05)
 
 ### Features

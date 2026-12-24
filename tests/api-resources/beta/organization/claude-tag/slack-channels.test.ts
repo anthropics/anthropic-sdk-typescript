@@ -9,7 +9,7 @@ const client = new Anthropic({
 describe('resource slackChannels', () => {
   test('create: only required params', async () => {
     const responsePromise = client.beta.organization.claudeTag.slackChannels.create({
-      slack: { channel_id: 'xx', workspace_id: 'xx' },
+      slack: { channel_id: 'C0456EFGH', workspace_id: 'T0123ABCD' },
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -22,15 +22,16 @@ describe('resource slackChannels', () => {
 
   test('create: required and optional params', async () => {
     const response = await client.beta.organization.claudeTag.slackChannels.create({
-      slack: { channel_id: 'xx', workspace_id: 'xx' },
+      slack: { channel_id: 'C0456EFGH', workspace_id: 'T0123ABCD' },
       settings: {
         enabled: true,
         environment_id: 'x',
         guest_policy: { type: 'allow' },
-        instructions: 'instructions',
+        instructions: 'Keep replies short.',
         model: 'x',
+        reply_mode: { type: 'automatic' },
       },
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
     });
   });
 
@@ -52,7 +53,7 @@ describe('resource slackChannels', () => {
     await expect(
       client.beta.organization.claudeTag.slackChannels.retrieve(
         'slch_01SvpyRQK3nN6eH9uhRA7n1q',
-        { include_inherited: true, betas: ['message-batches-2024-09-24'] },
+        { include_inherited: true, betas: ['computer-use-2024-10-22'] },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
@@ -82,8 +83,9 @@ describe('resource slackChannels', () => {
           guest_policy: { type: 'allow' },
           instructions: 'instructions',
           model: 'x',
+          reply_mode: { type: 'automatic' },
         },
-        betas: ['message-batches-2024-09-24'],
+        betas: ['computer-use-2024-10-22'],
       },
     );
   });
@@ -108,7 +110,7 @@ describe('resource slackChannels', () => {
       limit: 0,
       page: 'page',
       slack_channel_id: 'slack_channel_id',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
     });
   });
 
@@ -130,7 +132,7 @@ describe('resource slackChannels', () => {
     await expect(
       client.beta.organization.claudeTag.slackChannels.delete(
         'slch_01SvpyRQK3nN6eH9uhRA7n1q',
-        { betas: ['message-batches-2024-09-24'] },
+        { betas: ['computer-use-2024-10-22'] },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);

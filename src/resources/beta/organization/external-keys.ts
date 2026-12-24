@@ -2,7 +2,7 @@ import { APIResource } from '../../../core/resource';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class ExternalKeys extends APIResource {
@@ -10,6 +10,7 @@ export class ExternalKeys extends APIResource {
    * Create an external key config owned by the caller's organization.
    *
    * @throws {UserProfileNotFoundError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -28,7 +29,7 @@ export class ExternalKeys extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.create', options, {
         route: '/v1/organizations/external_keys',
         createdIDAttribute: 'anthropic.organization.external_key.id',
       }),
@@ -50,7 +51,7 @@ export class ExternalKeys extends APIResource {
     return this._client.get(path`/v1/organizations/external_keys/${externalKeyID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.retrieve', options, {
         route: '/v1/organizations/external_keys/{external_key_id}',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -61,10 +62,11 @@ export class ExternalKeys extends APIResource {
    * Partially update an external key config. Omitted fields are left unchanged.
    *
    * `display_name` is always editable. `geo` and `provider_config` cannot be changed
-   * once any workspace references this config, because previously encrypted data
-   * requires the original key identity to decrypt.
+   * once any workspace references this config, and a Google Cloud key's provider and
+   * `key_name` cannot be changed at all.
    *
    * @throws {ExternalKeyInWorkspacePolicyError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -84,7 +86,7 @@ export class ExternalKeys extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.update', options, {
         route: '/v1/organizations/external_keys/{external_key_id}',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -113,7 +115,7 @@ export class ExternalKeys extends APIResource {
       query,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.list', options, {
         route: '/v1/organizations/external_keys',
         queryParams: ['limit', 'page'],
       }),
@@ -126,6 +128,7 @@ export class ExternalKeys extends APIResource {
    * The request is rejected if any workspace still references this config.
    *
    * @throws {ExternalKeyInWorkspacePolicyError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -139,7 +142,7 @@ export class ExternalKeys extends APIResource {
     return this._client.delete(path`/v1/organizations/external_keys/${externalKeyID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.delete', options, {
         route: '/v1/organizations/external_keys/{external_key_id}',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -154,6 +157,8 @@ export class ExternalKeys extends APIResource {
    * the roundtrip succeeded, or `failure` with an error message if it failed or
    * timed out.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const response =
@@ -166,7 +171,7 @@ export class ExternalKeys extends APIResource {
     return this._client.post(path`/v1/organizations/external_keys/${externalKeyID}/validate`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.validate', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.validate', options, {
         route: '/v1/organizations/external_keys/{external_key_id}/validate',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -179,8 +184,7 @@ export type BetaExternalKeysPageCursor = PageCursor<BetaExternalKey>;
 export interface BetaAWSExternalKeyConfig {
   /**
    * Full ARN of the AWS KMS key. On Claude Platform on AWS, alias ARNs are rejected,
-   * and your organization's own key must be a single-Region key in your
-   * organization's AWS account.
+   * and your organization's own key must be a single-Region key.
    */
   kms_arn: string;
 
@@ -192,7 +196,7 @@ export interface BetaAWSExternalKeyConfig {
   region?: string | null;
 
   /**
-   * @deprecated IAM role ARN. Deprecated; this field is ignored.
+   * @deprecated Leave this field out.
    */
   role_arn?: string | null;
 }
@@ -300,8 +304,8 @@ export interface BetaExternalKey {
   /**
    * ID of the user profile the key is bound to, or null if the key is not bound to
    * one. A key bound to a user profile can only be attached to a Workspace that has
-   * the same user profile. A key that isn't bound can be attached to a Workspace
-   * whatever its user profile.
+   * the same user profile. A key that isn't bound can only be attached to a
+   * Workspace that has no user profile.
    */
   user_profile_id: string | null;
 }
@@ -325,9 +329,14 @@ export interface BetaGCPExternalKeyConfig {
 
 export interface ExternalKeyDeleteResponse {
   /**
-   * ID of the deleted External Key.
+   * @deprecated Use `external_key_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the deleted External Key.
+   */
+  external_key_id: string;
 
   type: 'external_key_deleted';
 }
@@ -370,10 +379,13 @@ export interface ExternalKeyCreateParams {
   geo?: 'us';
 
   /**
-   * ID of a user profile to bind the key to. Omit this field for a key that isn't
-   * bound to a user profile. Such a key can be attached to a Workspace whatever its
-   * user profile. The binding cannot be changed later. A key bound to a user profile
-   * can only be attached to a Workspace that has the same user profile.
+   * ID of a user profile to bind the key to. A user profile represents one of your
+   * customers: bind a customer's key to that customer's user profile. A key bound to
+   * a user profile can only be attached to a Workspace that has the same user
+   * profile, and the binding cannot be changed later. Omit this field only for your
+   * organization's own key, never a customer's. A key created without a user profile
+   * ID can't be attached to a Workspace that has a user profile, and you can't add
+   * one to the key later.
    */
   user_profile_id?: string | null;
 }

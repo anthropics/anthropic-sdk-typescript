@@ -1,4 +1,4 @@
-import { context, trace, SpanStatusCode, type Context } from '@opentelemetry/api';
+import { trace, SpanStatusCode, type Context } from '@opentelemetry/api';
 import { BetaRunnableTool, runRunnableTool } from './BetaRunnableTool';
 import { BetaRunnableToolset } from './BetaRunnableToolset';
 import { isRunnableToolset, toolsetFamily } from '../internal/toolsets/family';
@@ -8,7 +8,6 @@ import { ToolsetContractError } from '../internal/toolsets/errors';
 import { Anthropic } from '../..';
 import { AnthropicError } from '../../core/error';
 import {
-  BETA_CLIENT_TOOL_UNION_KEYS,
   BetaCompactionConfig,
   BetaContentBlockParam,
   BetaMessage,
@@ -26,7 +25,9 @@ import {
 import type { MessageCreateParamsBase } from '../../resources/beta/messages/messages';
 import { BetaMessageStream } from '../BetaMessageStream';
 import { BetaToolRunnerStream } from '../internal/BetaToolRunnerStream';
-import { guardTracing, setErrorStatus } from '../../internal/tracing';
+import { autoResumeOptions } from '../internal/auto-resume/middleware';
+import { joinLastTurn, lastBlockType } from '../internal/resumption';
+import { contextManager, guardTracing, setErrorStatus } from '../../internal/tracing';
 import { startToolRunnerSpan, withToolUseSpan } from '../internal/tracing';
 import { RequestOptions } from '../../internal/request-options';
 import { type HeadersLike, buildHeaders } from '../../internal/headers';
@@ -36,18 +37,18 @@ import { loggerFor } from '../../internal/utils/log';
 import {
   collectStainlessHelpers,
   helperHeader,
-  SDK_HELPER_SYMBOL,
   STAINLESS_HELPER_HEADER,
-  wasCreatedByStainlessHelper,
 } from '../../internal/stainless-helper-header';
 import type { BetaMessageThread } from '../threads/BetaMessageThread';
 import {
   type ThreadState,
+  type ToolCallState,
   definedEntries,
   isUnfinishedStopReason,
   sameMessage,
+  type TurnOptions,
 } from '../internal/threads/ThreadState';
-import { splitToolRunnerParams } from '../internal/threads/tool-runner-params';
+import { splitToolRunnerParams, toolDefinition } from '../internal/threads/tool-runner-params';
 import type { BetaMessageThreadSendParams } from '../threads/params';
 import type { Simplify } from '../internal/types';
 
@@ -163,7 +164,7 @@ export class BetaToolRunner<Stream extends boolean> {
     if (!this.#toolRunnerOtelContext) {
       return fn();
     }
-    return context.with(this.#toolRunnerOtelContext, fn);
+    return contextManager().with(this.#toolRunnerOtelContext, fn);
   }
 
   async *[Symbol.asyncIterator](): AsyncIterator<
@@ -182,7 +183,19 @@ export class BetaToolRunner<Stream extends boolean> {
     const toolRunnerSpan = guardTracing(this.#thread._client, () =>
       startToolRunnerSpan(this.#thread._client, this.params, this.#options.openTelemetry?.conversationId),
     );
-    this.#toolRunnerOtelContext = toolRunnerSpan && trace.setSpan(context.active(), toolRunnerSpan);
+    this.#toolRunnerOtelContext = toolRunnerSpan && trace.setSpan(contextManager().active(), toolRunnerSpan);
+    let failedReply: Promise<BetaMessage> | undefined;
+    const fail = (error: unknown) => {
+      if (toolRunnerSpan) {
+        guardTracing(this.#thread._client, () => setErrorStatus(toolRunnerSpan, error));
+      }
+      this.#consumed = false;
+      this.#messagesWithoutReply = undefined;
+      // Silence unhandled promise errors
+      this.#completion.promise.catch(() => {});
+      this.#completion.reject(error);
+      this.#completion = promiseWithResolvers();
+    };
 
     try {
       while (true) {
@@ -191,12 +204,15 @@ export class BetaToolRunner<Stream extends boolean> {
             break;
           }
 
+          this.#thread._state.retryResumableTurn({ autoResumes: !!autoResumeOptions(this.#thread._client) });
+          this.#thread._state.dropStaleToken();
           this.#flushPendingToolChanges();
 
           // The API can't compact a conversation that ends mid-turn, so a paused turn is resumed first.
           if (
             this.#compaction.status === 'scheduled' &&
-            determineNextStepFromStopReason(this.#lastStopReason) !== 'resume'
+            determineNextStepFromStopReason(this.#lastStopReason) !== 'resume' &&
+            !this.#thread._state.isPaused
           ) {
             yield* this.#compact(this.#compaction.config);
             continue;
@@ -207,6 +223,7 @@ export class BetaToolRunner<Stream extends boolean> {
           this.#iterationCount++;
           this.#message = undefined;
 
+          const continuedReply = this.#thread._state.endingReply;
           yield* this.#send(this.#thread);
           const callerMessages = this.#messagesWithoutReply!;
           this.#messagesWithoutReply = undefined;
@@ -233,13 +250,17 @@ export class BetaToolRunner<Stream extends boolean> {
               // Checked first, because a history without the reply starts a new thread, which would take the change.
               this.#thread._state.checkNextTurn(turnParams(this.#thread));
               this.#thread._state.setMessages(callerMessages);
+              if (this.#thread._state.nextTurnSendsToken) {
+                return this.#thread._state.endingReply === continuedReply ? 'retry' : 'continue';
+              }
               toAnswer = callerMessages.at(-1);
             }
 
             // No tool runs for a turn the thread refuses.
-            if (hasToolUse(toAnswer)) this.#thread._state.checkNextTurn(turnParams(this.#thread));
+            const toolUses = toAnswer ? this.#thread._state.callsToAnswer(toAnswer) : [];
+            if (toolUses.length) this.#thread._state.checkNextTurn(turnParams(this.#thread));
             const toolMessage = await this.#generateToolResponse(
-              toAnswer,
+              toolUses,
               this.#options.signal,
               this.#toolRunnerOtelContext,
             );
@@ -257,11 +278,30 @@ export class BetaToolRunner<Stream extends boolean> {
             }
             return 'continue';
           });
+          if (next === 'retry') continue;
           if (next === 'stop') {
             yield* this.#compactAfterFinalTurn();
             break;
           }
+          if (this.#thread._state.nextToken !== undefined && autoResumeOptions(this.#thread._client)) {
+            loggerFor(this.#thread._client).debug(
+              'The paused turn was not resumed; ending the tool runner loop.',
+            );
+            break;
+          }
         } finally {
+          const leftLoopBody = this.#messagesWithoutReply !== undefined;
+          for (const toolUse of leftLoopBody ? this.deferredToolCalls : []) {
+            const content = 'The tool call was not run.';
+            const result: BetaToolResultBlockParam =
+              toolUse.toolset_name ?
+                toolsetResultBlock(toolUse, content, true)
+              : { type: 'tool_result', tool_use_id: toolUse.id, content, is_error: true };
+            this.#calls?.set(toolUse.id, { status: 'skipped', result });
+          }
+          // A stream that has failed never ends if one of its `error` listeners throws, and its reply never settles.
+          failedReply =
+            this.#stream?.ended && this.#stream.errored && !this.#stream.aborted ? this.#message : undefined;
           this.#stream?.abort();
           this.#stream = undefined;
         }
@@ -275,17 +315,22 @@ export class BetaToolRunner<Stream extends boolean> {
       this.#completion.resolve(await this.#message);
       guardTracing(this.#thread._client, () => toolRunnerSpan?.setStatus({ code: SpanStatusCode.OK }));
     } catch (error) {
-      if (toolRunnerSpan) {
-        guardTracing(this.#thread._client, () => setErrorStatus(toolRunnerSpan, error));
-      }
-      this.#consumed = false;
-      this.#messagesWithoutReply = undefined;
-      // Silence unhandled promise errors
-      this.#completion.promise.catch(() => {});
-      this.#completion.reject(error);
-      this.#completion = promiseWithResolvers();
+      failedReply = undefined;
+      fail(error);
       throw error;
     } finally {
+      // An application that leaves the loop over a stream that has failed hasn't cancelled the run.
+      if (failedReply) {
+        try {
+          await failedReply;
+        } catch (error) {
+          if (this.#mutated && this.#messagesWithoutReply) {
+            this.#lastStopReason = null;
+            this.#thread._state.setMessages(this.#messagesWithoutReply);
+          }
+          fail(error);
+        }
+      }
       // Ends with no status when the application closed the iterator: a cancellation.
       guardTracing(this.#thread._client, () => toolRunnerSpan?.end());
       this.#toolRunnerOtelContext = undefined;
@@ -315,6 +360,7 @@ export class BetaToolRunner<Stream extends boolean> {
           this.#streamThatStartsTools(thread)
         : thread.stream(undefined, turnParams(thread), this.#turnOptions(thread)),
       );
+      this.#carryOverCalls(thread);
       if (tools) thread.update({ tools });
       if (thread === this.#thread) this.#messagesWithoutReply = thread.messages;
       this.#message = this.#stream.finalMessage();
@@ -326,6 +372,7 @@ export class BetaToolRunner<Stream extends boolean> {
       this.#message = this.#withToolRunnerSpan(() =>
         thread.send(undefined, turnParams(thread), this.#turnOptions(thread)),
       );
+      this.#carryOverCalls(thread);
       if (tools) thread.update({ tools });
       if (thread === this.#thread) this.#messagesWithoutReply = thread.messages;
       yield this.#message as any;
@@ -336,15 +383,17 @@ export class BetaToolRunner<Stream extends boolean> {
    * The request options of a turn of `thread`. A turn's `headers` replace the thread's, so the helper header is added to
    * whichever of the two the turn goes out with.
    */
-  #turnOptions(thread: BetaMessageThread<any>): BetaToolRunnerRequestOptions {
+  #turnOptions(thread: BetaMessageThread<any>): TurnOptions {
     const { headers = thread._state.options.headers } = this.#options;
-    return { ...this.#options, headers: buildHeaders([this.#helperHeader, headers]) };
+    const built = buildHeaders([this.#helperHeader, headers]);
+    return {
+      ...this.#options,
+      resolveHeaders: (own = headers) => (own === headers ? built : buildHeaders([this.#helperHeader, own])),
+    };
   }
 
   /** Sends the turn as a stream that starts each tool call while the reply streams. See `runToolsEagerly`. */
   #streamThatStartsTools(thread: BetaMessageThread<any>): BetaToolRunnerStream {
-    const calls = new Map<string, ToolCallState>();
-    this.#calls = calls;
     // A toolset runs its calls one at a time, in the model's order. So a toolset's call starts here only while the
     // toolset is idle, and once one of its calls waits for the reply or fails, its later calls wait for the reply too.
     const toolsets = new Map<string, 'running' | 'waiting'>();
@@ -400,7 +449,21 @@ export class BetaToolRunner<Stream extends boolean> {
       thread._client,
     );
     thread._stream(stream, undefined, turnParams(thread), this.#turnOptions(thread));
+    const calls = thread._state.toolCalls;
+    this.#calls = calls;
+    stream.addWaitingCalls(thread._state.waitingCalls);
     return stream;
+  }
+
+  #carryOverCalls(thread: BetaMessageThread<any>, toolUses = thread._state.waitingCalls): void {
+    const calls = thread._state.toolCalls;
+    for (const [id, call] of calls) {
+      if (call.status === 'skipped')
+        calls.set(id, { status: 'started', result: Promise.resolve(call.result) });
+      if (call.status === 'started') call.result.catch(() => calls.set(id, { status: 'held' }));
+    }
+    if (toolUses.length) this.#calls = calls;
+    for (const { id } of toolUses) if (!calls.has(id)) calls.set(id, { status: 'held' });
   }
 
   /** Waits for the calls of the last streamed reply that have started, whether or not their results were sent. */
@@ -512,11 +575,15 @@ export class BetaToolRunner<Stream extends boolean> {
     if (this.#compaction.status !== 'scheduled') {
       return;
     }
-    if (hasToolUse(this.#thread.messages.at(-1))) {
-      // A turn that was cut short can end with tool calls that are never run, and the API can't
-      // compact a conversation whose last turn has an unanswered tool call.
+    const state = this.#thread._state;
+    const last = state.messages.at(-1);
+    const endsMidTurn =
+      state.hasResumptionBeta &&
+      /(thinking|_tool_use|_tool_result)$/.test(lastBlockType(joinLastTurn(state.messages)));
+    if (state.hasToken || endsMidTurn || (last && state.callsToAnswer(last).length)) {
+      // The API can't compact a conversation that ends mid-turn.
       loggerFor(this.#thread._client).warn(
-        'The pending compaction was skipped because the last turn ended with tool calls that were not run. ' +
+        'The pending compaction was skipped because the last turn was cut short. ' +
           'Call `compactBeforeNextTurn()` again if you continue the conversation.',
       );
       this.#compaction = { status: 'idle' };
@@ -535,7 +602,8 @@ export class BetaToolRunner<Stream extends boolean> {
    *
    * While you handle a reply, `params.messages` doesn't hold it yet. After a call in the loop body the runner doesn't
    * add the reply or its tool results: the next request goes out with your params, and the runner runs tool calls only
-   * if your `messages` end in an assistant message that makes them.
+   * if your `messages` end in an assistant message that makes them. If that message has a resumption token, its calls
+   * wait until the turn is resumed.
    *
    * @param paramsOrMutator - Either new parameters or a function to mutate existing parameters
    *
@@ -633,19 +701,23 @@ export class BetaToolRunner<Stream extends boolean> {
   async generateToolResponse(signal: AbortSignal | null | undefined = this.#options.signal) {
     // Read before the first `await`: a context manager that does not follow promises has lost the
     // caller's context after it. Only a tool span has a use for it.
-    const callerOtelContext = this.#thread._client._tracer ? context.active() : undefined;
+    const callerOtelContext = this.#thread._client._tracer ? contextManager().active() : undefined;
     const message = (await this.#message) ?? this.#thread.messages.at(-1);
     if (!message) {
       return null;
     }
-    return this.#generateToolResponse(message, signal, callerOtelContext);
+    return this.#generateToolResponse(this.#thread._state.callsToAnswer(message), signal, callerOtelContext);
   }
 
   async #generateToolResponse(
-    lastMessage: BetaMessage | BetaMessageParam | undefined,
+    toolUses: BetaToolUseBlock[],
     signal: AbortSignal | null | undefined,
     toolOtelContext: Context | undefined,
   ) {
+    if (!this.#calls && this.#thread._state.hasResumptionBeta) {
+      this.#carryOverCalls(this.#thread, toolUses);
+      await this.#startedCallsSettled();
+    }
     if (this.#toolResponse !== undefined) {
       return this.#toolResponse;
     }
@@ -653,7 +725,7 @@ export class BetaToolRunner<Stream extends boolean> {
       this.#toolsetParams(),
       this.#runnableTools(),
       this.#availableToolNames(),
-      lastMessage,
+      toolUses,
       { ...this.#options, signal },
       this.#calls,
       this.#thread._client,
@@ -697,7 +769,8 @@ export class BetaToolRunner<Stream extends boolean> {
    * The tool calls of the current reply that `deferToolCall()` is holding, in the model's order, as their
    * `tool_use` blocks. A call is in the list once its block has finished streaming, so read the list when you
    * are done with the stream. A call that has started is not in it. It is empty without
-   * `runToolsEagerly`.
+   * `runToolsEagerly`. When the reply resumes a turn that already has tool calls, those are in the list too, and no
+   * call runs while the reply streams.
    *
    * Held calls are listed whatever the reply's `stop_reason`, because `generateToolResponse()` runs them
    * whatever it is. After `max_tokens` the input of the last call can be cut off.
@@ -727,6 +800,9 @@ export class BetaToolRunner<Stream extends boolean> {
   /**
    * Wait for the async iterator to complete. This works even if the async iterator hasn't yet started, and
    * will wait for an instance to start and go to completion.
+   *
+   * The promise rejects if the run fails, which includes leaving the loop over a stream that has failed. The
+   * runner can then be iterated again, and a later `done()` call returns the promise for that next run.
    *
    * @returns A promise that resolves to the final BetaMessage when the iterator completes
    *
@@ -923,8 +999,10 @@ export class BetaToolRunner<Stream extends boolean> {
   }
 
   #flushPendingToolChanges() {
+    const state = this.#thread._state;
     // A paused turn has to go back as the last message, so the changes wait for the request after it.
-    if (this.#lastStopReason === 'pause_turn' || this.#pendingToolChanges.length === 0) {
+    const isPaused = this.#lastStopReason === 'pause_turn' || (state.isPaused && !state.nextTurnDropsToken);
+    if (isPaused || this.#pendingToolChanges.length === 0) {
       return;
     }
     // Staged on the thread directly: this runner's pushMessages() is the caller's, and marks the params as changed by them.
@@ -1018,19 +1096,6 @@ function withoutCompactionIncompatibleParams(params: ToolRunnerRequestParams): T
   return kept;
 }
 
-function toolDefinition(tool: BetaToolUnion | BetaRunnableTool): BetaToolUnion {
-  if (!('run' in tool)) {
-    return tool;
-  }
-
-  const apiKeys: readonly string[] = BETA_CLIENT_TOOL_UNION_KEYS;
-  const fields: object = 'toJSON' in tool && typeof tool.toJSON === 'function' ? tool.toJSON() : tool;
-  return {
-    ...Object.fromEntries(Object.entries(fields).filter(([key]) => apiKeys.includes(key))),
-    ...(wasCreatedByStainlessHelper(tool) && { [SDK_HELPER_SYMBOL]: tool[SDK_HELPER_SYMBOL] }),
-  } as BetaToolUnion;
-}
-
 /**
  * What every turn of `thread` overrides: `tools` with only each runnable tool's API fields (see `toolDefinition()`), not
  * its functions or other properties such as a class's own state. The thread's own `tools` keeps the runnable tools,
@@ -1076,24 +1141,13 @@ async function generateToolResponse(
   params: BetaToolRunnerParams,
   runnable: ReadonlyMap<string, BetaRunnableTool<any>>,
   available: ReadonlySet<string>,
-  lastMessage: BetaMessage | BetaMessageParam | undefined,
+  toolUses: BetaToolUseBlock[],
   requestOptions: BetaToolRunnerRequestOptions | undefined,
   calls: Map<string, ToolCallState> | undefined,
   client: Anthropic,
   toolOtelContext: Context | undefined,
 ): Promise<BetaUserMessageParam | null> {
-  // Only process if the last message is from the assistant and has tool use blocks
-  if (
-    !lastMessage ||
-    lastMessage.role !== 'assistant' ||
-    !lastMessage.content ||
-    typeof lastMessage.content === 'string'
-  ) {
-    return null;
-  }
-
-  const toolUseBlocks = lastMessage.content.filter((content) => content.type === 'tool_use');
-  if (toolUseBlocks.length === 0) {
+  if (toolUses.length === 0) {
     return null;
   }
 
@@ -1102,7 +1156,7 @@ async function generateToolResponse(
   // and neither wait on nor stop a toolset's members.
   const sequences = new Map<string, { tail: Promise<unknown>; failed: boolean }>();
   const toolResults = await Promise.all(
-    toolUseBlocks.map(async (toolUse) => {
+    toolUses.map(async (toolUse) => {
       // The call may have started while the reply streamed, or in an earlier `generateToolResponse()`.
       const call = calls?.get(toolUse.id);
       const started = call?.status === 'started' ? call.result : undefined;
@@ -1245,10 +1299,6 @@ function lastAssistantMessage(messages: BetaMessageParam[]): BetaMessageParam | 
   return undefined;
 }
 
-function hasToolUse(message: BetaMessageParam | undefined): boolean {
-  return Array.isArray(message?.content) && message.content.some((block) => block.type === 'tool_use');
-}
-
 type PendingToolChange =
   | { type: 'addition'; tool: BetaRunnableTool<any> | BetaToolUnion }
   | { type: 'removal'; name: string };
@@ -1358,8 +1408,10 @@ function determineNextStepFromStopReason(stopReason: BetaStopReason | null): Nex
     case 'end_turn':
     case 'stop_sequence':
     case 'max_tokens':
+    case 'server_timeout':
     case 'model_context_window_exceeded':
     case 'refusal':
+    case 'schema_enforcement_failed':
       return 'stop';
     default:
       // The union is forward-compatible, so a stop reason this SDK doesn't know yet ends the
@@ -1420,8 +1472,6 @@ export type BetaToolRunnerRequestOptions = Pick<
 >;
 
 type ToolRunnerRequestParams = ThreadState['params'];
-
-type ToolCallState = { status: 'held' } | { status: 'started'; result: Promise<BetaToolResultBlockParam> };
 
 type Compaction =
   | { status: 'idle' }

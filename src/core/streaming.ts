@@ -2,16 +2,17 @@ import { AnthropicError } from './error';
 import { type ReadableStream } from '../internal/shim-types';
 import { makeReadableStream } from '../internal/shims';
 import { LineDecoder } from '../internal/decoders/line';
-import { ReadableStreamToAsyncIterable } from '../internal/shims';
+import { iterBody } from '../internal/shims';
 import { isAbortError } from '../internal/errors';
 import { safeJSON } from '../internal/utils/values';
 import { encodeUTF8 } from '../internal/utils/bytes';
 import { loggerFor } from '../internal/utils/log';
 import type { BaseAnthropic } from '../client';
 
-import { APIError } from './error';
+import { APIError, type APIErrorOptions } from './error';
 import type { ErrorType } from '../resources/shared';
 import { releaseRequestSignal } from '../internal/request-signal';
+import { selfTimedResponses } from '../internal/request-state';
 
 type Bytes = string | ArrayBuffer | Uint8Array | null | undefined;
 
@@ -53,9 +54,13 @@ export class Stream<Item> implements AsyncIterable<Item> {
     response: Response,
     controller: AbortController,
     client?: BaseAnthropic,
+    /** For the `APIError` that an error event throws. */
+    errorOptions?: APIErrorOptions,
+    streamIdleTimeout?: number | null,
   ): Stream<Item> {
     let consumed = false;
     const logger = client ? loggerFor(client) : console;
+    if (selfTimedResponses.has(response)) streamIdleTimeout = null;
 
     async function* iterator(): AsyncIterator<Item, any, undefined> {
       if (consumed) {
@@ -64,7 +69,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
       consumed = true;
       let done = false;
       try {
-        for await (const sse of _iterSSEMessages(response, controller)) {
+        for await (const sse of _iterSSEMessages(response, controller, streamIdleTimeout)) {
           if (sse.event === 'ping') {
             continue;
           }
@@ -76,7 +81,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
           if (sse.event === 'error') {
             const body = safeJSON(sse.data) ?? sse.data;
             const type = body?.error?.type as ErrorType | undefined;
-            throw new APIError(undefined, body, undefined, response.headers, type);
+            throw new APIError(undefined, body, undefined, response.headers, type, errorOptions);
           } else {
             if (!sse.data) continue;
 
@@ -118,7 +123,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
     async function* iterLines(): AsyncGenerator<string, void, unknown> {
       const lineDecoder = new LineDecoder();
 
-      const iter = ReadableStreamToAsyncIterable<Bytes>(readableStream);
+      const iter = iterBody<Bytes>(readableStream);
       for await (const chunk of iter) {
         for (const line of lineDecoder.decode(chunk)) {
           yield line;
@@ -214,6 +219,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
         }
       },
       async cancel() {
+        if (iter.return) self.controller.abort();
         await iter.return?.();
       },
     });
@@ -223,6 +229,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
 export async function* _iterSSEMessages(
   response: Response,
   controller: AbortController,
+  idleTimeout?: number | null,
 ): AsyncGenerator<ServerSentEvent, void, unknown> {
   if (!response.body) {
     controller.abort();
@@ -239,6 +246,7 @@ export async function* _iterSSEMessages(
 
   const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
   let text = '';
+  let endsWithCR = false;
   let event: string | null = null;
   let data: string[] = [];
   let raw: string[] = [];
@@ -271,10 +279,13 @@ export async function* _iterSSEMessages(
     return null;
   };
 
-  for await (const chunk of ReadableStreamToAsyncIterable<Bytes>(response.body)) {
+  for await (const chunk of iterBody<Bytes>(response.body, controller, idleTimeout)) {
     if (chunk == null) continue;
 
-    text += decoder.decode(typeof chunk === 'string' ? encodeUTF8(chunk) : chunk, { stream: true });
+    const decoded = decoder.decode(typeof chunk === 'string' ? encodeUTF8(chunk) : chunk, { stream: true });
+    text += decoded;
+    // Searching `text` after `+=` copies the whole pending line, so wait for a chunk with a line ending.
+    if (!endsWithCR && !decoded.includes('\n') && !decoded.includes('\r')) continue;
 
     let start = 0;
     if (!text.includes('\r')) {
@@ -297,6 +308,7 @@ export async function* _iterSSEMessages(
       }
     }
     text = text.slice(start);
+    endsWithCR = text.endsWith('\r');
   }
 
   text += decoder.decode();

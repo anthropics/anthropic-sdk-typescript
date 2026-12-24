@@ -2,7 +2,7 @@ import type { Attributes } from '@opentelemetry/api';
 import type { BaseAnthropic } from '../../../client';
 import { Stream } from '../../../core/streaming';
 import type { RequestOptions } from '../../../internal/request-options';
-import { guardTracing, type ApiCallSpan, type ApiCallSpanSettings } from '../../../internal/tracing';
+import { guardTracing, type APICallSpan, type APICallSpanSettings } from '../../../internal/tracing';
 import { loggerFor } from '../../../internal/utils/log';
 import { isObj } from '../../../internal/utils/values';
 import { ATTR_GEN_AI_AGENT_ID, ATTR_GEN_AI_OUTPUT_TYPE, GEN_AI_OUTPUT_TYPE_VALUE_JSON } from './attributes';
@@ -12,14 +12,14 @@ import type { AnyMessage, MessageCreateBody } from './types';
 
 /**
  * What a `messages.create` span starts with from `request`, the options of its request.
- * `startApiCallSpan` reads the attributes that one field of the body or one header gives. A sampler
+ * `startAPICallSpan` reads the attributes that one field of the body or one header gives. A sampler
  * sees only the attributes that a span starts with.
  */
 export function messagesCreateSpanSettings(
   client: BaseAnthropic,
   request: RequestOptions,
-): ApiCallSpanSettings {
-  // This runs in the method, outside the guard of `startApiCallSpan`.
+): APICallSpanSettings {
+  // This runs in the method, outside the guard of `startAPICallSpan`.
   const attributes = guardTracing(client, (): Attributes => {
     // The beta method has already moved a deprecated `output_format` here.
     const outputConfig = isObj(request.body) ? request.body['output_config'] : undefined;
@@ -36,7 +36,7 @@ export function messagesCreateSpanSettings(
  * gives it as a string or in an object. An `agent` that is neither is for the API to refuse.
  */
 export function sessionsCreateSpanAttributes(body: unknown): Attributes | undefined {
-  // This runs in the method, outside the guard of `startApiCallSpan`.
+  // This runs in the method, outside the guard of `startAPICallSpan`.
   return guardTracing(undefined, () => {
     const agent = isObj(body) ? body['agent'] : undefined;
     const id = isObj(agent) ? agent['id'] : agent;
@@ -50,9 +50,9 @@ export function sessionsCreateSpanAttributes(body: unknown): Attributes | undefi
  */
 export function recordMessagesCreateRequest(
   client: BaseAnthropic,
-  call: ApiCallSpan | undefined,
+  call: APICallSpan | undefined,
   body: MessageCreateBody,
-): ApiCallSpan | undefined {
+): APICallSpan | undefined {
   if (!call?.span.isRecording()) {
     return call;
   }
@@ -70,11 +70,11 @@ export function recordMessagesCreateRequest(
 /**
  * Sets the sums over the response's usage and, in content mode, the response's content on `call`.
  * A streamed response is recorded as the application reads it
- * (`endAnthropicApiCallSpanWhenStreamEnds`).
+ * (`endAnthropicAPICallSpanWhenStreamEnds`).
  */
 export function recordMessagesCreateResponse(
   client: BaseAnthropic,
-  call: ApiCallSpan | undefined,
+  call: APICallSpan | undefined,
   body: MessageCreateBody,
   data: AnyMessage | Stream<unknown>,
 ): void {

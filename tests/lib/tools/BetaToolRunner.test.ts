@@ -2627,8 +2627,10 @@ describe('ToolRunner', () => {
       end_turn: 'stop',
       stop_sequence: 'stop',
       max_tokens: 'stop',
+      server_timeout: 'stop',
       model_context_window_exceeded: 'stop',
       refusal: 'stop',
+      schema_enforcement_failed: 'stop',
     };
     const cases: Array<[BetaMessage['stop_reason'], NextStep]> = [
       ...(Object.entries(expected) as Array<[BetaStopReason, NextStep]>),

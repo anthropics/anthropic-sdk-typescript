@@ -5,7 +5,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class SlackChannels extends APIResource {
@@ -34,7 +34,16 @@ export class SlackChannels extends APIResource {
    * ```ts
    * const betaClaudeTagSlackChannel =
    *   await client.beta.organization.claudeTag.slackChannels.create(
-   *     { slack: { channel_id: 'xx', workspace_id: 'xx' } },
+   *     {
+   *       slack: {
+   *         workspace_id: 'T0123ABCD',
+   *         channel_id: 'C0456EFGH',
+   *       },
+   *       settings: {
+   *         enabled: true,
+   *         instructions: 'Keep replies short.',
+   *       },
+   *     },
    *   );
    * ```
    */
@@ -48,7 +57,7 @@ export class SlackChannels extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.slack_channels.create',
         options,
@@ -97,7 +106,7 @@ export class SlackChannels extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.slack_channels.retrieve',
         options,
@@ -147,7 +156,7 @@ export class SlackChannels extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.slack_channels.update',
         options,
@@ -202,7 +211,7 @@ export class SlackChannels extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.claude_tag.slack_channels.list',
           options,
@@ -258,7 +267,7 @@ export class SlackChannels extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.slack_channels.delete',
         options,
@@ -278,9 +287,15 @@ export type BetaClaudeTagSlackChannelsPageCursor = PageCursor<BetaClaudeTagSlack
  */
 export interface BetaClaudeTagDeletedSlackChannel {
   /**
-   * The removed channel's identifier.
+   * @deprecated Use `slack_channel_id` instead. It always has the same value as
+   * `id`.
    */
   id: string;
+
+  /**
+   * The removed channel's identifier, starting with `slch_`.
+   */
+  slack_channel_id: string;
 
   type: 'slack_channel_deleted';
 }

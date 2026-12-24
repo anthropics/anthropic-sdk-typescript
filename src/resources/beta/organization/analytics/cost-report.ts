@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsCostReportTimeBucketsReportPageCursor } from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class CostReport extends APIResource {
   /**
@@ -25,7 +25,7 @@ export class CostReport extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const betaAnalyticsCostReportTimeBucket of client.beta.organization.analytics.costReport.list(
-   *   { starting_at: '2019-12-27T18:11:19.117Z' },
+   *   { starting_at: '2026-09-01T00:00:00Z' },
    * )) {
    *   // ...
    * }
@@ -45,7 +45,7 @@ export class CostReport extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.cost_report.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.cost_report.list', options, {
           route: '/v1/organizations/analytics/cost_report',
           queryParams: [
             'bucket_width',
@@ -73,8 +73,9 @@ export class CostReport extends APIResource {
 
 export interface CostReportListParams extends ReportPageCursorParams {
   /**
-   * Start of range, inclusive. RFC 3339 tz-aware. Must be within the last 365 days
-   * and no earlier than 2026-01-01T00:00:00Z.
+   * Start of range, inclusive. RFC 3339 tz-aware. Must be no earlier than
+   * 2026-01-01T00:00:00Z and, on the first page, on a UTC day no more than 456 days
+   * before the current UTC day.
    */
   starting_at: string;
 
@@ -106,7 +107,9 @@ export interface CostReportListParams extends ReportPageCursorParams {
 
   /**
    * End of range, exclusive. When omitted, defaults to the earlier of now and
-   * `starting_at` + 31 days. The range may span at most 31 days.
+   * `starting_at` + 31 days. The range may span at most 31 days. A `starting_at` or
+   * `ending_at` in the last second of a minute, such as 23:59:59, counts as the
+   * start of the next minute.
    */
   ending_at?: string | null;
 

@@ -1,4 +1,5 @@
 import { SpanStatusCode } from '@opentelemetry/api';
+import { APIConnectionError } from '@anthropic-ai/sdk';
 import { makeClient, json, MESSAGE, spans, onlySpan, pathID, type Handler, setUpTracing } from './utils';
 
 setUpTracing();
@@ -75,11 +76,11 @@ describe('OpenTelemetry spans', () => {
       await expect(async () => {
         for await (const _ of results) {
         }
-      }).rejects.toThrow('connection reset');
+      }).rejects.toThrow(APIConnectionError);
 
       const span = onlySpan('anthropic.messages.batches.results');
       expect(span.status.code).toBe(SpanStatusCode.ERROR);
-      expect(span.attributes['error.type']).toBe('client_error');
+      expect(span.attributes['error.type']).toBe('connection_error');
     });
 
     test('results the application aborts without reading them leave the status unset', async () => {

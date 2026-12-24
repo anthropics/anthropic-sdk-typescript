@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsCostUsersItemsReportPageCursor } from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class UserCostReport extends APIResource {
   /**
@@ -14,9 +14,10 @@ export class UserCostReport extends APIResource {
    * Only cost attributed to a user account is included, so cost with no user
    * account, such as Code Review usage and Claude Tag usage in Slack channels, is
    * left out. Claude Tag one-to-one direct messages are included, with product
-   * `claude-tag`, only for members who have connected a Claude account. Available to
-   * organizations on a Claude Enterprise plan. Requires an API key with the
-   * `read:analytics` scope.
+   * `claude-tag`, only for members who have connected a Claude account. To see all
+   * cost by product, call `GET /v1/organizations/analytics/cost_report` with
+   * `group_by[]=product`. Available to organizations on a Claude Enterprise plan.
+   * Requires an API key with the `read:analytics` scope.
    *
    * This endpoint is one of the legacy Claude Enterprise usage and cost reports. For
    * new integrations, use
@@ -29,7 +30,7 @@ export class UserCostReport extends APIResource {
    * ```ts
    * // Automatically fetches more pages as needed.
    * for await (const betaAnalyticsCostUsersItem of client.beta.organization.analytics.userCostReport.list(
-   *   { starting_at: '2019-12-27T18:11:19.117Z' },
+   *   { starting_at: '2026-09-01T00:00:00Z' },
    * )) {
    *   // ...
    * }
@@ -46,7 +47,7 @@ export class UserCostReport extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.analytics.user_cost_report.list',
           options,
@@ -82,8 +83,9 @@ export class UserCostReport extends APIResource {
 
 export interface UserCostReportListParams extends ReportPageCursorParams {
   /**
-   * Start of range, inclusive. RFC 3339 tz-aware. Must be within the last 365 days
-   * and no earlier than 2026-01-01T00:00:00Z.
+   * Start of range, inclusive. RFC 3339 tz-aware. Must be no earlier than
+   * 2026-01-01T00:00:00Z and, on the first page, on a UTC day no more than 456 days
+   * before the current UTC day.
    */
   starting_at: string;
 
@@ -93,7 +95,8 @@ export interface UserCostReportListParams extends ReportPageCursorParams {
    * The time bucket counts toward `limit`, so one page can return multiple rows for
    * the same actor. `ending_at` is required when `bucket_width` is set, and with
    * `bucket_width="1m"` the range may span at most 24 hours. When omitted, each row
-   * aggregates the full `[starting_at, ending_at)` range.
+   * aggregates the requested range with `starting_at` and `ending_at` each rounded
+   * down to the hour.
    */
   bucket_width?: '1d' | '1h' | '1m' | null;
 
@@ -120,7 +123,9 @@ export interface UserCostReportListParams extends ReportPageCursorParams {
 
   /**
    * End of range, exclusive. When omitted, defaults to the earlier of now and
-   * `starting_at` + 31 days. The range may span at most 31 days.
+   * `starting_at` + 31 days. The range may span at most 31 days. A `starting_at` or
+   * `ending_at` in the last second of a minute, such as 23:59:59, counts as the
+   * start of the next minute.
    */
   ending_at?: string | null;
 

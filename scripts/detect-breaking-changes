@@ -49,6 +49,15 @@ TEST_PATHS=(
 	tests/api-resources/organization/rbac-groups/members.test.ts
 	tests/api-resources/organization/rbac-roles/rbac-roles.test.ts
 	tests/api-resources/organization/rbac-roles/permissions.test.ts
+	tests/api-resources/organization/plugins/plugins.test.ts
+	tests/api-resources/organization/plugins/versions.test.ts
+	tests/api-resources/organization/plugins/installation-settings.test.ts
+	tests/api-resources/organization/plugins/shares.test.ts
+	tests/api-resources/organization/plugin-marketplaces.test.ts
+	tests/api-resources/organization/telemetry-destinations/telemetry-destinations.test.ts
+	tests/api-resources/organization/telemetry-destinations/workspaces.test.ts
+	tests/api-resources/organization/academy/academy.test.ts
+	tests/api-resources/organization/academy/enrollments.test.ts
 	tests/api-resources/beta/beta.test.ts
 	tests/api-resources/beta/models.test.ts
 	tests/api-resources/beta/messages/messages.test.ts
@@ -75,9 +84,18 @@ TEST_PATHS=(
 	tests/api-resources/beta/webhooks.test.ts
 	tests/api-resources/beta/user-profiles/user-profiles.test.ts
 	tests/api-resources/beta/user-profiles/action-urls.test.ts
+	tests/api-resources/beta/user-profiles/eligibility-lists.test.ts
+	tests/api-resources/beta/user-profiles/providers/providers.test.ts
+	tests/api-resources/beta/user-profiles/providers/google/google.test.ts
+	tests/api-resources/beta/user-profiles/providers/google/data-controls.test.ts
 	tests/api-resources/beta/dreams.test.ts
 	tests/api-resources/beta/tunnels/tunnels.test.ts
 	tests/api-resources/beta/tunnels/certificates.test.ts
+	tests/api-resources/beta/compliance/compliance.test.ts
+	tests/api-resources/beta/compliance/review/review.test.ts
+	tests/api-resources/beta/compliance/review/cases.test.ts
+	tests/api-resources/beta/compliance/review/notices.test.ts
+	tests/api-resources/beta/compliance/review/items.test.ts
 	tests/api-resources/beta/organization/organization.test.ts
 	tests/api-resources/beta/organization/api-keys.test.ts
 	tests/api-resources/beta/organization/external-keys.test.ts
@@ -88,6 +106,11 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/invites.test.ts
 	tests/api-resources/beta/organization/service-accounts/service-accounts.test.ts
 	tests/api-resources/beta/organization/service-accounts/workspaces.test.ts
+	tests/api-resources/beta/organization/external-storage.test.ts
+	tests/api-resources/beta/organization/providers/providers.test.ts
+	tests/api-resources/beta/organization/providers/google/google.test.ts
+	tests/api-resources/beta/organization/providers/google/projects/projects.test.ts
+	tests/api-resources/beta/organization/providers/google/projects/data-controls.test.ts
 	tests/api-resources/beta/organization/users.test.ts
 	tests/api-resources/beta/organization/workspaces/workspaces.test.ts
 	tests/api-resources/beta/organization/workspaces/rate-limits.test.ts
@@ -95,12 +118,14 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/workspaces/service-accounts.test.ts
 	tests/api-resources/beta/organization/rate-limits.test.ts
 	tests/api-resources/beta/organization/compliance-settings.test.ts
+	tests/api-resources/beta/organization/ip-allowlist.test.ts
 	tests/api-resources/beta/organization/analytics/analytics.test.ts
 	tests/api-resources/beta/organization/analytics/summaries.test.ts
 	tests/api-resources/beta/organization/analytics/users.test.ts
 	tests/api-resources/beta/organization/analytics/apps/apps.test.ts
 	tests/api-resources/beta/organization/analytics/apps/chat/chat.test.ts
 	tests/api-resources/beta/organization/analytics/apps/chat/projects.test.ts
+	tests/api-resources/beta/organization/analytics/projects.test.ts
 	tests/api-resources/beta/organization/analytics/connectors.test.ts
 	tests/api-resources/beta/organization/analytics/plugins.test.ts
 	tests/api-resources/beta/organization/analytics/skills.test.ts
@@ -123,14 +148,45 @@ TEST_PATHS=(
 	tests/api-resources/beta/organization/plugins/installation-settings.test.ts
 	tests/api-resources/beta/organization/plugins/shares.test.ts
 	tests/api-resources/beta/organization/plugin-marketplaces.test.ts
+	tests/api-resources/beta/organization/academy/academy.test.ts
+	tests/api-resources/beta/organization/academy/enrollments.test.ts
+	tests/api-resources/beta/organization/connectors/connectors.test.ts
+	tests/api-resources/beta/organization/connectors/rbac-roles.test.ts
+	tests/api-resources/beta/organization/connector-requests/connector-requests.test.ts
+	tests/api-resources/beta/organization/connector-requests/requesters.test.ts
+	tests/api-resources/beta/organization/connector-request-blocks.test.ts
 	tests/api-resources/beta/organization/telemetry-destinations/telemetry-destinations.test.ts
 	tests/api-resources/beta/organization/telemetry-destinations/workspaces.test.ts
 	tests/api-resources/beta/organization/webhooks.test.ts
+	tests/api-resources/beta/organization/apps/apps.test.ts
+	tests/api-resources/beta/organization/apps/project-tag-keys/project-tag-keys.test.ts
+	tests/api-resources/beta/organization/apps/project-tag-keys/values.test.ts
+	tests/api-resources/beta/organization/apps/projects/projects.test.ts
+	tests/api-resources/beta/organization/apps/projects/tags.test.ts
+	tests/api-resources/beta/organization/claude-code/claude-code.test.ts
+	tests/api-resources/beta/organization/claude-code/managed-settings/managed-settings.test.ts
+	tests/api-resources/beta/organization/claude-code/managed-settings/configuration.test.ts
+	tests/api-resources/beta/organization/claude-code/managed-settings/rbac-groups.test.ts
+	tests/api-resources/beta/organization/claude-code/managed-settings/rbac-group-default.test.ts
 	tests/api-resources/beta/organization/claude-tag/claude-tag.test.ts
 	tests/api-resources/beta/organization/claude-tag/slack-channels.test.ts
 	tests/api-resources/beta/organization/claude-tag/slack-workspaces.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/bundles.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/plugins.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/repositories.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/credentials.test.ts
+	tests/api-resources/beta/organization/claude-tag/bundles/domains.test.ts
 	tests/api-resources/beta/organization/claude-tag/bundles/targets.test.ts
+	tests/api-resources/beta/bedrock/bedrock.test.ts
+	tests/api-resources/beta/bedrock/agents/agents.test.ts
+	tests/api-resources/beta/bedrock/agents/versions.test.ts
+	tests/api-resources/beta/bedrock/sessions/sessions.test.ts
+	tests/api-resources/beta/bedrock/sessions/events.test.ts
+	tests/api-resources/beta/bedrock/sessions/threads/threads.test.ts
+	tests/api-resources/beta/bedrock/sessions/threads/events.test.ts
+	tests/api-resources/beta/bedrock/memory-stores/memory-stores.test.ts
+	tests/api-resources/beta/bedrock/memory-stores/memories.test.ts
+	tests/api-resources/beta/bedrock/memory-stores/memory-versions.test.ts
 	tests/index.test.ts
 )
 

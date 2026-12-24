@@ -24,12 +24,15 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  NODE_OPTIONS: --tls-cipher-list=TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:HIGH:!kDHE:!aNULL:!PSK:!SRP:!CAMELLIA
+
 jobs:
   ecosystem:
     timeout-minutes: 30
     name: ecosystem (${{ matrix.shard }})
     runs-on: ${{ github.repository == 'anthropics/anthropic-sdk-typescript' && 'ubuntu-latest' || 'ubuntu-latest-4-core' }}
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    if: github.repository == 'anthropics/anthropic-sdk-typescript' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork)
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +51,8 @@ jobs:
       DENO_VERSION: v2.9.5
       DENO_SHA256: 8b010a3b1a4a0188a67cdb8a7a27348b2a501af78aec7fc74f2ace167368d530
     steps:
+      - uses: $/.github/actions/setup-tls
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       # --node-versions finds this major in the tool cache; 22, set up last, runs the build and the runner

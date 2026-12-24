@@ -24,11 +24,151 @@ import * as BundlesAPI from './bundles/bundles';
 import {
   BetaClaudeTagBundle,
   BetaClaudeTagBundlesPageCursor,
+  BundleCreateParams,
   BundleListParams,
   BundleRetrieveParams,
+  BundleUpdateParams,
   Bundles,
 } from './bundles/bundles';
 import { BadRequestError, ConflictError, NotFoundError, PermissionDeniedError } from '../../../../core/error';
+
+/**
+ * The Bundle has an attachment this API does not support editing, so the Bundle
+ * can be changed only in claude.ai.
+ */
+export class BetaBundleAttachmentNotSupportedError extends BadRequestError {
+  declare readonly errorCode: 'bundle_attachment_not_supported';
+  declare readonly details: BetaBundleAttachmentNotSupportedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaBundleAttachmentNotSupportedError';
+}
+
+/**
+ * The organization has reached the limit on Bundles.
+ */
+export class BetaBundleLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'bundle_limit_exceeded';
+  declare readonly details: BetaBundleLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaBundleLimitExceededError';
+}
+
+/**
+ * This Bundle is managed in claude.ai and can't be changed through the API.
+ */
+export class BetaBundleOnCallError extends BadRequestError {
+  declare readonly errorCode: 'bundle_on_call';
+  declare readonly details: BetaBundleOnCallErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaBundleOnCallError';
+}
+
+/**
+ * The Bundle holds as many Bundle Domains as it can. Only a create returns this.
+ */
+export class BetaDomainLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'domain_limit_exceeded';
+  declare readonly details: BetaDomainLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaDomainLimitExceededError';
+}
+
+/**
+ * The Bundle Domain is read-only.
+ */
+export class BetaDomainReadOnlyError extends BadRequestError {
+  declare readonly errorCode: 'domain_read_only';
+  declare readonly details: BetaDomainReadOnlyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaDomainReadOnlyError';
+}
+
+/**
+ * The update adds an entry, and the list would hold more distinct entries than the
+ * limit.
+ */
+export class BetaPluginLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'plugin_limit_exceeded';
+  declare readonly details: BetaPluginLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaPluginLimitExceededError';
+}
+
+/**
+ * The update adds a Plugin that is not available to the organization.
+ */
+export class BetaPluginNotAvailableError extends BadRequestError {
+  declare readonly errorCode: 'plugin_not_available';
+  declare readonly details: BetaPluginNotAvailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaPluginNotAvailableError';
+}
+
+/**
+ * The update adds an entry, and the request or the Bundle would hold more than the
+ * limit.
+ */
+export class BetaRepositoryLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'repository_limit_exceeded';
+  declare readonly details: BetaRepositoryLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryLimitExceededError';
+}
+
+/**
+ * An added entry names nothing available to the organization.
+ */
+export class BetaRepositoryNotAvailableError extends BadRequestError {
+  declare readonly errorCode: 'repository_not_available';
+  declare readonly details: BetaRepositoryNotAvailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryNotAvailableError';
+}
+
+/**
+ * An added entry of `repositories` would raise read-only access that the Bundle
+ * grants, and the request leaves `read_only_repositories` out.
+ */
+export class BetaRepositoryReadOnlyError extends BadRequestError {
+  declare readonly errorCode: 'repository_read_only';
+  declare readonly details: BetaRepositoryReadOnlyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryReadOnlyError';
+}
+
+/**
+ * An added entry is a former name of a repository that is available to the
+ * organization.
+ */
+export class BetaRepositoryRenamedError extends BadRequestError {
+  declare readonly errorCode: 'repository_renamed';
+  declare readonly details: BetaRepositoryRenamedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryRenamedError';
+}
+
+/**
+ * An added entry of `read_only_repositories` names a repository that the Bundle
+ * grants write access to, and the request leaves `repositories` out.
+ */
+export class BetaRepositoryWritableError extends BadRequestError {
+  declare readonly errorCode: 'repository_writable';
+  declare readonly details: BetaRepositoryWritableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRepositoryWritableError';
+}
 
 /**
  * The request set the channel up, and `settings` was then refused. The channel
@@ -52,6 +192,18 @@ export class BetaAPIKeyScopeMissingError extends PermissionDeniedError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaAPIKeyScopeMissingError';
+}
+
+/**
+ * Bundle Credentials are not enabled for the organization. An organization owner
+ * can delete the credential in claude.ai.
+ */
+export class BetaClaudeTagCredentialsNotEnabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'claude_tag_credentials_not_enabled';
+  declare readonly details: BetaClaudeTagCredentialsNotEnabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaClaudeTagCredentialsNotEnabledError';
 }
 
 /**
@@ -102,6 +254,17 @@ export class BetaSlackChannelSetUpEnvironmentNotFoundError extends NotFoundError
 }
 
 /**
+ * Another Bundle Domain of the Bundle has the same `match` and `action`.
+ */
+export class BetaDomainAlreadyExistsError extends ConflictError {
+  declare readonly errorCode: 'domain_already_exists';
+  declare readonly details: BetaDomainAlreadyExistsErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaDomainAlreadyExistsError';
+}
+
+/**
  * The request set the channel up, and something else then changed the channel or
  * removed it. Nothing of `settings` was stored.
  */
@@ -125,6 +288,36 @@ export class ClaudeTag extends APIResource {
  */
 export interface BetaAPIKeyScopeMissingErrorDetails {
   error_code: 'api_key_scope_missing';
+}
+
+/**
+ * The Bundle has an attachment this API does not support editing, so the Bundle
+ * can be changed only in claude.ai.
+ */
+export interface BetaBundleAttachmentNotSupportedErrorDetails {
+  error_code: 'bundle_attachment_not_supported';
+}
+
+/**
+ * The organization has reached the limit on Bundles.
+ */
+export interface BetaBundleLimitExceededErrorDetails {
+  error_code: 'bundle_limit_exceeded';
+}
+
+/**
+ * This Bundle is managed in claude.ai and can't be changed through the API.
+ */
+export interface BetaBundleOnCallErrorDetails {
+  error_code: 'bundle_on_call';
+}
+
+/**
+ * Bundle Credentials are not enabled for the organization. An organization owner
+ * can delete the credential in claude.ai.
+ */
+export interface BetaClaudeTagCredentialsNotEnabledErrorDetails {
+  error_code: 'claude_tag_credentials_not_enabled';
 }
 
 /**
@@ -163,6 +356,48 @@ export interface BetaClaudeTagGuestPolicyChannelOnly {
  */
 export interface BetaClaudeTagGuestPolicyRestrict {
   type: 'restrict';
+}
+
+/**
+ * How Claude takes part in a Slack channel. A channel alone stores one. More types
+ * can be added.
+ */
+export type BetaClaudeTagReplyMode =
+  | BetaClaudeTagReplyModeAutomatic
+  | BetaClaudeTagReplyModeMentionOnly
+  | BetaClaudeTagReplyModeAlwaysAwake
+  | BetaClaudeTagReplyModeThread;
+
+/**
+ * Like `automatic`, but Claude never pauses on its own. Available where it is
+ * enabled for the channel.
+ */
+export interface BetaClaudeTagReplyModeAlwaysAwake {
+  type: 'always_awake';
+}
+
+/**
+ * Claude reads along and joins in when it can help, and pauses on its own in quiet
+ * or busy channels.
+ */
+export interface BetaClaudeTagReplyModeAutomatic {
+  type: 'automatic';
+}
+
+/**
+ * Claude replies only when it is @-mentioned.
+ */
+export interface BetaClaudeTagReplyModeMentionOnly {
+  type: 'mention_only';
+}
+
+/**
+ * Every new top-level message in the channel gets its own reply from Claude, in a
+ * thread under it. Available where it is enabled for the channel, and only once
+ * Claude has been used in the channel.
+ */
+export interface BetaClaudeTagReplyModeThread {
+  type: 'thread';
 }
 
 /**
@@ -209,13 +444,20 @@ export interface BetaClaudeTagSettingSources {
    * The settings level `model` comes from.
    */
   model: BetaClaudeTagSettingSource | null;
+
+  /**
+   * The settings level `reply_mode` comes from: the channel when it stores one. With
+   * `include_inherited=true` and no stored mode it is `default`.
+   */
+  reply_mode: BetaClaudeTagSettingSource | null;
 }
 
 /**
  * Claude Tag settings. Without `include_inherited`, a setting that is null is not
  * set on the settings level and is inherited. With it, `enabled` and
- * `guest_policy` are never null, and `instructions`, `model` and `environment_id`
- * are null when no settings level sets them.
+ * `guest_policy` are never null, `instructions`, `model` and `environment_id` are
+ * null when no settings level sets them, and `reply_mode` is null unless the
+ * channel itself stores one.
  */
 export interface BetaClaudeTagSettings {
   /**
@@ -248,6 +490,15 @@ export interface BetaClaudeTagSettings {
    * product's default model.
    */
   model: string | null;
+
+  /**
+   * How Claude takes part in the channel. Only a channel stores one, and no settings
+   * level passes one on, so it is always null on a workspace. Null on a channel
+   * means the channel stores none yet: Claude then follows the reply mode chosen in
+   * Slack, if one was, else `automatic`. A stored reply mode can be changed but
+   * never cleared.
+   */
+  reply_mode: BetaClaudeTagReplyMode | null;
 }
 
 /**
@@ -263,7 +514,9 @@ export interface BetaClaudeTagSettingsCreate {
 
   /**
    * The environment Claude's sessions run in: the identifier of an active
-   * environment of the organization, starting with `env_`. Null clears it.
+   * environment of the organization, starting with `env_`, or of a self-hosted
+   * runner pool of the organization that every member may use, starting with
+   * `ccpool_`. Null clears it.
    */
   environment_id?: string | null;
 
@@ -283,6 +536,17 @@ export interface BetaClaudeTagSettingsCreate {
    * that the organization is entitled to for Claude Tag. Null clears it.
    */
   model?: string | null;
+
+  /**
+   * How Claude takes part in the channel: `automatic`, `mention_only`,
+   * `always_awake` or `thread`. Only a channel takes one: an update of a workspace
+   * that sends a value is refused, and one that sends null changes nothing. Null
+   * never clears it: sent to a channel that stores none it changes nothing, and sent
+   * to a channel that stores one it is refused, because a stored reply mode can be
+   * changed but never cleared; a caller that wants Claude's default behavior sends
+   * `automatic`.
+   */
+  reply_mode?: BetaClaudeTagReplyMode | null;
 }
 
 /**
@@ -298,7 +562,9 @@ export interface BetaClaudeTagSettingsUpdate {
 
   /**
    * The environment Claude's sessions run in: the identifier of an active
-   * environment of the organization, starting with `env_`. Null clears it.
+   * environment of the organization, starting with `env_`, or of a self-hosted
+   * runner pool of the organization that every member may use, starting with
+   * `ccpool_`. Null clears it.
    */
   environment_id?: string | null;
 
@@ -318,6 +584,17 @@ export interface BetaClaudeTagSettingsUpdate {
    * that the organization is entitled to for Claude Tag. Null clears it.
    */
   model?: string | null;
+
+  /**
+   * How Claude takes part in the channel: `automatic`, `mention_only`,
+   * `always_awake` or `thread`. Only a channel takes one: an update of a workspace
+   * that sends a value is refused, and one that sends null changes nothing. Null
+   * never clears it: sent to a channel that stores none it changes nothing, and sent
+   * to a channel that stores one it is refused, because a stored reply mode can be
+   * changed but never cleared; a caller that wants Claude's default behavior sends
+   * `automatic`.
+   */
+  reply_mode?: BetaClaudeTagReplyMode | null;
 }
 
 /**
@@ -424,10 +701,116 @@ export interface BetaComplianceConfigurationRestrictedErrorDetails {
 }
 
 /**
+ * Another Bundle Domain of the Bundle has the same `match` and `action`.
+ */
+export interface BetaDomainAlreadyExistsErrorDetails {
+  /**
+   * That Bundle Domain's identifier, starting with `apr_`.
+   */
+  domain_id: string;
+
+  error_code: 'domain_already_exists';
+}
+
+/**
+ * The Bundle holds as many Bundle Domains as it can. Only a create returns this.
+ */
+export interface BetaDomainLimitExceededErrorDetails {
+  error_code: 'domain_limit_exceeded';
+}
+
+/**
+ * The Bundle Domain is read-only.
+ */
+export interface BetaDomainReadOnlyErrorDetails {
+  error_code: 'domain_read_only';
+}
+
+/**
  * The credential is not a scoped API key that is bound at the organization level.
  */
 export interface BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails {
   error_code: 'organization_level_scoped_api_key_required';
+}
+
+/**
+ * The update adds an entry, and the list would hold more distinct entries than the
+ * limit.
+ */
+export interface BetaPluginLimitExceededErrorDetails {
+  error_code: 'plugin_limit_exceeded';
+}
+
+/**
+ * The update adds a Plugin that is not available to the organization.
+ */
+export interface BetaPluginNotAvailableErrorDetails {
+  error_code: 'plugin_not_available';
+
+  /**
+   * Each identifier of the request that names no Plugin available to the
+   * organization, in the order sent.
+   */
+  plugin_ids: Array<string>;
+}
+
+/**
+ * The update adds an entry, and the request or the Bundle would hold more than the
+ * limit.
+ */
+export interface BetaRepositoryLimitExceededErrorDetails {
+  error_code: 'repository_limit_exceeded';
+}
+
+/**
+ * An added entry names nothing available to the organization.
+ */
+export interface BetaRepositoryNotAvailableErrorDetails {
+  error_code: 'repository_not_available';
+
+  /**
+   * Each such entry as sent, in the order sent.
+   */
+  repositories: Array<string>;
+}
+
+/**
+ * An added entry of `repositories` would raise read-only access that the Bundle
+ * grants, and the request leaves `read_only_repositories` out.
+ */
+export interface BetaRepositoryReadOnlyErrorDetails {
+  error_code: 'repository_read_only';
+
+  /**
+   * Each such entry as sent, in the order sent.
+   */
+  repositories: Array<string>;
+}
+
+/**
+ * An added entry is a former name of a repository that is available to the
+ * organization.
+ */
+export interface BetaRepositoryRenamedErrorDetails {
+  /**
+   * Each such entry as sent, mapped to the repository's current entry.
+   */
+  current_names: { [key: string]: string };
+
+  error_code: 'repository_renamed';
+}
+
+/**
+ * An added entry of `read_only_repositories` names a repository that the Bundle
+ * grants write access to, and the request leaves `repositories` out.
+ */
+export interface BetaRepositoryWritableErrorDetails {
+  error_code: 'repository_writable';
+
+  /**
+   * Each such entry as sent, in the order sent.
+   */
+  repositories: Array<string>;
 }
 
 /**
@@ -476,12 +859,26 @@ export interface BetaSlackChannelSetUpSettingsRefusedErrorDetails {
   slack_channel_id: string;
 }
 
+ClaudeTag.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
+ClaudeTag.BetaBundleLimitExceededError = BetaBundleLimitExceededError;
+ClaudeTag.BetaBundleOnCallError = BetaBundleOnCallError;
+ClaudeTag.BetaDomainLimitExceededError = BetaDomainLimitExceededError;
+ClaudeTag.BetaDomainReadOnlyError = BetaDomainReadOnlyError;
+ClaudeTag.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
+ClaudeTag.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
+ClaudeTag.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
+ClaudeTag.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
+ClaudeTag.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
+ClaudeTag.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
+ClaudeTag.BetaRepositoryWritableError = BetaRepositoryWritableError;
 ClaudeTag.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 ClaudeTag.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
+ClaudeTag.BetaClaudeTagCredentialsNotEnabledError = BetaClaudeTagCredentialsNotEnabledError;
 ClaudeTag.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
 ClaudeTag.BetaComplianceConfigurationRestrictedError = BetaComplianceConfigurationRestrictedError;
 ClaudeTag.BetaOrganizationLevelScopedAPIKeyRequiredError = BetaOrganizationLevelScopedAPIKeyRequiredError;
 ClaudeTag.BetaSlackChannelSetUpEnvironmentNotFoundError = BetaSlackChannelSetUpEnvironmentNotFoundError;
+ClaudeTag.BetaDomainAlreadyExistsError = BetaDomainAlreadyExistsError;
 ClaudeTag.BetaSlackChannelSetUpSettingsConflictError = BetaSlackChannelSetUpSettingsConflictError;
 ClaudeTag.SlackChannels = SlackChannels;
 ClaudeTag.SlackWorkspaces = SlackWorkspaces;
@@ -489,19 +886,42 @@ ClaudeTag.Bundles = Bundles;
 
 export declare namespace ClaudeTag {
   export {
+    BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
+    BetaBundleLimitExceededError as BetaBundleLimitExceededError,
+    BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaDomainLimitExceededError as BetaDomainLimitExceededError,
+    BetaDomainReadOnlyError as BetaDomainReadOnlyError,
+    BetaPluginLimitExceededError as BetaPluginLimitExceededError,
+    BetaPluginNotAvailableError as BetaPluginNotAvailableError,
+    BetaRepositoryLimitExceededError as BetaRepositoryLimitExceededError,
+    BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
+    BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
+    BetaRepositoryRenamedError as BetaRepositoryRenamedError,
+    BetaRepositoryWritableError as BetaRepositoryWritableError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
+    BetaClaudeTagCredentialsNotEnabledError as BetaClaudeTagCredentialsNotEnabledError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
     BetaComplianceConfigurationRestrictedError as BetaComplianceConfigurationRestrictedError,
     BetaOrganizationLevelScopedAPIKeyRequiredError as BetaOrganizationLevelScopedAPIKeyRequiredError,
     BetaSlackChannelSetUpEnvironmentNotFoundError as BetaSlackChannelSetUpEnvironmentNotFoundError,
+    BetaDomainAlreadyExistsError as BetaDomainAlreadyExistsError,
     BetaSlackChannelSetUpSettingsConflictError as BetaSlackChannelSetUpSettingsConflictError,
     type BetaAPIKeyScopeMissingErrorDetails as BetaAPIKeyScopeMissingErrorDetails,
+    type BetaBundleAttachmentNotSupportedErrorDetails as BetaBundleAttachmentNotSupportedErrorDetails,
+    type BetaBundleLimitExceededErrorDetails as BetaBundleLimitExceededErrorDetails,
+    type BetaBundleOnCallErrorDetails as BetaBundleOnCallErrorDetails,
+    type BetaClaudeTagCredentialsNotEnabledErrorDetails as BetaClaudeTagCredentialsNotEnabledErrorDetails,
     type BetaClaudeTagDefaultSettingSource as BetaClaudeTagDefaultSettingSource,
     type BetaClaudeTagGuestPolicy as BetaClaudeTagGuestPolicy,
     type BetaClaudeTagGuestPolicyAllow as BetaClaudeTagGuestPolicyAllow,
     type BetaClaudeTagGuestPolicyChannelOnly as BetaClaudeTagGuestPolicyChannelOnly,
     type BetaClaudeTagGuestPolicyRestrict as BetaClaudeTagGuestPolicyRestrict,
+    type BetaClaudeTagReplyMode as BetaClaudeTagReplyMode,
+    type BetaClaudeTagReplyModeAlwaysAwake as BetaClaudeTagReplyModeAlwaysAwake,
+    type BetaClaudeTagReplyModeAutomatic as BetaClaudeTagReplyModeAutomatic,
+    type BetaClaudeTagReplyModeMentionOnly as BetaClaudeTagReplyModeMentionOnly,
+    type BetaClaudeTagReplyModeThread as BetaClaudeTagReplyModeThread,
     type BetaClaudeTagSettingSource as BetaClaudeTagSettingSource,
     type BetaClaudeTagSettingSources as BetaClaudeTagSettingSources,
     type BetaClaudeTagSettings as BetaClaudeTagSettings,
@@ -516,7 +936,17 @@ export declare namespace ClaudeTag {
     type BetaClaudeTagSlackWorkspaceSettingSource as BetaClaudeTagSlackWorkspaceSettingSource,
     type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
     type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
+    type BetaDomainAlreadyExistsErrorDetails as BetaDomainAlreadyExistsErrorDetails,
+    type BetaDomainLimitExceededErrorDetails as BetaDomainLimitExceededErrorDetails,
+    type BetaDomainReadOnlyErrorDetails as BetaDomainReadOnlyErrorDetails,
     type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
+    type BetaPluginLimitExceededErrorDetails as BetaPluginLimitExceededErrorDetails,
+    type BetaPluginNotAvailableErrorDetails as BetaPluginNotAvailableErrorDetails,
+    type BetaRepositoryLimitExceededErrorDetails as BetaRepositoryLimitExceededErrorDetails,
+    type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
+    type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
+    type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
+    type BetaRepositoryWritableErrorDetails as BetaRepositoryWritableErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,
@@ -547,7 +977,9 @@ export declare namespace ClaudeTag {
     Bundles as Bundles,
     type BetaClaudeTagBundle as BetaClaudeTagBundle,
     type BetaClaudeTagBundlesPageCursor as BetaClaudeTagBundlesPageCursor,
+    type BundleCreateParams as BundleCreateParams,
     type BundleRetrieveParams as BundleRetrieveParams,
+    type BundleUpdateParams as BundleUpdateParams,
     type BundleListParams as BundleListParams,
   };
 }

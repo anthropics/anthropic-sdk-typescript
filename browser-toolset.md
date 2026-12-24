@@ -13,7 +13,7 @@ import { MyBrowser, examplePolicy } from './my-browser'; // your driver and your
 const browser = new MyBrowser(backend, { urlPolicy: examplePolicy(['example.com', 'iana.org']) });
 try {
   const runner = new Anthropic().beta.messages.toolRunner({
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     max_tokens: 1024,
     tools: [browser],
     messages: [{ role: 'user', content: 'Open example.com and tell me the page heading.' }],
@@ -187,5 +187,5 @@ const browser = new MyBrowser(backend, {
 });
 ```
 
-- Create the upload roots first: a missing root grants nothing. Let nothing the model can reach write to them, because the check runs once, before the driver opens the file.
+- Create the upload roots first: a missing root grants nothing. A symlink in a root must be relative and stay inside that root. Let nothing the model can reach write to them, because the check runs once, before the driver opens the file.
 - Point the driver at one dedicated download directory, outside every upload root and out of reach of the model's other tools. `downloadDir` does not move downloads: it bounds the paths the model may see, and only with `exposeDownloadPaths: true`. `BetaNodeFilePolicy` compares it with the upload roots as written, ignoring letter case, so pass real paths, not symlinks.

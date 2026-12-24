@@ -27,6 +27,7 @@ describe('resource messages', () => {
       max_tokens: 1024,
       messages: [{ content: 'Hello, world', role: 'user' }],
       model: 'claude-opus-5-5',
+      billing_policy: { type: 'billing_policy', bill_to: 'self' },
       cache_control: { type: 'ephemeral', ttl: '5m' },
       compaction: { type: 'summarize', instructions: 'instructions' },
       container: {
@@ -77,6 +78,8 @@ describe('resource messages', () => {
           remaining: 0,
         },
       },
+      resumption: { type: 'enabled', token: 'token' },
+      server_timeout_minutes: 15,
       service_tier: 'auto',
       speed: 'standard',
       stop_sequences: ['string'],
@@ -109,7 +112,10 @@ describe('resource messages', () => {
         {
           input_schema: {
             type: 'object',
-            properties: { location: 'bar', unit: 'bar' },
+            properties: {
+              location: { description: 'The city and state, e.g. San Francisco, CA', type: 'string' },
+              unit: { description: 'Unit for the output - one of (celsius, fahrenheit)', type: 'string' },
+            },
             required: ['location'],
           },
           name: 'name',
@@ -123,7 +129,7 @@ describe('resource messages', () => {
           type: 'custom',
         },
       ],
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       user_profile_id: 'anthropic-user-profile-id',
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
@@ -147,6 +153,7 @@ describe('resource messages', () => {
     const response = await client.beta.messages.countTokens({
       messages: [{ content: 'Hello, world', role: 'user' }],
       model: 'claude-opus-5-5',
+      billing_policy: { type: 'billing_policy', bill_to: 'self' },
       cache_control: { type: 'ephemeral', ttl: '5m' },
       compaction: { type: 'summarize', instructions: 'instructions' },
       context_management: {
@@ -182,6 +189,7 @@ describe('resource messages', () => {
           remaining: 0,
         },
       },
+      resumption: { type: 'enabled', token: 'token' },
       speed: 'standard',
       system: [
         {
@@ -210,7 +218,10 @@ describe('resource messages', () => {
         {
           input_schema: {
             type: 'object',
-            properties: { location: 'bar', unit: 'bar' },
+            properties: {
+              location: { description: 'The city and state, e.g. San Francisco, CA', type: 'string' },
+              unit: { description: 'Unit for the output - one of (celsius, fahrenheit)', type: 'string' },
+            },
             required: ['location'],
           },
           name: 'name',
@@ -224,7 +235,7 @@ describe('resource messages', () => {
           type: 'custom',
         },
       ],
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       user_profile_id: 'anthropic-user-profile-id',
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });

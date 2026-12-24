@@ -4,7 +4,7 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Workspaces extends APIResource {
@@ -15,7 +15,7 @@ export class Workspaces extends APIResource {
    * is empty. The list includes archived workspaces.
    *
    * See the
-   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry#choose-workspaces-for-a-destination)
+   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry/api#choose-workspaces-for-a-destination)
    * to learn more about choosing the workspaces of a destination.
    *
    * @example
@@ -41,11 +41,11 @@ export class Workspaces extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.telemetry_destinations.workspaces.list',
           options,
@@ -72,7 +72,7 @@ export class Workspaces extends APIResource {
    * `workspaces`.
    *
    * See the
-   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry#choose-workspaces-for-a-destination)
+   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry/api#choose-workspaces-for-a-destination)
    * to learn more about choosing the workspaces of a destination.
    *
    * @example
@@ -95,11 +95,11 @@ export class Workspaces extends APIResource {
       {
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.telemetry_destinations.workspaces.add',
           options,
@@ -125,7 +125,7 @@ export class Workspaces extends APIResource {
    * `workspaces.type` is `all` doesn't have a list, so the API returns 400.
    *
    * See the
-   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry#choose-workspaces-for-a-destination)
+   * [OpenTelemetry export guide](https://platform.claude.com/docs/en/manage-claude/opentelemetry/api#choose-workspaces-for-a-destination)
    * to learn more about choosing the workspaces of a destination.
    *
    * @example
@@ -148,11 +148,11 @@ export class Workspaces extends APIResource {
       {
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'telemetry-destinations-2026-08-11'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.telemetry_destinations.workspaces.remove',
           options,
@@ -216,8 +216,7 @@ export interface BetaTelemetryDestinationWorkspace {
 
 export interface WorkspaceListParams extends PageCursorParams {
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `telemetry-destinations-2026-08-11` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -229,8 +228,7 @@ export interface WorkspaceAddParams {
   destination_id: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `telemetry-destinations-2026-08-11` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -242,8 +240,7 @@ export interface WorkspaceRemoveParams {
   destination_id: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `telemetry-destinations-2026-08-11` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }

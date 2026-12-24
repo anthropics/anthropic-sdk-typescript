@@ -25,29 +25,49 @@ import {
   BetaManagedAgentsBase64DocumentSource,
   BetaManagedAgentsBase64ImageSource,
   BetaManagedAgentsBillingError,
+  BetaManagedAgentsBillingErrorObject,
   BetaManagedAgentsCompactionLimitReachedError,
+  BetaManagedAgentsCompactionLimitReachedErrorObject,
   BetaManagedAgentsCredentialHostUnreachableError,
+  BetaManagedAgentsCredentialHostUnreachableErrorObject,
   BetaManagedAgentsDocumentBlock,
   BetaManagedAgentsEventParams,
   BetaManagedAgentsFileDocumentSource,
   BetaManagedAgentsFileImageSource,
+  BetaManagedAgentsFileNotFoundErrorObject,
   BetaManagedAgentsFileRubric,
   BetaManagedAgentsFileRubricParams,
   BetaManagedAgentsImageBlock,
+  BetaManagedAgentsImageDimensionsTooLargeErrorObject,
   BetaManagedAgentsMCPAuthenticationFailedError,
+  BetaManagedAgentsMCPAuthenticationFailedErrorObject,
   BetaManagedAgentsMCPConnectionFailedError,
+  BetaManagedAgentsMCPConnectionFailedErrorObject,
   BetaManagedAgentsMaxWorkflowRunsWorkflowRunError,
+  BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
+  BetaManagedAgentsMediaDownloadFailedErrorObject,
+  BetaManagedAgentsMediaProcessingFailedErrorObject,
+  BetaManagedAgentsMediaRejectedErrorObject,
   BetaManagedAgentsModelOverloadedError,
+  BetaManagedAgentsModelOverloadedErrorObject,
   BetaManagedAgentsModelRateLimitedError,
+  BetaManagedAgentsModelRateLimitedErrorObject,
   BetaManagedAgentsModelRequestFailedError,
+  BetaManagedAgentsModelRequestFailedErrorObject,
   BetaManagedAgentsPlainTextDocumentSource,
   BetaManagedAgentsProgramWorkflowRunError,
+  BetaManagedAgentsProgramWorkflowRunErrorObject,
   BetaManagedAgentsRedactedBlock,
   BetaManagedAgentsRepositoryAuthenticationError,
+  BetaManagedAgentsRepositoryAuthenticationErrorObject,
   BetaManagedAgentsRepositoryCheckoutError,
+  BetaManagedAgentsRepositoryCheckoutErrorObject,
   BetaManagedAgentsRepositoryCloneError,
+  BetaManagedAgentsRepositoryCloneErrorObject,
   BetaManagedAgentsRepositoryForbiddenError,
+  BetaManagedAgentsRepositoryForbiddenErrorObject,
   BetaManagedAgentsRepositoryNotFoundError,
+  BetaManagedAgentsRepositoryNotFoundErrorObject,
   BetaManagedAgentsRetryStatusExhausted,
   BetaManagedAgentsRetryStatusRetrying,
   BetaManagedAgentsRetryStatusTerminal,
@@ -88,12 +108,17 @@ import {
   BetaManagedAgentsTextRubric,
   BetaManagedAgentsTextRubricParams,
   BetaManagedAgentsThreadLimitWorkflowRunError,
+  BetaManagedAgentsThreadLimitWorkflowRunErrorObject,
   BetaManagedAgentsTimeoutWorkflowRunError,
+  BetaManagedAgentsTimeoutWorkflowRunErrorObject,
   BetaManagedAgentsToolUseLimitReachedError,
+  BetaManagedAgentsToolUseLimitReachedErrorObject,
   BetaManagedAgentsURLDocumentSource,
   BetaManagedAgentsURLImageSource,
   BetaManagedAgentsUnknownError,
+  BetaManagedAgentsUnknownErrorObject,
   BetaManagedAgentsUnknownWorkflowRunError,
+  BetaManagedAgentsUnknownWorkflowRunErrorObject,
   BetaManagedAgentsUserCustomToolResultEvent,
   BetaManagedAgentsUserCustomToolResultEventParams,
   BetaManagedAgentsUserDefineOutcomeEvent,
@@ -108,12 +133,14 @@ import {
   BetaManagedAgentsWorkflowRunCreatedEvent,
   BetaManagedAgentsWorkflowRunError,
   BetaManagedAgentsWorkflowRunErrorEvent,
+  BetaManagedAgentsWorkflowRunErrorObject,
   BetaManagedAgentsWorkflowRunPhase,
   BetaManagedAgentsWorkflowRunPhaseEndedEvent,
   BetaManagedAgentsWorkflowRunPhaseStartedEvent,
   BetaManagedAgentsWorkflowRunResult,
   BetaManagedAgentsWorkflowRunResultCompleted,
   BetaManagedAgentsWorkflowRunResultError,
+  BetaManagedAgentsWorkflowRunResultErrorObject,
   BetaManagedAgentsWorkflowRunResultStopped,
   BetaManagedAgentsWorkflowRunStatusEndedEvent,
   BetaManagedAgentsWorkflowRunStatusIdleEvent,
@@ -162,7 +189,7 @@ import {
 } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { sessionsCreateSpanAttributes } from '../../../lib/internal/tracing';
 import { path } from '../../../internal/utils/path';
 
@@ -207,10 +234,16 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
     };
     return this._client.post('/v1/sessions', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.create', options, {
         route: '/v1/sessions',
         attributes: sessionsCreateSpanAttributes(body),
         createdIDAttribute: 'anthropic.session.id',
@@ -246,7 +279,13 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.retrieve', options, {
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.retrieve', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -282,7 +321,13 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.update', options, {
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.update', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -316,7 +361,13 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.list', options, {
+      __sensitiveProperties: [
+        ['data', 'agent', 'mcp_servers', 'url'],
+        ['data', 'agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['data', 'agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['data', 'agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.list', options, {
         route: '/v1/sessions',
         queryParams: [
           'agent_id',
@@ -364,7 +415,7 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.delete', options, {
         route: '/v1/sessions/{session_id}',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -398,7 +449,13 @@ export class Sessions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.archive', options, {
+      __sensitiveProperties: [
+        ['agent', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+        ['agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+      ],
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.archive', options, {
         route: '/v1/sessions/{session_id}/archive',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -785,6 +842,12 @@ export interface BetaManagedAgentsSession {
   archived_at: string | null;
 
   /**
+   * Whether the agent can keep working and respond to messages while its tool calls
+   * run.
+   */
+  async_tools: BetaManagedAgentsSessionAsyncTools;
+
+  /**
    * The session's enforced spend ceiling, or null when no budget is set.
    */
   budget: BetaManagedAgentsBudgetLimit | null;
@@ -915,6 +978,50 @@ export interface BetaManagedAgentsSessionAgentUpdate {
     | AgentsAPI.BetaManagedAgentsCustomToolParams
   >;
 }
+
+/**
+ * Whether the agent can keep working and respond to messages while its tool calls
+ * run. Open union: clients must tolerate unknown variants.
+ */
+export type BetaManagedAgentsSessionAsyncTools =
+  | BetaManagedAgentsSessionAsyncToolsEnabled
+  | BetaManagedAgentsSessionAsyncToolsDisabled;
+
+/**
+ * The agent waits for the results of its tool calls before resuming work.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsDisabled {
+  type: 'disabled';
+}
+
+/**
+ * The agent waits for the results of its tool calls before resuming work.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsDisabledParams {
+  type: 'disabled';
+}
+
+/**
+ * The agent can keep working while its tool calls run.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsEnabled {
+  type: 'enabled';
+}
+
+/**
+ * The agent can keep working while its tool calls run.
+ */
+export interface BetaManagedAgentsSessionAsyncToolsEnabledParams {
+  type: 'enabled';
+}
+
+/**
+ * Whether the agent can keep working and respond to messages while its tool calls
+ * run.
+ */
+export type BetaManagedAgentsSessionAsyncToolsParams =
+  | BetaManagedAgentsSessionAsyncToolsEnabledParams
+  | BetaManagedAgentsSessionAsyncToolsDisabledParams;
 
 /**
  * Resolved multiagent orchestration configuration as returned on a `session`.
@@ -1218,7 +1325,10 @@ export interface BetaManagedAgentsUserToolResultEvent {
    * The id of the `agent.tool_use` event this result corresponds to, which can be
    * found in the last `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field. If the session has `async_tools` enabled, the
+   * session may never enter the idle state, so watch for `agent.tool_use` events and
+   * not session status. Run a call only if its `evaluated_permission` is `allow`, or
+   * after a `user.tool_confirmation` allows it.
    */
   tool_use_id: string;
 
@@ -1264,6 +1374,14 @@ export interface SessionCreateParams {
    * this session.
    */
   environment_id: string;
+
+  /**
+   * Body param: Whether the agent can keep working and respond to messages while its
+   * tool calls run. Defaults to disabled. Supported on select models; with
+   * `enabled`, session creation fails with an error if the model does not support
+   * async tools.
+   */
+  async_tools?: BetaManagedAgentsSessionAsyncToolsParams;
 
   /**
    * Body param: Enforced spend ceiling for the session. Omit to create an uncapped
@@ -1542,6 +1660,12 @@ export declare namespace Sessions {
     type BetaManagedAgentsSession as BetaManagedAgentsSession,
     type BetaManagedAgentsSessionAgent as BetaManagedAgentsSessionAgent,
     type BetaManagedAgentsSessionAgentUpdate as BetaManagedAgentsSessionAgentUpdate,
+    type BetaManagedAgentsSessionAsyncTools as BetaManagedAgentsSessionAsyncTools,
+    type BetaManagedAgentsSessionAsyncToolsDisabled as BetaManagedAgentsSessionAsyncToolsDisabled,
+    type BetaManagedAgentsSessionAsyncToolsDisabledParams as BetaManagedAgentsSessionAsyncToolsDisabledParams,
+    type BetaManagedAgentsSessionAsyncToolsEnabled as BetaManagedAgentsSessionAsyncToolsEnabled,
+    type BetaManagedAgentsSessionAsyncToolsEnabledParams as BetaManagedAgentsSessionAsyncToolsEnabledParams,
+    type BetaManagedAgentsSessionAsyncToolsParams as BetaManagedAgentsSessionAsyncToolsParams,
     type BetaManagedAgentsSessionMultiagent as BetaManagedAgentsSessionMultiagent,
     type BetaManagedAgentsSessionMultiagentCoordinator as BetaManagedAgentsSessionMultiagentCoordinator,
     type BetaManagedAgentsSessionMultiagentSubagents as BetaManagedAgentsSessionMultiagentSubagents,
@@ -1590,30 +1714,35 @@ export declare namespace Sessions {
     type BetaManagedAgentsAgentToolUseEvent as BetaManagedAgentsAgentToolUseEvent,
     type BetaManagedAgentsBase64DocumentSource as BetaManagedAgentsBase64DocumentSource,
     type BetaManagedAgentsBase64ImageSource as BetaManagedAgentsBase64ImageSource,
-    type BetaManagedAgentsBillingError as BetaManagedAgentsBillingError,
-    type BetaManagedAgentsCompactionLimitReachedError as BetaManagedAgentsCompactionLimitReachedError,
-    type BetaManagedAgentsCredentialHostUnreachableError as BetaManagedAgentsCredentialHostUnreachableError,
+    type BetaManagedAgentsBillingErrorObject as BetaManagedAgentsBillingErrorObject,
+    type BetaManagedAgentsCompactionLimitReachedErrorObject as BetaManagedAgentsCompactionLimitReachedErrorObject,
+    type BetaManagedAgentsCredentialHostUnreachableErrorObject as BetaManagedAgentsCredentialHostUnreachableErrorObject,
     type BetaManagedAgentsDocumentBlock as BetaManagedAgentsDocumentBlock,
     type BetaManagedAgentsEventParams as BetaManagedAgentsEventParams,
     type BetaManagedAgentsFileDocumentSource as BetaManagedAgentsFileDocumentSource,
     type BetaManagedAgentsFileImageSource as BetaManagedAgentsFileImageSource,
+    type BetaManagedAgentsFileNotFoundErrorObject as BetaManagedAgentsFileNotFoundErrorObject,
     type BetaManagedAgentsFileRubric as BetaManagedAgentsFileRubric,
     type BetaManagedAgentsFileRubricParams as BetaManagedAgentsFileRubricParams,
     type BetaManagedAgentsImageBlock as BetaManagedAgentsImageBlock,
-    type BetaManagedAgentsMaxWorkflowRunsWorkflowRunError as BetaManagedAgentsMaxWorkflowRunsWorkflowRunError,
-    type BetaManagedAgentsMCPAuthenticationFailedError as BetaManagedAgentsMCPAuthenticationFailedError,
-    type BetaManagedAgentsMCPConnectionFailedError as BetaManagedAgentsMCPConnectionFailedError,
-    type BetaManagedAgentsModelOverloadedError as BetaManagedAgentsModelOverloadedError,
-    type BetaManagedAgentsModelRateLimitedError as BetaManagedAgentsModelRateLimitedError,
-    type BetaManagedAgentsModelRequestFailedError as BetaManagedAgentsModelRequestFailedError,
+    type BetaManagedAgentsImageDimensionsTooLargeErrorObject as BetaManagedAgentsImageDimensionsTooLargeErrorObject,
+    type BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject as BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
+    type BetaManagedAgentsMCPAuthenticationFailedErrorObject as BetaManagedAgentsMCPAuthenticationFailedErrorObject,
+    type BetaManagedAgentsMCPConnectionFailedErrorObject as BetaManagedAgentsMCPConnectionFailedErrorObject,
+    type BetaManagedAgentsMediaDownloadFailedErrorObject as BetaManagedAgentsMediaDownloadFailedErrorObject,
+    type BetaManagedAgentsMediaProcessingFailedErrorObject as BetaManagedAgentsMediaProcessingFailedErrorObject,
+    type BetaManagedAgentsMediaRejectedErrorObject as BetaManagedAgentsMediaRejectedErrorObject,
+    type BetaManagedAgentsModelOverloadedErrorObject as BetaManagedAgentsModelOverloadedErrorObject,
+    type BetaManagedAgentsModelRateLimitedErrorObject as BetaManagedAgentsModelRateLimitedErrorObject,
+    type BetaManagedAgentsModelRequestFailedErrorObject as BetaManagedAgentsModelRequestFailedErrorObject,
     type BetaManagedAgentsPlainTextDocumentSource as BetaManagedAgentsPlainTextDocumentSource,
-    type BetaManagedAgentsProgramWorkflowRunError as BetaManagedAgentsProgramWorkflowRunError,
+    type BetaManagedAgentsProgramWorkflowRunErrorObject as BetaManagedAgentsProgramWorkflowRunErrorObject,
     type BetaManagedAgentsRedactedBlock as BetaManagedAgentsRedactedBlock,
-    type BetaManagedAgentsRepositoryAuthenticationError as BetaManagedAgentsRepositoryAuthenticationError,
-    type BetaManagedAgentsRepositoryCheckoutError as BetaManagedAgentsRepositoryCheckoutError,
-    type BetaManagedAgentsRepositoryCloneError as BetaManagedAgentsRepositoryCloneError,
-    type BetaManagedAgentsRepositoryForbiddenError as BetaManagedAgentsRepositoryForbiddenError,
-    type BetaManagedAgentsRepositoryNotFoundError as BetaManagedAgentsRepositoryNotFoundError,
+    type BetaManagedAgentsRepositoryAuthenticationErrorObject as BetaManagedAgentsRepositoryAuthenticationErrorObject,
+    type BetaManagedAgentsRepositoryCheckoutErrorObject as BetaManagedAgentsRepositoryCheckoutErrorObject,
+    type BetaManagedAgentsRepositoryCloneErrorObject as BetaManagedAgentsRepositoryCloneErrorObject,
+    type BetaManagedAgentsRepositoryForbiddenErrorObject as BetaManagedAgentsRepositoryForbiddenErrorObject,
+    type BetaManagedAgentsRepositoryNotFoundErrorObject as BetaManagedAgentsRepositoryNotFoundErrorObject,
     type BetaManagedAgentsRetryStatusExhausted as BetaManagedAgentsRetryStatusExhausted,
     type BetaManagedAgentsRetryStatusRetrying as BetaManagedAgentsRetryStatusRetrying,
     type BetaManagedAgentsRetryStatusTerminal as BetaManagedAgentsRetryStatusTerminal,
@@ -1652,11 +1781,11 @@ export declare namespace Sessions {
     type BetaManagedAgentsTextBlock as BetaManagedAgentsTextBlock,
     type BetaManagedAgentsTextRubric as BetaManagedAgentsTextRubric,
     type BetaManagedAgentsTextRubricParams as BetaManagedAgentsTextRubricParams,
-    type BetaManagedAgentsThreadLimitWorkflowRunError as BetaManagedAgentsThreadLimitWorkflowRunError,
-    type BetaManagedAgentsTimeoutWorkflowRunError as BetaManagedAgentsTimeoutWorkflowRunError,
-    type BetaManagedAgentsToolUseLimitReachedError as BetaManagedAgentsToolUseLimitReachedError,
-    type BetaManagedAgentsUnknownError as BetaManagedAgentsUnknownError,
-    type BetaManagedAgentsUnknownWorkflowRunError as BetaManagedAgentsUnknownWorkflowRunError,
+    type BetaManagedAgentsThreadLimitWorkflowRunErrorObject as BetaManagedAgentsThreadLimitWorkflowRunErrorObject,
+    type BetaManagedAgentsTimeoutWorkflowRunErrorObject as BetaManagedAgentsTimeoutWorkflowRunErrorObject,
+    type BetaManagedAgentsToolUseLimitReachedErrorObject as BetaManagedAgentsToolUseLimitReachedErrorObject,
+    type BetaManagedAgentsUnknownErrorObject as BetaManagedAgentsUnknownErrorObject,
+    type BetaManagedAgentsUnknownWorkflowRunErrorObject as BetaManagedAgentsUnknownWorkflowRunErrorObject,
     type BetaManagedAgentsURLDocumentSource as BetaManagedAgentsURLDocumentSource,
     type BetaManagedAgentsURLImageSource as BetaManagedAgentsURLImageSource,
     type BetaManagedAgentsUserCustomToolResultEvent as BetaManagedAgentsUserCustomToolResultEvent,
@@ -1671,18 +1800,40 @@ export declare namespace Sessions {
     type BetaManagedAgentsUserToolConfirmationEventParams as BetaManagedAgentsUserToolConfirmationEventParams,
     type BetaManagedAgentsUserToolResultEventParams as BetaManagedAgentsUserToolResultEventParams,
     type BetaManagedAgentsWorkflowRunCreatedEvent as BetaManagedAgentsWorkflowRunCreatedEvent,
-    type BetaManagedAgentsWorkflowRunError as BetaManagedAgentsWorkflowRunError,
     type BetaManagedAgentsWorkflowRunErrorEvent as BetaManagedAgentsWorkflowRunErrorEvent,
+    type BetaManagedAgentsWorkflowRunErrorObject as BetaManagedAgentsWorkflowRunErrorObject,
     type BetaManagedAgentsWorkflowRunPhase as BetaManagedAgentsWorkflowRunPhase,
     type BetaManagedAgentsWorkflowRunPhaseEndedEvent as BetaManagedAgentsWorkflowRunPhaseEndedEvent,
     type BetaManagedAgentsWorkflowRunPhaseStartedEvent as BetaManagedAgentsWorkflowRunPhaseStartedEvent,
     type BetaManagedAgentsWorkflowRunResult as BetaManagedAgentsWorkflowRunResult,
     type BetaManagedAgentsWorkflowRunResultCompleted as BetaManagedAgentsWorkflowRunResultCompleted,
-    type BetaManagedAgentsWorkflowRunResultError as BetaManagedAgentsWorkflowRunResultError,
+    type BetaManagedAgentsWorkflowRunResultErrorObject as BetaManagedAgentsWorkflowRunResultErrorObject,
     type BetaManagedAgentsWorkflowRunResultStopped as BetaManagedAgentsWorkflowRunResultStopped,
     type BetaManagedAgentsWorkflowRunStatusEndedEvent as BetaManagedAgentsWorkflowRunStatusEndedEvent,
     type BetaManagedAgentsWorkflowRunStatusIdleEvent as BetaManagedAgentsWorkflowRunStatusIdleEvent,
     type BetaManagedAgentsWorkflowRunStatusRunningEvent as BetaManagedAgentsWorkflowRunStatusRunningEvent,
+    type BetaManagedAgentsUnknownError as BetaManagedAgentsUnknownError,
+    type BetaManagedAgentsModelOverloadedError as BetaManagedAgentsModelOverloadedError,
+    type BetaManagedAgentsModelRateLimitedError as BetaManagedAgentsModelRateLimitedError,
+    type BetaManagedAgentsModelRequestFailedError as BetaManagedAgentsModelRequestFailedError,
+    type BetaManagedAgentsMCPConnectionFailedError as BetaManagedAgentsMCPConnectionFailedError,
+    type BetaManagedAgentsMCPAuthenticationFailedError as BetaManagedAgentsMCPAuthenticationFailedError,
+    type BetaManagedAgentsBillingError as BetaManagedAgentsBillingError,
+    type BetaManagedAgentsToolUseLimitReachedError as BetaManagedAgentsToolUseLimitReachedError,
+    type BetaManagedAgentsCompactionLimitReachedError as BetaManagedAgentsCompactionLimitReachedError,
+    type BetaManagedAgentsCredentialHostUnreachableError as BetaManagedAgentsCredentialHostUnreachableError,
+    type BetaManagedAgentsRepositoryAuthenticationError as BetaManagedAgentsRepositoryAuthenticationError,
+    type BetaManagedAgentsRepositoryForbiddenError as BetaManagedAgentsRepositoryForbiddenError,
+    type BetaManagedAgentsRepositoryNotFoundError as BetaManagedAgentsRepositoryNotFoundError,
+    type BetaManagedAgentsRepositoryCheckoutError as BetaManagedAgentsRepositoryCheckoutError,
+    type BetaManagedAgentsRepositoryCloneError as BetaManagedAgentsRepositoryCloneError,
+    type BetaManagedAgentsWorkflowRunResultError as BetaManagedAgentsWorkflowRunResultError,
+    type BetaManagedAgentsWorkflowRunError as BetaManagedAgentsWorkflowRunError,
+    type BetaManagedAgentsTimeoutWorkflowRunError as BetaManagedAgentsTimeoutWorkflowRunError,
+    type BetaManagedAgentsProgramWorkflowRunError as BetaManagedAgentsProgramWorkflowRunError,
+    type BetaManagedAgentsUnknownWorkflowRunError as BetaManagedAgentsUnknownWorkflowRunError,
+    type BetaManagedAgentsThreadLimitWorkflowRunError as BetaManagedAgentsThreadLimitWorkflowRunError,
+    type BetaManagedAgentsMaxWorkflowRunsWorkflowRunError as BetaManagedAgentsMaxWorkflowRunsWorkflowRunError,
     type BetaManagedAgentsSessionEventsPageCursor as BetaManagedAgentsSessionEventsPageCursor,
     type EventListParams as EventListParams,
     type EventSendParams as EventSendParams,

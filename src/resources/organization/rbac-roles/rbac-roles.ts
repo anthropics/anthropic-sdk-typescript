@@ -14,7 +14,7 @@ import {
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class RBACRoles extends APIResource {
@@ -24,6 +24,10 @@ export class RBACRoles extends APIResource {
    * Retrieve an RBAC Role by ID.
    *
    * The RBAC Roles API is available to Claude Enterprise organizations only.
+   *
+   * @throws {OrganizationTypeNotSupportedError}
+   * @throws {ParentOrganizationRequiredError}
+   * @throws {RBACRoleNotFoundError}
    *
    * @example
    * ```ts
@@ -36,7 +40,7 @@ export class RBACRoles extends APIResource {
   retrieve(rbacRoleID: string, options?: RequestOptions): APIPromise<RBACRole> {
     return this._client.get(path`/v1/organizations/rbac_roles/${rbacRoleID}`, {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_roles.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_roles.retrieve', options, {
         route: '/v1/organizations/rbac_roles/{rbac_role_id}',
         attributes: { 'anthropic.organization.rbac_role.id': rbacRoleID },
       }),
@@ -47,6 +51,9 @@ export class RBACRoles extends APIResource {
    * List RBAC Roles in the organization.
    *
    * The RBAC Roles API is available to Claude Enterprise organizations only.
+   *
+   * @throws {OrganizationTypeNotSupportedError}
+   * @throws {ParentOrganizationRequiredError}
    *
    * @example
    * ```ts
@@ -63,7 +70,7 @@ export class RBACRoles extends APIResource {
     return this._client.getAPIList('/v1/organizations/rbac_roles', PageCursor<RBACRole>, {
       query,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_roles.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_roles.list', options, {
         route: '/v1/organizations/rbac_roles',
         queryParams: ['limit', 'page'],
       }),
@@ -85,11 +92,17 @@ export interface RBACRole {
   created_at: string;
 
   /**
-   * Name of the RBAC Role. For a role created by Anthropic, this name can differ
-   * from the label claude.ai shows, and Anthropic may change the name. To keep a
+   * Name of the RBAC Role. For a built-in role, this is Anthropic's name for the
+   * access that the role grants. Anthropic may change this name, so to keep a
    * lasting reference to a role, store its `id`.
    */
   display_name: string;
+
+  /**
+   * Whether the RBAC Role is built-in or custom. More values of `type` may be added,
+   * so do not treat every role that is not `built_in` as `custom`.
+   */
+  source: RBACRoleSource;
 
   /**
    * Object type.
@@ -104,6 +117,23 @@ export interface RBACRole {
   updated_at: string;
 }
 
+export type RBACRoleSource = RBACRoleSourceBuiltIn | RBACRoleSourceCustom;
+
+export interface RBACRoleSourceBuiltIn {
+  /**
+   * Anthropic provisions the RBAC Role, and the organization's administrators cannot
+   * change or delete it.
+   */
+  type: 'built_in';
+}
+
+export interface RBACRoleSourceCustom {
+  /**
+   * The organization's administrators can change and delete the RBAC Role.
+   */
+  type: 'custom';
+}
+
 export interface RBACRoleListParams extends PageCursorParams {}
 
 RBACRoles.Permissions = Permissions;
@@ -111,6 +141,9 @@ RBACRoles.Permissions = Permissions;
 export declare namespace RBACRoles {
   export {
     type RBACRole as RBACRole,
+    type RBACRoleSource as RBACRoleSource,
+    type RBACRoleSourceBuiltIn as RBACRoleSourceBuiltIn,
+    type RBACRoleSourceCustom as RBACRoleSourceCustom,
     type RBACRolesPageCursor as RBACRolesPageCursor,
     type RBACRoleListParams as RBACRoleListParams,
   };

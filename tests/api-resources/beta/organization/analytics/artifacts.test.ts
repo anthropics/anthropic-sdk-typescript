@@ -8,7 +8,7 @@ const client = new Anthropic({
 
 describe('resource artifacts', () => {
   test('list: only required params', async () => {
-    const responsePromise = client.beta.organization.analytics.artifacts.list({ date: '2019-12-27' });
+    const responsePromise = client.beta.organization.analytics.artifacts.list({ date: '2026-09-01' });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
     const response = await responsePromise;
@@ -20,7 +20,7 @@ describe('resource artifacts', () => {
 
   test('list: required and optional params', async () => {
     const response = await client.beta.organization.analytics.artifacts.list({
-      date: '2019-12-27',
+      date: '2026-09-01',
       filter: ['string'],
       group_by: ['product'],
       limit: 1,

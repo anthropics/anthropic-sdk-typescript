@@ -7,12 +7,13 @@ export { BaseAnthropic } from '@anthropic-ai/sdk/client';
 import * as Resources from '@anthropic-ai/sdk/resources/index';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { VERSION as PACKAGE_VERSION } from './version';
-import { AwsCredentialIdentityProvider } from '@smithy/types';
+import { AwsCredentialIdentity, AwsCredentialIdentityProvider } from '@smithy/types';
 import { loadConfig } from '@smithy/node-config-provider';
 import { NODE_REGION_CONFIG_OPTIONS, NODE_REGION_CONFIG_FILE_OPTIONS } from '@smithy/config-resolver';
 import { getAuthHeaders } from './core/auth';
 import type { Middleware } from './core/middleware';
 import { FinalRequestOptions } from './internal/request-options';
+import { TemporaryCredentialsCache } from './internal/utils/temporary-credentials';
 
 const DEFAULT_SERVICE_NAME = 'aws-external-anthropic';
 
@@ -83,6 +84,9 @@ export interface AwsClientOptions extends ClientOptions {
    * Custom provider chain resolver for AWS credentials.
    * Useful for non-Node environments, like edge workers, where the default
    * credential provider chain may not work.
+   *
+   * Called for every request, and the client doesn't cache what it returns. Without it,
+   * temporary credentials are reused until five minutes before they expire, or until a 401 or 403.
    */
   providerChainResolver?: (() => Promise<AwsCredentialIdentityProvider>) | null;
 
@@ -138,6 +142,7 @@ export class AnthropicAws extends Anthropic {
   readonly ready: Promise<void>;
 
   private _useSigV4: boolean;
+  #credentialsCache = new TemporaryCredentialsCache<AwsCredentialIdentity>();
 
   /**
    * API Client for interfacing with the Anthropic AWS API.
@@ -307,12 +312,14 @@ export class AnthropicAws extends Anthropic {
    * endpoint for the new region.
    */
   override withOptions(options: Partial<AwsClientOptions>): this {
-    return super.withOptions({
+    const client = super.withOptions({
       // Pin the resolved region so clones don't re-resolve it (async config
       // lookup or env read); an `awsRegion` override still wins.
       awsRegion: this.awsRegion,
       ...options,
     });
+    client.#credentialsCache = this.#credentialsCache;
+    return client;
   }
 
   private _resolveRegionFromConfig(profile: string | undefined): Promise<string> {
@@ -362,7 +369,15 @@ export class AnthropicAws extends Anthropic {
   }
 
   protected override backendMiddleware(): ReadonlyArray<Middleware> {
-    return [async (request, next) => next(await this.#signRequest(request))];
+    return [
+      async (request, next) => {
+        const response = await next(await this.#signRequest(request));
+        if (response.status === 401 || response.status === 403) {
+          this.#credentialsCache.invalidate();
+        }
+        return response;
+      },
+    ];
   }
 
   /**
@@ -389,6 +404,7 @@ export class AnthropicAws extends Anthropic {
       awsProfile: this.awsProfile,
       providerChainResolver: this.providerChainResolver,
       logger: loggerFor(this),
+      credentialsCache: this.#credentialsCache,
     });
     // Signed headers take precedence: the signature must match what goes
     // over the wire, so it can't be overridden by other header sources.

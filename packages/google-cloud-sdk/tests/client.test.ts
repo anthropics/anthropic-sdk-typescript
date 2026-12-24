@@ -1,8 +1,10 @@
 import type { MockInstance } from 'vitest';
+import fs from 'node:fs';
 import path from 'node:path';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { AnthropicGoogleCloud } from '../src';
-import { GoogleAuth } from 'google-auth-library';
+import { APIConnectionError } from '@anthropic-ai/sdk';
+import { GoogleAuth, UserRefreshClient, gaxios } from 'google-auth-library';
 
 // A fully-resolvable Anthropic profile (config + oauth credentials + base_url)
 // that the base client's credential chain would adopt if it ever ran.
@@ -32,6 +34,9 @@ const getRequestHeaders = (): Headers => {
   const [, options] = mockFetch.mock.calls[0]!;
   return options.headers as Headers;
 };
+
+const spyOnProjectID = (googleAuth = GoogleAuth.prototype): MockInstance<() => Promise<string>> =>
+  vi.spyOn(googleAuth, 'getProjectId');
 
 const requestedURLs = (): string[] => mockFetch.mock.calls.map(([url]) => url);
 
@@ -131,9 +136,11 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test.each([
-      { name: 'project', override: { project: 'a/b' }, sent: 'projects/a%2Fb/locations/us-central1' },
-      { name: 'location', override: { location: 'a/b' }, sent: 'projects/my-project/locations/a%2Fb' },
-    ])('a "/" in the $name is sent as %2F', async ({ override, sent }) => {
+      { override: { project: 'a/b' }, sent: 'projects/a%2Fb/locations/us-central1' },
+      { override: { location: 'a/b' }, sent: 'projects/my-project/locations/a%2Fb' },
+      { override: { project: 'a;b' }, sent: 'projects/a;b/locations/us-central1' },
+      { override: { location: 'a;b' }, sent: 'projects/my-project/locations/a;b' },
+    ])('$override is sent as $sent', async ({ override, sent }) => {
       const client = new AnthropicGoogleCloud({ ...options, ...override });
 
       await makeRequest(client);
@@ -146,18 +153,21 @@ describe('AnthropicGoogleCloud', () => {
       ]);
     });
 
-    test('a "/" in the workspace ID is sent as %2F', async () => {
-      const client = new AnthropicGoogleCloud({ ...options, workspaceId: 'a/b' });
+    test.each([
+      { workspaceId: 'a/b', sent: 'a%2Fb' },
+      { workspaceId: 'a;b', sent: 'a;b' },
+    ])('workspace ID $workspaceId is sent as $sent', async ({ workspaceId, sent }) => {
+      const client = new AnthropicGoogleCloud({ ...options, workspaceId });
 
       await makeRequest(client);
 
       expect(requestedURLs()).toEqual([
-        'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/a%2Fb/invoke/v1/messages',
+        `https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/${sent}/invoke/v1/messages`,
       ]);
     });
 
     test.each(
-      ['.', '..'].flatMap((value) => [
+      ['.', '..', ';x', '.;x', '..;x'].flatMap((value) => [
         { name: 'project', value, override: { project: value } },
         { name: 'project with no workspace ID', value, override: { project: value, workspaceId: undefined } },
         { name: 'location', value, override: { location: value } },
@@ -167,20 +177,23 @@ describe('AnthropicGoogleCloud', () => {
       expect(() => new AnthropicGoogleCloud({ ...options, ...override })).toThrow(
         `Value "${value}" can't be safely passed as a path parameter`,
       );
+      expect(mockFetch).not.toHaveBeenCalled();
     });
 
-    test.each([
-      { name: 'resolved project', resolved: '..', override: {} },
-      { name: 'location', resolved: 'adc-project', override: { location: '..' } },
-      { name: 'workspace ID', resolved: 'adc-project', override: { workspaceId: '..' } },
-    ])(
-      'when the project is resolved lazily, a $name of ".." rejects ready and the first request',
-      async ({ resolved, override }) => {
+    test.each(
+      ['..', ';x', '.;x', '..;x'].flatMap((value) => [
+        { name: 'resolved project', value, resolved: value, override: {} },
+        { name: 'location', value, resolved: 'adc-project', override: { location: value } },
+        { name: 'workspace ID', value, resolved: 'adc-project', override: { workspaceId: value } },
+      ]),
+    )(
+      'when the project is resolved lazily, a $name of $value rejects ready and the first request',
+      async ({ value, resolved, override }) => {
         const getProjectIdSpy: MockInstance = vi.spyOn(GoogleAuth.prototype, 'getProjectId');
         getProjectIdSpy.mockResolvedValue(resolved);
         const client = new AnthropicGoogleCloud({ ...options, project: undefined, ...override });
 
-        const message = 'Value ".." can\'t be safely passed as a path parameter';
+        const message = `Value "${value}" can't be safely passed as a path parameter`;
         await expect(client.ready).rejects.toThrow(message);
         await expect(makeRequest(client)).rejects.toThrow(message);
         expect(mockFetch).not.toHaveBeenCalled();
@@ -468,7 +481,7 @@ describe('AnthropicGoogleCloud', () => {
     test('prefers a caller-supplied googleAuth for project resolution even when bearerTokenProvider is set', async () => {
       getProjectIdSpy.mockResolvedValue('ambient-project');
       const googleAuth = new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
-      vi.spyOn(googleAuth, 'getProjectId').mockResolvedValue('caller-project');
+      spyOnProjectID(googleAuth).mockResolvedValue('caller-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -488,7 +501,7 @@ describe('AnthropicGoogleCloud', () => {
 
   describe('buildRequest gating', () => {
     test('the unresolved-state baseURL is an unroutable placeholder, never the default API host', () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockReturnValue(new Promise(() => {}));
+      spyOnProjectID().mockReturnValue(new Promise(() => {}));
 
       const client = new AnthropicGoogleCloud({ location: 'us-central1', workspaceId: 'wrkspc_test' });
 
@@ -497,9 +510,7 @@ describe('AnthropicGoogleCloud', () => {
 
     test('a direct buildRequest() call waits for resolution and targets the derived gateway URL', async () => {
       let resolveProject!: (project: string) => void;
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockReturnValue(
-        new Promise<string>((r) => (resolveProject = r)),
-      );
+      spyOnProjectID().mockReturnValue(new Promise<string>((r) => (resolveProject = r)));
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -526,7 +537,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('buildRequest() rejects when resolution failed — no default-host request can carry the bearer', async () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockRejectedValue(new Error('no project'));
+      spyOnProjectID().mockRejectedValue(new Error('no project'));
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -599,7 +610,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('a clone created mid-resolution resolves the project itself', async () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockResolvedValue('adc-project');
+      spyOnProjectID().mockResolvedValue('adc-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -617,7 +628,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('a clone created post-resolution inherits the derived URL without re-resolving', async () => {
-      const getProjectIdSpy = vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockResolvedValue('adc-project');
+      const getProjectIdSpy = spyOnProjectID().mockResolvedValue('adc-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -675,7 +686,7 @@ describe('AnthropicGoogleCloud', () => {
     });
 
     test('a clone created mid-resolution derives with its overridden workspaceId', async () => {
-      vi.spyOn(GoogleAuth.prototype, 'getProjectId').mockResolvedValue('adc-project');
+      spyOnProjectID().mockResolvedValue('adc-project');
 
       const client = new AnthropicGoogleCloud({
         location: 'us-central1',
@@ -696,6 +707,8 @@ describe('AnthropicGoogleCloud', () => {
   describe('organization routes', () => {
     const ORGANIZATION_BASE_URL =
       'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/claudeOrganization/invoke';
+    const WORKSPACE_BASE_URL =
+      'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke';
 
     test('go to the organization base, with auth attached as usual', async () => {
       const client = new AnthropicGoogleCloud({
@@ -799,7 +812,35 @@ describe('AnthropicGoogleCloud', () => {
       });
     });
 
-    test('a path that only starts like a user profile route keeps the workspace base', async () => {
+    test.each([
+      ['with a workspace ID', 'wrkspc_test'],
+      ['without a workspace ID', undefined],
+    ])('compliance review routes go to the organization base %s', async (_, workspaceId) => {
+      const client = new AnthropicGoogleCloud({
+        project: 'my-project',
+        location: 'us-central1',
+        workspaceId,
+        bearerTokenProvider: async () => 'my-google-token',
+        maxRetries: 0,
+      });
+      const review = client.beta.compliance.review;
+
+      await review.cases.list();
+      await review.cases.retrieve('rvc_fake');
+      await review.cases.respond('rvc_fake', { determination: 'no_violation' });
+      await review.notices.list();
+      await review.items.retrieve('item_fake');
+
+      expect(requestedURLs()).toEqual([
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/cases`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/cases/rvc_fake`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/cases/rvc_fake/respond`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/notices`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review/items/item_fake`,
+      ]);
+    });
+
+    test('a compliance route outside review goes to the organization base', async () => {
       const client = new AnthropicGoogleCloud({
         project: 'my-project',
         location: 'us-central1',
@@ -808,12 +849,33 @@ describe('AnthropicGoogleCloud', () => {
         maxRetries: 0,
       });
 
-      await client.get('/v1/user_profiles_export');
+      await client.get('/v1/compliance/activities');
+      await client.get('/v1/compliance/review');
+      await client.get('/v1/compliance/reviews/x');
 
       expect(requestedURLs()).toEqual([
-        'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke/v1/user_profiles_export',
+        `${ORGANIZATION_BASE_URL}/v1/compliance/activities`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/review`,
+        `${ORGANIZATION_BASE_URL}/v1/compliance/reviews/x`,
       ]);
     });
+
+    test.each(['/v1/user_profiles_export', '/v1/compliance', '/v1/compliances/x'])(
+      '%s only starts like an organization route, so it keeps the workspace base',
+      async (route) => {
+        const client = new AnthropicGoogleCloud({
+          project: 'my-project',
+          location: 'us-central1',
+          workspaceId: 'wrkspc_test',
+          bearerTokenProvider: async () => 'my-google-token',
+          maxRetries: 0,
+        });
+
+        await client.get(route);
+
+        expect(requestedURLs()).toEqual([`${WORKSPACE_BASE_URL}${route}`]);
+      },
+    );
 
     test('every other route keeps the workspace base', async () => {
       const client = new AnthropicGoogleCloud({
@@ -833,6 +895,66 @@ describe('AnthropicGoogleCloud', () => {
         'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke/v1/messages',
         'https://claude.googleapis.com/v1/projects/my-project/locations/us-central1/workspaces/wrkspc_test/invoke/v1/models/claude-haiku-4-5',
       ]);
+    });
+
+    describe('route families', () => {
+      const ORGANIZATION_FAMILIES = ['compliance', 'organizations', 'user_profiles'];
+      const WORKSPACE_FAMILIES = [
+        'agents',
+        'deployment_runs',
+        'deployments',
+        'dreams',
+        'environments',
+        'files',
+        'memory_stores',
+        'messages',
+        'models',
+        'sessions',
+        'skills',
+        'tunnels',
+        'vaults',
+      ];
+
+      test('every generated route family has an endpoint decision', () => {
+        const decided = [...ORGANIZATION_FAMILIES, ...WORKSPACE_FAMILIES];
+
+        const resources = path.join(__dirname, '..', '..', '..', 'src', 'resources');
+        const families = fs
+          .readdirSync(resources, { recursive: true, encoding: 'utf8' })
+          .filter((file) => file.endsWith('.ts'))
+          .map((file) => fs.readFileSync(path.join(resources, file), 'utf8'))
+          .flatMap((source) => [...source.matchAll(/(?:'|path`)\/v1\/([\w-]+)/g)])
+          .map(([, family]) => family!);
+        const generated = [...new Set(families)].sort();
+        const undecided = generated.filter((family) => !decided.includes(family));
+
+        expect(generated.length).toBeGreaterThanOrEqual(10);
+        expect(generated).toEqual(expect.arrayContaining(['messages', 'compliance']));
+        expect(
+          undecided,
+          `src/resources has routes under /v1/${undecided.join(', /v1/')} with no endpoint decision. ` +
+            'Decide whether Google Cloud serves each family at the organization or the workspace endpoint. ' +
+            "Add an organization family to the `google_cloud` client's `organization` host in the generator's config, " +
+            "then add each family to ORGANIZATION_FAMILIES or WORKSPACE_FAMILIES in the generator's template of this test.",
+        ).toEqual([]);
+      });
+
+      test.each([
+        ...ORGANIZATION_FAMILIES.map((family) => [family, 'organization', ORGANIZATION_BASE_URL]),
+        ...WORKSPACE_FAMILIES.map((family) => [family, 'workspace', WORKSPACE_BASE_URL]),
+      ])('/v1/%s routes go to the %s base', async (family, _, baseURL) => {
+        const client = new AnthropicGoogleCloud({
+          project: 'my-project',
+          location: 'us-central1',
+          workspaceId: 'wrkspc_test',
+          bearerTokenProvider: async () => 'my-google-token',
+          maxRetries: 0,
+        });
+
+        await client.get(`/v1/${family}/x`);
+
+        expect(requestedURLs()).toEqual([`${baseURL}/v1/${family}/x`]);
+      });
     });
 
     test.each([
@@ -1089,6 +1211,43 @@ describe('AnthropicGoogleCloud', () => {
       expect(authClient.getAccessToken).toHaveBeenCalledTimes(1);
       const headers = getRequestHeaders();
       expect(headers.get('authorization')).toBe('Bearer adc-token');
+    });
+
+    describe('a token request', () => {
+      const requestWith = (tokenFetch: typeof fetch) =>
+        makeRequest(
+          new AnthropicGoogleCloud({
+            baseURL: 'https://gw.example.com',
+            workspaceId: 'wrkspc_test',
+            authClient: new UserRefreshClient({
+              clientId: 'client-id',
+              clientSecret: 'FAKE_secret',
+              refreshToken: 'FAKE_refresh_token',
+              transporterOptions: { fetchImplementation: tokenFetch, retryConfig: { retry: 0 } },
+            }),
+            maxRetries: 0,
+          }),
+        );
+
+      test.each<[string, typeof fetch]>([
+        ['before the response', () => Promise.reject(new TypeError('fetch failed'))],
+        [
+          'part-way through the response',
+          async () => new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) })),
+        ],
+      ])('that loses its connection %s raises APIConnectionError', async (_, tokenFetch) => {
+        const request = requestWith(tokenFetch);
+
+        await expect(request).rejects.toBeInstanceOf(APIConnectionError);
+        await expect(request).rejects.toHaveProperty('cause', expect.any(gaxios.GaxiosError));
+      });
+
+      test('that Google refuses keeps its error', async () => {
+        const request = requestWith(async () => Response.json({ error: 'invalid_grant' }, { status: 400 }));
+
+        await expect(request).rejects.toBeInstanceOf(gaxios.GaxiosError);
+        await expect(request).rejects.toHaveProperty('status', 400);
+      });
     });
 
     test('a constructor defaultHeaders Authorization suppresses the token fetch', async () => {

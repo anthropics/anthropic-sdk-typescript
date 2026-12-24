@@ -1,6 +1,9 @@
-import { AnthropicError } from './error';
+import { AnthropicError, CredentialsError } from './error';
 import { getPlatformHeaders } from '../internal/detect-platform';
+import { castToError } from '../internal/errors';
 import { readEnv } from '../internal/utils';
+import { decodeUTF8 } from '../internal/utils/bytes';
+import type { TrustedPath } from '../internal/secure-fs/node';
 
 /** Current schema version written to `configs/<profile>.json`. Absent on read ⇒ "1.0". */
 export const CONFIG_FILE_VERSION = '1.0';
@@ -69,29 +72,11 @@ export type AnthropicCredentials = {
   account_email?: string;
 };
 
-const PROFILE_NAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
-
-function validateProfileName(name: string): void {
-  if (!name) {
-    throw new Error('profile name is empty');
-  }
-  if (name === '.' || name === '..') {
-    throw new Error(`profile name "${name}" is not allowed`);
-  }
-  if (name.includes('/') || name.includes('\\')) {
-    throw new Error(`profile name "${name}" must not contain path separators`);
-  }
-  if (!PROFILE_NAME_PATTERN.test(name)) {
-    throw new Error(
-      `profile name "${name}" contains disallowed characters (allowed: letters, digits, '_', '.', '-')`,
-    );
-  }
-}
-
 /**
  * Loads the Anthropic configuration from a profile or the environment.
  *
  * Returns `null` when running in a browser or no configuration can be resolved.
+ * Throws a {@link CredentialsError} for a file that another user can change.
  *
  * **Resolution order** (first match wins):
  *   1. The profile the `profile` argument names. Nothing below is tried, so
@@ -184,22 +169,15 @@ export const loadConfigWithSource = async (profile?: string): Promise<LoadedConf
   if (profileName === null) {
     return null;
   }
-  validateProfileName(profileName);
 
-  const { fs, path } = await import('../internal/node');
-  const configPath = path.join(rootConfigPath, 'configs', `${profileName}.json`);
-  let configRaw: string;
-  try {
-    configRaw = await fs.promises.readFile(configPath, 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      throw new Error(`failed to read config file ${configPath}: ${err}`);
-    }
+  const configFile = rootConfigPath.child('configs').child(`${profileName}.json`);
+  const configPath = configFile.value;
+  const configRaw = await readConfig(configFile);
+  if (configRaw === undefined) {
     if (namedInEnv) {
       throw new AnthropicError(
         `ANTHROPIC_PROFILE names the profile "${profileName}", but ${configPath} does not exist. ` +
           'Set ANTHROPIC_PROFILE to a profile that exists, or unset it.',
-        { cause: err },
       );
     }
     return fromEnv;
@@ -253,7 +231,8 @@ export const loadConfigWithSource = async (profile?: string): Promise<LoadedConf
  * Loads the credential material for the active profile.
  *
  * Returns the parsed credentials or `null` when running in a browser or
- * no credentials file can be found.
+ * no credentials file can be found. Throws a {@link CredentialsError} for a
+ * file that another user can access.
  *
  * **Profile resolution** (first match wins):
  *   1. `ANTHROPIC_PROFILE` environment variable
@@ -272,22 +251,25 @@ export const loadCredentials = async (): Promise<AnthropicCredentials | null> =>
     return null;
   }
 
-  const { fs } = await import('../internal/node');
-  let raw: string;
+  const { readSecretFile, TrustedPath } = await import('../internal/secure-fs/node');
+  let raw: Uint8Array | undefined;
   try {
-    raw = await fs.promises.readFile(credentialsPath, 'utf-8');
+    raw = await readSecretFile(TrustedPath.trust(credentialsPath));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      throw new Error(`failed to read credentials file ${credentialsPath}: ${err}`);
-    }
+    throw new CredentialsError(`failed to read credentials file: ${castToError(err).message}`, {
+      cause: err,
+    });
+  }
+  if (!raw) {
     return null;
   }
 
   let creds: AnthropicCredentials;
   try {
-    creds = JSON.parse(raw);
-  } catch (err) {
-    throw new Error(`failed to parse credentials file ${credentialsPath}: ${err}`);
+    creds = JSON.parse(decodeUTF8(raw));
+  } catch {
+    // The parse error quotes the file.
+    throw new Error(`credentials file ${credentialsPath} is not valid JSON`);
   }
   if (creds.type && creds.type !== 'oauth_token') {
     throw new Error(
@@ -322,35 +304,31 @@ export const getCredentialsPath = async (
   if (!profileName) {
     return null;
   }
-  validateProfileName(profileName);
 
-  const { path } = await import('../internal/node');
-  return path.join(rootConfigPath, 'credentials', `${profileName}.json`);
+  return rootConfigPath.child('credentials').child(`${profileName}.json`).value;
 };
 
-const getRootConfigPath = async (): Promise<string | null> => {
+const getRootConfigPath = async (): Promise<TrustedPath | null> => {
   if (!supportsLocalConfigFiles()) {
     return null;
   }
 
-  const { path } = await import('../internal/node');
+  const { TrustedPath } = await import('../internal/secure-fs/node');
 
-  // ANTHROPIC_CONFIG_DIR is treated as a trusted path: it is set by the
-  // process operator, not by remote input, so it is not validated.
   const configDir = readEnv('ANTHROPIC_CONFIG_DIR');
   if (configDir) {
-    return configDir;
+    return TrustedPath.trust(configDir);
   }
 
   const os = getPlatformHeaders()['X-Stainless-OS'];
   if (os === 'Windows') {
     const appData = readEnv('APPDATA');
     if (appData) {
-      return path.join(appData, 'Anthropic');
+      return TrustedPath.trust(appData).child('Anthropic');
     }
     const userProfile = readEnv('USERPROFILE');
     if (userProfile) {
-      return path.join(userProfile, 'AppData', 'Roaming', 'Anthropic');
+      return TrustedPath.trust(userProfile).child('AppData').child('Roaming').child('Anthropic');
     }
     // No usable Windows config root — return null so callers fall through to
     // "no config available" rather than silently writing under C:\.
@@ -359,12 +337,12 @@ const getRootConfigPath = async (): Promise<string | null> => {
 
   const xdgConfigHome = readEnv('XDG_CONFIG_HOME');
   if (xdgConfigHome) {
-    return path.join(xdgConfigHome, 'anthropic');
+    return TrustedPath.trust(xdgConfigHome).child('anthropic');
   }
 
   const home = readEnv('HOME');
   if (home) {
-    return path.join(home, '.config', 'anthropic');
+    return TrustedPath.trust(home).child('.config').child('anthropic');
   }
   return null;
 };
@@ -385,14 +363,15 @@ const getActiveProfileName = async (): Promise<string | null> => {
     return profileName;
   }
 
-  const { fs, path } = await import('../internal/node');
-  const filePath = path.join(rootConfigPath, 'active_config');
+  return (await readConfig(rootConfigPath.child('active_config')))?.trim() || 'default';
+};
+
+const readConfig = async (path: TrustedPath): Promise<string | undefined> => {
+  const { readConfigFile } = await import('../internal/secure-fs/node');
   try {
-    return (await fs.promises.readFile(filePath, 'utf-8')).trim() || 'default';
+    const raw = await readConfigFile(path);
+    return raw && decodeUTF8(raw);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      throw new Error(`failed to read ${filePath}: ${err}`);
-    }
-    return 'default';
+    throw new CredentialsError(`failed to read config file: ${castToError(err).message}`, { cause: err });
   }
 };

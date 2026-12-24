@@ -11,13 +11,13 @@ import type { SessionMemoryStores } from '@anthropic-ai/sdk/tools/agent-toolset/
  */
 export const runSync = (stores: SessionMemoryStores): Promise<void> => stores.syncAll(false);
 
-/** A settable stand-in for the module's `Date.now`. */
+/** A settable stand-in for the module's `performance.now`. */
 export class Clock {
   now = 0;
   #spy: MockInstance<() => number>;
 
   constructor() {
-    this.#spy = vi.spyOn(Date, 'now').mockImplementation(() => this.now);
+    this.#spy = vi.spyOn(performance, 'now').mockImplementation(() => this.now);
   }
 
   restore(): void {

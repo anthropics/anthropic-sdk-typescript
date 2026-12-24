@@ -4,7 +4,7 @@ import { BetaWorkspaceMembersPage } from './workspaces';
 import { APIPromise } from '../../../../core/api-promise';
 import { Page, type PageParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Members extends APIResource {
@@ -29,7 +29,7 @@ export class Members extends APIResource {
     return this._client.get(path`/v1/organizations/workspaces/${workspace_id}/members/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.members.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.members.retrieve', options, {
         route: '/v1/organizations/workspaces/{workspace_id}/members/{user_id}',
         attributes: {
           'anthropic.organization.workspace.id': workspace_id,
@@ -43,6 +43,7 @@ export class Members extends APIResource {
    * Update Workspace Member
    *
    * @throws {WorkspaceMemberLimitExceededError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -66,7 +67,7 @@ export class Members extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.members.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.members.update', options, {
         route: '/v1/organizations/workspaces/{workspace_id}/members/{user_id}',
         attributes: {
           'anthropic.organization.workspace.id': workspace_id,
@@ -101,7 +102,7 @@ export class Members extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.members.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.members.list', options, {
           route: '/v1/organizations/workspaces/{workspace_id}/members',
           queryParams: ['after_id', 'before_id', 'limit'],
           attributes: { 'anthropic.organization.workspace.id': workspaceID },
@@ -114,6 +115,7 @@ export class Members extends APIResource {
    * Create Workspace Member
    *
    * @throws {WorkspaceMemberLimitExceededError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -136,7 +138,7 @@ export class Members extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.members.add', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.members.add', options, {
         route: '/v1/organizations/workspaces/{workspace_id}/members',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
         createdIDAttribute: 'anthropic.organization.workspace.member.id',
@@ -147,6 +149,8 @@ export class Members extends APIResource {
 
   /**
    * Delete Workspace Member
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -166,7 +170,7 @@ export class Members extends APIResource {
     return this._client.delete(path`/v1/organizations/workspaces/${workspace_id}/members/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.members.remove', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.members.remove', options, {
         route: '/v1/organizations/workspaces/{workspace_id}/members/{user_id}',
         attributes: {
           'anthropic.organization.workspace.id': workspace_id,

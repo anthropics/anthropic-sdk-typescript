@@ -6,7 +6,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Workspaces extends APIResource {
@@ -51,7 +51,7 @@ export class Workspaces extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.federation.rules.workspaces.list',
           options,
@@ -81,12 +81,14 @@ export class Workspaces extends APIResource {
    * may only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const betaFederationRuleWorkspace =
    *   await client.beta.organization.federation.rules.workspaces.add(
    *     'federation_rule_id',
-   *     { workspace_id: 'workspace_id' },
+   *     { workspace_id: 'wrkspc_01AbCdEfGhJkLmNpQrStUvWx' },
    *   );
    * ```
    */
@@ -104,7 +106,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.federation.rules.workspaces.add',
         options,
@@ -130,6 +132,8 @@ export class Workspaces extends APIResource {
    * may only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const workspace =
@@ -154,7 +158,7 @@ export class Workspaces extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.federation.rules.workspaces.remove',
           options,

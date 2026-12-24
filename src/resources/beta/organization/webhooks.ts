@@ -4,7 +4,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { Page, type PageParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class Webhooks extends APIResource {
@@ -31,8 +31,9 @@ export class Webhooks extends APIResource {
    *   await client.beta.organization.webhooks.create({
    *     enabled_events: [
    *       'user_profile.enforcement_action_opened',
+   *       'user_profile.enforcement_action_resolved',
    *     ],
-   *     url: 'x',
+   *     url: 'https://example.com/anthropic-webhooks',
    *   });
    * ```
    */
@@ -49,7 +50,8 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.create', options, {
+      __sensitiveProperties: [['signing_secret'], ['url']],
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.create', options, {
         route: '/v1/organizations/webhooks',
         createdIDAttribute: 'anthropic.organization.webhook.id',
       }),
@@ -87,7 +89,8 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.retrieve', options, {
+      __sensitiveProperties: [['url']],
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.retrieve', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
       }),
@@ -127,7 +130,8 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.update', options, {
+      __sensitiveProperties: [['url']],
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.update', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
       }),
@@ -169,7 +173,8 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.list', options, {
+      __sensitiveProperties: [['data', 'url']],
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.list', options, {
         route: '/v1/organizations/webhooks',
         queryParams: ['after_id', 'before_id', 'limit', 'order'],
       }),
@@ -185,6 +190,8 @@ export class Webhooks extends APIResource {
    * endpoints on for each organization; until yours is on, requests also return
    * `404`. Organization webhook endpoints are in beta and are not available to
    * organizations with HIPAA readiness enabled.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -207,7 +214,7 @@ export class Webhooks extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.webhooks.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.webhooks.delete', options, {
         route: '/v1/organizations/webhooks/{webhook_endpoint_id}',
         attributes: { 'anthropic.organization.webhook.id': webhookEndpointID },
       }),
@@ -224,6 +231,8 @@ export class Webhooks extends APIResource {
    * endpoints on for each organization; until yours is on, requests also return
    * `404`. Organization webhook endpoints are in beta and are not available to
    * organizations with HIPAA readiness enabled.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -248,7 +257,8 @@ export class Webhooks extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __sensitiveProperties: [['signing_secret']],
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.webhooks.regenerate_signing_secret',
           options,
@@ -269,7 +279,7 @@ export type BetaOrganizationWebhookEndpointsPage = Page<BetaOrganizationWebhookE
  */
 export interface BetaDeletedOrganizationWebhookEndpoint {
   /**
-   * ID of the deleted webhook endpoint.
+   * @deprecated Use `webhook_endpoint_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -277,6 +287,11 @@ export interface BetaDeletedOrganizationWebhookEndpoint {
    * Always `webhook_endpoint_deleted`.
    */
   type: 'webhook_endpoint_deleted';
+
+  /**
+   * ID of the deleted webhook endpoint.
+   */
+  webhook_endpoint_id: string;
 }
 
 /**
@@ -308,7 +323,13 @@ export interface BetaNewOrganizationWebhookEndpoint {
    * The event types delivered to the endpoint.
    */
   enabled_events: Array<
-    'user_profile.enforcement_action_opened' | 'user_profile.enforcement_action_resolved'
+    | 'external_key.failed'
+    | 'external_key.recovered'
+    | 'external_storage.failed'
+    | 'external_storage.recovered'
+    | 'user_profile.enforcement_action_opened'
+    | 'user_profile.enforcement_action_resolved'
+    | 'user_profile.program_status_updated'
   >;
 
   /**
@@ -369,7 +390,13 @@ export interface BetaOrganizationWebhookEndpoint {
    * The event types delivered to the endpoint.
    */
   enabled_events: Array<
-    'user_profile.enforcement_action_opened' | 'user_profile.enforcement_action_resolved'
+    | 'external_key.failed'
+    | 'external_key.recovered'
+    | 'external_storage.failed'
+    | 'external_storage.recovered'
+    | 'user_profile.enforcement_action_opened'
+    | 'user_profile.enforcement_action_resolved'
+    | 'user_profile.program_status_updated'
   >;
 
   /**
@@ -414,7 +441,13 @@ export interface WebhookCreateParams {
    * Body param: The event types to deliver to the endpoint. Must list at least one.
    */
   enabled_events: Array<
-    'user_profile.enforcement_action_opened' | 'user_profile.enforcement_action_resolved'
+    | 'external_key.failed'
+    | 'external_key.recovered'
+    | 'external_storage.failed'
+    | 'external_storage.recovered'
+    | 'user_profile.enforcement_action_opened'
+    | 'user_profile.enforcement_action_resolved'
+    | 'user_profile.program_status_updated'
   >;
 
   /**
@@ -458,7 +491,13 @@ export interface WebhookUpdateParams {
    * an empty list leaves it unchanged.
    */
   enabled_events?: Array<
-    'user_profile.enforcement_action_opened' | 'user_profile.enforcement_action_resolved'
+    | 'external_key.failed'
+    | 'external_key.recovered'
+    | 'external_storage.failed'
+    | 'external_storage.recovered'
+    | 'user_profile.enforcement_action_opened'
+    | 'user_profile.enforcement_action_resolved'
+    | 'user_profile.program_status_updated'
   >;
 
   /**

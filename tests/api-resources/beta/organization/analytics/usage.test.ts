@@ -26,7 +26,8 @@ describe('resource usage', () => {
       actor_ids: ['user_01WxYzAbCdEfGhJkMnPqRsTu'],
       actor_types: ['service_account_actor'],
       agent_ids: ['agent_01VHd3EAGJ6PLkP9LM7DDu3f'],
-      api_key_ids: ['apikey_01Rj2N8SVvo6BePZj99NhmiT'],
+      api_key_ids: ['apikey_01BcDeFgHjKmNpQrStUvWxYz'],
+      claude_project_ids: ['claude_proj_01Nm7PqRsTuVwXyZaBcDeFgH'],
       claude_tag_categories: ['engaged'],
       claude_tag_user_ids: ['U0123ABCDEF'],
       context_windows: ['0-200k'],
@@ -40,6 +41,7 @@ describe('resource usage', () => {
       models: ['string'],
       order: 'asc',
       order_by: 'output_tokens',
+      organization_ids: ['12345678-1234-5678-1234-567812345678'],
       page: 'page',
       products: ['chat'],
       rbac_group_ids: ['rbac_group_012rppKaSVsmTo6NqRDXQXNF'],
@@ -47,10 +49,14 @@ describe('resource usage', () => {
       session_ids: ['sesn_0187kPDyNCwibNNvfaPEApCJ'],
       slack_channel_ids: ['C0123ABCDEF'],
       speeds: ['fast'],
+      tags: {
+        claude_apps: { foo: ['string'] },
+        claude_project: { foo: ['string'] },
+      },
       time_bucket_width: '1d',
       user_profile_ids: ['uprof_01M33NeYUQK2WV9PpYcsPHLi'],
-      workspace_ids: ['wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ'],
-      betas: ['message-batches-2024-09-24'],
+      workspace_ids: ['wrkspc_01AbCdEfGhJkLmNpQrStUvWx'],
+      betas: ['computer-use-2024-10-22'],
     });
   });
 });

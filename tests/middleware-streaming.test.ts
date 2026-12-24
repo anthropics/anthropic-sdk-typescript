@@ -233,6 +233,46 @@ describe('betaRefusalFallbackMiddleware (streaming) — shape-B continuation', (
     ]);
   });
 
+  const reporting = (stream: string, types: string[]) =>
+    sseResponse(
+      stream.replace(
+        /"iterations":\[.*\]/,
+        `"iterations":${JSON.stringify(types.map((type) => ({ type })))}`,
+      ),
+    );
+
+  test.each([
+    [['message'], ['message', 'message'], ['message', 'message', 'fallback_message']],
+    [['message'], ['compaction'], ['message', 'compaction', 'fallback_message']],
+    [['compaction', 'message'], ['message'], ['compaction', 'message', 'fallback_message']],
+    [['advisor_message', 'message'], ['message'], ['advisor_message', 'message', 'fallback_message']],
+  ])(
+    'usage.iterations keeps the entries of hops that report %j and %j',
+    async (refused, serving, expected) => {
+      const { events } = await runMiddleware({ fallbacks: FALLBACKS }, ORIGINAL_BODY, [
+        reporting(STREAM_A, refused),
+        reporting(STREAM_B, serving),
+      ]);
+
+      const { usage } = events.find((e) => e.data.type === 'message_delta')!.data;
+      expect(usage.iterations.map((i: any) => i.type)).toEqual(expected);
+    },
+  );
+
+  test('usage.iterations has every refused hop when the last fallback request fails', async () => {
+    const { events } = await runMiddleware(
+      { fallbacks: [{ model: FALLBACK_MODEL }, { model: SECOND_MODEL }], onError: vi.fn() },
+      ORIGINAL_BODY,
+      [sseResponse(STREAM_A), sseResponse(STREAM_A), new Error('connection reset')],
+    );
+
+    const { usage } = events.find((e) => e.data.type === 'message_delta')!.data;
+    expect(usage.iterations.map((i: any) => [i.type, i.model])).toEqual([
+      ['message', 'claude-fable-5'],
+      ['message', FALLBACK_MODEL],
+    ]);
+  });
+
   test('builds request B as a shape-B continuation', async () => {
     const { requests } = await runMiddleware({ fallbacks: FALLBACKS }, ORIGINAL_BODY, [
       sseResponse(STREAM_A),
@@ -1614,7 +1654,7 @@ describe('betaRefusalFallbackMiddleware (streaming) — tool-use refusals', () =
 });
 
 describe('serving fallback iteration usage', () => {
-  // Update consumeHop when the generated usage iteration variants change.
+  // Update hopIterations when the generated usage iteration variants change.
   const _servingIterationTypes: Record<BetaIterationsUsage[number]['type'], true> = {
     message: true,
     fallback_message: true,
@@ -1662,9 +1702,9 @@ describe('serving fallback iteration usage', () => {
     { name: 'empty breakdown', reported: [], expected: [completer] },
     { name: 'single sampling', reported: [final], expected: [completer] },
     { name: 'reported fallback sampling', reported: [completer], expected: [completer] },
-    { name: 'compaction only', reported: [compaction], expected: [compaction, completer] },
+    { name: 'empty model', reported: [{ ...final, model: '' }], expected: [completer] },
     { name: 'server tool loop', reported: [first, final], expected: [first, completer] },
-    { name: 'multiple sampling', reported: [first, final, final], expected: [first, final, completer] },
+    { name: 'multiple sampling', reported: [first, final, final], expected: [first, { ...final, model: FALLBACK_MODEL }, completer] },
     {
       name: 'mixed breakdown',
       reported: [first, compaction, advisor, final],
@@ -1681,7 +1721,6 @@ describe('serving fallback iteration usage', () => {
       expected: [{ ...completer, model: canonical }],
     },
     { name: 'unknown variant', reported: [unknown, final], expected: [unknown, completer] },
-    { name: 'unknown variant only', reported: [unknown], expected: [unknown, completer] },
   ];
 
   test.each(cases)('retains $name through the public stream', async ({ reported, expected }) => {
@@ -1727,7 +1766,6 @@ describe('serving fallback iteration usage', () => {
     expect(events.filter((event) => event.type === 'message_stop')).toHaveLength(1);
     expect(message.stop_reason).toBe('end_turn');
     expect(message.usage.output_tokens).toBe(547);
-    expect(fetch).toHaveBeenCalledTimes(2);
     expect(responses).toHaveLength(0);
   });
 });

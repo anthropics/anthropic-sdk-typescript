@@ -1,5 +1,67 @@
 # Changelog
 
+## [1.2.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.2...vertex-sdk-v1.2.3) (2026-12-22)
+
+### Bug Fixes
+
+* **vertex:** don't repeat the version in the URL of a raw request
+
+
+### Chores
+
+* **internal:** only remove a repeated version from the URL of raw requests on Vertex
+
+
+### Documentation
+
+* use Claude Sonnet 5.6 in examples
+
+## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.1...vertex-sdk-v1.2.2) (2026-12-16)
+
+### Chores
+
+* **internal:** remove unused dev dependencies
+
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.0...vertex-sdk-v1.2.1) (2026-12-14)
+
+### Bug Fixes
+
+* **vertex:** avoid an unhandled rejection when Google credentials fail to load
+
+  The failure still reaches the first request as an `APIConnectionError`.
+
+
+### Chores
+
+* **internal:** tidy tests and tool configs
+
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.5...vertex-sdk-v1.2.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
+## [1.1.5](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.4...vertex-sdk-v1.1.5) (2026-12-03)
+
+### Chores
+
+* **tests:** check that an API error names the URL that the Vertex client requested
+
+## [1.1.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.3...vertex-sdk-v1.1.4) (2026-11-30)
+
+### Bug Fixes
+
+* **vertex:** refuse the Admin API with a clear error
+
+  `organization` is no longer on the type of `AnthropicVertex['beta']`, and reading it throws an `AnthropicError`.
+
+## [1.1.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.2...vertex-sdk-v1.1.3) (2026-11-10)
+
+### Bug Fixes
+
+* **vertex:** send a `;` in the model as `%3B`
+* **vertex:** throw an `AnthropicError` for a project ID, region or model such as `;x`, `.;x` or `..;x`
+
 ## [1.1.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.1.1...vertex-sdk-v1.1.2) (2026-11-02)
 
 ### Bug Fixes

@@ -9,10 +9,10 @@ const client = new Anthropic({
 describe('resource rules', () => {
   test('create: only required params', async () => {
     const responsePromise = client.beta.organization.federation.rules.create({
-      issuer_id: 'issuer_id',
+      issuer_id: 'fdis_01SDCCSbTxrXDpWc1phhtcfK',
       match: {},
-      name: 'x',
-      oauth_scope: 'x',
+      name: 'prod-deploy-pipeline',
+      oauth_scope: 'workspace:developer',
       target: { service_account_id: 'svac_01SDCCSbTxrXDpWc1phhtcfK', type: 'service_account' },
     });
     const rawResponse = await responsePromise.asResponse();
@@ -26,15 +26,20 @@ describe('resource rules', () => {
 
   test('create: required and optional params', async () => {
     const response = await client.beta.organization.federation.rules.create({
-      issuer_id: 'issuer_id',
+      issuer_id: 'fdis_01SDCCSbTxrXDpWc1phhtcfK',
       match: {
         audience: 'audience',
-        claims: { foo: 'string' },
+        claims: {
+          event_name: 'push',
+          ref: 'refs/heads/main',
+          repository_id: '123456789',
+          repository_owner_id: '987654321',
+        },
         condition: 'condition',
         subject_prefix: 'subject_prefix',
       },
-      name: 'x',
-      oauth_scope: 'x',
+      name: 'prod-deploy-pipeline',
+      oauth_scope: 'workspace:developer',
       target: {
         service_account_id: 'svac_01SDCCSbTxrXDpWc1phhtcfK',
         type: 'service_account',
@@ -44,8 +49,8 @@ describe('resource rules', () => {
       attributes: { foo: 'string' },
       description: 'description',
       token_lifetime_seconds: 60,
-      workspace_id: 'workspace_id',
-      betas: ['message-batches-2024-09-24'],
+      workspace_id: 'wrkspc_01AbCdEfGhJkLmNpQrStUvWx',
+      betas: ['computer-use-2024-10-22'],
     });
   });
 
@@ -65,7 +70,7 @@ describe('resource rules', () => {
     await expect(
       client.beta.organization.federation.rules.retrieve(
         'federation_rule_id',
-        { betas: ['message-batches-2024-09-24'] },
+        { betas: ['computer-use-2024-10-22'] },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);
@@ -102,7 +107,7 @@ describe('resource rules', () => {
           issuer_id: 'issuer_id',
           limit: 1,
           page: 'page',
-          betas: ['message-batches-2024-09-24'],
+          betas: ['computer-use-2024-10-22'],
         },
         { path: '/_stainless_unknown_path' },
       ),
@@ -125,7 +130,7 @@ describe('resource rules', () => {
     await expect(
       client.beta.organization.federation.rules.archive(
         'federation_rule_id',
-        { betas: ['message-batches-2024-09-24'] },
+        { betas: ['computer-use-2024-10-22'] },
         { path: '/_stainless_unknown_path' },
       ),
     ).rejects.toThrow(Anthropic.NotFoundError);

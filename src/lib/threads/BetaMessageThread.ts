@@ -1,11 +1,13 @@
 import type { Anthropic } from '../../client';
 import { APIPromise } from '../../core/api-promise';
-import { AnthropicError } from '../../core/error';
+import { AnthropicError, APIUserAbortError } from '../../core/error';
+import { Stream } from '../../core/streaming';
 import { type APIResponseProps, addResponseIDs } from '../../internal/parse';
 import { loggerFor } from '../../internal/utils/log';
 import type {
   BetaMessage,
   BetaMessageParam,
+  BetaRawMessageStreamEvent,
   MessageCreateParamsBase,
 } from '../../resources/beta/messages/messages';
 import {
@@ -19,6 +21,9 @@ import {
   type BetaToolRunnerRequestOptions,
   type BetaToolRunnerSettings,
 } from '../tools/BetaToolRunner';
+import { joinMessages, joinStreams } from '../internal/auto-resume/join-responses';
+import { autoResumeOptions } from '../internal/auto-resume/middleware';
+import { ResumedTurn } from '../internal/auto-resume/ResumedTurn';
 import { assertOneOutputFormat } from '../internal/beta-messages-request';
 import { ThreadState, rejectThreadField, toMessageList, type Turn } from '../internal/threads/ThreadState';
 import {
@@ -101,7 +106,8 @@ export class BetaMessageThread<ParsedT = null> {
 
   /**
    * Send the staged messages and `messages` as one turn and resolve to the reply. `params` and `options` apply to this
-   * turn only. Throws while another `send()` / `parse()` / `stream()` on this thread is in progress.
+   * turn only. With `resumption` enabled, a later call that resumes the turn reuses its `params` and `headers` unless
+   * they are replaced. Throws while another `send()` / `parse()` / `stream()` on this thread is in progress.
    */
   send(
     messages?: BetaMessageThreadInput,
@@ -138,27 +144,47 @@ export class BetaMessageThread<ParsedT = null> {
     options: BetaMessageThreadRequestOptions,
     parseReply: (reply: BetaMessage) => T,
   ): APIPromise<T> {
-    const turn = this._state.startTurn(toMessageList(messages), params);
+    const turn = this._state.startTurn(toMessageList(messages), { ...params, headers: options.headers });
     // The reply is parsed and recorded as soon as it arrives, whether or not the caller awaits it.
     const received = (async () => {
       try {
-        const { request, props } = await this._createWithRecovery(turn, options, { stream: false });
-        // Parsed by the request itself, so a reply gets all that `create()` does with one.
-        const reply = (await request) as BetaMessage;
-        this._state.recordReply(turn, reply);
-        return { props, reply };
+        const reply = await this._receiveReply(turn, options);
+        this._state.recordReply(turn, reply.data);
+        return reply;
       } finally {
         this._state.endTurn(turn);
       }
     })();
-    return new APIPromise<T>(
-      this._client,
-      received.then(({ props }) => props),
-      async () => {
-        const { props, reply } = await received;
-        return addResponseIDs(parseReply(reply), props.response);
-      },
-    );
+    return new APIPromise<T>(this._client, received, async () => {
+      const { data, response } = await received;
+      return addResponseIDs(parseReply(data), response);
+    });
+  }
+
+  /** @internal The reply to `turn`, with the output of every request that resumed it. */
+  async _receiveReply(
+    turn: Turn,
+    options: BetaMessageThreadRequestOptions,
+  ): Promise<APIResponseProps & { data: BetaMessage }> {
+    const send = async () => {
+      const { request, props } = await this._createWithRecovery(turn, options, { stream: false });
+      // Parsed by the request itself, so a reply gets all that `create()` does with one.
+      const data = (await request) as BetaMessage;
+      return { ...props, data };
+    };
+    const first = await send();
+    const resumed = this._startResumedTurn(first);
+    if (!resumed) return first;
+    return joinMessages(resumed, first, () => {
+      this._state.recordStop(turn, resumed.message);
+      return send();
+    });
+  }
+
+  /** @internal The turn that `props` started, if the client has `betaAutoResumeMiddleware` to resume it. */
+  _startResumedTurn({ options }: APIResponseProps): ResumedTurn | undefined {
+    const limits = this._state.isThread ? autoResumeOptions(this._client) : undefined;
+    return limits && new ResumedTurn(limits, options);
   }
 
   /** Like `send()`, and returns the reply's stream. The turn is in progress until the stream ends or is aborted. */
@@ -185,18 +211,24 @@ export class BetaMessageThread<ParsedT = null> {
     turnParams: BetaMessageThreadSendParams,
     turnOptions: BetaMessageThreadRequestOptions,
   ): void {
-    const turn = this._state.startTurn(toMessageList(messages), turnParams);
+    const turn = this._state.startTurn(toMessageList(messages), {
+      ...turnParams,
+      headers: turnOptions.headers,
+    });
     // Recorded from the raw snapshot, because the server also stores a reply whose structured output fails to parse.
     // The snapshot is kept here because the stream clears its own once the body has ended.
     let received: BetaMessage | undefined;
     let completedBlocks = 0;
     let stopped = false;
+    let resumed: ResumedTurn | undefined;
     stream.on('streamEvent', (event, snapshot) => {
       if (stopped) return;
       received = snapshot;
-      if (event.type === 'content_block_stop') completedBlocks += 1;
+      if (event.type === 'content_block_stop') completedBlocks = snapshot.content.length;
       if (event.type === 'message_stop') {
         stopped = true;
+        // The next turn continues from the last response, and a resumed stream shows the `id` of the first.
+        if (resumed?.resumes) snapshot.id = resumed.message.id;
         this._state.recordReply(turn, snapshot);
         this._state.endTurn(turn);
       }
@@ -204,18 +236,30 @@ export class BetaMessageThread<ParsedT = null> {
     const endEarly = () => {
       if (stopped) return;
       stopped = true;
-      if (received) this._state.recordPartialReply(received, completedBlocks);
+      if (received) this._state.recordPartialReply(turn, received, completedBlocks);
       this._state.endTurn(turn);
     };
     // Abort listeners run inside `abort()`, so the thread is free as soon as the caller has aborted the stream.
     stream.controller.signal.addEventListener('abort', endEarly, { once: true });
-    const createTurn: CreateStreamingMessage = (_body, options) =>
-      new APIPromise(
+    const createTurn: CreateStreamingMessage = (_body, options) => {
+      const send = () =>
+        this._createWithRecovery(turn, { ...turnOptions, signal: options?.signal }, { stream: true });
+      return new APIPromise<Stream<BetaRawMessageStreamEvent>>(
         this._client,
-        this._createWithRecovery(turn, { ...turnOptions, signal: options?.signal }, { stream: true }).then(
-          ({ props }) => props,
-        ),
-      );
+        send().then(({ props }) => props),
+      )._thenUnwrap((events, props) => {
+        const started = this._startResumedTurn(props);
+        if (!started) return events;
+        resumed = started;
+        const joined = joinStreams(started, { response: props.response, events }, async () => {
+          if (options?.signal?.aborted) throw new APIUserAbortError();
+          this._state.recordStop(turn, started.message);
+          const { request, props } = await send();
+          return { response: props.response, events: (await request) as Stream<BetaRawMessageStreamEvent> };
+        });
+        return new Stream(() => joined, stream.controller, this._client);
+      });
+    };
     stream._start(
       createTurn,
       this._state.params as MessageCreateParamsBase,
@@ -277,9 +321,12 @@ export class BetaMessageThread<ParsedT = null> {
       const { params, options } = this._state.buildCreateArguments(turn, turnOptions, { stream });
       const request = this._client.beta.messages.create({ ...params, stream }, options);
       try {
-        return { request, props: await request._responseProps() };
+        const props = await request._responseProps();
+        // Reading the body can send the request again, and the server can reject that one too.
+        if (!stream) await request;
+        return { request, props };
       } catch (error) {
-        if (!this._state.recoversFrom(error)) throw error;
+        if (!this._state.recoversFrom(turn, error)) throw error;
       }
     }
   }

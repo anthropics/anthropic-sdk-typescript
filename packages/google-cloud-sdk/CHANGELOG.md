@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.2.1...google-cloud-sdk-v1.2.2) (2026-12-16)
+
+### Chores
+
+* **internal:** generate the clients for other platforms
+* **internal:** remove unused dev dependencies
+
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.2.0...google-cloud-sdk-v1.2.1) (2026-12-14)
+
+### Chores
+
+* **internal:** tidy tests and tool configs
+
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.5...google-cloud-sdk-v1.2.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
+
+### Bug Fixes
+
+* **google-cloud:** send compliance routes to the organization endpoint
+
+## [1.1.5](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.4...google-cloud-sdk-v1.1.5) (2026-12-07)
+
+### Bug Fixes
+
+* **client:** raise APIConnectionError when a Google token request loses its connection
+
+  A request to Google for an access token used to raise google-auth-library's `GaxiosError` when its connection dropped.
+  It now raises `APIConnectionError`, with that error as its `cause`.
+  A token request that Google refuses still raises `GaxiosError`.
+
+## [1.1.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.3...google-cloud-sdk-v1.1.4) (2026-11-10)
+
+### Bug Fixes
+
+* **google-cloud:** throw an `AnthropicError` for a project, location or workspace ID such as `;x`, `.;x` or `..;x`
+
 ## [1.1.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/google-cloud-sdk-v1.1.2...google-cloud-sdk-v1.1.3) (2026-11-04)
 
 ### Bug Fixes

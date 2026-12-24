@@ -7,7 +7,7 @@
 // Requires:
 //   ANTHROPIC_API_KEY          - your API key (read by the SDK client)
 //   ANTHROPIC_ENVIRONMENT_ID   - a self-hosted environment to poll
-//   ANTHROPIC_ENVIRONMENT_KEY  - the environment key (the runner's single credential)
+//   ANTHROPIC_ENVIRONMENT_KEY  - the environment key, which authorizes polling
 //
 // Security model: the worker executes bash and file operations directly on the
 // host. Run inside a container or other isolation boundary you control.

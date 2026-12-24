@@ -157,13 +157,11 @@ async function main() {
 async function observeAsSelfHostedWorker(): Promise<void> {
   const environmentKey = requireEnv('ANTHROPIC_ENVIRONMENT_KEY');
 
-  // Every per-session call (the `toolRunner` event stream, the lease heartbeat,
-  // the force-stop) authenticates with the environment key, which replaces
-  // the parent client's credential on this copy.
+  // The environment key replaces the parent client's credential on this copy.
   const sessionClient = client.withOptions({ authToken: environmentKey });
 
-  // The work poller claims items and yields them; it ack's each one and posts
-  // `work.stop` after the loop body returns.
+  // The work poller claims items and yields them; it ack's each one and
+  // force-stops it after the loop body returns.
   for await (const work of client.beta.environments.work.poller({ environmentId, environmentKey })) {
     const sessionId = work.data.id;
     console.log('claimed work', work.id, 'for session', sessionId);
@@ -191,10 +189,6 @@ async function observeAsSelfHostedWorker(): Promise<void> {
       ctrl.abort();
       await heartbeatTask;
       await cleanupSkills().catch(() => {});
-      // Force-stop the work item — `toolRunner` will not do it for you.
-      await sessionClient.beta.environments.work
-        .stop(work.id, { environment_id: work.environment_id, force: true })
-        .catch(() => {});
     }
   }
 }

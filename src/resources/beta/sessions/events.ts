@@ -7,7 +7,7 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pa
 import { Stream } from '../../../core/streaming';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 import {
   SessionToolRunner,
@@ -48,7 +48,13 @@ export class Events extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.sessions.events.list', options, {
+        __sensitiveProperties: [
+          ['data', 'agent', 'mcp_servers', 'url'],
+          ['data', 'agent', 'multiagent', 'agents', 'mcp_servers', 'url'],
+          ['data', 'agent', 'multiagent', 'subagents', 'predefined_agents', 'mcp_servers', 'url'],
+          ['data', 'agent', 'multiagent', 'workflows', 'predefined_agents', 'mcp_servers', 'url'],
+        ],
+        __span: startAPICallSpan(this._client, 'anthropic.sessions.events.list', options, {
           route: '/v1/sessions/{session_id}/events',
           queryParams: [
             'created_at[gt]',
@@ -107,7 +113,7 @@ export class Events extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.events.send', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.events.send', options, {
         route: '/v1/sessions/{session_id}/events',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -145,7 +151,7 @@ export class Events extends APIResource {
       ]),
       stream: true,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.events.stream', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.events.stream', options, {
         route: '/v1/sessions/{session_id}/events/stream',
         queryParams: ['event_deltas'],
         attributes: { 'anthropic.session.id': sessionID },
@@ -154,11 +160,11 @@ export class Events extends APIResource {
   }
 
   /**
-   * Attach to a session and dispatch every incoming `agent.tool_use` and
-   * `agent.custom_tool_use` event to a local tool registry, sending the matching
-   * result back (`user.tool_result` / `user.custom_tool_result`). The
+   * Attach to a session and dispatch each `agent.tool_use` and
+   * `agent.custom_tool_use` call it is waiting on to a local tool registry, sending
+   * the matching result back (`user.tool_result` / `user.custom_tool_result`). The
    * sessions-side counterpart to `client.beta.messages.toolRunner`: yields one
-   * entry per completed tool call so callers can observe each dispatch (and
+   * entry per tool call so callers can observe each dispatch (and
    * `break` to abort cleanly).
    *
    * @example
@@ -211,14 +217,17 @@ export interface BetaManagedAgentsAgentAutoEvaluatedPermissionAsk {
 }
 
 /**
- * The server judged the invocation high-risk; it does not execute and a synthetic
- * error tool result is appended.
+ * The server judged the invocation high-risk, or reached no judgement and did not
+ * hold it for client approval (for example, because the organization is out of
+ * credits or has reached a spend limit): it is not executed, and an error tool
+ * result is appended in its place.
  */
 export interface BetaManagedAgentsAgentAutoEvaluatedPermissionDeny {
   /**
    * The judgement's grounds in registry-bound terms. Open registry; currently
-   * "high_risk" (judged high-risk; the call does not run). Clients must tolerate
-   * values outside this set.
+   * "high_risk" (judged high-risk; the call does not run) and "indeterminate" (no
+   * judgement was reached; the call does not run). Clients must tolerate values
+   * outside this set.
    */
   reason_code: string;
 
@@ -226,10 +235,19 @@ export interface BetaManagedAgentsAgentAutoEvaluatedPermissionDeny {
 }
 
 /**
- * Event emitted when the agent calls a custom tool. The session goes idle until
- * the client sends a `user.custom_tool_result` event with the result. The client
- * can send it as soon as this event arrives, without waiting for
- * `session.status_idle`.
+ * Event emitted when the agent calls a custom tool. When `evaluated_permission` is
+ * present, act on it as soon as this event arrives, without waiting for
+ * `session.status_idle`: on `allow`, run the tool and send
+ * `user.custom_tool_result`; on `ask`, send `user.tool_confirmation`; on `deny`,
+ * do not run the tool. The session stays `running` while it has other work to do,
+ * so an idle event for this call can come much later, or never. When
+ * `evaluated_permission` is absent, no decision is shown and the server may have
+ * refused the call: run it only once a `session.status_idle` lists its id in
+ * `stop_reason.event_ids`, even if that takes a long time or never happens. In
+ * either case, the server can close a call before the client answers it, for
+ * example at an interrupt: a result for this event's id that the client did not
+ * send then appears on the thread that made the call. The call is then over: do
+ * not start the tool, stop it if it is running, and send nothing more for this id.
  */
 export interface BetaManagedAgentsAgentCustomToolUseEvent {
   /**
@@ -253,6 +271,30 @@ export interface BetaManagedAgentsAgentCustomToolUseEvent {
   processed_at: string;
 
   type: 'agent.custom_tool_use';
+
+  /**
+   * The server's permission decision for this call. allow: the call waits for the
+   * client to run the tool and send `user.custom_tool_result`. ask: the call waits
+   * for a `user.tool_confirmation` naming this event's id; if the client allows the
+   * call, it then runs the tool and sends `user.custom_tool_result` for the same id,
+   * and no new `agent.custom_tool_use` event comes for it. deny: the call is not for
+   * the client to run; the server closes it with an error result itself, and any
+   * result the client sends for this id has no effect. Can be absent, for example on
+   * events recorded before custom tools carried a permission policy. An absent value
+   * is not a decision, and the server may have refused the call: run such a call
+   * only once a `session.status_idle` lists its id in `stop_reason.event_ids`. If
+   * `evaluated_permission` is present, do not wait for an idle event.
+   */
+  evaluated_permission?: BetaManagedAgentsAgentEvaluatedPermission;
+
+  /**
+   * Which resolved permission_policy produced evaluated_permission: always_allow,
+   * always_ask, or auto (with the server's per-invocation judgement). Absent when
+   * evaluated_permission is absent, and when the server refused the call before any
+   * policy applied (for example, the tool was removed from the session); such a
+   * refusal has evaluated_permission deny.
+   */
+  evaluation?: BetaManagedAgentsAgentToolEvaluation;
 
   /**
    * When set, this event was cross-posted from a subagent's thread to surface its
@@ -662,7 +704,7 @@ export interface BetaManagedAgentsBase64ImageSource {
  * credits or spend limit reached. Retrying with the same credentials will not
  * succeed; the caller must resolve the billing state.
  */
-export interface BetaManagedAgentsBillingError {
+export interface BetaManagedAgentsBillingErrorObject {
   /**
    * Human-readable error description.
    */
@@ -683,9 +725,12 @@ export interface BetaManagedAgentsBillingError {
  * The turn stopped because the context was compacted the maximum number of times
  * in a row without the model producing a message or a tool call, not because a
  * request failed. The thread goes idle with `stop_reason: retries_exhausted` (a
- * child thread then terminates); the next `user.message` starts a new turn.
+ * child thread then terminates); the next `user.message` starts a new turn. If the
+ * session has `async_tools` enabled, the thread can stay `running` first. It can
+ * also go idle with `requires_action`, without terminating, if a tool call still
+ * waits on the client.
  */
-export interface BetaManagedAgentsCompactionLimitReachedError {
+export interface BetaManagedAgentsCompactionLimitReachedErrorObject {
   /**
    * Human-readable error description.
    */
@@ -706,7 +751,7 @@ export interface BetaManagedAgentsCompactionLimitReachedError {
  * An `environment_variable` credential's `auth.networking.allowed_hosts` includes
  * a host the environment's network policy does not permit.
  */
-export interface BetaManagedAgentsCredentialHostUnreachableError {
+export interface BetaManagedAgentsCredentialHostUnreachableErrorObject {
   /**
    * ID of the affected credential.
    */
@@ -797,6 +842,40 @@ export interface BetaManagedAgentsFileImageSource {
 }
 
 /**
+ * The agent went on without an image or document, because its File no longer
+ * exists or the session cannot access it.
+ */
+export interface BetaManagedAgentsFileNotFoundErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'file_not_found_error';
+}
+
+/**
  * Rubric referenced by a file uploaded via the Files API.
  */
 export interface BetaManagedAgentsFileRubric {
@@ -836,10 +915,44 @@ export interface BetaManagedAgentsImageBlock {
 }
 
 /**
+ * The agent went on without an image, because its width or height is over the
+ * limit. The limit is lower on a model request with many images.
+ */
+export interface BetaManagedAgentsImageDimensionsTooLargeErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'image_dimensions_too_large_error';
+}
+
+/**
  * No run was created, because the session was at its limit of open workflow runs,
  * which are runs that have not ended. Only `workflow_run.error` carries this type.
  */
-export interface BetaManagedAgentsMaxWorkflowRunsWorkflowRunError {
+export interface BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject {
   /**
    * Short explanation written by the server. It never contains content from the run
    * or its agents.
@@ -852,7 +965,7 @@ export interface BetaManagedAgentsMaxWorkflowRunsWorkflowRunError {
 /**
  * Authentication to an MCP server failed.
  */
-export interface BetaManagedAgentsMCPAuthenticationFailedError {
+export interface BetaManagedAgentsMCPAuthenticationFailedErrorObject {
   /**
    * Name of the MCP server that failed authentication.
    */
@@ -877,7 +990,7 @@ export interface BetaManagedAgentsMCPAuthenticationFailedError {
 /**
  * Failed to connect to an MCP server.
  */
-export interface BetaManagedAgentsMCPConnectionFailedError {
+export interface BetaManagedAgentsMCPConnectionFailedErrorObject {
   /**
    * Name of the MCP server that failed to connect.
    */
@@ -900,10 +1013,113 @@ export interface BetaManagedAgentsMCPConnectionFailedError {
 }
 
 /**
+ * The agent went on without an image or document, because its URL could not be
+ * downloaded.
+ */
+export interface BetaManagedAgentsMediaDownloadFailedErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'media_download_failed_error';
+}
+
+/**
+ * The agent went on without an image or document, because its content could not be
+ * read.
+ */
+export interface BetaManagedAgentsMediaProcessingFailedErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'media_processing_failed_error';
+}
+
+/**
+ * The agent went on without an image or document, because a model request was
+ * rejected for a cause that has no type of its own. The image or document may be
+ * fine.
+ */
+export interface BetaManagedAgentsMediaRejectedErrorObject {
+  /**
+   * The block's zero-based position in that event's `content`. Null when the
+   * position is not known.
+   */
+  content_index: number | null;
+
+  /**
+   * The `id` of the event whose `content` holds the block. Null when the event is
+   * not known.
+   */
+  event_id: string | null;
+
+  /**
+   * Human-readable error description.
+   */
+  message: string;
+
+  /**
+   * What the client should do next. Always `retrying`: the session keeps running
+   * without the content block.
+   */
+  retry_status:
+    | BetaManagedAgentsRetryStatusRetrying
+    | BetaManagedAgentsRetryStatusExhausted
+    | BetaManagedAgentsRetryStatusTerminal;
+
+  type: 'media_rejected_error';
+}
+
+/**
  * The model is currently overloaded. Emitted after automatic retries are
  * exhausted.
  */
-export interface BetaManagedAgentsModelOverloadedError {
+export interface BetaManagedAgentsModelOverloadedErrorObject {
   /**
    * Human-readable error description.
    */
@@ -923,7 +1139,7 @@ export interface BetaManagedAgentsModelOverloadedError {
 /**
  * The model request was rate-limited.
  */
-export interface BetaManagedAgentsModelRateLimitedError {
+export interface BetaManagedAgentsModelRateLimitedErrorObject {
   /**
    * Human-readable error description.
    */
@@ -943,7 +1159,7 @@ export interface BetaManagedAgentsModelRateLimitedError {
 /**
  * A model request failed for a reason other than overload or rate-limiting.
  */
-export interface BetaManagedAgentsModelRequestFailedError {
+export interface BetaManagedAgentsModelRequestFailedErrorObject {
   /**
    * Human-readable error description.
    */
@@ -980,7 +1196,7 @@ export interface BetaManagedAgentsPlainTextDocumentSource {
 /**
  * The plan, a program that the agent wrote, failed, or the server refused it.
  */
-export interface BetaManagedAgentsProgramWorkflowRunError {
+export interface BetaManagedAgentsProgramWorkflowRunErrorObject {
   /**
    * Short explanation written by the server. It never contains content from the run
    * or its agents.
@@ -1001,7 +1217,7 @@ export interface BetaManagedAgentsRedactedBlock {
  * The repository host rejected the credentials, or required credentials and
  * received none.
  */
-export interface BetaManagedAgentsRepositoryAuthenticationError {
+export interface BetaManagedAgentsRepositoryAuthenticationErrorObject {
   /**
    * Human-readable error description.
    */
@@ -1028,7 +1244,7 @@ export interface BetaManagedAgentsRepositoryAuthenticationError {
 /**
  * The requested branch or commit does not exist in the repository.
  */
-export interface BetaManagedAgentsRepositoryCheckoutError {
+export interface BetaManagedAgentsRepositoryCheckoutErrorObject {
   /**
    * Human-readable error description.
    */
@@ -1055,7 +1271,7 @@ export interface BetaManagedAgentsRepositoryCheckoutError {
 /**
  * The repository could not be cloned.
  */
-export interface BetaManagedAgentsRepositoryCloneError {
+export interface BetaManagedAgentsRepositoryCloneErrorObject {
   /**
    * Human-readable error description.
    */
@@ -1082,7 +1298,7 @@ export interface BetaManagedAgentsRepositoryCloneError {
 /**
  * The repository host refused access to the repository.
  */
-export interface BetaManagedAgentsRepositoryForbiddenError {
+export interface BetaManagedAgentsRepositoryForbiddenErrorObject {
   /**
    * Human-readable error description.
    */
@@ -1109,7 +1325,7 @@ export interface BetaManagedAgentsRepositoryForbiddenError {
 /**
  * The repository host reported the repository as not found.
  */
-export interface BetaManagedAgentsRepositoryNotFoundError {
+export interface BetaManagedAgentsRepositoryNotFoundErrorObject {
   /**
    * Human-readable error description.
    */
@@ -1134,8 +1350,12 @@ export interface BetaManagedAgentsRepositoryNotFoundError {
 }
 
 /**
- * This turn is dead; queued inputs are flushed and the session returns to idle.
- * Client may send a new prompt.
+ * This turn is dead and the session returns to idle. Client may send a new prompt.
+ * User messages that the agent has not yet read stay queued for a later turn. If
+ * the session has `async_tools` enabled, it can stay `running` with no time limit.
+ * The client can send a new prompt before it goes idle, which can end open tool
+ * calls. It can also go idle with `requires_action` if a tool call still waits on
+ * the client.
  */
 export interface BetaManagedAgentsRetryStatusExhausted {
   type: 'exhausted';
@@ -1270,21 +1490,26 @@ export interface BetaManagedAgentsSessionErrorEvent {
   id: string;
 
   error:
-    | BetaManagedAgentsUnknownError
-    | BetaManagedAgentsModelOverloadedError
-    | BetaManagedAgentsModelRateLimitedError
-    | BetaManagedAgentsModelRequestFailedError
-    | BetaManagedAgentsMCPConnectionFailedError
-    | BetaManagedAgentsMCPAuthenticationFailedError
-    | BetaManagedAgentsBillingError
-    | BetaManagedAgentsCredentialHostUnreachableError
-    | BetaManagedAgentsToolUseLimitReachedError
-    | BetaManagedAgentsCompactionLimitReachedError
-    | BetaManagedAgentsRepositoryAuthenticationError
-    | BetaManagedAgentsRepositoryForbiddenError
-    | BetaManagedAgentsRepositoryNotFoundError
-    | BetaManagedAgentsRepositoryCheckoutError
-    | BetaManagedAgentsRepositoryCloneError;
+    | BetaManagedAgentsUnknownErrorObject
+    | BetaManagedAgentsModelOverloadedErrorObject
+    | BetaManagedAgentsModelRateLimitedErrorObject
+    | BetaManagedAgentsModelRequestFailedErrorObject
+    | BetaManagedAgentsMCPConnectionFailedErrorObject
+    | BetaManagedAgentsMCPAuthenticationFailedErrorObject
+    | BetaManagedAgentsBillingErrorObject
+    | BetaManagedAgentsCredentialHostUnreachableErrorObject
+    | BetaManagedAgentsToolUseLimitReachedErrorObject
+    | BetaManagedAgentsCompactionLimitReachedErrorObject
+    | BetaManagedAgentsRepositoryAuthenticationErrorObject
+    | BetaManagedAgentsRepositoryForbiddenErrorObject
+    | BetaManagedAgentsRepositoryNotFoundErrorObject
+    | BetaManagedAgentsRepositoryCheckoutErrorObject
+    | BetaManagedAgentsRepositoryCloneErrorObject
+    | BetaManagedAgentsMediaDownloadFailedErrorObject
+    | BetaManagedAgentsMediaProcessingFailedErrorObject
+    | BetaManagedAgentsImageDimensionsTooLargeErrorObject
+    | BetaManagedAgentsFileNotFoundErrorObject
+    | BetaManagedAgentsMediaRejectedErrorObject;
 
   /**
    * Timestamp when the error occurred.
@@ -1403,7 +1628,14 @@ export interface BetaManagedAgentsSessionRefusalStopDetails {
    * The policy category that triggered the refusal, or `null` when there is no named
    * category. New values can be added over time.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   /**
    * Human-readable explanation of the refusal, or `null` when none is available. The
@@ -1417,12 +1649,16 @@ export interface BetaManagedAgentsSessionRefusalStopDetails {
 /**
  * The agent is idle waiting on one or more blocking user-input events (tool
  * confirmation, custom tool result, etc.). Resolving all of them transitions the
- * session back to running.
+ * session back to running. If the session has `async_tools` enabled, it can also
+ * go back to running after some of them are resolved, after an accepted
+ * `user.message`, or with no input from the client.
  */
 export interface BetaManagedAgentsSessionRequiresAction {
   /**
    * The ids of events the agent is blocked on. Resolving fewer than all re-emits
-   * `session.status_idle` with the remainder.
+   * `session.status_idle` with the remainder. If the session has `async_tools`
+   * enabled, it can go to `running` first, and the next idle event can list other
+   * ids. Several idle events can list the same id, so execute each call only once.
    */
   event_ids: Array<string>;
 
@@ -2026,7 +2262,7 @@ export interface BetaManagedAgentsTextRubricParams {
 /**
  * The run exceeded the limit on the number of threads that a run can create.
  */
-export interface BetaManagedAgentsThreadLimitWorkflowRunError {
+export interface BetaManagedAgentsThreadLimitWorkflowRunErrorObject {
   /**
    * Short explanation written by the server. It never contains content from the run
    * or its agents.
@@ -2039,7 +2275,7 @@ export interface BetaManagedAgentsThreadLimitWorkflowRunError {
 /**
  * The run reached its time limit.
  */
-export interface BetaManagedAgentsTimeoutWorkflowRunError {
+export interface BetaManagedAgentsTimeoutWorkflowRunErrorObject {
   /**
    * Short explanation written by the server. It never contains content from the run
    * or its agents.
@@ -2050,13 +2286,18 @@ export interface BetaManagedAgentsTimeoutWorkflowRunError {
 }
 
 /**
- * The turn stopped because the agent loop reached its limit on tool-use rounds
- * (one model response that calls tools, plus running those tools, is one round),
- * not because a request failed. The thread goes idle with
+ * The turn stopped at one of two limits on tool use, not because a request failed.
+ * One limit is on tool-use rounds (one model response that calls tools, plus
+ * running those tools, is one round). The other is on model responses in a row
+ * that each request a single tool call and are cut off by the model's output or
+ * context limit before the call is complete. None of those calls runs. `message`
+ * states the limit that applied. The thread goes idle with
  * `stop_reason: retries_exhausted` (a child thread then terminates); the next
- * `user.message` starts a new turn.
+ * `user.message` starts a new turn. If the session has `async_tools` enabled, the
+ * thread can stay `running` first. It can also go idle with `requires_action`,
+ * without terminating, if a tool call still waits on the client.
  */
-export interface BetaManagedAgentsToolUseLimitReachedError {
+export interface BetaManagedAgentsToolUseLimitReachedErrorObject {
   /**
    * Human-readable error description.
    */
@@ -2078,7 +2319,7 @@ export interface BetaManagedAgentsToolUseLimitReachedError {
  * variant; clients that don't recognize a new error code can match on
  * `retry_status` and `message` alone.
  */
-export interface BetaManagedAgentsUnknownError {
+export interface BetaManagedAgentsUnknownErrorObject {
   /**
    * Human-readable error description.
    */
@@ -2098,7 +2339,7 @@ export interface BetaManagedAgentsUnknownError {
 /**
  * A failure that has no type of its own.
  */
-export interface BetaManagedAgentsUnknownWorkflowRunError {
+export interface BetaManagedAgentsUnknownWorkflowRunErrorObject {
   /**
    * Short explanation written by the server. It never contains content from the run
    * or its agents.
@@ -2142,10 +2383,11 @@ export interface BetaManagedAgentsUserCustomToolResultEvent {
   id: string;
 
   /**
-   * The id of the `agent.custom_tool_use` event this result corresponds to. It is
-   * also listed in the last `session.status_idle`
+   * The id of the `agent.custom_tool_use` event this result corresponds to. A
+   * `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   custom_tool_use_id: string;
 
@@ -2183,10 +2425,11 @@ export interface BetaManagedAgentsUserCustomToolResultEvent {
  */
 export interface BetaManagedAgentsUserCustomToolResultEventParams {
   /**
-   * The id of the `agent.custom_tool_use` event this result corresponds to. It is
-   * also listed in the last `session.status_idle`
+   * The id of the `agent.custom_tool_use` event this result corresponds to. A
+   * `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   custom_tool_use_id: string;
 
@@ -2368,10 +2611,12 @@ export interface BetaManagedAgentsUserToolConfirmationEvent {
   result: 'allow' | 'deny';
 
   /**
-   * The id of the `agent.tool_use` or `agent.mcp_tool_use` event this result
-   * corresponds to, which can be found in the last `session.status_idle`
+   * The id of the `agent.tool_use`, `agent.mcp_tool_use` or `agent.custom_tool_use`
+   * event this confirmation answers. That event has `evaluated_permission` `ask`. A
+   * `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   tool_use_id: string;
 
@@ -2405,10 +2650,12 @@ export interface BetaManagedAgentsUserToolConfirmationEventParams {
   result: 'allow' | 'deny';
 
   /**
-   * The id of the `agent.tool_use` or `agent.mcp_tool_use` event this result
-   * corresponds to, which can be found in the last `session.status_idle`
+   * The id of the `agent.tool_use`, `agent.mcp_tool_use` or `agent.custom_tool_use`
+   * event this confirmation answers. That event has `evaluated_permission` `ask`.
+   * Answer as soon as it arrives. A `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field can also list the id, but that event can come much
+   * later, or never.
    */
   tool_use_id: string;
 
@@ -2431,7 +2678,10 @@ export interface BetaManagedAgentsUserToolResultEventParams {
    * The id of the `agent.tool_use` event this result corresponds to, which can be
    * found in the last `session.status_idle`
    * [event's](https://platform.claude.com/docs/en/api/beta/sessions/events/list#beta_managed_agents_session_requires_action.event_ids)
-   * `stop_reason.event_ids` field.
+   * `stop_reason.event_ids` field. If the session has `async_tools` enabled, the
+   * session may never enter the idle state, so watch for `agent.tool_use` events and
+   * not session status. Run a call only if its `evaluated_permission` is `allow`, or
+   * after a `user.tool_confirmation` allows it.
    */
   tool_use_id: string;
 
@@ -2496,18 +2746,6 @@ export interface BetaManagedAgentsWorkflowRunCreatedEvent {
 }
 
 /**
- * Why a workflow run did not finish, or was not created. More types may be added.
- * On `workflow_run.status_ended`, for a `type` you do not recognize, rely on the
- * event's `result.type`.
- */
-export type BetaManagedAgentsWorkflowRunError =
-  | BetaManagedAgentsTimeoutWorkflowRunError
-  | BetaManagedAgentsProgramWorkflowRunError
-  | BetaManagedAgentsUnknownWorkflowRunError
-  | BetaManagedAgentsThreadLimitWorkflowRunError
-  | BetaManagedAgentsMaxWorkflowRunsWorkflowRunError;
-
-/**
  * A workflow run met an error, or an error kept a run from being created. A run
  * that ends with a `result.type` of `error` emits this event before its
  * `workflow_run.status_ended`, with the same `error`.
@@ -2521,7 +2759,7 @@ export interface BetaManagedAgentsWorkflowRunErrorEvent {
   /**
    * Why the run did not finish, or was not created.
    */
-  error: BetaManagedAgentsWorkflowRunError;
+  error: BetaManagedAgentsWorkflowRunErrorObject;
 
   /**
    * Timestamp when this event was processed.
@@ -2536,6 +2774,18 @@ export interface BetaManagedAgentsWorkflowRunErrorEvent {
    */
   workflow_run_id: string | null;
 }
+
+/**
+ * Why a workflow run did not finish, or was not created. More types may be added.
+ * On `workflow_run.status_ended`, for a `type` you do not recognize, rely on the
+ * event's `result.type`.
+ */
+export type BetaManagedAgentsWorkflowRunErrorObject =
+  | BetaManagedAgentsTimeoutWorkflowRunErrorObject
+  | BetaManagedAgentsProgramWorkflowRunErrorObject
+  | BetaManagedAgentsUnknownWorkflowRunErrorObject
+  | BetaManagedAgentsThreadLimitWorkflowRunErrorObject
+  | BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject;
 
 /**
  * A phase that a workflow run's plan declares.
@@ -2629,7 +2879,7 @@ export interface BetaManagedAgentsWorkflowRunPhaseStartedEvent {
  */
 export type BetaManagedAgentsWorkflowRunResult =
   | BetaManagedAgentsWorkflowRunResultCompleted
-  | BetaManagedAgentsWorkflowRunResultError
+  | BetaManagedAgentsWorkflowRunResultErrorObject
   | BetaManagedAgentsWorkflowRunResultStopped;
 
 /**
@@ -2643,11 +2893,11 @@ export interface BetaManagedAgentsWorkflowRunResultCompleted {
 /**
  * The run failed or reached its time limit.
  */
-export interface BetaManagedAgentsWorkflowRunResultError {
+export interface BetaManagedAgentsWorkflowRunResultErrorObject {
   /**
    * Why the run did not finish.
    */
-  error: BetaManagedAgentsWorkflowRunError;
+  error: BetaManagedAgentsWorkflowRunErrorObject;
 
   type: 'error';
 }
@@ -2737,6 +2987,120 @@ export interface BetaManagedAgentsWorkflowRunStatusRunningEvent {
    */
   workflow_run_id: string;
 }
+
+/**
+ * @deprecated BetaManagedAgentsUnknownError has been renamed to BetaManagedAgentsUnknownErrorObject
+ */
+export type BetaManagedAgentsUnknownError = BetaManagedAgentsUnknownErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsModelOverloadedError has been renamed to BetaManagedAgentsModelOverloadedErrorObject
+ */
+export type BetaManagedAgentsModelOverloadedError = BetaManagedAgentsModelOverloadedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsModelRateLimitedError has been renamed to BetaManagedAgentsModelRateLimitedErrorObject
+ */
+export type BetaManagedAgentsModelRateLimitedError = BetaManagedAgentsModelRateLimitedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsModelRequestFailedError has been renamed to BetaManagedAgentsModelRequestFailedErrorObject
+ */
+export type BetaManagedAgentsModelRequestFailedError = BetaManagedAgentsModelRequestFailedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMCPConnectionFailedError has been renamed to BetaManagedAgentsMCPConnectionFailedErrorObject
+ */
+export type BetaManagedAgentsMCPConnectionFailedError = BetaManagedAgentsMCPConnectionFailedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMCPAuthenticationFailedError has been renamed to BetaManagedAgentsMCPAuthenticationFailedErrorObject
+ */
+export type BetaManagedAgentsMCPAuthenticationFailedError =
+  BetaManagedAgentsMCPAuthenticationFailedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsBillingError has been renamed to BetaManagedAgentsBillingErrorObject
+ */
+export type BetaManagedAgentsBillingError = BetaManagedAgentsBillingErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsToolUseLimitReachedError has been renamed to BetaManagedAgentsToolUseLimitReachedErrorObject
+ */
+export type BetaManagedAgentsToolUseLimitReachedError = BetaManagedAgentsToolUseLimitReachedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsCompactionLimitReachedError has been renamed to BetaManagedAgentsCompactionLimitReachedErrorObject
+ */
+export type BetaManagedAgentsCompactionLimitReachedError = BetaManagedAgentsCompactionLimitReachedErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsCredentialHostUnreachableError has been renamed to BetaManagedAgentsCredentialHostUnreachableErrorObject
+ */
+export type BetaManagedAgentsCredentialHostUnreachableError =
+  BetaManagedAgentsCredentialHostUnreachableErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsRepositoryAuthenticationError has been renamed to BetaManagedAgentsRepositoryAuthenticationErrorObject
+ */
+export type BetaManagedAgentsRepositoryAuthenticationError =
+  BetaManagedAgentsRepositoryAuthenticationErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsRepositoryForbiddenError has been renamed to BetaManagedAgentsRepositoryForbiddenErrorObject
+ */
+export type BetaManagedAgentsRepositoryForbiddenError = BetaManagedAgentsRepositoryForbiddenErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsRepositoryNotFoundError has been renamed to BetaManagedAgentsRepositoryNotFoundErrorObject
+ */
+export type BetaManagedAgentsRepositoryNotFoundError = BetaManagedAgentsRepositoryNotFoundErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsRepositoryCheckoutError has been renamed to BetaManagedAgentsRepositoryCheckoutErrorObject
+ */
+export type BetaManagedAgentsRepositoryCheckoutError = BetaManagedAgentsRepositoryCheckoutErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsRepositoryCloneError has been renamed to BetaManagedAgentsRepositoryCloneErrorObject
+ */
+export type BetaManagedAgentsRepositoryCloneError = BetaManagedAgentsRepositoryCloneErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsWorkflowRunResultError has been renamed to BetaManagedAgentsWorkflowRunResultErrorObject
+ */
+export type BetaManagedAgentsWorkflowRunResultError = BetaManagedAgentsWorkflowRunResultErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsWorkflowRunError has been renamed to BetaManagedAgentsWorkflowRunErrorObject
+ */
+export type BetaManagedAgentsWorkflowRunError = BetaManagedAgentsWorkflowRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsTimeoutWorkflowRunError has been renamed to BetaManagedAgentsTimeoutWorkflowRunErrorObject
+ */
+export type BetaManagedAgentsTimeoutWorkflowRunError = BetaManagedAgentsTimeoutWorkflowRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsProgramWorkflowRunError has been renamed to BetaManagedAgentsProgramWorkflowRunErrorObject
+ */
+export type BetaManagedAgentsProgramWorkflowRunError = BetaManagedAgentsProgramWorkflowRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsUnknownWorkflowRunError has been renamed to BetaManagedAgentsUnknownWorkflowRunErrorObject
+ */
+export type BetaManagedAgentsUnknownWorkflowRunError = BetaManagedAgentsUnknownWorkflowRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsThreadLimitWorkflowRunError has been renamed to BetaManagedAgentsThreadLimitWorkflowRunErrorObject
+ */
+export type BetaManagedAgentsThreadLimitWorkflowRunError = BetaManagedAgentsThreadLimitWorkflowRunErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMaxWorkflowRunsWorkflowRunError has been renamed to BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject
+ */
+export type BetaManagedAgentsMaxWorkflowRunsWorkflowRunError =
+  BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject;
 
 export interface EventListParams extends PageCursorParams {
   /**
@@ -2877,30 +3241,35 @@ export declare namespace Events {
     type BetaManagedAgentsAgentToolUseEvent as BetaManagedAgentsAgentToolUseEvent,
     type BetaManagedAgentsBase64DocumentSource as BetaManagedAgentsBase64DocumentSource,
     type BetaManagedAgentsBase64ImageSource as BetaManagedAgentsBase64ImageSource,
-    type BetaManagedAgentsBillingError as BetaManagedAgentsBillingError,
-    type BetaManagedAgentsCompactionLimitReachedError as BetaManagedAgentsCompactionLimitReachedError,
-    type BetaManagedAgentsCredentialHostUnreachableError as BetaManagedAgentsCredentialHostUnreachableError,
+    type BetaManagedAgentsBillingErrorObject as BetaManagedAgentsBillingErrorObject,
+    type BetaManagedAgentsCompactionLimitReachedErrorObject as BetaManagedAgentsCompactionLimitReachedErrorObject,
+    type BetaManagedAgentsCredentialHostUnreachableErrorObject as BetaManagedAgentsCredentialHostUnreachableErrorObject,
     type BetaManagedAgentsDocumentBlock as BetaManagedAgentsDocumentBlock,
     type BetaManagedAgentsEventParams as BetaManagedAgentsEventParams,
     type BetaManagedAgentsFileDocumentSource as BetaManagedAgentsFileDocumentSource,
     type BetaManagedAgentsFileImageSource as BetaManagedAgentsFileImageSource,
+    type BetaManagedAgentsFileNotFoundErrorObject as BetaManagedAgentsFileNotFoundErrorObject,
     type BetaManagedAgentsFileRubric as BetaManagedAgentsFileRubric,
     type BetaManagedAgentsFileRubricParams as BetaManagedAgentsFileRubricParams,
     type BetaManagedAgentsImageBlock as BetaManagedAgentsImageBlock,
-    type BetaManagedAgentsMaxWorkflowRunsWorkflowRunError as BetaManagedAgentsMaxWorkflowRunsWorkflowRunError,
-    type BetaManagedAgentsMCPAuthenticationFailedError as BetaManagedAgentsMCPAuthenticationFailedError,
-    type BetaManagedAgentsMCPConnectionFailedError as BetaManagedAgentsMCPConnectionFailedError,
-    type BetaManagedAgentsModelOverloadedError as BetaManagedAgentsModelOverloadedError,
-    type BetaManagedAgentsModelRateLimitedError as BetaManagedAgentsModelRateLimitedError,
-    type BetaManagedAgentsModelRequestFailedError as BetaManagedAgentsModelRequestFailedError,
+    type BetaManagedAgentsImageDimensionsTooLargeErrorObject as BetaManagedAgentsImageDimensionsTooLargeErrorObject,
+    type BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject as BetaManagedAgentsMaxWorkflowRunsWorkflowRunErrorObject,
+    type BetaManagedAgentsMCPAuthenticationFailedErrorObject as BetaManagedAgentsMCPAuthenticationFailedErrorObject,
+    type BetaManagedAgentsMCPConnectionFailedErrorObject as BetaManagedAgentsMCPConnectionFailedErrorObject,
+    type BetaManagedAgentsMediaDownloadFailedErrorObject as BetaManagedAgentsMediaDownloadFailedErrorObject,
+    type BetaManagedAgentsMediaProcessingFailedErrorObject as BetaManagedAgentsMediaProcessingFailedErrorObject,
+    type BetaManagedAgentsMediaRejectedErrorObject as BetaManagedAgentsMediaRejectedErrorObject,
+    type BetaManagedAgentsModelOverloadedErrorObject as BetaManagedAgentsModelOverloadedErrorObject,
+    type BetaManagedAgentsModelRateLimitedErrorObject as BetaManagedAgentsModelRateLimitedErrorObject,
+    type BetaManagedAgentsModelRequestFailedErrorObject as BetaManagedAgentsModelRequestFailedErrorObject,
     type BetaManagedAgentsPlainTextDocumentSource as BetaManagedAgentsPlainTextDocumentSource,
-    type BetaManagedAgentsProgramWorkflowRunError as BetaManagedAgentsProgramWorkflowRunError,
+    type BetaManagedAgentsProgramWorkflowRunErrorObject as BetaManagedAgentsProgramWorkflowRunErrorObject,
     type BetaManagedAgentsRedactedBlock as BetaManagedAgentsRedactedBlock,
-    type BetaManagedAgentsRepositoryAuthenticationError as BetaManagedAgentsRepositoryAuthenticationError,
-    type BetaManagedAgentsRepositoryCheckoutError as BetaManagedAgentsRepositoryCheckoutError,
-    type BetaManagedAgentsRepositoryCloneError as BetaManagedAgentsRepositoryCloneError,
-    type BetaManagedAgentsRepositoryForbiddenError as BetaManagedAgentsRepositoryForbiddenError,
-    type BetaManagedAgentsRepositoryNotFoundError as BetaManagedAgentsRepositoryNotFoundError,
+    type BetaManagedAgentsRepositoryAuthenticationErrorObject as BetaManagedAgentsRepositoryAuthenticationErrorObject,
+    type BetaManagedAgentsRepositoryCheckoutErrorObject as BetaManagedAgentsRepositoryCheckoutErrorObject,
+    type BetaManagedAgentsRepositoryCloneErrorObject as BetaManagedAgentsRepositoryCloneErrorObject,
+    type BetaManagedAgentsRepositoryForbiddenErrorObject as BetaManagedAgentsRepositoryForbiddenErrorObject,
+    type BetaManagedAgentsRepositoryNotFoundErrorObject as BetaManagedAgentsRepositoryNotFoundErrorObject,
     type BetaManagedAgentsRetryStatusExhausted as BetaManagedAgentsRetryStatusExhausted,
     type BetaManagedAgentsRetryStatusRetrying as BetaManagedAgentsRetryStatusRetrying,
     type BetaManagedAgentsRetryStatusTerminal as BetaManagedAgentsRetryStatusTerminal,
@@ -2939,11 +3308,11 @@ export declare namespace Events {
     type BetaManagedAgentsTextBlock as BetaManagedAgentsTextBlock,
     type BetaManagedAgentsTextRubric as BetaManagedAgentsTextRubric,
     type BetaManagedAgentsTextRubricParams as BetaManagedAgentsTextRubricParams,
-    type BetaManagedAgentsThreadLimitWorkflowRunError as BetaManagedAgentsThreadLimitWorkflowRunError,
-    type BetaManagedAgentsTimeoutWorkflowRunError as BetaManagedAgentsTimeoutWorkflowRunError,
-    type BetaManagedAgentsToolUseLimitReachedError as BetaManagedAgentsToolUseLimitReachedError,
-    type BetaManagedAgentsUnknownError as BetaManagedAgentsUnknownError,
-    type BetaManagedAgentsUnknownWorkflowRunError as BetaManagedAgentsUnknownWorkflowRunError,
+    type BetaManagedAgentsThreadLimitWorkflowRunErrorObject as BetaManagedAgentsThreadLimitWorkflowRunErrorObject,
+    type BetaManagedAgentsTimeoutWorkflowRunErrorObject as BetaManagedAgentsTimeoutWorkflowRunErrorObject,
+    type BetaManagedAgentsToolUseLimitReachedErrorObject as BetaManagedAgentsToolUseLimitReachedErrorObject,
+    type BetaManagedAgentsUnknownErrorObject as BetaManagedAgentsUnknownErrorObject,
+    type BetaManagedAgentsUnknownWorkflowRunErrorObject as BetaManagedAgentsUnknownWorkflowRunErrorObject,
     type BetaManagedAgentsURLDocumentSource as BetaManagedAgentsURLDocumentSource,
     type BetaManagedAgentsURLImageSource as BetaManagedAgentsURLImageSource,
     type BetaManagedAgentsUserCustomToolResultEvent as BetaManagedAgentsUserCustomToolResultEvent,
@@ -2958,18 +3327,40 @@ export declare namespace Events {
     type BetaManagedAgentsUserToolConfirmationEventParams as BetaManagedAgentsUserToolConfirmationEventParams,
     type BetaManagedAgentsUserToolResultEventParams as BetaManagedAgentsUserToolResultEventParams,
     type BetaManagedAgentsWorkflowRunCreatedEvent as BetaManagedAgentsWorkflowRunCreatedEvent,
-    type BetaManagedAgentsWorkflowRunError as BetaManagedAgentsWorkflowRunError,
     type BetaManagedAgentsWorkflowRunErrorEvent as BetaManagedAgentsWorkflowRunErrorEvent,
+    type BetaManagedAgentsWorkflowRunErrorObject as BetaManagedAgentsWorkflowRunErrorObject,
     type BetaManagedAgentsWorkflowRunPhase as BetaManagedAgentsWorkflowRunPhase,
     type BetaManagedAgentsWorkflowRunPhaseEndedEvent as BetaManagedAgentsWorkflowRunPhaseEndedEvent,
     type BetaManagedAgentsWorkflowRunPhaseStartedEvent as BetaManagedAgentsWorkflowRunPhaseStartedEvent,
     type BetaManagedAgentsWorkflowRunResult as BetaManagedAgentsWorkflowRunResult,
     type BetaManagedAgentsWorkflowRunResultCompleted as BetaManagedAgentsWorkflowRunResultCompleted,
-    type BetaManagedAgentsWorkflowRunResultError as BetaManagedAgentsWorkflowRunResultError,
+    type BetaManagedAgentsWorkflowRunResultErrorObject as BetaManagedAgentsWorkflowRunResultErrorObject,
     type BetaManagedAgentsWorkflowRunResultStopped as BetaManagedAgentsWorkflowRunResultStopped,
     type BetaManagedAgentsWorkflowRunStatusEndedEvent as BetaManagedAgentsWorkflowRunStatusEndedEvent,
     type BetaManagedAgentsWorkflowRunStatusIdleEvent as BetaManagedAgentsWorkflowRunStatusIdleEvent,
     type BetaManagedAgentsWorkflowRunStatusRunningEvent as BetaManagedAgentsWorkflowRunStatusRunningEvent,
+    type BetaManagedAgentsUnknownError as BetaManagedAgentsUnknownError,
+    type BetaManagedAgentsModelOverloadedError as BetaManagedAgentsModelOverloadedError,
+    type BetaManagedAgentsModelRateLimitedError as BetaManagedAgentsModelRateLimitedError,
+    type BetaManagedAgentsModelRequestFailedError as BetaManagedAgentsModelRequestFailedError,
+    type BetaManagedAgentsMCPConnectionFailedError as BetaManagedAgentsMCPConnectionFailedError,
+    type BetaManagedAgentsMCPAuthenticationFailedError as BetaManagedAgentsMCPAuthenticationFailedError,
+    type BetaManagedAgentsBillingError as BetaManagedAgentsBillingError,
+    type BetaManagedAgentsToolUseLimitReachedError as BetaManagedAgentsToolUseLimitReachedError,
+    type BetaManagedAgentsCompactionLimitReachedError as BetaManagedAgentsCompactionLimitReachedError,
+    type BetaManagedAgentsCredentialHostUnreachableError as BetaManagedAgentsCredentialHostUnreachableError,
+    type BetaManagedAgentsRepositoryAuthenticationError as BetaManagedAgentsRepositoryAuthenticationError,
+    type BetaManagedAgentsRepositoryForbiddenError as BetaManagedAgentsRepositoryForbiddenError,
+    type BetaManagedAgentsRepositoryNotFoundError as BetaManagedAgentsRepositoryNotFoundError,
+    type BetaManagedAgentsRepositoryCheckoutError as BetaManagedAgentsRepositoryCheckoutError,
+    type BetaManagedAgentsRepositoryCloneError as BetaManagedAgentsRepositoryCloneError,
+    type BetaManagedAgentsWorkflowRunResultError as BetaManagedAgentsWorkflowRunResultError,
+    type BetaManagedAgentsWorkflowRunError as BetaManagedAgentsWorkflowRunError,
+    type BetaManagedAgentsTimeoutWorkflowRunError as BetaManagedAgentsTimeoutWorkflowRunError,
+    type BetaManagedAgentsProgramWorkflowRunError as BetaManagedAgentsProgramWorkflowRunError,
+    type BetaManagedAgentsUnknownWorkflowRunError as BetaManagedAgentsUnknownWorkflowRunError,
+    type BetaManagedAgentsThreadLimitWorkflowRunError as BetaManagedAgentsThreadLimitWorkflowRunError,
+    type BetaManagedAgentsMaxWorkflowRunsWorkflowRunError as BetaManagedAgentsMaxWorkflowRunsWorkflowRunError,
     type BetaManagedAgentsSessionEventsPageCursor as BetaManagedAgentsSessionEventsPageCursor,
     type EventListParams as EventListParams,
     type EventSendParams as EventSendParams,

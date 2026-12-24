@@ -9,7 +9,7 @@ const client = new Anthropic({
 describe('resource invites', () => {
   test('create: only required params', async () => {
     const responsePromise = client.beta.organization.invites.create({
-      email: 'user@emaildomain.com',
+      email: 'user@example.com',
       role: 'user',
     });
     const rawResponse = await responsePromise.asResponse();
@@ -23,7 +23,7 @@ describe('resource invites', () => {
 
   test('create: required and optional params', async () => {
     const response = await client.beta.organization.invites.create({
-      email: 'user@emaildomain.com',
+      email: 'user@example.com',
       role: 'user',
       rbac_group_ids: ['string'],
     });

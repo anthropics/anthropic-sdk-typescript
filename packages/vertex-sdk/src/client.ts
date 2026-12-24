@@ -156,6 +156,8 @@ export class AnthropicVertex extends BaseAnthropic {
       this._auth =
         opts.googleAuth ?? new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
       this._authClientPromise = this._auth.getClient();
+      // Suppress unhandledRejection; the error surfaces on the first request.
+      this._authClientPromise.catch(() => {});
     }
   }
 
@@ -269,9 +271,9 @@ export class AnthropicVertex extends BaseAnthropic {
         const specifier = stream ? 'streamRawPredict' : 'rawPredict';
 
         const prefix = url.pathname.slice(0, url.pathname.length - canonicalPath.length);
-        url.pathname =
-          prefix +
-          path`/projects/${this.projectId}/locations/${this.region}/publishers/anthropic/models/${model}:${specifier}`;
+        const modelPath = path`/projects/${this.projectId}/locations/${this.region}/publishers/anthropic/models/${model}:${specifier}`;
+        // A server that drops ";" and the rest of a segment would drop the method name.
+        url.pathname = prefix + modelPath.replace(/[^/]*$/, (segment) => segment.replace(/;/g, '%3B'));
         // The canonical `?beta=true` marker has no meaning on Vertex.
         url.searchParams.delete('beta');
       }
@@ -296,6 +298,12 @@ export class AnthropicVertex extends BaseAnthropic {
           path`/projects/${this.projectId}/locations/${this.region}/publishers/anthropic/models/count-tokens:rawPredict`;
         url.searchParams.delete('beta');
       }
+    }
+
+    // A raw request such as `/v1/projects/…` starts with the version that the base URL ends in.
+    const rawPath = options && new URL(options.path, url).pathname;
+    if (rawPath?.startsWith('/v1/') && url.pathname.endsWith(`/v1${rawPath}`)) {
+      url.pathname = url.pathname.slice(0, -rawPath.length) + rawPath.slice('/v1'.length);
     }
 
     const adapted = {
@@ -328,9 +336,9 @@ function makeMessagesResource(client: AnthropicVertex): MessagesResource {
 }
 
 /**
- * The Vertex API does not currently support the Batch API or the user profile endpoints.
+ * The Vertex API does not currently support the Batch API, the user profile endpoints or the Admin API.
  */
-type BetaResource = Omit<Resources.Beta, 'messages' | 'userProfiles'> & {
+type BetaResource = Omit<Resources.Beta, 'messages' | 'userProfiles' | 'organization'> & {
   messages: Omit<Resources.Beta['messages'], 'batches'>;
 };
 
@@ -341,6 +349,14 @@ function makeBetaResource(client: AnthropicVertex): BetaResource {
   delete resource.messages.batches;
 
   Object.defineProperty(resource, 'userProfiles', { enumerable: false, get: throwUserProfilesUnavailable });
+  Object.defineProperty(resource, 'organization', {
+    enumerable: false,
+    get() {
+      throw new AnthropicError(
+        'The Admin API is not available on `AnthropicVertex`. Use `Anthropic` from `@anthropic-ai/sdk` to manage your organization.',
+      );
+    },
+  });
 
   return resource;
 }

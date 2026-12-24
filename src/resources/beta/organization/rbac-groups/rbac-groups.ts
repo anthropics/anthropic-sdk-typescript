@@ -10,10 +10,22 @@ import {
   Members,
 } from './members';
 import { APIPromise } from '../../../../core/api-promise';
+import { NotFoundError } from '../../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
+
+/**
+ * The RBAC Group is not one of the organization's groups.
+ */
+export class BetaRBACGroupNotFoundError extends NotFoundError {
+  declare readonly errorCode: 'rbac_group_not_found';
+  declare readonly details: BetaRBACGroupNotFoundErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaRBACGroupNotFoundError';
+}
 
 export class RBACGroups extends APIResource {
   members: MembersAPI.Members = new MembersAPI.Members(this._client);
@@ -23,6 +35,8 @@ export class RBACGroups extends APIResource {
    * have source type `"direct"`.
    *
    * The RBAC Groups API is available to Claude Enterprise organizations only.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -37,7 +51,7 @@ export class RBACGroups extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.create', options, {
         route: '/v1/organizations/rbac_groups',
         createdIDAttribute: 'anthropic.organization.rbac_group.id',
       }),
@@ -61,7 +75,7 @@ export class RBACGroups extends APIResource {
     return this._client.get(path`/v1/organizations/rbac_groups/${rbacGroupID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.retrieve', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
       }),
@@ -70,10 +84,11 @@ export class RBACGroups extends APIResource {
 
   /**
    * Update an RBAC Group's name. Groups provisioned by an identity provider (source
-   * type `"scim"`) cannot be modified via the API while an organization in the
-   * tenant uses SCIM provisioning.
+   * type `"scim"`) cannot be modified via the API.
    *
    * The RBAC Groups API is available to Claude Enterprise organizations only.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -93,7 +108,7 @@ export class RBACGroups extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.update', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
       }),
@@ -121,7 +136,7 @@ export class RBACGroups extends APIResource {
       query,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.list', options, {
         route: '/v1/organizations/rbac_groups',
         queryParams: ['limit', 'page'],
       }),
@@ -130,13 +145,13 @@ export class RBACGroups extends APIResource {
 
   /**
    * Delete an RBAC Group. Groups provisioned by an identity provider (source type
-   * `"scim"`) cannot be deleted via the API while an organization in the tenant uses
-   * SCIM provisioning.
+   * `"scim"`) cannot be deleted via the API while a directory is connected.
    *
    * The RBAC Groups API is available to Claude Enterprise organizations only.
    *
    * @throws {RBACGroupGrantsOwnerAccessError}
    * @throws {RBACGroupOwnerAccessUnconfirmedError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -150,7 +165,7 @@ export class RBACGroups extends APIResource {
     return this._client.delete(path`/v1/organizations/rbac_groups/${rbacGroupID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.delete', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
       }),
@@ -162,9 +177,14 @@ export type BetaRBACGroupsPageCursor = PageCursor<BetaRBACGroup>;
 
 export interface BetaDeletedRBACGroup {
   /**
-   * ID of the RBAC Group.
+   * @deprecated Use `rbac_group_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the RBAC Group.
+   */
+  rbac_group_id: string;
 
   /**
    * Deleted object type.
@@ -217,6 +237,13 @@ export interface BetaRBACGroup {
   updated_at: string;
 }
 
+/**
+ * The RBAC Group is not one of the organization's groups.
+ */
+export interface BetaRBACGroupNotFoundErrorDetails {
+  error_code: 'rbac_group_not_found';
+}
+
 export interface RBACGroupCreateParams {
   /**
    * Name of the RBAC Group. Not uniqueness-enforced.
@@ -233,12 +260,15 @@ export interface RBACGroupUpdateParams {
 
 export interface RBACGroupListParams extends PageCursorParams {}
 
+RBACGroups.BetaRBACGroupNotFoundError = BetaRBACGroupNotFoundError;
 RBACGroups.Members = Members;
 
 export declare namespace RBACGroups {
   export {
+    BetaRBACGroupNotFoundError as BetaRBACGroupNotFoundError,
     type BetaDeletedRBACGroup as BetaDeletedRBACGroup,
     type BetaRBACGroup as BetaRBACGroup,
+    type BetaRBACGroupNotFoundErrorDetails as BetaRBACGroupNotFoundErrorDetails,
     type BetaRBACGroupsPageCursor as BetaRBACGroupsPageCursor,
     type RBACGroupCreateParams as RBACGroupCreateParams,
     type RBACGroupUpdateParams as RBACGroupUpdateParams,

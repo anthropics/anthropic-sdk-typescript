@@ -5,7 +5,7 @@ import * as WorkspacesAPI from './workspaces';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class ServiceAccounts extends APIResource {
@@ -42,7 +42,7 @@ export class ServiceAccounts extends APIResource {
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
       {
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.retrieve',
           options,
@@ -72,6 +72,8 @@ export class ServiceAccounts extends APIResource {
    * `POST /workspaces/{workspace_id}/service_accounts`. Archived workspaces
    * return 400. Archived service accounts cannot be updated and are rejected.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const serviceAccountWorkspaceMember =
@@ -95,7 +97,7 @@ export class ServiceAccounts extends APIResource {
       {
         body,
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.update',
           options,
@@ -146,7 +148,7 @@ export class ServiceAccounts extends APIResource {
       {
         query,
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.list',
           options,
@@ -176,13 +178,15 @@ export class ServiceAccounts extends APIResource {
    * `workspace_role` is replaced with the value supplied here. Archived workspaces
    * return 400. Archived service accounts cannot be added and are rejected.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const serviceAccountWorkspaceMember =
    *   await client.organization.workspaces.serviceAccounts.add(
    *     'workspace_id',
    *     {
-   *       service_account_id: 'service_account_id',
+   *       service_account_id: 'svac_01SDCCSbTxrXDpWc1phhtcfK',
    *       workspace_role: 'workspace_admin',
    *     },
    *   );
@@ -196,7 +200,7 @@ export class ServiceAccounts extends APIResource {
     return this._client.post(path`/v1/organizations/workspaces/${workspaceID}/service_accounts`, {
       body,
       ...options,
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.workspaces.service_accounts.add',
         options,
@@ -224,6 +228,8 @@ export class ServiceAccounts extends APIResource {
    * reverts to the implicit `workspace_user` membership. Archived workspaces
    * return 400.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const serviceAccount =
@@ -243,7 +249,7 @@ export class ServiceAccounts extends APIResource {
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
       {
         ...options,
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.workspaces.service_accounts.remove',
           options,

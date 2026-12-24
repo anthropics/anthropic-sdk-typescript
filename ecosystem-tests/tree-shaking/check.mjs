@@ -47,7 +47,9 @@ const imports = new Map(
         .readFileSync(file, 'utf8')
         .matchAll(/^\s*(?:import|export)\b\s*(?:[^'"\n]*?\bfrom\s*)?['"]([^'"]+)['"]/gm),
     ].map(([, specifier]) =>
-      specifier.startsWith('.') ? path.resolve(path.dirname(file), specifier) : specifier,
+      specifier.startsWith('.') ? path.resolve(path.dirname(file), specifier)
+      : specifier.startsWith(`${pkg.name}/`) ? path.join(pkgDir, `${specifier.slice(pkg.name.length)}.mjs`)
+      : specifier,
     ),
   ]),
 );
@@ -77,12 +79,6 @@ const noEffect =
   "module-level constant built by a constructor with no effect; webpack's minifier does not assume that";
 const arithmetic = 'constant arithmetic; esbuild keeps an unused binding whose initialiser uses << or *';
 const accepted = [
-  {
-    file: 'core/middleware.mjs',
-    why: noEffect,
-    pure: true,
-    statement: 'const fetchOriginErrors = new WeakSet();',
-  },
   {
     file: 'internal/headers.mjs',
     why: noEffect,
@@ -130,12 +126,6 @@ const accepted = [
     file: 'lib/credentials/types.mjs',
     why: arithmetic,
     statement: 'const MAX_TOKEN_RESPONSE_BYTES = 1 << 20;',
-  },
-  {
-    file: 'lib/middleware.mjs',
-    why: 'shared TextEncoder for re-serialised stream events; module-local',
-    pure: true,
-    statement: 'const encoder = new TextEncoder();',
   },
   {
     file: 'lib/tools/SessionToolRunner.mjs',

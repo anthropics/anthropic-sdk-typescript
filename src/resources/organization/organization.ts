@@ -6,6 +6,7 @@ import {
   APIKeyListParams,
   APIKeyOrganizationScope,
   APIKeyServiceAccountActor,
+  APIKeyType,
   APIKeyUpdateParams,
   APIKeyUserActor,
   APIKeyWorkspaceScope,
@@ -18,6 +19,8 @@ import {
 } from './api-keys';
 import * as ComplianceSettingsAPI from './compliance-settings';
 import {
+  ComplianceAPIInUseError,
+  ComplianceAPIInUseErrorDetails,
   ComplianceSettingUpdateParams,
   ComplianceSettings,
   ComplianceSettingsState,
@@ -70,6 +73,22 @@ import {
   OrganizationInvite,
   OrganizationInvitesPage,
 } from './invites';
+import * as PluginMarketplacesAPI from './plugin-marketplaces';
+import {
+  PluginMarketplace,
+  PluginMarketplaceListParams,
+  PluginMarketplaceRetrieveParams,
+  PluginMarketplaceSource,
+  PluginMarketplaceUpdateParams,
+  PluginMarketplaceValidateArchiveParams,
+  PluginMarketplaceValidateRepositoryParams,
+  PluginMarketplaceValidationPluginErrorObject,
+  PluginMarketplaceValidationPluginWarning,
+  PluginMarketplaceValidationPluginWarnings,
+  PluginMarketplaceValidationReport,
+  PluginMarketplaces,
+  PluginMarketplacesPageCursor,
+} from './plugin-marketplaces';
 import * as RateLimitsAPI from './rate-limits';
 import {
   OrganizationRateLimit,
@@ -95,6 +114,8 @@ import {
   UserUpdateParams,
   Users,
 } from './users';
+import * as AcademyAPI from './academy/academy';
+import { Academy } from './academy/academy';
 import * as AnalyticsAPI from './analytics/analytics';
 import {
   Analytics,
@@ -105,6 +126,7 @@ import {
   AnalyticsChatCoworkUnifiedSessionsMetrics,
   AnalyticsChatMetrics,
   AnalyticsClaudeCodeMetrics,
+  AnalyticsClaudeTagMetrics,
   AnalyticsConnectorActivity,
   AnalyticsConnectorChatCoworkUnifiedChatMetrics,
   AnalyticsConnectorChatCoworkUnifiedMetrics,
@@ -149,6 +171,41 @@ import {
 } from './analytics/analytics';
 import * as FederationAPI from './federation/federation';
 import { Federation } from './federation/federation';
+import * as PluginsAPI from './plugins/plugins';
+import {
+  DeletedPlugin,
+  Plugin,
+  PluginAPIActor,
+  PluginActor,
+  PluginComponent,
+  PluginContentScan,
+  PluginCreateParams,
+  PluginInstallationPreference,
+  PluginInstallationTarget,
+  PluginListParams,
+  PluginNameTakenError,
+  PluginNameTakenErrorDetails,
+  PluginOwner,
+  PluginOwnerOrganization,
+  PluginOwnerType,
+  PluginOwnerUser,
+  PluginReach,
+  PluginRetrieveParams,
+  PluginShareTarget,
+  PluginTargetOrganization,
+  PluginTargetOrganizationMember,
+  PluginTargetRBACGroup,
+  PluginUpdateParams,
+  PluginUserActor,
+  Plugins,
+  PluginsPageCursor,
+  RegistrationPendingError,
+  RegistrationPendingErrorDetails,
+  ScanFailedError,
+  ScanFailedErrorDetails,
+  ScanPendingError,
+  ScanPendingErrorDetails,
+} from './plugins/plugins';
 import * as RBACGroupsAPI from './rbac-groups/rbac-groups';
 import {
   DeletedRBACGroup,
@@ -164,7 +221,15 @@ import {
   RBACGroupsPageCursor,
 } from './rbac-groups/rbac-groups';
 import * as RBACRolesAPI from './rbac-roles/rbac-roles';
-import { RBACRole, RBACRoleListParams, RBACRoles, RBACRolesPageCursor } from './rbac-roles/rbac-roles';
+import {
+  RBACRole,
+  RBACRoleListParams,
+  RBACRoleSource,
+  RBACRoleSourceBuiltIn,
+  RBACRoleSourceCustom,
+  RBACRoles,
+  RBACRolesPageCursor,
+} from './rbac-roles/rbac-roles';
 import * as ServiceAccountsAPI from './service-accounts/service-accounts';
 import {
   ServiceAccount,
@@ -178,6 +243,10 @@ import {
 import * as SpendLimitsAPI from './spend-limits/spend-limits';
 import {
   SpendLimit,
+  SpendLimitAutoRaise,
+  SpendLimitAutoRaiseRevertsTo,
+  SpendLimitAutoRaiseRevertsToAmount,
+  SpendLimitAutoRaiseRevertsToInherited,
   SpendLimitOrganizationScope,
   SpendLimitOrganizationServiceScope,
   SpendLimitPeriod,
@@ -191,17 +260,65 @@ import {
   SpendLimits,
   SpendSummary,
 } from './spend-limits/spend-limits';
+import * as TelemetryDestinationsAPI from './telemetry-destinations/telemetry-destinations';
+import {
+  DeletedTelemetryDestination,
+  TelemetryDestination,
+  TelemetryDestinationContentMode,
+  TelemetryDestinationCreateParams,
+  TelemetryDestinationDeliveryHealth,
+  TelemetryDestinationDisabledReason,
+  TelemetryDestinationDisabledReasonCaller,
+  TelemetryDestinationDisabledReasonInvalidAddress,
+  TelemetryDestinationDisabledReasonRedirect,
+  TelemetryDestinationDisabledReasonSustainedFailure,
+  TelemetryDestinationListParams,
+  TelemetryDestinationSignalDeliveryHealth,
+  TelemetryDestinationState,
+  TelemetryDestinationStateDisabled,
+  TelemetryDestinationStateDisabledParams,
+  TelemetryDestinationStateEnabled,
+  TelemetryDestinationStateEnabledParams,
+  TelemetryDestinationStateParams,
+  TelemetryDestinationTestFailure,
+  TelemetryDestinationTestResponse,
+  TelemetryDestinationTestResult,
+  TelemetryDestinationTestSuccess,
+  TelemetryDestinationTraces,
+  TelemetryDestinationTracesParams,
+  TelemetryDestinationUpdateParams,
+  TelemetryDestinationWorkspaces,
+  TelemetryDestinationWorkspacesAll,
+  TelemetryDestinationWorkspacesAllParams,
+  TelemetryDestinationWorkspacesExclude,
+  TelemetryDestinationWorkspacesExcludeParams,
+  TelemetryDestinationWorkspacesInclude,
+  TelemetryDestinationWorkspacesIncludeParams,
+  TelemetryDestinationWorkspacesParams,
+  TelemetryDestinations,
+  TelemetryDestinationsPageCursor,
+} from './telemetry-destinations/telemetry-destinations';
 import * as WorkspacesAPI from './workspaces/workspaces';
 import {
   AllowedInferenceGeo,
+  BAAConfirmationRequiredError,
+  BAAConfirmationRequiredErrorDetails,
   DataResidency,
   DataResidencyCreateConfig,
   DataResidencyUpdateConfig,
   KeyProfileMismatchError,
   KeyProfileMismatchErrorDetails,
   NoBillingWorkspaceRole,
+  StorageAttachedDuringArchiveError,
+  StorageAttachedDuringArchiveErrorDetails,
+  StorageProfileMismatchError,
+  StorageProfileMismatchErrorDetails,
+  UserProfileClearedError,
+  UserProfileClearedErrorDetails,
   Workspace,
   WorkspaceCreateParams,
+  WorkspaceCreatedIncompleteError,
+  WorkspaceCreatedIncompleteErrorDetails,
   WorkspaceListParams,
   WorkspaceMember,
   WorkspaceMemberLimitExceededError,
@@ -215,9 +332,15 @@ import {
   WorkspacesPage,
 } from './workspaces/workspaces';
 import { APIPromise } from '../../core/api-promise';
-import { BadRequestError, ConflictError } from '../../core/error';
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  PermissionDeniedError,
+  ServiceUnavailableError,
+} from '../../core/error';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 
 /**
  * The organization has reached the member limit that Anthropic set for it. Pending
@@ -232,6 +355,34 @@ export class OrgMemberLimitExceededError extends BadRequestError {
 }
 
 /**
+ * The API could not confirm that this request came from your organization, so it
+ * refused a change to an API key. If you were updating an API key, the key did not
+ * change. If you were archiving a service account, it is archived, but some of its
+ * API keys are not. If you were removing a user, they are still a member, but they
+ * may be signed out and some of their API keys may be turned off. It is safe to
+ * send the same request again. If the error continues, contact Anthropic support
+ * and give them the `request_id` from this response.
+ */
+export class APIKeyRequesterUnconfirmedError extends PermissionDeniedError {
+  declare readonly errorCode: 'api_key_requester_unconfirmed';
+  declare readonly details: APIKeyRequesterUnconfirmedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'APIKeyRequesterUnconfirmedError';
+}
+
+/**
+ * No RBAC Role with this ID was found.
+ */
+export class RBACRoleNotFoundError extends NotFoundError {
+  declare readonly errorCode: 'rbac_role_not_found';
+  declare readonly details: RBACRoleNotFoundErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'RBACRoleNotFoundError';
+}
+
+/**
  * Another change to the organization's members is in progress. Retry the request
  * once it completes.
  */
@@ -241,6 +392,18 @@ export class ConcurrentMembershipChangeError extends ConflictError {
 
   /** @internal */
   static override readonly _errorName: string = 'ConcurrentMembershipChangeError';
+}
+
+/**
+ * Some of the request's changes may have been saved and others not. Send the same
+ * request again to finish it; changes already saved aren't repeated.
+ */
+export class ChangeOutcomeUnknownError extends ServiceUnavailableError {
+  declare readonly errorCode: 'change_outcome_unknown';
+  declare readonly details: ChangeOutcomeUnknownErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'ChangeOutcomeUnknownError';
 }
 
 export class Organization extends APIResource {
@@ -259,6 +422,13 @@ export class Organization extends APIResource {
   spendLimits: SpendLimitsAPI.SpendLimits = new SpendLimitsAPI.SpendLimits(this._client);
   rbacGroups: RBACGroupsAPI.RBACGroups = new RBACGroupsAPI.RBACGroups(this._client);
   rbacRoles: RBACRolesAPI.RBACRoles = new RBACRolesAPI.RBACRoles(this._client);
+  plugins: PluginsAPI.Plugins = new PluginsAPI.Plugins(this._client);
+  pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
+    this._client,
+  );
+  telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
+    new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
+  academy: AcademyAPI.Academy = new AcademyAPI.Academy(this._client);
 
   /**
    * Retrieve information about the organization associated with the authenticated
@@ -273,11 +443,32 @@ export class Organization extends APIResource {
   retrieve(options?: RequestOptions): APIPromise<OrganizationInfo> {
     return this._client.get('/v1/organizations/me', {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.retrieve', options, {
         route: '/v1/organizations/me',
       }),
     });
   }
+}
+
+/**
+ * The API could not confirm that this request came from your organization, so it
+ * refused a change to an API key. If you were updating an API key, the key did not
+ * change. If you were archiving a service account, it is archived, but some of its
+ * API keys are not. If you were removing a user, they are still a member, but they
+ * may be signed out and some of their API keys may be turned off. It is safe to
+ * send the same request again. If the error continues, contact Anthropic support
+ * and give them the `request_id` from this response.
+ */
+export interface APIKeyRequesterUnconfirmedErrorDetails {
+  error_code: 'api_key_requester_unconfirmed';
+}
+
+/**
+ * Some of the request's changes may have been saved and others not. Send the same
+ * request again to finish it; changes already saved aren't repeated.
+ */
+export interface ChangeOutcomeUnknownErrorDetails {
+  error_code: 'change_outcome_unknown';
 }
 
 /**
@@ -326,8 +517,18 @@ export type OrganizationRole =
   | 'primary_owner'
   | 'user';
 
+/**
+ * No RBAC Role with this ID was found.
+ */
+export interface RBACRoleNotFoundErrorDetails {
+  error_code: 'rbac_role_not_found';
+}
+
 Organization.OrgMemberLimitExceededError = OrgMemberLimitExceededError;
+Organization.APIKeyRequesterUnconfirmedError = APIKeyRequesterUnconfirmedError;
+Organization.RBACRoleNotFoundError = RBACRoleNotFoundError;
 Organization.ConcurrentMembershipChangeError = ConcurrentMembershipChangeError;
+Organization.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
 Organization.APIKeys = APIKeys;
 Organization.OrgAPIKeyLimitExceededError = OrgAPIKeyLimitExceededError;
 Organization.WorkspaceAPIKeyLimitExceededError = WorkspaceAPIKeyLimitExceededError;
@@ -346,26 +547,46 @@ Organization.ServiceAccounts = ServiceAccounts;
 Organization.Users = Users;
 Organization.CannotRemoveLastMemberError = CannotRemoveLastMemberError;
 Organization.Workspaces = Workspaces;
+Organization.BAAConfirmationRequiredError = BAAConfirmationRequiredError;
 Organization.KeyProfileMismatchError = KeyProfileMismatchError;
+Organization.StorageProfileMismatchError = StorageProfileMismatchError;
+Organization.UserProfileClearedError = UserProfileClearedError;
 Organization.WorkspaceMemberLimitExceededError = WorkspaceMemberLimitExceededError;
 Organization.WorkspacePolicyViolationError = WorkspacePolicyViolationError;
+Organization.StorageAttachedDuringArchiveError = StorageAttachedDuringArchiveError;
+Organization.WorkspaceCreatedIncompleteError = WorkspaceCreatedIncompleteError;
 Organization.RateLimits = RateLimits;
 Organization.ComplianceSettings = ComplianceSettings;
+Organization.ComplianceAPIInUseError = ComplianceAPIInUseError;
 Organization.Analytics = Analytics;
 Organization.SpendLimits = SpendLimits;
 Organization.RBACGroups = RBACGroups;
 Organization.RBACGroupGrantsOwnerAccessError = RBACGroupGrantsOwnerAccessError;
 Organization.RBACGroupOwnerAccessUnconfirmedError = RBACGroupOwnerAccessUnconfirmedError;
 Organization.RBACRoles = RBACRoles;
+Organization.Plugins = Plugins;
+Organization.ScanFailedError = ScanFailedError;
+Organization.PluginNameTakenError = PluginNameTakenError;
+Organization.ScanPendingError = ScanPendingError;
+Organization.RegistrationPendingError = RegistrationPendingError;
+Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.TelemetryDestinations = TelemetryDestinations;
+Organization.Academy = Academy;
 
 export declare namespace Organization {
   export {
     OrgMemberLimitExceededError as OrgMemberLimitExceededError,
+    APIKeyRequesterUnconfirmedError as APIKeyRequesterUnconfirmedError,
+    RBACRoleNotFoundError as RBACRoleNotFoundError,
     ConcurrentMembershipChangeError as ConcurrentMembershipChangeError,
+    ChangeOutcomeUnknownError as ChangeOutcomeUnknownError,
+    type APIKeyRequesterUnconfirmedErrorDetails as APIKeyRequesterUnconfirmedErrorDetails,
+    type ChangeOutcomeUnknownErrorDetails as ChangeOutcomeUnknownErrorDetails,
     type ConcurrentMembershipChangeErrorDetails as ConcurrentMembershipChangeErrorDetails,
     type OrgMemberLimitExceededErrorDetails as OrgMemberLimitExceededErrorDetails,
     type OrganizationInfo as OrganizationInfo,
     type OrganizationRole as OrganizationRole,
+    type RBACRoleNotFoundErrorDetails as RBACRoleNotFoundErrorDetails,
   };
 
   export {
@@ -376,6 +597,7 @@ export declare namespace Organization {
     type APIKeyCreatedBy as APIKeyCreatedBy,
     type APIKeyOrganizationScope as APIKeyOrganizationScope,
     type APIKeyServiceAccountActor as APIKeyServiceAccountActor,
+    type APIKeyType as APIKeyType,
     type APIKeyUserActor as APIKeyUserActor,
     type APIKeyWorkspaceScope as APIKeyWorkspaceScope,
     type OrgAPIKeyLimitExceededErrorDetails as OrgAPIKeyLimitExceededErrorDetails,
@@ -452,16 +674,26 @@ export declare namespace Organization {
 
   export {
     Workspaces as Workspaces,
+    BAAConfirmationRequiredError as BAAConfirmationRequiredError,
     KeyProfileMismatchError as KeyProfileMismatchError,
+    StorageProfileMismatchError as StorageProfileMismatchError,
+    UserProfileClearedError as UserProfileClearedError,
     WorkspaceMemberLimitExceededError as WorkspaceMemberLimitExceededError,
     WorkspacePolicyViolationError as WorkspacePolicyViolationError,
+    StorageAttachedDuringArchiveError as StorageAttachedDuringArchiveError,
+    WorkspaceCreatedIncompleteError as WorkspaceCreatedIncompleteError,
     type AllowedInferenceGeo as AllowedInferenceGeo,
+    type BAAConfirmationRequiredErrorDetails as BAAConfirmationRequiredErrorDetails,
     type DataResidency as DataResidency,
     type DataResidencyCreateConfig as DataResidencyCreateConfig,
     type DataResidencyUpdateConfig as DataResidencyUpdateConfig,
     type KeyProfileMismatchErrorDetails as KeyProfileMismatchErrorDetails,
     type NoBillingWorkspaceRole as NoBillingWorkspaceRole,
+    type StorageAttachedDuringArchiveErrorDetails as StorageAttachedDuringArchiveErrorDetails,
+    type StorageProfileMismatchErrorDetails as StorageProfileMismatchErrorDetails,
+    type UserProfileClearedErrorDetails as UserProfileClearedErrorDetails,
     type Workspace as Workspace,
+    type WorkspaceCreatedIncompleteErrorDetails as WorkspaceCreatedIncompleteErrorDetails,
     type WorkspaceMember as WorkspaceMember,
     type WorkspaceMemberLimitExceededErrorDetails as WorkspaceMemberLimitExceededErrorDetails,
     type WorkspacePolicyField as WorkspacePolicyField,
@@ -489,6 +721,8 @@ export declare namespace Organization {
 
   export {
     ComplianceSettings as ComplianceSettings,
+    ComplianceAPIInUseError as ComplianceAPIInUseError,
+    type ComplianceAPIInUseErrorDetails as ComplianceAPIInUseErrorDetails,
     type ComplianceSettingsState as ComplianceSettingsState,
     type ComplianceSettingsStateDisabled as ComplianceSettingsStateDisabled,
     type ComplianceSettingsStateDisabledParam as ComplianceSettingsStateDisabledParam,
@@ -508,6 +742,7 @@ export declare namespace Organization {
     type AnalyticsChatCoworkUnifiedSessionsMetrics as AnalyticsChatCoworkUnifiedSessionsMetrics,
     type AnalyticsChatMetrics as AnalyticsChatMetrics,
     type AnalyticsClaudeCodeMetrics as AnalyticsClaudeCodeMetrics,
+    type AnalyticsClaudeTagMetrics as AnalyticsClaudeTagMetrics,
     type AnalyticsConnectorActivity as AnalyticsConnectorActivity,
     type AnalyticsConnectorChatCoworkUnifiedChatMetrics as AnalyticsConnectorChatCoworkUnifiedChatMetrics,
     type AnalyticsConnectorChatCoworkUnifiedMetrics as AnalyticsConnectorChatCoworkUnifiedMetrics,
@@ -554,6 +789,10 @@ export declare namespace Organization {
   export {
     SpendLimits as SpendLimits,
     type SpendLimit as SpendLimit,
+    type SpendLimitAutoRaise as SpendLimitAutoRaise,
+    type SpendLimitAutoRaiseRevertsTo as SpendLimitAutoRaiseRevertsTo,
+    type SpendLimitAutoRaiseRevertsToAmount as SpendLimitAutoRaiseRevertsToAmount,
+    type SpendLimitAutoRaiseRevertsToInherited as SpendLimitAutoRaiseRevertsToInherited,
     type SpendLimitOrganizationScope as SpendLimitOrganizationScope,
     type SpendLimitOrganizationServiceScope as SpendLimitOrganizationServiceScope,
     type SpendLimitPeriod as SpendLimitPeriod,
@@ -584,7 +823,101 @@ export declare namespace Organization {
   export {
     RBACRoles as RBACRoles,
     type RBACRole as RBACRole,
+    type RBACRoleSource as RBACRoleSource,
+    type RBACRoleSourceBuiltIn as RBACRoleSourceBuiltIn,
+    type RBACRoleSourceCustom as RBACRoleSourceCustom,
     type RBACRolesPageCursor as RBACRolesPageCursor,
     type RBACRoleListParams as RBACRoleListParams,
   };
+
+  export {
+    Plugins as Plugins,
+    ScanFailedError as ScanFailedError,
+    PluginNameTakenError as PluginNameTakenError,
+    ScanPendingError as ScanPendingError,
+    RegistrationPendingError as RegistrationPendingError,
+    type DeletedPlugin as DeletedPlugin,
+    type Plugin as Plugin,
+    type PluginActor as PluginActor,
+    type PluginAPIActor as PluginAPIActor,
+    type PluginComponent as PluginComponent,
+    type PluginContentScan as PluginContentScan,
+    type PluginInstallationPreference as PluginInstallationPreference,
+    type PluginInstallationTarget as PluginInstallationTarget,
+    type PluginNameTakenErrorDetails as PluginNameTakenErrorDetails,
+    type PluginOwner as PluginOwner,
+    type PluginOwnerOrganization as PluginOwnerOrganization,
+    type PluginOwnerType as PluginOwnerType,
+    type PluginOwnerUser as PluginOwnerUser,
+    type PluginReach as PluginReach,
+    type PluginShareTarget as PluginShareTarget,
+    type PluginTargetOrganization as PluginTargetOrganization,
+    type PluginTargetOrganizationMember as PluginTargetOrganizationMember,
+    type PluginTargetRBACGroup as PluginTargetRBACGroup,
+    type PluginUserActor as PluginUserActor,
+    type RegistrationPendingErrorDetails as RegistrationPendingErrorDetails,
+    type ScanFailedErrorDetails as ScanFailedErrorDetails,
+    type ScanPendingErrorDetails as ScanPendingErrorDetails,
+    type PluginsPageCursor as PluginsPageCursor,
+    type PluginCreateParams as PluginCreateParams,
+    type PluginRetrieveParams as PluginRetrieveParams,
+    type PluginUpdateParams as PluginUpdateParams,
+    type PluginListParams as PluginListParams,
+  };
+
+  export {
+    PluginMarketplaces as PluginMarketplaces,
+    type PluginMarketplace as PluginMarketplace,
+    type PluginMarketplaceSource as PluginMarketplaceSource,
+    type PluginMarketplaceValidationPluginErrorObject as PluginMarketplaceValidationPluginErrorObject,
+    type PluginMarketplaceValidationPluginWarning as PluginMarketplaceValidationPluginWarning,
+    type PluginMarketplaceValidationPluginWarnings as PluginMarketplaceValidationPluginWarnings,
+    type PluginMarketplaceValidationReport as PluginMarketplaceValidationReport,
+    type PluginMarketplacesPageCursor as PluginMarketplacesPageCursor,
+    type PluginMarketplaceRetrieveParams as PluginMarketplaceRetrieveParams,
+    type PluginMarketplaceUpdateParams as PluginMarketplaceUpdateParams,
+    type PluginMarketplaceListParams as PluginMarketplaceListParams,
+    type PluginMarketplaceValidateArchiveParams as PluginMarketplaceValidateArchiveParams,
+    type PluginMarketplaceValidateRepositoryParams as PluginMarketplaceValidateRepositoryParams,
+  };
+
+  export {
+    TelemetryDestinations as TelemetryDestinations,
+    type DeletedTelemetryDestination as DeletedTelemetryDestination,
+    type TelemetryDestination as TelemetryDestination,
+    type TelemetryDestinationContentMode as TelemetryDestinationContentMode,
+    type TelemetryDestinationDeliveryHealth as TelemetryDestinationDeliveryHealth,
+    type TelemetryDestinationDisabledReason as TelemetryDestinationDisabledReason,
+    type TelemetryDestinationDisabledReasonCaller as TelemetryDestinationDisabledReasonCaller,
+    type TelemetryDestinationDisabledReasonInvalidAddress as TelemetryDestinationDisabledReasonInvalidAddress,
+    type TelemetryDestinationDisabledReasonRedirect as TelemetryDestinationDisabledReasonRedirect,
+    type TelemetryDestinationDisabledReasonSustainedFailure as TelemetryDestinationDisabledReasonSustainedFailure,
+    type TelemetryDestinationSignalDeliveryHealth as TelemetryDestinationSignalDeliveryHealth,
+    type TelemetryDestinationState as TelemetryDestinationState,
+    type TelemetryDestinationStateDisabled as TelemetryDestinationStateDisabled,
+    type TelemetryDestinationStateDisabledParams as TelemetryDestinationStateDisabledParams,
+    type TelemetryDestinationStateEnabled as TelemetryDestinationStateEnabled,
+    type TelemetryDestinationStateEnabledParams as TelemetryDestinationStateEnabledParams,
+    type TelemetryDestinationStateParams as TelemetryDestinationStateParams,
+    type TelemetryDestinationTestFailure as TelemetryDestinationTestFailure,
+    type TelemetryDestinationTestResponse as TelemetryDestinationTestResponse,
+    type TelemetryDestinationTestResult as TelemetryDestinationTestResult,
+    type TelemetryDestinationTestSuccess as TelemetryDestinationTestSuccess,
+    type TelemetryDestinationTraces as TelemetryDestinationTraces,
+    type TelemetryDestinationTracesParams as TelemetryDestinationTracesParams,
+    type TelemetryDestinationWorkspaces as TelemetryDestinationWorkspaces,
+    type TelemetryDestinationWorkspacesAll as TelemetryDestinationWorkspacesAll,
+    type TelemetryDestinationWorkspacesAllParams as TelemetryDestinationWorkspacesAllParams,
+    type TelemetryDestinationWorkspacesExclude as TelemetryDestinationWorkspacesExclude,
+    type TelemetryDestinationWorkspacesExcludeParams as TelemetryDestinationWorkspacesExcludeParams,
+    type TelemetryDestinationWorkspacesInclude as TelemetryDestinationWorkspacesInclude,
+    type TelemetryDestinationWorkspacesIncludeParams as TelemetryDestinationWorkspacesIncludeParams,
+    type TelemetryDestinationWorkspacesParams as TelemetryDestinationWorkspacesParams,
+    type TelemetryDestinationsPageCursor as TelemetryDestinationsPageCursor,
+    type TelemetryDestinationCreateParams as TelemetryDestinationCreateParams,
+    type TelemetryDestinationUpdateParams as TelemetryDestinationUpdateParams,
+    type TelemetryDestinationListParams as TelemetryDestinationListParams,
+  };
+
+  export { Academy as Academy };
 }

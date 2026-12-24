@@ -10,7 +10,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 
 - The official TypeScript SDK for the Claude API (`@anthropic-ai/sdk`). Hand-written helpers, streams, tool runners, credentials, and middleware sit on top of the generated code. The platform clients live in `packages/{aws,bedrock,foundry,google-cloud,vertex}-sdk` and are released as separate packages.
 - `src/helpers/` and `src/tools/` are hand-written, like `src/lib/` and `examples/`. The generator never touches them.
-- `packages/` is hand-written too, except for each package's `package.json` and build files: `build`, `tsc-multi.json`, the `tsconfig*.json` files, `vitest.config.mts`, and `tests/vitest-globals.d.ts`.
+- In `packages/`, the generator writes each package's `src/`, most of its tests, its `package.json`, and its build files (`build`, `tsc-multi.json`, the `tsconfig*.json` files, `vitest.config.mts`, and `tests/vitest-globals.d.ts`).
 - `stream()`, `parse()`, and `toolRunner()` in `src/resources/beta/messages/messages.ts` are hand-written.
 - Each package has its own `CHANGELOG.md`, so a PR adds its line to the changelog of the package it changes.
 - Describe a public type change in its doc comment and in its changelog line.
@@ -47,7 +47,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 
 ### Errors
 
-- Credentials, a workspace ID, or a project that can't be resolved from the options and the environment throw `AnthropicError`, and a failed token exchange throws `WorkloadIdentityError`.
+- Credentials, a workspace ID, or a project that can't be resolved from the options and the environment throw `AnthropicError`, and a token exchange that the token endpoint refuses throws `WorkloadIdentityError`. One that loses its connection throws `APIConnectionError`, like any other request.
 - The client rejects more than one of `apiKey`, `authToken`, `credentials`, `config`, and `profile` with a `TypeError`.
 - The fix that error text names can be the beta string or the replacement option.
 - Throw a typed error for content the SDK can't convert, so the caller can catch it (`UnsupportedMCPValueError`). Don't quietly turn it into text.
@@ -60,7 +60,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 - **Fixing one stream and not the other.** `MessageStream` and `BetaMessageStream` are parallel. Report a stream error only through `#handleError`.
 - **Throwing on an unknown union member.** Handle the known cases in a `switch`. Where a missed member would cause a bug, end it with `default: checkNever(value)` from `src/internal/utils/values.ts`. `checkNever` takes a `never`, so it stops compiling when a known member is unhandled, and it does nothing at runtime.
 - **Validating what the API validates.** Don't re-validate the tool input the model sent against its schema. A path outside the working directory is something the API never sees, so a client-side check covers it. `AgentToolContext.maxFileBytes` is a configurable cap.
-- **Retry loops that differ from the client.** Add jitter with `applyJitter`, and cap delays with `Math.min`.
+- **Retry loops that differ from the client.** Randomize delays with `jitter`, and cap them with `backoff` or `Math.min`.
 - **Leaking through abort listeners.** `makeCleanup` in `src/internal/request-signal.ts` builds its listener in a separate function, as `_makeAbort` does. Link controllers with `linkAbort`, and call the cleanup function it returns.
 
 ### Style notes
@@ -120,6 +120,7 @@ These rules don't depend on the language. The SDKs for this API in other languag
 - Write no comment by default. When one is needed, keep it to a line or two that states a non-obvious why. Prefer a clearer name to a comment.
 - Never restate the code, narrate its history, record tracked work, or note what another SDK does.
 - Public API gets a doc comment. Update it, and any Markdown guide that covers the feature, when the behavior changes.
+- Don't add documentation to `README.md`, or links to individual docs pages or to Markdown guides in the repository. Its only documentation link is the one to the docs site, and documentation goes there.
 - Check a claim such as "the API rejects X" against the official API docs before you write it in a comment, an error message, or a PR. A third-party page or a bug report isn't a source.
 
 ### Tests
@@ -139,7 +140,7 @@ These rules don't depend on the language. The SDKs for this API in other languag
 ### Commits and pull requests
 
 - Commit subjects and PR titles follow Conventional Commits (`feat(scope):`, `fix(scope):`, `chore`, `docs`). A `!` or a `BREAKING CHANGE:` footer marks the release as breaking (a major version, or a minor one below 1.0). Only a maintainer adds one.
-- If `.github/workflows/changelog.yml` exists, every PR adds a changelog entry or carries the `skip-changelog` label, and CI fails it otherwise. An entry is a new file in `.changelog/`, the directory beside `CHANGELOG.md`, under any name such as `close-socket.md`. Its first line is a Conventional Commits subject such as `fix(client): close the socket on timeout`. What users need beyond that, such as migration notes, goes in a body: a blank line, then any Markdown. A footer in the body has no effect, so only a `!` marks an entry as breaking. Release automation moves the entry into `CHANGELOG.md` when it sets the version, with the body under the subject's line, so don't edit `CHANGELOG.md` by hand. If that workflow doesn't exist, release automation writes `CHANGELOG.md` and the version files from the commit subjects, and a manual edit is overwritten or conflicts with the release PR.
+- If `.version-manifest.json` exists, every PR adds a changelog entry or carries the `skip-changelog` label, and CI fails it otherwise. An entry is a new file in `.changelog/`, the directory beside `CHANGELOG.md`, under any name such as `close-socket.md`. Its first line is a Conventional Commits subject such as `fix(client): close the socket on timeout`. What users need beyond that, such as migration notes, goes in a body: a blank line, then any Markdown. A footer in the body has no effect, so only a `!` marks an entry as breaking. Release automation moves the entry into `CHANGELOG.md` when it sets the version, with the body under the subject's line, so don't edit `CHANGELOG.md` by hand. If that manifest doesn't exist, release automation writes `CHANGELOG.md` and the version files from the commit subjects, and a manual edit is overwritten or conflicts with the release PR.
 - Either way, release automation writes the version, so don't edit it by hand. Where PRs add entries, a maintainer sets the version of the next release by adding the file `.changelog/version`. It holds one line, a version higher than the current one, such as `2.0.0`. A PR that adds only that file needs no entry.
 - Where PRs add entries and `.version-manifest.json` lists several packages, each package has its own `CHANGELOG.md` and `.changelog/`, and a PR adds an entry to every package it changes. A release leaves out a package whose `.changelog/` holds no file, so a change merged with `skip-changelog` ships only once another change has added an entry for that package.
 - An entry's type is one of `feat`, `fix`, `perf`, `revert`, `chore`, `docs`, `style`, `refactor` and `build`. `test` and `ci` are hidden commit types, so CI fails a PR whose entry has one, with or without a `!`. Where release automation writes `CHANGELOG.md` from commit subjects, `release-please-config.json` lists the commit types, and a subject with no type doesn't reach the changelog.
@@ -167,9 +168,9 @@ These rules are about the design of a client library. They don't depend on the l
 - A deprecation names the replacement.
 - Don't ship a deprecated alias for something that was never released. Rename it.
 - A breaking release is rare and a maintainer's call. A small, technically breaking change doesn't warrant one. Describe the compatibility impact in the PR instead of asking for one.
-- Where CI runs `detect-breaking-changes`, it checks the generated tests from a base against your branch. The base is the `breaking-change-baseline` tag when the repository has one, otherwise `main`. With neither, the job skips.
+- Where CI runs `detect-breaking-changes`, it checks the generated tests from a base against your branch. The base is the `breaking-change-baseline` tag when the repository has one, otherwise `main`. Where the repository also keeps a separate branch for the next release, a branch with commits of its own uses the commit where it left that branch instead, so a break that is already there doesn't fail it. If one of the branch's own commits has a `breaking-change-baseline-<name>` tag, that commit is the base. With neither a tag nor `main`, the job skips.
 - Where CI runs `detect-breaking-changes`, it misses most breaks in hand-written API, and all changed defaults and newly rejected inputs. Call those out yourself.
-- If `detect-breaking-changes` fails the same way on the branch your PR targets, the break was already there and isn't yours.
+- If your PR targets a branch other than the one for the next release and `detect-breaking-changes` fails the same way there, the break comes from that branch.
 - Avoid a new runtime dependency unless it's absolutely necessary. An optional integration doesn't add its dependency for users who don't use it.
 - Where an optional dependency can be missing at runtime, the code that needs it fails with an error that names the package to install.
 
@@ -253,7 +254,9 @@ The SDK runs on Node, Deno, Bun, edge runtimes, and in browsers. Bundlers follow
 - If an internal reference can't be avoided, go through `src/internal/node.ts` with a lazy import, and shim the module in the package.json `browser` field. The shim is a `<name>.browser.ts` with the same exports, which throw when they're used.
 - Don't hide imports from bundlers with `webpackIgnore` comments, variable specifiers, or `eval`. Don't reference `process` at module scope unless a `typeof process` (or `globalThis.process?.`) guard covers it.
 - Read environment variables with `readEnv`, not `process.env`. Outside Node-only modules, use `src/internal/utils/base64.ts` and `uuid4()`, not `Buffer` or `require`.
-- Use async `fs/promises` in Node-only code. A `*Sync` call blocks the caller's event loop.
+- Reach the file system through `src/internal/secure-fs/node.ts`, not through `fs`. eslint enforces this. The rule in `eslint.config.mjs` lists the files that still use `fs`, and a file comes off the list when it moves over.
+- Start and signal processes through `src/internal/secure-process/node.ts`, not through `child_process` or `process.kill`. The rule for it has a list of its own.
+- A `*Sync` call blocks the caller's event loop.
 
 ### Code organization
 

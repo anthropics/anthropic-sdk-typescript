@@ -1,5 +1,86 @@
 # Changelog
 
+## [1.4.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.4.1...bedrock-sdk-v1.4.2) (2026-12-22)
+
+### Documentation
+
+* use Claude Sonnet 5.6 in examples
+
+## [1.4.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.4.0...bedrock-sdk-v1.4.1) (2026-12-21)
+
+### Chores
+
+* **internal:** share the AWS sign-in code between the AWS and Bedrock clients
+
+## [1.4.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.3.1...bedrock-sdk-v1.4.0) (2026-12-16)
+
+### Features
+
+* **bedrock:** support token counting on the Bedrock client
+
+
+### Bug Fixes
+
+* **bedrock:** reuse temporary AWS credentials across requests
+
+  `AnthropicBedrock` and `AnthropicBedrockMantle` looked up AWS credentials again for every request, which meant a call to STS, SSO, the container or instance metadata endpoint, or `credential_process` each time. Credentials from the default chain that have an expiry are now kept on the client until five minutes before they expire, and shared with `withOptions()` copies that use the same profile. They are also dropped after a 401 or 403 response: that request still fails, and the next one looks them up again. Requests that start within ten seconds of a pending lookup wait for it.
+
+  A change to `AWS_PROFILE`, `AWS_ROLE_ARN` or similar variables now takes effect at the next lookup, or on a new client. Keys in `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are still read for every request, and credentials with no expiry are not kept. To control caching yourself, pass `providerChainResolver`, which is still called for every request.
+
+
+### Chores
+
+* **deps:** update the AWS dependencies of the Bedrock and AWS packages
+* **internal:** remove unused dev dependencies
+
+## [1.3.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.3.0...bedrock-sdk-v1.3.1) (2026-12-14)
+
+### Chores
+
+* **internal:** tidy tests and tool configs
+
+## [1.3.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.1...bedrock-sdk-v1.3.0) (2026-12-09)
+
+### Features
+
+* support importing package.json from each package
+
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.2.0...bedrock-sdk-v1.2.1) (2026-12-03)
+
+### Chores
+
+* **tests:** check that an API error names the URL that the Bedrock client requested
+
+## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.4...bedrock-sdk-v1.2.0) (2026-12-01)
+
+### Features
+
+* **api:** add support for Claude Managed Agents on Amazon Bedrock
+
+## [1.1.4](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.3...bedrock-sdk-v1.1.4) (2026-11-30)
+
+### Bug Fixes
+
+* **bedrock:** refuse the Admin API with a clear error
+
+  `organization` is no longer on the type of `AnthropicBedrock['beta']`, and reading it throws an `AnthropicError`.
+
+## [1.1.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.2...bedrock-sdk-v1.1.3) (2026-11-20)
+
+### Bug Fixes
+
+* **bedrock:** send the user profile ID in the request body
+
+  Amazon Bedrock reads `user_profile_id` from the request body and ignores the `anthropic-user-profile-id` header, so a profile ID given to `AnthropicBedrock` was not applied. `AnthropicBedrock` now moves it into the body of Messages requests and no longer sends the header. A `user_profile_id` already in the body takes priority over the header.
+
+  Some models on Bedrock do not support user profiles. A request to one of them with a profile ID now fails with a 400 error; before, the ID was ignored. Leave the ID off requests to those models.
+
+## [1.1.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.1...bedrock-sdk-v1.1.2) (2026-11-10)
+
+### Bug Fixes
+
+* **bedrock:** throw an `AnthropicError` for a model such as `;x`, `.;x` or `..;x`
+
 ## [1.1.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/bedrock-sdk-v1.1.0...bedrock-sdk-v1.1.1) (2026-10-26)
 
 ### Chores

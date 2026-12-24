@@ -14,7 +14,7 @@ import { Anthropic, ClientOptions as CoreClientOptions } from '@anthropic-ai/sdk
 export { BaseAnthropic } from '@anthropic-ai/sdk/client';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { VERSION as PACKAGE_VERSION } from './version';
-import { GoogleAuth, AuthClient } from 'google-auth-library';
+import { GoogleAuth, AuthClient, gaxios } from 'google-auth-library';
 
 const DEFAULT_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
@@ -32,7 +32,7 @@ const deriveBaseURL = (project: string, location: string, workspaceId: string): 
 const deriveOrganizationBaseURL = (project: string, location: string): string =>
   `${deriveLocationURL(project, location)}/claudeOrganization/invoke`;
 
-const ORGANIZATION_PATH = /^\/v1\/(?:organizations\/|user_profiles(?:[/?]|$))/;
+const ORGANIZATION_PATH = /^\/v1\/(?:organizations\/|compliance\/|user_profiles(?:[/?]|$))/;
 
 // A reserved, guaranteed-unroutable host (RFC 2606): a request that slips
 // past the gates while no base URL is derived can never carry the Google
@@ -80,8 +80,8 @@ export interface GoogleCloudClientOptions extends Omit<CoreClientOptions, Creden
 
   /**
    * The Anthropic workspace ID. Required when the base URL is derived, except
-   * for organization-level routes (`/v1/organizations/*` and the
-   * `/v1/user_profiles` routes).
+   * for organization-level routes (`/v1/organizations/*`, `/v1/compliance/*`
+   * and the `/v1/user_profiles` routes).
    *
    * @default process.env['ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID']
    */
@@ -436,7 +436,14 @@ export class AnthropicGoogleCloud extends Anthropic {
     // google-auth-library caches and refreshes the token internally, so it is
     // cheap to ask for it on every request.
     const authClient = await this.#authClientPromise!;
-    const { token } = await authClient.getAccessToken();
+    const { token } = await authClient.getAccessToken().catch((err) => {
+      // With a `response`, it is Google's refusal.
+      if (!(err instanceof gaxios.GaxiosError) || err.response) throw err;
+      throw new Errors.APIConnectionError({
+        message: 'Failed to acquire Google OAuth credentials.',
+        cause: err,
+      });
+    });
     if (!token) {
       throw new Errors.AnthropicError(
         'Failed to obtain a Google access token from Application Default Credentials.',

@@ -4,9 +4,10 @@ import { APIPromise } from '../../../core/api-promise';
 import { APIResource } from '../../../core/resource';
 import { Stream } from '../../../core/streaming';
 import { MODEL_NONSTREAMING_TOKENS } from '../../../internal/constants';
+import { DEPRECATED_MODELS, MODELS_TO_WARN_WITH_THINKING_ENABLED } from '../../../internal/data';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import {
   messagesCreateSpanSettings,
   recordMessagesCreateRequest,
@@ -37,7 +38,6 @@ import {
   BetaToolRunnerRequestOptions,
 } from '../../../lib/tools/BetaToolRunner';
 import { ToolError } from '../../../lib/tools/ToolError';
-import type { Model } from '../../messages/messages';
 import * as BetaMessagesAPI from './messages';
 import * as MessagesAPI from '../../messages/messages';
 import * as BetaAPI from '../beta';
@@ -60,15 +60,71 @@ import {
   BetaMessageBatchSucceededResult,
   BetaMessageBatchesPage,
 } from './batches';
+import { BadRequestError, OverloadedError } from '../../../core/error';
 
-const DEPRECATED_MODELS: {
-  [K in Model]?: string;
-} = {
-  'claude-sonnet-4-5': 'November 30th, 2026',
-  'claude-sonnet-4-5-20250929': 'November 30th, 2026',
-};
+/**
+ * The request differs from the paused request in a field that it must keep, or the
+ * blocks you appended are not the complete blocks returned before the pause. The
+ * message names the first field that differs. Send the same value, or the complete
+ * blocks.
+ */
+export class BetaResumptionRequestChangedError extends BadRequestError {
+  declare readonly errorCode: 'resumption_request_changed';
+  declare readonly details: BetaResumptionRequestChangedErrorDetails;
 
-const MODELS_TO_WARN_WITH_THINKING_ENABLED: Model[] = ['claude-mythos-preview', 'claude-opus-4-6'];
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionRequestChangedError';
+}
+
+/**
+ * `resumption.token` is malformed or was not issued by Anthropic. Send the token
+ * from the paused response, unchanged.
+ */
+export class BetaResumptionTokenInvalidError extends BadRequestError {
+  declare readonly errorCode: 'resumption_token_invalid';
+  declare readonly details: BetaResumptionTokenInvalidErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenInvalidError';
+}
+
+/**
+ * With `resumption` enabled, only a token can continue this response. Send the
+ * token from the paused response. If it has no token, start a new turn or disable
+ * `resumption`.
+ */
+export class BetaResumptionTokenRequiredError extends BadRequestError {
+  declare readonly errorCode: 'resumption_token_required';
+  declare readonly details: BetaResumptionTokenRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenRequiredError';
+}
+
+/**
+ * The request could not continue from `resumption.token`. To start a new turn,
+ * remove the token and the blocks you appended, or on a Thread, create a new
+ * Thread.
+ */
+export class BetaResumptionTokenUnusableError extends BadRequestError {
+  declare readonly errorCode: 'resumption_token_unusable';
+  declare readonly details: BetaResumptionTokenUnusableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenUnusableError';
+}
+
+/**
+ * The server cannot check `resumption.token`, for a temporary reason. The token
+ * stays usable. Send the same request again.
+ */
+export class BetaResumptionTokenCheckUnavailableError extends OverloadedError {
+  declare readonly errorCode: 'resumption_token_check_unavailable';
+  declare readonly details: BetaResumptionTokenCheckUnavailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenCheckUnavailableError';
+}
 
 export class Messages extends APIResource {
   batches: BatchesAPI.Batches = new BatchesAPI.Batches(this._client);
@@ -88,6 +144,7 @@ export class Messages extends APIResource {
    * @throws {ClaudeCodeVersionTooOldError}
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {CompactionBlockAmbiguousError}
    * @throws {CompactionBlockMisplacedError}
    * @throws {CompactionContentMismatchError}
@@ -96,22 +153,45 @@ export class Messages extends APIResource {
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionTooManyToolReferencesError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {ImageDimensionsTooLargeError}
+   * @throws {InferenceGeoRequiredError}
+   * @throws {BetaMCPServerNameInvalidError}
+   * @throws {MediaDownloadFailedError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
+   * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
+   * @throws {BetaResumptionRequestChangedError}
+   * @throws {BetaResumptionTokenInvalidError}
+   * @throws {BetaResumptionTokenRequiredError}
+   * @throws {BetaResumptionTokenUnusableError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
    * @throws {ThreadUnsupportedRequestError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {UserProfileRequiredError}
+   * @throws {LinkedOrganizationBillingUnavailableError}
+   * @throws {LinkedOrganizationSpendLimitReachedError}
+   * @throws {LinkedBillingRequiredError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
+   * @throws {UserProfileBillingNotAuthorizedError}
+   * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
    * @throws {SkillReadBlockedUndecryptableError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
+   * @throws {ContractSpendLimitReachedError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
+   * @throws {SchemaCompilationRateLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
+   * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
+   * @throws {BetaResumptionTokenCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -175,7 +255,7 @@ export class Messages extends APIResource {
     // A client whose spans are disabled computes nothing for one, and returns its request as it is.
     const call =
       this._client._tracer &&
-      startApiCallSpan(
+      startAPICallSpan(
         this._client,
         'anthropic.messages.create',
         options,
@@ -202,10 +282,10 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.beta.messages.parse({
-   *   model: 'claude-3-5-sonnet-20241022',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
-   *   output_format: zodOutputFormat(z.object({ answer: z.number() }), 'math'),
+   *   output_format: zodOutputFormat(z.object({ answer: z.number() })),
    * });
    *
    * console.log(message.parsed_output?.answer); // 4
@@ -255,14 +335,26 @@ export class Messages extends APIResource {
    * @throws {CompactionNothingToSummarizeError}
    * @throws {CompactionSignatureInvalidError}
    * @throws {CompactionToolChangesMismatchError}
+   * @throws {DocumentTextLimitExceededError}
+   * @throws {BetaMCPServerNameInvalidError}
+   * @throws {MediaProcessingFailedError}
    * @throws {OrganizationOnHoldError}
+   * @throws {OrganizationURLFetchDisabledError}
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
+   * @throws {RequestJSONValuesLimitExceededError}
+   * @throws {BetaResumptionRequestChangedError}
+   * @throws {BetaResumptionTokenInvalidError}
+   * @throws {BetaResumptionTokenRequiredError}
+   * @throws {BetaResumptionTokenUnusableError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {BetaOrganizationMCPServersDisabledError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
+   * @throws {BetaResumptionTokenCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -296,7 +388,7 @@ export class Messages extends APIResource {
     };
     return this._client.post('/v1/messages/count_tokens', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.messages.count_tokens', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.count_tokens', options, {
         route: '/v1/messages/count_tokens',
         request,
       }),
@@ -342,7 +434,7 @@ export class Messages extends APIResource {
    *
    * @example
    * ```ts
-   * const thread = client.beta.messages.thread({ model: 'claude-opus-5', max_tokens: 1024 });
+   * const thread = client.beta.messages.thread({ model: 'claude-opus-5-6', max_tokens: 1024 });
    * const first = await thread.send({ role: 'user', content: 'Hello, Claude' });
    * const second = await thread.send({ role: 'user', content: 'How are you?' });
    * ```
@@ -509,7 +601,7 @@ export interface BetaAdvisorTool20260301 {
 }
 
 export interface BetaAdvisorToolResultBlock {
-  content: BetaAdvisorToolResultError | BetaAdvisorResultBlock | BetaAdvisorRedactedResultBlock;
+  content: BetaAdvisorToolResultErrorObject | BetaAdvisorResultBlock | BetaAdvisorRedactedResultBlock;
 
   tool_use_id: string;
 
@@ -532,7 +624,7 @@ export interface BetaAdvisorToolResultBlockParam {
   cache_control?: BetaCacheControlEphemeral | null;
 }
 
-export interface BetaAdvisorToolResultError {
+export interface BetaAdvisorToolResultErrorObject {
   error_code:
     | 'max_uses_exceeded'
     | 'prompt_too_long'
@@ -623,7 +715,7 @@ export interface BetaBashCodeExecutionResultBlockParam {
 }
 
 export interface BetaBashCodeExecutionToolResultBlock {
-  content: BetaBashCodeExecutionToolResultError | BetaBashCodeExecutionResultBlock;
+  content: BetaBashCodeExecutionToolResultErrorObject | BetaBashCodeExecutionResultBlock;
 
   tool_use_id: string;
 
@@ -643,7 +735,7 @@ export interface BetaBashCodeExecutionToolResultBlockParam {
   cache_control?: BetaCacheControlEphemeral | null;
 }
 
-export interface BetaBashCodeExecutionToolResultError {
+export interface BetaBashCodeExecutionToolResultErrorObject {
   error_code:
     | 'invalid_tool_input'
     | 'unavailable'
@@ -663,6 +755,27 @@ export interface BetaBashCodeExecutionToolResultErrorParam {
     | 'output_file_too_large';
 
   type: 'bash_code_execution_tool_result_error';
+}
+
+/**
+ * Who is billed for a request.
+ */
+export type BetaBillTo = 'self' | 'user_profile';
+
+/**
+ * Declares which organization is billed for the request.
+ */
+export interface BetaBillingPolicy {
+  type: 'billing_policy';
+
+  /**
+   * Who is billed. `self`, the default, bills your organization, as if
+   * `billing_policy` were omitted. `user_profile` bills the customer behind the user
+   * profile the request names; if that customer has not linked an Anthropic
+   * organization to the profile, or has not allowed your organization to bill it,
+   * the request is rejected rather than billed to you.
+   */
+  bill_to?: BetaBillTo;
 }
 
 /**
@@ -3638,7 +3751,7 @@ export interface BetaCodeExecutionToolResultBlock {
 }
 
 export type BetaCodeExecutionToolResultBlockContent =
-  | BetaCodeExecutionToolResultError
+  | BetaCodeExecutionToolResultErrorObject
   | BetaCodeExecutionResultBlock
   | BetaEncryptedCodeExecutionResultBlock;
 
@@ -3660,17 +3773,17 @@ export type BetaCodeExecutionToolResultBlockParamContent =
   | BetaCodeExecutionResultBlockParam
   | BetaEncryptedCodeExecutionResultBlockParam;
 
-export interface BetaCodeExecutionToolResultError {
-  error_code: BetaCodeExecutionToolResultErrorCode;
-
-  type: 'code_execution_tool_result_error';
-}
-
 export type BetaCodeExecutionToolResultErrorCode =
   | 'invalid_tool_input'
   | 'unavailable'
   | 'too_many_requests'
   | 'execution_time_exceeded';
+
+export interface BetaCodeExecutionToolResultErrorObject {
+  error_code: BetaCodeExecutionToolResultErrorCode;
+
+  type: 'code_execution_tool_result_error';
+}
 
 export interface BetaCodeExecutionToolResultErrorParam {
   error_code: BetaCodeExecutionToolResultErrorCode;
@@ -3702,15 +3815,17 @@ export interface BetaCompact20260112Edit {
 }
 
 /**
- * A compaction block returned when autocompact is triggered.
+ * A summary that stands in for the messages it summarizes.
  *
- * When content is None, it indicates the compaction failed to produce a valid
- * summary (e.g., malformed output from the model). Clients may round-trip
- * compaction blocks with null content; the server treats them as no-ops.
+ * A block that carries a `signature` (the compact-2026-09-04 beta) never has null
+ * content. A block without a `signature` has null content when no summary was
+ * produced. A block with null content can be sent back as returned, and the server
+ * ignores it.
  */
 export interface BetaCompactionBlock {
   /**
-   * Summary of compacted content, or null if compaction failed
+   * The summary text, or null when no summary was produced. Never null on a block
+   * that carries a `signature`.
    */
   content: string | null;
 
@@ -3727,10 +3842,13 @@ export interface BetaCompactionBlock {
   signature?: string | null;
 
   /**
-   * The tool changes of the compacted range: the `tool_addition` and `tool_removal`
-   * blocks that take the request's `tools` to the tool set in effect at the end of
-   * the range, or `[]` when the range changed no tool. Absent when the server did
-   * not compute them. Send the block back unchanged.
+   * Under compact-2026-09-04, the `tool_addition` and `tool_removal` blocks that
+   * take the request's `tools` to the tool set in effect when the summarized
+   * messages end. Absent, never `[]`, when those messages held no tool block or the
+   * server did not record the changes. The request's `tools` then apply after the
+   * summary, and a caller that still needs the changes sends them itself in a
+   * `role: "system"` message after the block. Send the block back unchanged. `null`
+   * and `[]` sent back mean absent.
    */
   tool_changes?: Array<BetaResponseToolAdditionBlock | BetaResponseToolRemovalBlock> | null;
 }
@@ -3839,6 +3957,13 @@ export interface BetaCompactionIterationUsage {
   /**
    * Usage for a compaction iteration
    */
+  type: 'compaction';
+}
+
+/**
+ * The server compacted the conversation.
+ */
+export interface BetaCompactionStopDetails {
   type: 'compaction';
 }
 
@@ -5196,6 +5321,13 @@ export interface BetaEncryptedCodeExecutionResultBlockParam {
 }
 
 /**
+ * The model reached a natural stopping point.
+ */
+export interface BetaEndTurnStopDetails {
+  type: 'end_turn';
+}
+
+/**
  * Marks the point in `content` where one model's output gives way to the next.
  *
  * One block appears per hop where a preceding model actually ran this turn and
@@ -5537,18 +5669,27 @@ export interface BetaFallbackRefusalTrigger {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   type: 'refusal';
 }
@@ -5612,6 +5753,82 @@ export interface BetaImageTransformationsParam {
    * never silently scaled down.
    */
   oversized_image?: 'downsize' | 'error';
+}
+
+export type BetaIncompleteContentBlock =
+  | BetaIncompleteTextBlock
+  | BetaIncompleteThinkingBlock
+  | BetaIncompleteToolUseBlock
+  | BetaIncompleteServerToolUseBlock
+  | BetaIncompleteMCPToolUseBlock;
+
+export interface BetaIncompleteMCPToolUseBlock {
+  name: string;
+
+  /**
+   * The input so far. It can be empty, and it can be invalid JSON.
+   */
+  partial_json: string;
+
+  server_name: string;
+
+  tool_use_id: string;
+
+  type: 'incomplete_mcp_tool_use';
+}
+
+export interface BetaIncompleteServerToolUseBlock {
+  name: string;
+
+  /**
+   * The input so far. It can be empty, and it can be invalid JSON.
+   */
+  partial_json: string;
+
+  tool_use_id: string;
+
+  type: 'incomplete_server_tool_use';
+
+  /**
+   * Which party invoked the tool call: the model directly, or a server tool on its
+   * behalf.
+   */
+  caller?: BetaToolUseCaller;
+}
+
+export interface BetaIncompleteTextBlock {
+  citations: Array<BetaTextCitation> | null;
+
+  text: string;
+
+  type: 'incomplete_text';
+}
+
+export interface BetaIncompleteThinkingBlock {
+  thinking: string;
+
+  type: 'incomplete_thinking';
+}
+
+export interface BetaIncompleteToolUseBlock {
+  name: string;
+
+  /**
+   * The input so far. It can be empty, and it can be invalid JSON.
+   */
+  partial_json: string;
+
+  tool_use_id: string;
+
+  toolset_name: string | null;
+
+  type: 'incomplete_tool_use';
+
+  /**
+   * Which party invoked the tool call: the model directly, or a server tool on its
+   * behalf.
+   */
+  caller?: BetaToolUseCaller;
 }
 
 export interface BetaInputJSONDelta {
@@ -5678,6 +5895,18 @@ export interface BetaJSONOutputFormat {
   schema: { [key: string]: unknown };
 
   type: 'json_schema';
+}
+
+/**
+ * The response reached `max_tokens`.
+ */
+export interface BetaMaxTokensStopDetails {
+  /**
+   * Whether this stop has a token.
+   */
+  resumption: BetaStopDetailsResumption;
+
+  type: 'max_tokens';
 }
 
 /**
@@ -5765,13 +5994,48 @@ export interface BetaMCPToolParam {
 }
 
 export interface BetaMCPToolResultBlock {
-  content: string | Array<BetaTextBlock>;
+  content: string | Array<BetaMCPToolResultContent>;
 
   is_error: boolean;
 
   tool_use_id: string;
 
   type: 'mcp_tool_result';
+}
+
+export type BetaMCPToolResultContent = BetaTextBlock | BetaMCPToolResultImageBlock;
+
+export type BetaMCPToolResultContentParam = BetaTextBlockParam | BetaMCPToolResultImageBlockParam;
+
+/**
+ * An image that an MCP tool returned. A `text` block takes the place of an image
+ * that is left out.
+ */
+export interface BetaMCPToolResultImageBlock {
+  /**
+   * The image's media type and base64 data.
+   */
+  source: BetaBase64ImageSource;
+
+  type: 'image';
+}
+
+/**
+ * An image from an MCP tool's result, sent back from an earlier response.
+ */
+export interface BetaMCPToolResultImageBlockParam {
+  /**
+   * The image's media type and base64 data.
+   */
+  source: BetaBase64ImageSource;
+
+  type: 'image';
+
+  /**
+   * Configures the transformations the server applies to this image before the model
+   * observes it.
+   */
+  transformations?: BetaImageTransformationsParam | null;
 }
 
 export interface BetaMCPToolUseBlock {
@@ -6082,25 +6346,28 @@ export interface BetaMessage {
    *
    * This is `null` when the `stop_reason` has no additional detail to report.
    */
-  stop_details: BetaRefusalStopDetails | null;
+  stop_details: BetaStopDetails | null;
 
   /**
-   * The reason that we stopped.
+   * The reason the response stopped.
    *
-   * This may be one the following values:
+   * Possible values:
    *
-   * - `"end_turn"`: the model reached a natural stopping point
-   * - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
-   * - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
-   * - `"tool_use"`: the model invoked one or more tools
-   * - `"pause_turn"`: we paused a long-running turn. You may provide the response
-   *   back as-is in a subsequent request to let the model continue.
-   * - `"refusal"`: when streaming classifiers intervene to handle potential policy
-   *   violations
-   * - `"model_context_window_exceeded"`: we exceeded the model's context window
+   * - `"end_turn"`: The model reached a natural stopping point.
+   * - `"max_tokens"`: The response reached your `max_tokens` limit or the model's
+   *   maximum.
+   * - `"stop_sequence"`: The model generated one of your `stop_sequences`.
+   * - `"tool_use"`: The model called one or more tools.
+   * - `"pause_turn"`: The API paused a long-running turn. To continue, send the
+   *   response back as-is in another request.
+   * - `"refusal"`: Streaming classifiers intervened to handle a possible policy
+   *   violation.
+   * - `"model_context_window_exceeded"`: The model reached its context window limit.
+   * - `"schema_enforcement_failed"`: The model's output didn't match the schema of
+   *   your output format or strict tool. Discard the response, and don't run its
+   *   tool calls.
    *
-   * In non-streaming mode this value is always non-null. In streaming mode, it is
-   * null in the `message_start` event and non-null otherwise.
+   * This value is null only in the `message_start` event of a streaming response.
    */
   stop_reason: BetaStopReason | null;
 
@@ -6137,6 +6404,14 @@ export interface BetaMessage {
    * `cache_creation_input_tokens`, and `cache_read_input_tokens`.
    */
   usage: BetaUsage;
+
+  /**
+   * The block that was left out of `content` because the response stopped before the
+   * block finished. `[]` when no block was left out or the block is not shown, and
+   * in `message_start`: a streaming client builds the list from the block that
+   * closes with `incomplete: true`. Do not send an item back in a request.
+   */
+  incomplete_content?: Array<BetaIncompleteContentBlock>;
 
   /**
    * Changes the API made to the request's input before showing it to the model, and
@@ -6314,6 +6589,13 @@ export interface BetaMetadata {
   user_id?: string | null;
 }
 
+/**
+ * The turn filled the model's context window.
+ */
+export interface BetaModelContextWindowExceededStopDetails {
+  type: 'model_context_window_exceeded';
+}
+
 export interface BetaOutputConfig {
   /**
    * How much effort the model should put into its response. Higher effort levels may
@@ -6349,6 +6631,20 @@ export interface BetaOutputTokensDetails {
   thinking_tokens: number;
 }
 
+/**
+ * The server paused the turn. The caller continues it by sending the request again
+ * with the response's content at the end of `messages` in an `assistant` message.
+ * That request also sends the token, or disables `resumption`.
+ */
+export interface BetaPauseStopDetails {
+  /**
+   * Whether this stop has a token.
+   */
+  resumption: BetaStopDetailsResumption;
+
+  type: 'pause_turn';
+}
+
 export interface BetaPlainTextSource {
   data: string;
 
@@ -6371,6 +6667,11 @@ export interface BetaRawContentBlockDeltaEvent {
   index: number;
 
   type: 'content_block_delta';
+
+  /**
+   * `true` when the response that returned the token already showed this output.
+   */
+  replayed?: boolean;
 }
 
 export interface BetaRawContentBlockStartEvent {
@@ -6403,6 +6704,15 @@ export interface BetaRawContentBlockStopEvent {
   index: number;
 
   type: 'content_block_stop';
+
+  /**
+   * `true` when the block is left out of `content`, because the response stopped or
+   * a fallback model took over before the block was complete. A `fallback` block
+   * that follows has the same `index`. Do not run an incomplete `tool_use` block, or
+   * parse the input of an incomplete `tool_use`, `server_tool_use` or `mcp_tool_use`
+   * block. `false` when the block is in `content`.
+   */
+  incomplete?: boolean;
 }
 
 export interface BetaRawMessageDeltaEvent {
@@ -6473,7 +6783,7 @@ export namespace BetaRawMessageDeltaEvent {
      *
      * This is `null` when the `stop_reason` has no additional detail to report.
      */
-    stop_details: BetaMessagesAPI.BetaRefusalStopDetails | null;
+    stop_details: BetaMessagesAPI.BetaStopDetails | null;
 
     stop_reason: BetaMessagesAPI.BetaStopReason | null;
 
@@ -6540,18 +6850,27 @@ export interface BetaRefusalStopDetails {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
    *   [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
    * - `general_harms` - The request could be related to an area that was determined
    *   as harmful. Benign work might sometimes trigger this category.
+   * - `cryptanalysis` - The request could help with research aimed at breaking
+   *   widely used cryptography deployed in real-world systems, including legacy or
+   *   deprecated schemes, or at solving the math problems that this cryptography
+   *   relies on. Benign math and cybersecurity work can also trigger this category.
    */
-  category: 'cyber' | 'bio' | 'frontier_llm' | 'reasoning_extraction' | 'general_harms' | null;
+  category:
+    | 'cyber'
+    | 'bio'
+    | 'frontier_llm'
+    | 'reasoning_extraction'
+    | 'general_harms'
+    | 'cryptanalysis'
+    | null;
 
   /**
    * Human-readable explanation of the refusal.
@@ -6614,8 +6933,19 @@ export interface BetaRefusalStopDetails {
    */
   recommended_model: string | null;
 
+  /**
+   * Whether another model can take over the turn with a token. `null` when the
+   * request does not enable `resumption`. When it is set, `fallback_credit_token`
+   * and `fallback_has_prefill_claim` are `null`.
+   */
+  resumption: BetaRefusalStopDetailsResumption | null;
+
   type: 'refusal';
 }
+
+export type BetaRefusalStopDetailsResumption =
+  | BetaResumptionAvailableOnOtherModel
+  | BetaResumptionUnavailable;
 
 export interface BetaRequestDocumentBlock {
   source:
@@ -6667,7 +6997,7 @@ export interface BetaRequestMCPToolResultBlockParam {
    */
   cache_control?: BetaCacheControlEphemeral | null;
 
-  content?: string | Array<BetaTextBlockParam>;
+  content?: string | Array<BetaMCPToolResultContentParam>;
 
   is_error?: boolean;
 }
@@ -6679,9 +7009,9 @@ export interface BetaRequestMCPToolResultBlockParam {
  * `tools`. Under the `inline-tools-2026-09-15` beta it may instead be a reference
  * to a tool defined earlier in `messages`, or a `tool_definition` object that
  * carries an inline tool definition in `definition` (the same object a `tools`
- * entry holds). An `mcp_toolset` definition also requires the
- * `mcp-client-2026-09-15` beta. The tool is offered to the model from this point
- * in the conversation onward.
+ * entry holds). An `mcp_toolset` definition also requires `mcp-client-2026-09-15`
+ * or a later MCP beta. The tool is offered to the model from this point in the
+ * conversation onward.
  */
 export interface BetaRequestToolAdditionBlock {
   tool:
@@ -6889,7 +7219,122 @@ export type BetaResponseToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
+
+/**
+ * This stop has a token.
+ */
+export interface BetaResumptionAvailable {
+  /**
+   * Opaque token that continues the turn. Send the request again with the response's
+   * content at the end of `messages` in an `assistant` message, and `resumption` set
+   * to `{"type": "enabled", "token": "..."}`, using this value as the token.
+   *
+   * Store the token and send it back unchanged, within 24 hours. It can be far
+   * larger than the rest of the response, and its size and encoding can change.
+   */
+  token: string;
+
+  type: 'available';
+}
+
+/**
+ * This refusal has a token for another model.
+ */
+export interface BetaResumptionAvailableOnOtherModel {
+  /**
+   * Opaque token that lets another model take over the turn. Send the request again
+   * with `model` set to a permitted fallback target of the model that refused,
+   * without `fallbacks`, and with `resumption` set to
+   * `{"type": "enabled", "token": "..."}`, using this value as the token. To
+   * continue the turn, end `messages` in all of the complete blocks of the turn. To
+   * start again, send none of them. The token expires 5 minutes after the refusal.
+   */
+  token: string;
+
+  type: 'available_on_other_model';
+}
+
+/**
+ * End the response at a limit.
+ */
+export interface BetaResumptionDisabled {
+  type: 'disabled';
+}
+
+/**
+ * Pause the turn at a limit.
+ */
+export interface BetaResumptionEnabled {
+  type: 'enabled';
+
+  /**
+   * The token in `stop_details.resumption` of the response that this request
+   * continues.
+   */
+  token?: string | null;
+}
+
+export type BetaResumptionParam = BetaResumptionEnabled | BetaResumptionDisabled;
+
+/**
+ * The request differs from the paused request in a field that it must keep, or the
+ * blocks you appended are not the complete blocks returned before the pause. The
+ * message names the first field that differs. Send the same value, or the complete
+ * blocks.
+ */
+export interface BetaResumptionRequestChangedErrorDetails {
+  error_code: 'resumption_request_changed';
+}
+
+/**
+ * The server cannot check `resumption.token`, for a temporary reason. The token
+ * stays usable. Send the same request again.
+ */
+export interface BetaResumptionTokenCheckUnavailableErrorDetails {
+  error_code: 'resumption_token_check_unavailable';
+}
+
+/**
+ * `resumption.token` is malformed or was not issued by Anthropic. Send the token
+ * from the paused response, unchanged.
+ */
+export interface BetaResumptionTokenInvalidErrorDetails {
+  error_code: 'resumption_token_invalid';
+}
+
+/**
+ * With `resumption` enabled, only a token can continue this response. Send the
+ * token from the paused response. If it has no token, start a new turn or disable
+ * `resumption`.
+ */
+export interface BetaResumptionTokenRequiredErrorDetails {
+  error_code: 'resumption_token_required';
+}
+
+/**
+ * The request could not continue from `resumption.token`. To start a new turn,
+ * remove the token and the blocks you appended, or on a Thread, create a new
+ * Thread.
+ */
+export interface BetaResumptionTokenUnusableErrorDetails {
+  error_code: 'resumption_token_unusable';
+}
+
+/**
+ * This stop has no token.
+ */
+export interface BetaResumptionUnavailable {
+  type: 'unavailable';
+}
+
+/**
+ * The model's output didn't match your schema.
+ */
+export interface BetaSchemaEnforcementFailedStopDetails {
+  type: 'schema_enforcement_failed';
+}
 
 export interface BetaSearchResultBlockParam {
   content: Array<BetaTextBlockParam>;
@@ -6906,6 +7351,18 @@ export interface BetaSearchResultBlockParam {
   cache_control?: BetaCacheControlEphemeral | null;
 
   citations?: BetaCitationsConfigParam;
+}
+
+/**
+ * The response reached the server timeout.
+ */
+export interface BetaServerTimeoutStopDetails {
+  /**
+   * Whether this stop has a token.
+   */
+  resumption: BetaStopDetailsResumption;
+
+  type: 'server_timeout';
 }
 
 /**
@@ -6938,7 +7395,7 @@ export interface BetaServerToolUsage {
 export interface BetaServerToolUseBlock {
   id: string;
 
-  input: { [key: string]: unknown };
+  input: unknown;
 
   name:
     | 'advisor'
@@ -7011,15 +7468,38 @@ export interface BetaSkillParams {
   version?: string;
 }
 
+export type BetaStopDetails =
+  | BetaRefusalStopDetails
+  | BetaPauseStopDetails
+  | BetaMaxTokensStopDetails
+  | BetaServerTimeoutStopDetails
+  | BetaEndTurnStopDetails
+  | BetaToolUseStopDetails
+  | BetaStopSequenceStopDetails
+  | BetaCompactionStopDetails
+  | BetaModelContextWindowExceededStopDetails
+  | BetaSchemaEnforcementFailedStopDetails;
+
+export type BetaStopDetailsResumption = BetaResumptionAvailable | BetaResumptionUnavailable;
+
 export type BetaStopReason =
   | 'end_turn'
   | 'max_tokens'
   | 'stop_sequence'
   | 'tool_use'
   | 'pause_turn'
+  | 'server_timeout'
   | 'compaction'
   | 'refusal'
-  | 'model_context_window_exceeded';
+  | 'model_context_window_exceeded'
+  | 'schema_enforcement_failed';
+
+/**
+ * The model wrote a stop sequence.
+ */
+export interface BetaStopSequenceStopDetails {
+  type: 'stop_sequence';
+}
 
 /**
  * Compact the whole conversation and return a signed `compaction` block, alone,
@@ -7173,7 +7653,7 @@ export interface BetaTextEditorCodeExecutionStrReplaceResultBlockParam {
 
 export interface BetaTextEditorCodeExecutionToolResultBlock {
   content:
-    | BetaTextEditorCodeExecutionToolResultError
+    | BetaTextEditorCodeExecutionToolResultErrorObject
     | BetaTextEditorCodeExecutionViewResultBlock
     | BetaTextEditorCodeExecutionCreateResultBlock
     | BetaTextEditorCodeExecutionStrReplaceResultBlock;
@@ -7200,7 +7680,7 @@ export interface BetaTextEditorCodeExecutionToolResultBlockParam {
   cache_control?: BetaCacheControlEphemeral | null;
 }
 
-export interface BetaTextEditorCodeExecutionToolResultError {
+export interface BetaTextEditorCodeExecutionToolResultErrorObject {
   error_code:
     | 'invalid_tool_input'
     | 'unavailable'
@@ -7328,7 +7808,7 @@ export interface BetaThinkingConfigAdaptive {
    * depends on the model; see
    * [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
    */
-  display?: 'summarized' | 'omitted' | 'updates' | null;
+  display?: 'summarized' | 'omitted' | 'updates' | 'titles' | null;
 }
 
 export interface BetaThinkingConfigBetweenTools {
@@ -7369,7 +7849,7 @@ export interface BetaThinkingConfigEnabled {
    * depends on the model; see
    * [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
    */
-  display?: 'summarized' | 'omitted' | 'updates' | null;
+  display?: 'summarized' | 'omitted' | 'updates' | 'titles' | null;
 }
 
 /**
@@ -7392,13 +7872,13 @@ export type BetaThinkingConfigParam =
 
 export interface BetaThinkingDelta {
   /**
-   * Per-frame increment of a coarse, running estimate of the tokens this thinking
-   * block has produced so far. Present whenever the
-   * `thinking-token-count-2026-05-13` beta is set; `null` unless `thinking.display`
-   * resolves to `"omitted"` and a count is due this frame. Sum the increments across
-   * `thinking_delta` frames on this block for a progress indicator. Each increment
-   * is a non-negative multiple of a fixed quantum and the cadence is rate-limited,
-   * so this is a deliberately lossy display hint, not a billable count;
+   * Estimated number of thinking tokens generated since the previous count in this
+   * response. Sum the values across the response's `thinking_delta` events for a
+   * progress indicator. Present whenever the `thinking-token-count-2026-05-13` beta
+   * is set; `null` unless thinking text is being withheld (for example, when
+   * `thinking.display` is `"omitted"`) and a count is due. Each count is a
+   * non-negative multiple of a fixed quantum and the cadence is rate-limited, so
+   * this is a deliberately lossy display hint, not a billable count;
    * `usage.output_tokens` remains authoritative.
    */
   estimated_tokens: number | null;
@@ -7712,8 +8192,8 @@ export interface BetaToolChangeToolDefinition {
 
 /**
  * A tool defined by value: `definition` is a `tools` entry (any kind `tools`
- * accepts, an MCP toolset included). An `mcp_toolset` given here also requires the
- * `mcp-client-2026-09-15` beta.
+ * accepts, an MCP toolset included). An `mcp_toolset` given here also requires
+ * `mcp-client-2026-09-15` or a later MCP beta.
  */
 export interface BetaToolChangeToolDefinitionParam {
   definition: BetaToolUnion;
@@ -7989,6 +8469,18 @@ export interface BetaToolResultBlockParam {
   is_error?: boolean;
 
   /**
+   * The state of the tool call after this result. `running` keeps the call open, so
+   * that later `user` messages can send more results for it. `running` works only
+   * for a call to a custom tool that the request defines, and only when the model
+   * made that call directly, not from code execution. The request must then declare
+   * the `wait_20261101` tool. `completed` and `failed` end the call, and `failed`
+   * means the same as `is_error: true`. `status` and `is_error` cannot be sent
+   * together. Without `status`, the call ends as `failed` if `is_error` is true, and
+   * as `completed` otherwise.
+   */
+  status?: 'running' | 'completed' | 'failed';
+
+  /**
    * For a toolset member tool_result, the toolset family of the paired tool_use.
    */
   toolset_name?: string | null;
@@ -8057,7 +8549,7 @@ export interface BetaToolSearchToolRegex20251119 {
 }
 
 export interface BetaToolSearchToolResultBlock {
-  content: BetaToolSearchToolResultError | BetaToolSearchToolSearchResultBlock;
+  content: BetaToolSearchToolResultErrorObject | BetaToolSearchToolSearchResultBlock;
 
   tool_use_id: string;
 
@@ -8077,7 +8569,7 @@ export interface BetaToolSearchToolResultBlockParam {
   cache_control?: BetaCacheControlEphemeral | null;
 }
 
-export interface BetaToolSearchToolResultError {
+export interface BetaToolSearchToolResultErrorObject {
   error_code: 'invalid_tool_input' | 'unavailable' | 'too_many_requests' | 'execution_time_exceeded';
 
   error_message: string | null;
@@ -8273,7 +8765,8 @@ export type BetaToolUnion =
   | BetaAdvisorTool20260301
   | BetaToolSearchToolBm25_20251119
   | BetaToolSearchToolRegex20251119
-  | BetaMCPToolset;
+  | BetaMCPToolset
+  | BetaWaitTool20261101;
 
 export interface BetaToolUseBlock {
   id: string;
@@ -8319,6 +8812,13 @@ export interface BetaToolUseBlockParam {
  * behalf.
  */
 export type BetaToolUseCaller = BetaDirectCaller | BetaServerToolCaller | BetaServerToolCaller20260120;
+
+/**
+ * The model called one or more tools.
+ */
+export interface BetaToolUseStopDetails {
+  type: 'tool_use';
+}
 
 export interface BetaToolUsesKeep {
   type: 'tool_uses';
@@ -8467,6 +8967,42 @@ export interface BetaUserMessageParam {
   content: BetaMessageContentParam;
 
   role: 'user';
+}
+
+/**
+ * The tool that the model calls when it has nothing to do until a running tool
+ * call has a result.
+ *
+ * Declare it from the first request of a conversation, so that `tools` does not
+ * change midway. A request must declare it once `messages` holds a `tool_result`
+ * whose `status` is `running`, or a later result for the same call.
+ *
+ * The API does not wait. After a `wait` call, send your next request when a result
+ * is ready, or when any `timeout_seconds` in the `wait` call's input or your
+ * `max_wait_seconds` has passed. In that request, answer the `wait` call with a
+ * `tool_result` of its own, and send each ready result as a `tool_result` with the
+ * `tool_use_id` of the call that it belongs to.
+ */
+export interface BetaWaitTool20261101 {
+  /**
+   * Name of the tool.
+   *
+   * This is how the tool will be called by the model and in `tool_use` blocks.
+   */
+  name: 'wait';
+
+  type: 'wait_20261101';
+
+  /**
+   * Create a cache control breakpoint at this content block.
+   */
+  cache_control?: BetaCacheControlEphemeral | null;
+
+  /**
+   * The longest that one wait may last, in seconds. The model is told this limit.
+   * The API does not enforce it, so your code must end the wait.
+   */
+  max_wait_seconds?: number;
 }
 
 export interface BetaWebFetchBlock {
@@ -9110,7 +9646,7 @@ export interface BetaWebSearchTool20260318 {
   user_location?: BetaUserLocation | null;
 }
 
-export interface BetaWebSearchToolRequestError {
+export interface BetaWebSearchToolRequestErrorObject {
   error_code: BetaWebSearchToolResultErrorCode;
 
   type: 'web_search_tool_result_error';
@@ -9127,7 +9663,7 @@ export interface BetaWebSearchToolResultBlock {
 }
 
 export type BetaWebSearchToolResultBlockContent =
-  | BetaWebSearchToolResultError
+  | BetaWebSearchToolResultErrorObject
   | Array<BetaWebSearchResultBlock>;
 
 export interface BetaWebSearchToolResultBlockParam {
@@ -9147,13 +9683,7 @@ export interface BetaWebSearchToolResultBlockParam {
 
 export type BetaWebSearchToolResultBlockParamContent =
   | Array<BetaWebSearchResultBlockParam>
-  | BetaWebSearchToolRequestError;
-
-export interface BetaWebSearchToolResultError {
-  error_code: BetaWebSearchToolResultErrorCode;
-
-  type: 'web_search_tool_result_error';
-}
+  | BetaWebSearchToolRequestErrorObject;
 
 export type BetaWebSearchToolResultErrorCode =
   | 'invalid_tool_input'
@@ -9163,10 +9693,51 @@ export type BetaWebSearchToolResultErrorCode =
   | 'query_too_long'
   | 'request_too_large';
 
+export interface BetaWebSearchToolResultErrorObject {
+  error_code: BetaWebSearchToolResultErrorCode;
+
+  type: 'web_search_tool_result_error';
+}
+
 /**
  * @deprecated BetaRequestDocumentBlock should be used insated
  */
 export type BetaBase64PDFBlock = BetaRequestDocumentBlock;
+
+/**
+ * @deprecated BetaWebSearchToolResultError has been renamed to BetaWebSearchToolResultErrorObject
+ */
+export type BetaWebSearchToolResultError = BetaWebSearchToolResultErrorObject;
+
+/**
+ * @deprecated BetaWebSearchToolRequestError has been renamed to BetaWebSearchToolRequestErrorObject
+ */
+export type BetaWebSearchToolRequestError = BetaWebSearchToolRequestErrorObject;
+
+/**
+ * @deprecated BetaCodeExecutionToolResultError has been renamed to BetaCodeExecutionToolResultErrorObject
+ */
+export type BetaCodeExecutionToolResultError = BetaCodeExecutionToolResultErrorObject;
+
+/**
+ * @deprecated BetaBashCodeExecutionToolResultError has been renamed to BetaBashCodeExecutionToolResultErrorObject
+ */
+export type BetaBashCodeExecutionToolResultError = BetaBashCodeExecutionToolResultErrorObject;
+
+/**
+ * @deprecated BetaTextEditorCodeExecutionToolResultError has been renamed to BetaTextEditorCodeExecutionToolResultErrorObject
+ */
+export type BetaTextEditorCodeExecutionToolResultError = BetaTextEditorCodeExecutionToolResultErrorObject;
+
+/**
+ * @deprecated BetaToolSearchToolResultError has been renamed to BetaToolSearchToolResultErrorObject
+ */
+export type BetaToolSearchToolResultError = BetaToolSearchToolResultErrorObject;
+
+/**
+ * @deprecated BetaAdvisorToolResultError has been renamed to BetaAdvisorToolResultErrorObject
+ */
+export type BetaAdvisorToolResultError = BetaAdvisorToolResultErrorObject;
 
 /**
  * @deprecated BetaResponseToolUseBlockUnion has been renamed to BetaToolsetToolUseBlock
@@ -9429,8 +10000,9 @@ export interface MessageCreateParamsBase {
   /**
    * Body param: The maximum number of tokens to generate before stopping.
    *
-   * Note that our models may stop _before_ reaching this maximum. This parameter
-   * only specifies the absolute maximum number of tokens to generate.
+   * Note that our models may stop _before_ reaching this maximum. The limit applies
+   * to each call to the requested model. A request that uses server tools can call
+   * the model more than once, so `usage.output_tokens` can exceed `max_tokens`.
    *
    * Set to `0` to populate the
    * [prompt cache](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pre-warming-the-cache)
@@ -9522,6 +10094,23 @@ export interface MessageCreateParamsBase {
    * details and options.
    */
   model: MessagesAPI.Model;
+
+  /**
+   * Body param: Declares which organization is billed for this request.
+   * `{"type": "billing_policy", "bill_to": "user_profile"}` bills the customer
+   * behind the user profile named in the `anthropic-user-profile-id` header, instead
+   * of your organization. If that customer has not linked an Anthropic organization
+   * to the profile, or has not allowed your organization to bill it, the request is
+   * rejected rather than billed to you. Omit the field, or send `"bill_to": "self"`
+   * (the default), to be billed as usual.
+   *
+   * Message Batches does not currently support billing the customer behind a user
+   * profile. In a batch, omit the field or send `"bill_to": "self"`. A request in a
+   * batch that sets `"bill_to": "user_profile"` gets an `errored` result with an
+   * `invalid_request_error`, nobody is billed for it, and the batch's other requests
+   * run as usual.
+   */
+  billing_policy?: BetaBillingPolicy | null;
 
   /**
    * Body param: Top-level cache control automatically applies a cache_control marker
@@ -9620,13 +10209,30 @@ export interface MessageCreateParamsBase {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
+
+  /**
+   * Body param: With `{"type": "enabled"}`, a response that stops at `max_tokens`,
+   * the server timeout, `pause_turn` or a refusal leaves any incomplete block out of
+   * `content`, and `stop_details.resumption` says whether a token continues the
+   * turn. After a refusal, the token is for another model. `{"type": "disabled"}`,
+   * the default, returns no token.
+   */
+  resumption?: BetaResumptionParam | null;
+
+  /**
+   * Body param: How many minutes the server works on the request: an integer from 15
+   * to 60. The default is 60. The value is an upper bound and is not precise. A
+   * request that is still running at the timeout ends in a `timeout_error`. With
+   * `resumption` enabled, it ends with `stop_reason: "server_timeout"` instead,
+   * unless it has no new output or the server cannot stop it cleanly. A client that
+   * enables `resumption` can set its own timeout to the same value.
+   */
+  server_timeout_minutes?: number | null;
 
   /**
    * Body param: Determines whether to use priority capacity (if available) or
@@ -9642,8 +10248,8 @@ export interface MessageCreateParamsBase {
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
-   * Some models require the `fast-mode-2026-02-01` beta header for any `speed`
-   * value. See
+   * Some models require the `fast-mode-2026-02-01` beta header when `speed` is
+   * `"fast"`. See
    * [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
    * which models.
    */
@@ -9931,6 +10537,14 @@ export interface MessageCountTokensParams {
   model: MessagesAPI.Model;
 
   /**
+   * Body param: Declares which organization is billed when this body is sent to
+   * `/v1/messages`. Accepted here so that you can count the tokens of the exact body
+   * you will send, and otherwise ignored: counting tokens bills nobody, so no user
+   * profile is required.
+   */
+  billing_policy?: BetaBillingPolicy | null;
+
+  /**
    * Body param: Top-level cache control automatically applies a cache_control marker
    * to the last cacheable block in the request.
    */
@@ -9969,20 +10583,26 @@ export interface MessageCountTokensParams {
   output_config?: BetaOutputConfig;
 
   /**
-   * Body param: Deprecated: Use `output_config.format` instead. See
+   * Body param: A schema to specify Claude's output format in responses.
+   * `output_config.format` replaces this parameter. See
    * [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
-   *
-   * A schema to specify Claude's output format in responses. This parameter will be
-   * removed in a future release.
    */
   output_format?: BetaJSONOutputFormat | null;
+
+  /**
+   * Body param: Accepted here so that you can count the request that continues a
+   * paused turn. The request must match the paused request in the fields that this
+   * endpoint accepts. The block that the token stands for is counted. Counting does
+   * not use the token up.
+   */
+  resumption?: BetaResumptionParam | null;
 
   /**
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
-   * Some models require the `fast-mode-2026-02-01` beta header for any `speed`
-   * value. See
+   * Some models require the `fast-mode-2026-02-01` beta header when `speed` is
+   * `"fast"`. See
    * [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
    * which models.
    */
@@ -10125,6 +10745,7 @@ export interface MessageCountTokensParams {
     | BetaToolSearchToolBm25_20251119
     | BetaToolSearchToolRegex20251119
     | BetaMCPToolset
+    | BetaWaitTool20261101
   >;
 
   /**
@@ -10160,6 +10781,11 @@ export {
 } from '../../../lib/threads/BetaMessageThread';
 export { ToolError } from '../../../lib/tools/ToolError';
 
+Messages.BetaResumptionRequestChangedError = BetaResumptionRequestChangedError;
+Messages.BetaResumptionTokenInvalidError = BetaResumptionTokenInvalidError;
+Messages.BetaResumptionTokenRequiredError = BetaResumptionTokenRequiredError;
+Messages.BetaResumptionTokenUnusableError = BetaResumptionTokenUnusableError;
+Messages.BetaResumptionTokenCheckUnavailableError = BetaResumptionTokenCheckUnavailableError;
 Messages.Batches = Batches;
 
 Messages.BetaToolRunner = BetaToolRunner;
@@ -10167,6 +10793,11 @@ Messages.ToolError = ToolError;
 
 export declare namespace Messages {
   export {
+    BetaResumptionRequestChangedError as BetaResumptionRequestChangedError,
+    BetaResumptionTokenInvalidError as BetaResumptionTokenInvalidError,
+    BetaResumptionTokenRequiredError as BetaResumptionTokenRequiredError,
+    BetaResumptionTokenUnusableError as BetaResumptionTokenUnusableError,
+    BetaResumptionTokenCheckUnavailableError as BetaResumptionTokenCheckUnavailableError,
     type BetaAdvisorMessageIterationUsage as BetaAdvisorMessageIterationUsage,
     type BetaAdvisorRedactedResultBlock as BetaAdvisorRedactedResultBlock,
     type BetaAdvisorRedactedResultBlockParam as BetaAdvisorRedactedResultBlockParam,
@@ -10175,7 +10806,7 @@ export declare namespace Messages {
     type BetaAdvisorTool20260301 as BetaAdvisorTool20260301,
     type BetaAdvisorToolResultBlock as BetaAdvisorToolResultBlock,
     type BetaAdvisorToolResultBlockParam as BetaAdvisorToolResultBlockParam,
-    type BetaAdvisorToolResultError as BetaAdvisorToolResultError,
+    type BetaAdvisorToolResultErrorObject as BetaAdvisorToolResultErrorObject,
     type BetaAdvisorToolResultErrorParam as BetaAdvisorToolResultErrorParam,
     type BetaAllThinkingTurns as BetaAllThinkingTurns,
     type BetaAssistantMessageParam as BetaAssistantMessageParam,
@@ -10187,8 +10818,10 @@ export declare namespace Messages {
     type BetaBashCodeExecutionResultBlockParam as BetaBashCodeExecutionResultBlockParam,
     type BetaBashCodeExecutionToolResultBlock as BetaBashCodeExecutionToolResultBlock,
     type BetaBashCodeExecutionToolResultBlockParam as BetaBashCodeExecutionToolResultBlockParam,
-    type BetaBashCodeExecutionToolResultError as BetaBashCodeExecutionToolResultError,
+    type BetaBashCodeExecutionToolResultErrorObject as BetaBashCodeExecutionToolResultErrorObject,
     type BetaBashCodeExecutionToolResultErrorParam as BetaBashCodeExecutionToolResultErrorParam,
+    type BetaBillTo as BetaBillTo,
+    type BetaBillingPolicy as BetaBillingPolicy,
     type BetaBrowserClickTarget as BetaBrowserClickTarget,
     type BetaBrowserCloseTabConfig as BetaBrowserCloseTabConfig,
     type BetaBrowserCloseTabInput as BetaBrowserCloseTabInput,
@@ -10339,8 +10972,8 @@ export declare namespace Messages {
     type BetaCodeExecutionToolResultBlockContent as BetaCodeExecutionToolResultBlockContent,
     type BetaCodeExecutionToolResultBlockParam as BetaCodeExecutionToolResultBlockParam,
     type BetaCodeExecutionToolResultBlockParamContent as BetaCodeExecutionToolResultBlockParamContent,
-    type BetaCodeExecutionToolResultError as BetaCodeExecutionToolResultError,
     type BetaCodeExecutionToolResultErrorCode as BetaCodeExecutionToolResultErrorCode,
+    type BetaCodeExecutionToolResultErrorObject as BetaCodeExecutionToolResultErrorObject,
     type BetaCodeExecutionToolResultErrorParam as BetaCodeExecutionToolResultErrorParam,
     type BetaCompact20260112Edit as BetaCompact20260112Edit,
     type BetaCompactionBlock as BetaCompactionBlock,
@@ -10348,6 +10981,7 @@ export declare namespace Messages {
     type BetaCompactionConfig as BetaCompactionConfig,
     type BetaCompactionContentBlockDelta as BetaCompactionContentBlockDelta,
     type BetaCompactionIterationUsage as BetaCompactionIterationUsage,
+    type BetaCompactionStopDetails as BetaCompactionStopDetails,
     type BetaComputerCursorPositionConfig as BetaComputerCursorPositionConfig,
     type BetaComputerCursorPositionInput as BetaComputerCursorPositionInput,
     type BetaComputerCursorPositionToolUseBlock as BetaComputerCursorPositionToolUseBlock,
@@ -10423,6 +11057,7 @@ export declare namespace Messages {
     type BetaDocumentBlock as BetaDocumentBlock,
     type BetaEncryptedCodeExecutionResultBlock as BetaEncryptedCodeExecutionResultBlock,
     type BetaEncryptedCodeExecutionResultBlockParam as BetaEncryptedCodeExecutionResultBlockParam,
+    type BetaEndTurnStopDetails as BetaEndTurnStopDetails,
     type BetaFallbackBlock as BetaFallbackBlock,
     type BetaFallbackBlockParam as BetaFallbackBlockParam,
     type BetaFallbackCreditNotApplied as BetaFallbackCreditNotApplied,
@@ -10439,12 +11074,19 @@ export declare namespace Messages {
     type BetaFileImageSource as BetaFileImageSource,
     type BetaImageBlockParam as BetaImageBlockParam,
     type BetaImageTransformationsParam as BetaImageTransformationsParam,
+    type BetaIncompleteContentBlock as BetaIncompleteContentBlock,
+    type BetaIncompleteMCPToolUseBlock as BetaIncompleteMCPToolUseBlock,
+    type BetaIncompleteServerToolUseBlock as BetaIncompleteServerToolUseBlock,
+    type BetaIncompleteTextBlock as BetaIncompleteTextBlock,
+    type BetaIncompleteThinkingBlock as BetaIncompleteThinkingBlock,
+    type BetaIncompleteToolUseBlock as BetaIncompleteToolUseBlock,
     type BetaInputJSONDelta as BetaInputJSONDelta,
     type BetaInputTokensClearAtLeast as BetaInputTokensClearAtLeast,
     type BetaInputTokensTrigger as BetaInputTokensTrigger,
     type BetaInputTransformation as BetaInputTransformation,
     type BetaIterationsUsage as BetaIterationsUsage,
     type BetaJSONOutputFormat as BetaJSONOutputFormat,
+    type BetaMaxTokensStopDetails as BetaMaxTokensStopDetails,
     type BetaMCPTool as BetaMCPTool,
     type BetaMCPToolConfig as BetaMCPToolConfig,
     type BetaMCPToolDefaultConfig as BetaMCPToolDefaultConfig,
@@ -10452,6 +11094,10 @@ export declare namespace Messages {
     type BetaMCPToolListingBlockParam as BetaMCPToolListingBlockParam,
     type BetaMCPToolParam as BetaMCPToolParam,
     type BetaMCPToolResultBlock as BetaMCPToolResultBlock,
+    type BetaMCPToolResultContent as BetaMCPToolResultContent,
+    type BetaMCPToolResultContentParam as BetaMCPToolResultContentParam,
+    type BetaMCPToolResultImageBlock as BetaMCPToolResultImageBlock,
+    type BetaMCPToolResultImageBlockParam as BetaMCPToolResultImageBlockParam,
     type BetaMCPToolUseBlock as BetaMCPToolUseBlock,
     type BetaMCPToolUseBlockParam as BetaMCPToolUseBlockParam,
     type BetaMCPToolset as BetaMCPToolset,
@@ -10471,8 +11117,10 @@ export declare namespace Messages {
     type BetaMessageThreadParam as BetaMessageThreadParam,
     type BetaMessageTokensCount as BetaMessageTokensCount,
     type BetaMetadata as BetaMetadata,
+    type BetaModelContextWindowExceededStopDetails as BetaModelContextWindowExceededStopDetails,
     type BetaOutputConfig as BetaOutputConfig,
     type BetaOutputTokensDetails as BetaOutputTokensDetails,
+    type BetaPauseStopDetails as BetaPauseStopDetails,
     type BetaPlainTextSource as BetaPlainTextSource,
     type BetaRawContentBlockDelta as BetaRawContentBlockDelta,
     type BetaRawContentBlockDeltaEvent as BetaRawContentBlockDeltaEvent,
@@ -10485,6 +11133,7 @@ export declare namespace Messages {
     type BetaRedactedThinkingBlock as BetaRedactedThinkingBlock,
     type BetaRedactedThinkingBlockParam as BetaRedactedThinkingBlockParam,
     type BetaRefusalStopDetails as BetaRefusalStopDetails,
+    type BetaRefusalStopDetailsResumption as BetaRefusalStopDetailsResumption,
     type BetaRequestDocumentBlock as BetaRequestDocumentBlock,
     type BetaRequestMCPServerToolConfiguration as BetaRequestMCPServerToolConfiguration,
     type BetaRequestMCPServerURLDefinition as BetaRequestMCPServerURLDefinition,
@@ -10499,7 +11148,20 @@ export declare namespace Messages {
     type BetaResponseToolInputSchema as BetaResponseToolInputSchema,
     type BetaResponseToolRemovalBlock as BetaResponseToolRemovalBlock,
     type BetaResponseToolUnion as BetaResponseToolUnion,
+    type BetaResumptionAvailable as BetaResumptionAvailable,
+    type BetaResumptionAvailableOnOtherModel as BetaResumptionAvailableOnOtherModel,
+    type BetaResumptionDisabled as BetaResumptionDisabled,
+    type BetaResumptionEnabled as BetaResumptionEnabled,
+    type BetaResumptionParam as BetaResumptionParam,
+    type BetaResumptionRequestChangedErrorDetails as BetaResumptionRequestChangedErrorDetails,
+    type BetaResumptionTokenCheckUnavailableErrorDetails as BetaResumptionTokenCheckUnavailableErrorDetails,
+    type BetaResumptionTokenInvalidErrorDetails as BetaResumptionTokenInvalidErrorDetails,
+    type BetaResumptionTokenRequiredErrorDetails as BetaResumptionTokenRequiredErrorDetails,
+    type BetaResumptionTokenUnusableErrorDetails as BetaResumptionTokenUnusableErrorDetails,
+    type BetaResumptionUnavailable as BetaResumptionUnavailable,
+    type BetaSchemaEnforcementFailedStopDetails as BetaSchemaEnforcementFailedStopDetails,
     type BetaSearchResultBlockParam as BetaSearchResultBlockParam,
+    type BetaServerTimeoutStopDetails as BetaServerTimeoutStopDetails,
     type BetaServerToolCaller as BetaServerToolCaller,
     type BetaServerToolCaller20260120 as BetaServerToolCaller20260120,
     type BetaServerToolUsage as BetaServerToolUsage,
@@ -10507,7 +11169,10 @@ export declare namespace Messages {
     type BetaServerToolUseBlockParam as BetaServerToolUseBlockParam,
     type BetaSignatureDelta as BetaSignatureDelta,
     type BetaSkillParams as BetaSkillParams,
+    type BetaStopDetails as BetaStopDetails,
+    type BetaStopDetailsResumption as BetaStopDetailsResumption,
     type BetaStopReason as BetaStopReason,
+    type BetaStopSequenceStopDetails as BetaStopSequenceStopDetails,
     type BetaSummarizeCompaction as BetaSummarizeCompaction,
     type BetaSystemMessageOutputConfig as BetaSystemMessageOutputConfig,
     type BetaSystemMessageParam as BetaSystemMessageParam,
@@ -10522,7 +11187,7 @@ export declare namespace Messages {
     type BetaTextEditorCodeExecutionStrReplaceResultBlockParam as BetaTextEditorCodeExecutionStrReplaceResultBlockParam,
     type BetaTextEditorCodeExecutionToolResultBlock as BetaTextEditorCodeExecutionToolResultBlock,
     type BetaTextEditorCodeExecutionToolResultBlockParam as BetaTextEditorCodeExecutionToolResultBlockParam,
-    type BetaTextEditorCodeExecutionToolResultError as BetaTextEditorCodeExecutionToolResultError,
+    type BetaTextEditorCodeExecutionToolResultErrorObject as BetaTextEditorCodeExecutionToolResultErrorObject,
     type BetaTextEditorCodeExecutionToolResultErrorParam as BetaTextEditorCodeExecutionToolResultErrorParam,
     type BetaTextEditorCodeExecutionViewResultBlock as BetaTextEditorCodeExecutionViewResultBlock,
     type BetaTextEditorCodeExecutionViewResultBlockParam as BetaTextEditorCodeExecutionViewResultBlockParam,
@@ -10566,7 +11231,7 @@ export declare namespace Messages {
     type BetaToolSearchToolRegex20251119 as BetaToolSearchToolRegex20251119,
     type BetaToolSearchToolResultBlock as BetaToolSearchToolResultBlock,
     type BetaToolSearchToolResultBlockParam as BetaToolSearchToolResultBlockParam,
-    type BetaToolSearchToolResultError as BetaToolSearchToolResultError,
+    type BetaToolSearchToolResultErrorObject as BetaToolSearchToolResultErrorObject,
     type BetaToolSearchToolResultErrorParam as BetaToolSearchToolResultErrorParam,
     type BetaToolSearchToolSearchResultBlock as BetaToolSearchToolSearchResultBlock,
     type BetaToolSearchToolSearchResultBlockParam as BetaToolSearchToolSearchResultBlockParam,
@@ -10578,6 +11243,7 @@ export declare namespace Messages {
     type BetaToolUseBlock as BetaToolUseBlock,
     type BetaToolUseBlockParam as BetaToolUseBlockParam,
     type BetaToolUseCaller as BetaToolUseCaller,
+    type BetaToolUseStopDetails as BetaToolUseStopDetails,
     type BetaToolUsesKeep as BetaToolUsesKeep,
     type BetaToolUsesTrigger as BetaToolUsesTrigger,
     type BetaToolsetToolUseBlock as BetaToolsetToolUseBlock,
@@ -10586,6 +11252,7 @@ export declare namespace Messages {
     type BetaUsage as BetaUsage,
     type BetaUserLocation as BetaUserLocation,
     type BetaUserMessageParam as BetaUserMessageParam,
+    type BetaWaitTool20261101 as BetaWaitTool20261101,
     type BetaWebFetchBlock as BetaWebFetchBlock,
     type BetaWebFetchBlockParam as BetaWebFetchBlockParam,
     type BetaWebFetchTool20250910 as BetaWebFetchTool20250910,
@@ -10608,14 +11275,21 @@ export declare namespace Messages {
     type BetaWebSearchTool20250305 as BetaWebSearchTool20250305,
     type BetaWebSearchTool20260209 as BetaWebSearchTool20260209,
     type BetaWebSearchTool20260318 as BetaWebSearchTool20260318,
-    type BetaWebSearchToolRequestError as BetaWebSearchToolRequestError,
+    type BetaWebSearchToolRequestErrorObject as BetaWebSearchToolRequestErrorObject,
     type BetaWebSearchToolResultBlock as BetaWebSearchToolResultBlock,
     type BetaWebSearchToolResultBlockContent as BetaWebSearchToolResultBlockContent,
     type BetaWebSearchToolResultBlockParam as BetaWebSearchToolResultBlockParam,
     type BetaWebSearchToolResultBlockParamContent as BetaWebSearchToolResultBlockParamContent,
-    type BetaWebSearchToolResultError as BetaWebSearchToolResultError,
     type BetaWebSearchToolResultErrorCode as BetaWebSearchToolResultErrorCode,
+    type BetaWebSearchToolResultErrorObject as BetaWebSearchToolResultErrorObject,
     type BetaBase64PDFBlock as BetaBase64PDFBlock,
+    type BetaWebSearchToolResultError as BetaWebSearchToolResultError,
+    type BetaWebSearchToolRequestError as BetaWebSearchToolRequestError,
+    type BetaCodeExecutionToolResultError as BetaCodeExecutionToolResultError,
+    type BetaBashCodeExecutionToolResultError as BetaBashCodeExecutionToolResultError,
+    type BetaTextEditorCodeExecutionToolResultError as BetaTextEditorCodeExecutionToolResultError,
+    type BetaToolSearchToolResultError as BetaToolSearchToolResultError,
+    type BetaAdvisorToolResultError as BetaAdvisorToolResultError,
     type BetaResponseToolUseBlockUnion as BetaResponseToolUseBlockUnion,
     type BetaResponseBrowserToolUseBlock as BetaResponseBrowserToolUseBlock,
     type BetaResponseBrowserCloseTabToolUseBlock as BetaResponseBrowserCloseTabToolUseBlock,

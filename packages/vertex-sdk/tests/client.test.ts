@@ -1,6 +1,7 @@
 // File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
 
 import type { Mock } from 'vitest';
+import { Stream } from '@anthropic-ai/sdk/streaming';
 import { VERSION } from '@anthropic-ai/sdk/version';
 import { copyClientForHelper } from '@anthropic-ai/sdk/lib/helper-client';
 import { AnthropicVertex } from '../src/client';
@@ -97,6 +98,16 @@ describe('AnthropicVertex', () => {
           process.env['CLOUD_ML_REGION'] = originalEnv;
         }
       }
+    });
+
+    test('throws error when region is empty', () => {
+      expect(() => {
+        new AnthropicVertex({
+          region: '',
+          projectId: 'test-project',
+          accessToken: 'fake-token',
+        });
+      }).toThrow('No region was given.');
     });
   });
 
@@ -223,10 +234,69 @@ describe('AnthropicVertex', () => {
     });
 
     test.each([
-      { model: 'claude-sonnet-4-5@20250929', stream: false, sent: 'claude-sonnet-4-5@20250929:rawPredict' },
-      { model: '../../x', stream: false, sent: '..%2F..%2Fx:rawPredict' },
-      { model: '../../x', stream: true, sent: '..%2F..%2Fx:streamRawPredict' },
-    ])('model $model is sent as $sent', async ({ model, stream, sent }) => {
+      {
+        name: 'a failed response',
+        stream: false,
+        respond: () =>
+          new Response('{"type":"error","error":{"type":"invalid_request_error","message":"Bad request"}}', {
+            status: 400,
+            headers: { 'content-type': 'application/json' },
+          }),
+        endpoint: 'rawPredict',
+      },
+      {
+        name: "a stream's error event",
+        stream: true,
+        respond: () =>
+          new Response(
+            'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n',
+            { status: 200, headers: { 'content-type': 'text/event-stream' } },
+          ),
+        endpoint: 'streamRawPredict',
+      },
+    ])('$name names the URL that was requested', async ({ stream, respond, endpoint }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        // `fetch` records the URL it requested in `Response.url`, which `new Response()` leaves empty.
+        fetch: async (url) => Object.defineProperty(respond(), 'url', { value: String(url) }),
+      });
+
+      const send = async () => {
+        const result = await client.messages.create({ ...createParams, stream });
+        if (result instanceof Stream) {
+          for await (const _ of result) {
+            // consume
+          }
+        }
+      };
+
+      const path = `/v1/projects/test-project/locations/us-east5/publishers/anthropic/models/${createParams.model}:${endpoint}`;
+      await expect(send()).rejects.toMatchObject({
+        message: expect.stringContaining(`path: ${path}`),
+        request: { method: 'post', url: `https://us-east5-aiplatform.googleapis.com${path}` },
+      });
+    });
+
+    test.each(
+      [
+        { model: 'claude-sonnet-4-5@20250929', encoded: 'claude-sonnet-4-5@20250929' },
+        { model: '../../x', encoded: '..%2F..%2Fx' },
+        { model: '..', encoded: '..' },
+        { model: '.', encoded: '.' },
+        { model: 'a;b', encoded: 'a%3Bb' },
+        { model: 'a;b;c', encoded: 'a%3Bb%3Bc' },
+        { model: 'a;', encoded: 'a%3B' },
+        { model: '...;x', encoded: '...%3Bx' },
+        { model: '..x;y', encoded: '..x%3By' },
+        { model: 'x;..', encoded: 'x%3B..' },
+        { model: 'a/b;c', encoded: 'a%2Fb%3Bc' },
+        { model: 'm:otherVerb;x', encoded: 'm:otherVerb%3Bx' },
+      ].flatMap(({ model, encoded }) => [
+        { model, stream: false, sent: `${encoded}:rawPredict` },
+        { model, stream: true, sent: `${encoded}:streamRawPredict` },
+      ]),
+    )('model $model is sent as $sent', async ({ model, stream, sent }) => {
       const client = new AnthropicVertex({
         region: 'us-east5',
         projectId: 'test-project',
@@ -255,6 +325,26 @@ describe('AnthropicVertex', () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    test.each(
+      [';', ';x', '.;', '.;x', '..;', '..;x'].flatMap((model) => [
+        { model, stream: false },
+        { model, stream: true },
+      ]),
+    )('model $model with stream $stream throws before any request is sent', async ({ model, stream }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        fetch: mockFetch as any,
+      });
+
+      // The method name shares the model's path segment, so the error can quote both.
+      await expect(client.messages.create({ ...createParams, model, stream })).rejects.toThrow(
+        `Path parameters result in path with invalid segments:\nValue "${model}`,
+      );
+
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     test('rewrites count_tokens requests to the count-tokens endpoint', async () => {
       const client = new AnthropicVertex({
         region: 'us-east5',
@@ -277,6 +367,8 @@ describe('AnthropicVertex', () => {
       { name: 'the usual project ID and region', sent: 'projects/test-project/locations/us-east5' },
       { name: 'a "/" in the project ID', projectId: 'a/b', sent: 'projects/a%2Fb/locations/us-east5' },
       { name: 'a "/" in the region', region: 'a/b', sent: 'projects/test-project/locations/a%2Fb' },
+      { name: 'a ";" in the project ID', projectId: 'a;b', sent: 'projects/a;b/locations/us-east5' },
+      { name: 'a ";" in the region', region: 'a;b', sent: 'projects/test-project/locations/a;b' },
     ])('$name is sent as $sent', async ({ projectId = 'test-project', region = 'us-east5', sent }) => {
       const client = new AnthropicVertex({
         region,
@@ -296,26 +388,88 @@ describe('AnthropicVertex', () => {
       ]);
     });
 
+    test('a ";" in the project ID and region is sent as it is when the model has one too', async () => {
+      const client = new AnthropicVertex({
+        region: 'c;d',
+        projectId: 'a;b',
+        baseURL: 'https://vertex.test/v1',
+        fetch: mockFetch as any,
+      });
+
+      await client.messages.create({ ...createParams, model: 'e;f' });
+
+      const [wireUrl] = mockFetch.mock.calls[0]!;
+      expect(wireUrl).toBe(
+        'https://vertex.test/v1/projects/a;b/locations/c;d/publishers/anthropic/models/e%3Bf:rawPredict',
+      );
+    });
+
     test.each([
-      { name: 'project ID', projectId: '..' },
-      { name: 'region', region: '..' },
-    ])(
-      'a $name of ".." throws before any request is sent',
-      async ({ projectId = 'test-project', region = 'us-east5' }) => {
-        const client = new AnthropicVertex({
-          region,
-          projectId,
-          baseURL: 'https://vertex.test/v1',
-          fetch: mockFetch as any,
-        });
+      { path: '/v1/projects/p/locations/us-east5/models', sent: '/v1/projects/p/locations/us-east5/models' },
+      { path: '/projects/p/locations/us-east5/models', sent: '/v1/projects/p/locations/us-east5/models' },
+      { path: '/v1/new?beta=true', sent: '/v1/new?beta=true' },
+    ])('a raw request to $path goes to $sent', async ({ path, sent }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        fetch: mockFetch as any,
+      });
 
-        const message = 'Value ".." can\'t be safely passed as a path parameter';
-        await expect(client.messages.create(createParams)).rejects.toThrow(message);
-        await expect(client.messages.countTokens(countTokensParams)).rejects.toThrow(message);
+      await client.get(path);
 
-        expect(mockFetch).not.toHaveBeenCalled();
-      },
-    );
+      expect(mockFetch.mock.calls[0]![0]).toBe(`https://us-east5-aiplatform.googleapis.com${sent}`);
+    });
+
+    test('a message keeps a base URL that has the version twice', async () => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        baseURL: 'https://gateway.test/v1/v1',
+        fetch: mockFetch as any,
+      });
+
+      await client.messages.create(createParams);
+
+      expect(mockFetch.mock.calls[0]![0]).toMatch(/^https:\/\/gateway\.test\/v1\/v1\/projects\//);
+    });
+
+    test.each(
+      ['..', ';x', '.;x', '..;x'].flatMap((value) => [
+        { name: 'project ID', value, override: { projectId: value } },
+        { name: 'region', value, override: { region: value } },
+      ]),
+    )('a $name of $value throws before any request is sent', async ({ value, override }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        ...override,
+        baseURL: 'https://vertex.test/v1',
+        fetch: mockFetch as any,
+      });
+
+      const message = `Value "${value}" can't be safely passed as a path parameter`;
+      await expect(client.messages.create(createParams)).rejects.toThrow(message);
+      await expect(client.messages.countTokens(countTokensParams)).rejects.toThrow(message);
+
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    test('an empty project ID that the credentials cannot fill in throws before any request is sent', async () => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: '',
+        authClient: {
+          getRequestHeaders: async () => new Headers({ authorization: 'Bearer fake-token' }),
+        } as any,
+        fetch: mockFetch as any,
+      });
+
+      const message = 'No projectId was given and it could not be resolved from credentials.';
+      await expect(client.messages.create(createParams)).rejects.toThrow(message);
+      await expect(client.messages.countTokens(countTokensParams)).rejects.toThrow(message);
+
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
   });
 
   describe('user profiles', () => {
@@ -385,6 +539,30 @@ describe('AnthropicVertex', () => {
     test('beta.userProfiles throws an explanatory error', () => {
       expect(() => (newClient().beta as any).userProfiles).toThrow(unavailable);
     });
+  });
+
+  test('beta.organization throws an explanatory error', () => {
+    const client = new AnthropicVertex({ region: 'us-east5', projectId: 'test-project' });
+
+    expect(() => (client.beta as any).organization).toThrow(
+      'The Admin API is not available on `AnthropicVertex`',
+    );
+  });
+
+  test('a raw request to an endpoint that Vertex lacks is sent', async () => {
+    const fetch = vi.fn().mockImplementation(async () => Response.json({}));
+    const client = new AnthropicVertex({
+      region: 'us-east5',
+      projectId: 'test-project',
+      baseURL: 'http://localhost:4010',
+      fetch,
+    });
+
+    await client.post('/v1/messages/future', { body: { model: 'claude-a' } });
+
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('http://localhost:4010/v1/messages/future');
+    expect(JSON.parse(init.body).model).toBe('claude-a');
   });
 
   describe('ambient first-party credentials never reach Vertex', () => {
@@ -640,5 +818,30 @@ describe('credential resolution retries', () => {
 
     expect(getRequestHeaders).toHaveBeenCalledTimes(2);
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  test('does not emit unhandledRejection when credentials fail to load; the error surfaces on the first request', async () => {
+    const loadFailure = new Error('Could not load the default credentials');
+
+    const handler = vi.fn();
+    process.on('unhandledRejection', handler);
+    try {
+      const client = new AnthropicVertex({
+        region: 'us-central1',
+        projectId: 'test-project',
+        googleAuth: { getClient: () => Promise.reject(loadFailure) } as any,
+        fetch: mockFetch as any,
+        maxRetries: 0,
+      });
+      await new Promise((r) => setImmediate(r));
+      expect(handler).not.toHaveBeenCalled();
+
+      const error = await client.messages.create(createParams).catch((err) => err);
+      expect(error).toBeInstanceOf(APIConnectionError);
+      expect(error.cause).toBe(loadFailure);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', handler);
+    }
   });
 });

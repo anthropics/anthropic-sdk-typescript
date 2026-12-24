@@ -6,7 +6,7 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core
 import { type Uploadable } from '../../../../core/uploads';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { multipartFormRequestOptions } from '../../../../internal/uploads';
 import { path } from '../../../../internal/utils/path';
 
@@ -24,11 +24,10 @@ export class Versions extends APIResource {
    * Only a Plugin in a `manual` marketplace takes uploads; a Plugin synchronized
    * from a repository gets its versions from the repository. When the Plugin is in
    * the organization's library marketplace, a version that adds a skill with the
-   * name of an organization skill (a skill an administrator uploaded for the whole
-   * organization in claude.ai) is refused with a 409: `error_code`
-   * `skill_name_taken`, with that name in `details.skill_name`. A 503 with
-   * `error_code` `registration_pending` means the version was stored but is not yet
-   * usable; a later version create on the Plugin completes it.
+   * name of an organization skill that this API does not list is refused with a 409:
+   * `error_code` `skill_name_taken`, with that name in `details.skill_name`. A 503
+   * with `error_code` `registration_pending` means the version was stored but is not
+   * yet usable; a later version create on the Plugin completes it.
    *
    * For a worked example, see
    * [Create a version](/docs/en/manage-claude/plugins-api#create-a-version) in the
@@ -36,18 +35,21 @@ export class Versions extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 60 requests per minute per organization, shared by all Plugins
+   * API requests that create, change, or delete something.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
-   * @throws {BetaUnsupportedCharsetError}
-   * @throws {BetaSkillNameTakenError}
-   * @throws {BetaRegistrationPendingError}
+   * @throws {UnsupportedCharsetError}
+   * @throws {SandboxEgressRestrictedError}
+   * @throws {SkillNameTakenError}
+   * @throws {RegistrationPendingError}
    *
    * @example
    * ```ts
@@ -71,11 +73,11 @@ export class Versions extends APIResource {
           body,
           ...options,
           headers: buildHeaders([
-            { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+            { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
             options?.headers,
           ]),
           __qualifiers: { beta: 'true' },
-          __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.create', options, {
+          __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.create', options, {
             route: '/v1/organizations/plugins/{plugin_id}/versions',
             attributes: { 'anthropic.organization.plugin.id': pluginID },
             createdIDAttribute: 'anthropic.organization.plugin.version.id',
@@ -91,14 +93,18 @@ export class Versions extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -119,11 +125,11 @@ export class Versions extends APIResource {
       query,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.retrieve', options, {
         route: '/v1/organizations/plugins/{plugin_id}/versions/{version}',
         queryParams: ['organization_id'],
         attributes: {
@@ -142,14 +148,18 @@ export class Versions extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -174,11 +184,11 @@ export class Versions extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.list', options, {
           route: '/v1/organizations/plugins/{plugin_id}/versions',
           queryParams: ['limit', 'organization_id', 'page'],
           attributes: { 'anthropic.organization.plugin.id': pluginID },
@@ -188,9 +198,9 @@ export class Versions extends APIResource {
   }
 
   /**
-   * Download one version's `.zip` archive, exactly as stored. Each download of a
-   * Plugin from a member's personal plugin marketplace is recorded on the Compliance
-   * API activity feed.
+   * Download one version's `.zip` archive, exactly as stored. Downloads of Plugins
+   * from members' personal plugin marketplaces can be recorded on the Compliance API
+   * activity feed.
    *
    * The response body is the archive (`Content-Type: application/zip`), sent as an
    * attachment whose filename is derived from the Plugin's name; name saved files
@@ -198,7 +208,8 @@ export class Versions extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every read scope above (`read:plugins`, `read:org_audit`, and
    * `read:compliance_org_data`) can download the files of plugins in members'
@@ -206,19 +217,26 @@ export class Versions extends APIResource {
    * show, and a `read:org_audit` or `read:compliance_org_data` key created for all
    * of your parent organization's linked organizations can do this in any
    * organization under it that has access to this API, by passing `organization_id`.
-   * Each such download records a `claude_plugin_archive_accessed` event on the
-   * Compliance API activity feed, identifying the key, the plugin, the version, and
-   * the member. Downloads of organization-owned plugins are not recorded.
+   * The Compliance API activity feed can record such a download as a
+   * `claude_plugin_archive_accessed` event, which identifies the key, the plugin,
+   * the version, and the member. It does so only while activity events are captured
+   * for the plugin's organization, and a record is not guaranteed even then. The
+   * files are served whether or not the download is recorded. Downloads of
+   * organization-owned plugins are not recorded.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -239,14 +257,14 @@ export class Versions extends APIResource {
       ...options,
       headers: buildHeaders([
         {
-          'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString(),
           Accept: 'application/binary',
+          ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined),
         },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
       __binaryResponse: true,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.versions.download', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.versions.download', options, {
         route: '/v1/organizations/plugins/{plugin_id}/versions/{version}/content',
         queryParams: ['organization_id'],
         attributes: {
@@ -284,7 +302,7 @@ export interface BetaPluginVersion {
   /**
    * Who uploaded this version; null when not recorded.
    */
-  created_by: PluginsAPI.BetaPluginUserActor | PluginsAPI.BetaPluginAPIActor | null;
+  created_by: PluginsAPI.BetaPluginActor | null;
 
   /**
    * The manifest's description; null when it declares none. The value can be longer
@@ -321,7 +339,7 @@ export interface BetaPluginVersion {
    * How far the version reaches: `remote`, `privileged`, `contained`, or `null`, as
    * defined on the Plugin's `reach`.
    */
-  reach: 'contained' | 'privileged' | 'remote' | null;
+  reach: PluginsAPI.BetaPluginReach | null;
 
   /**
    * As supplied with the upload; null when none were supplied.
@@ -352,8 +370,7 @@ export interface VersionCreateParams {
   release_notes?: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -371,13 +388,13 @@ export interface VersionRetrieveParams {
    * the organization's UUID or its `org_`-prefixed ID. A value that is neither
    * returns a 400; an organization that is not a child of the key's parent, or where
    * the Plugins API is not available, returns a 404. Any other key may pass only its
-   * own organization's ID here; another organization returns a 404.
+   * own organization's ID here; another organization returns a 404. A key with no
+   * organization of its own must always pass `organization_id`.
    */
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -390,13 +407,13 @@ export interface VersionListParams extends PageCursorParams {
    * the organization's UUID or its `org_`-prefixed ID. A value that is neither
    * returns a 400; an organization that is not a child of the key's parent, or where
    * the Plugins API is not available, returns a 404. Any other key may pass only its
-   * own organization's ID here; another organization returns a 404.
+   * own organization's ID here; another organization returns a 404. A key with no
+   * organization of its own must always pass `organization_id`.
    */
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -414,13 +431,13 @@ export interface VersionDownloadParams {
    * the organization's UUID or its `org_`-prefixed ID. A value that is neither
    * returns a 400; an organization that is not a child of the key's parent, or where
    * the Plugins API is not available, returns a 404. Any other key may pass only its
-   * own organization's ID here; another organization returns a 404.
+   * own organization's ID here; another organization returns a 404. A key with no
+   * organization of its own must always pass `organization_id`.
    */
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }

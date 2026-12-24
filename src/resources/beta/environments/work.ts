@@ -6,7 +6,7 @@ import { PreconditionFailedError } from '../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 import {
   WorkPoller,
@@ -31,12 +31,14 @@ export class BetaHeartbeatPreconditionFailedError extends PreconditionFailedErro
 
 export class Work extends APIResource {
   /**
-   * Note: these endpoints are called automatically by the pre-built environment
-   * worker provided in the SDKs and CLI, for orchestrating sessions with self-hosted
-   * sandbox environments. They are included here as a reference; you do not need to
-   * invoke them directly.
-   *
    * Retrieve detailed information about a specific work item.
+   *
+   * This endpoint accepts a Claude API key. It rejects the environment key and the
+   * work item's `secret`. On
+   * [Claude Platform on AWS](https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws)
+   * or
+   * [Claude Models on Google Cloud (Anthropic managed)](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed),
+   * use that platform's credentials instead.
    *
    * @throws {ClaudeCodeKeyCreatorNotMemberError}
    * @throws {OrganizationOnHoldError}
@@ -65,7 +67,8 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.retrieve', options, {
+      __sensitiveProperties: [['secret']],
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.retrieve', options, {
         route: '/v1/environments/{environment_id}/work/{work_id}',
         attributes: { 'anthropic.environment.id': environment_id, 'anthropic.environment.work.id': workID },
       }),
@@ -73,12 +76,14 @@ export class Work extends APIResource {
   }
 
   /**
-   * Note: these endpoints are called automatically by the pre-built environment
-   * worker provided in the SDKs and CLI, for orchestrating sessions with self-hosted
-   * sandbox environments. They are included here as a reference; you do not need to
-   * invoke them directly.
-   *
    * Update work item metadata with merge semantics.
+   *
+   * This endpoint accepts a Claude API key. It rejects the environment key and the
+   * work item's `secret`. On
+   * [Claude Platform on AWS](https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws)
+   * or
+   * [Claude Models on Google Cloud (Anthropic managed)](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed),
+   * use that platform's credentials instead.
    *
    * @throws {ClaudeCodeKeyCreatorNotMemberError}
    * @throws {BetaInvalidMetadataError}
@@ -106,7 +111,8 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.update', options, {
+      __sensitiveProperties: [['secret']],
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.update', options, {
         route: '/v1/environments/{environment_id}/work/{work_id}',
         attributes: { 'anthropic.environment.id': environment_id, 'anthropic.environment.work.id': workID },
       }),
@@ -114,12 +120,14 @@ export class Work extends APIResource {
   }
 
   /**
-   * Note: these endpoints are called automatically by the pre-built environment
-   * worker provided in the SDKs and CLI, for orchestrating sessions with self-hosted
-   * sandbox environments. They are included here as a reference; you do not need to
-   * invoke them directly.
-   *
    * List work items in an environment.
+   *
+   * This endpoint accepts the environment key as a bearer token. It rejects a Claude
+   * API key. On
+   * [Claude Platform on AWS](https://platform.claude.com/docs/en/build-with-claude/claude-platform-on-aws)
+   * or
+   * [Claude Models on Google Cloud (Anthropic managed)](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/anthropic-managed),
+   * use that platform's credentials instead.
    *
    * @example
    * ```ts
@@ -148,7 +156,8 @@ export class Work extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.environments.work.list', options, {
+        __sensitiveProperties: [['data', 'secret']],
+        __span: startAPICallSpan(this._client, 'anthropic.environments.work.list', options, {
           route: '/v1/environments/{environment_id}/work',
           queryParams: ['limit', 'page'],
           attributes: { 'anthropic.environment.id': environmentID },
@@ -183,7 +192,8 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.ack', options, {
+      __sensitiveProperties: [['secret']],
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.ack', options, {
         route: '/v1/environments/{environment_id}/work/{work_id}/ack',
         attributes: { 'anthropic.environment.id': environment_id, 'anthropic.environment.work.id': workID },
       }),
@@ -222,7 +232,7 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.heartbeat', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.heartbeat', options, {
         route: '/v1/environments/{environment_id}/work/{work_id}/heartbeat',
         queryParams: ['desired_ttl_seconds', 'expected_last_heartbeat'],
         attributes: { 'anthropic.environment.id': environment_id, 'anthropic.environment.work.id': workID },
@@ -263,7 +273,8 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.poll', options, {
+      __sensitiveProperties: [['secret']],
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.poll', options, {
         route: '/v1/environments/{environment_id}/work/poll',
         queryParams: ['block_ms', 'reclaim_older_than_ms'],
         attributes: { 'anthropic.environment.id': environmentID },
@@ -301,7 +312,7 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.stats', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.stats', options, {
         route: '/v1/environments/{environment_id}/work/stats',
         attributes: { 'anthropic.environment.id': environmentID },
       }),
@@ -309,11 +320,6 @@ export class Work extends APIResource {
   }
 
   /**
-   * Note: these endpoints are called automatically by the pre-built environment
-   * worker provided in the SDKs and CLI, for orchestrating sessions with self-hosted
-   * sandbox environments. They are included here as a reference; you do not need to
-   * invoke them directly.
-   *
    * Stop a work item, initiating graceful or forced shutdown.
    *
    * @throws {ClaudeCodeKeyCreatorNotMemberError}
@@ -340,7 +346,8 @@ export class Work extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.environments.work.stop', options, {
+      __sensitiveProperties: [['secret']],
+      __span: startAPICallSpan(this._client, 'anthropic.environments.work.stop', options, {
         route: '/v1/environments/{environment_id}/work/{work_id}/stop',
         attributes: { 'anthropic.environment.id': environment_id, 'anthropic.environment.work.id': workID },
       }),
@@ -349,8 +356,8 @@ export class Work extends APIResource {
 
   /**
    * Continuously claim work from a self-hosted environment, ack each item,
-   * and yield it. Posts `stop` automatically when the consumer's loop body
-   * returns or when iteration ends.
+   * and yield it. Force-stops the item when the consumer's loop body returns
+   * or when iteration ends.
    *
    * @example
    * ```ts
@@ -380,7 +387,7 @@ export class Work extends APIResource {
    *   .run();
    *
    * // Or service one already-claimed work item (e.g. inside a sandbox spawned
-   * // by `ant worker poll --on-work`) — handleItem() reads the ANTHROPIC_* env vars:
+   * // by `ant beta:worker poll --on-work`) — handleItem() reads the ANTHROPIC_* env vars:
    * await client.beta.environments.work.worker({ workdir: '/workspace' }).handleItem();
    * ```
    */
@@ -752,7 +759,8 @@ export interface WorkHeartbeatParams {
    * concurrency). Use literal 'NO_HEARTBEAT' to claim an unclaimed lease (first
    * heartbeat). For subsequent heartbeats, echo the server's previous last_heartbeat
    * value exactly. Returns 412 Precondition Failed if the actual value doesn't
-   * match.
+   * match. The server does not compare the value when the work item is 'stopping' or
+   * 'stopped'.
    */
   expected_last_heartbeat?: string | null;
 

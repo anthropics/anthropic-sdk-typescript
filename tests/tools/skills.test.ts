@@ -4,118 +4,52 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import * as zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
+import Anthropic from '@anthropic-ai/sdk';
 import { extractSkillArchive, setupSkills } from '@anthropic-ai/sdk/tools/agent-toolset/node';
-import { assertOnlyPlainEntries, classifyArchiveListing } from '@anthropic-ai/sdk/tools/agent-toolset/skills';
-import type { Anthropic } from '@anthropic-ai/sdk/client';
-import type { BetaManagedAgentsSession } from '@anthropic-ai/sdk/resources/beta/sessions/sessions';
-
-const testPosix = process.platform === 'win32' ? test.skip : test;
-
-const S_IFLNK = 0o120000;
-const S_IFIFO = 0o010000;
-const S_IFREG = 0o100000;
-
-interface TarEntry {
-  name: string;
-  /** ustar typeflag: '0' file, '\0' old file, '1' hardlink, '2' symlink, '3' char, '5' dir, '6' fifo, '7' contiguous, 'g' pax global. */
-  type: string;
-  body?: string;
-  mode?: number;
-  linkname?: string;
-}
-
-/** Minimal ustar writer, enough to set any typeflag and linkname. */
-function makeTar(entries: TarEntry[]): Buffer {
-  const octal = (n: number, width: number) => n.toString(8).padStart(width - 1, '0') + '\0';
-  const blocks: Buffer[] = [];
-  for (const e of entries) {
-    const body = Buffer.from(e.body ?? '', 'utf8');
-    const h = Buffer.alloc(512, 0);
-    h.write(e.name, 0, 100, 'utf8');
-    h.write(octal(e.mode ?? 0o644, 8), 100, 8, 'ascii');
-    h.write(octal(0, 8), 108, 8, 'ascii');
-    h.write(octal(0, 8), 116, 8, 'ascii');
-    h.write(octal(body.length, 12), 124, 12, 'ascii');
-    h.write(octal(0, 12), 136, 12, 'ascii');
-    h.write('        ', 148, 8, 'ascii');
-    h.write(e.type, 156, 1, 'latin1');
-    h.write(e.linkname ?? '', 157, 100, 'utf8');
-    h.write('ustar\0' + '00', 257, 8, 'ascii');
-    if (e.type === '3' || e.type === '4') {
-      h.write(octal(1, 8), 329, 8, 'ascii');
-      h.write(octal(3, 8), 337, 8, 'ascii');
-    }
-    h.write(
-      octal(
-        [...h].reduce((a, b) => a + b, 0),
-        7,
-      ) + ' ',
-      148,
-      8,
-      'ascii',
-    );
-    blocks.push(h, body, Buffer.alloc((512 - (body.length % 512)) % 512, 0));
-  }
-  blocks.push(Buffer.alloc(1024, 0));
-  return Buffer.concat(blocks);
-}
+import type {
+  BetaManagedAgentsSession,
+  BetaManagedAgentsSessionMultiagent as Multiagent,
+  BetaManagedAgentsSessionMultiagent20261001 as Multiagent20261001,
+  BetaManagedAgentsSessionMultiagentCoordinator as Coordinator,
+} from '@anthropic-ai/sdk/resources/beta/sessions/sessions';
+import { compareType } from '../utils/typing';
 
 interface ZipEntry {
   name: string;
   body?: string;
-  /** `create_system`: 3 = Unix (mode bits in `externalAttr >> 16` are honoured), 0 = FAT. */
-  createSystem?: number;
-  externalAttr?: number;
+  inflatedSize?: number;
+  mode?: number;
 }
 
-/** Minimal stored-method zip writer, enough to set create_system and external_attr. */
+/** Minimal zip writer. */
 function makeZip(entries: ZipEntry[]): Buffer {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
   for (const e of entries) {
     const name = Buffer.from(e.name, 'utf8');
-    const body = Buffer.from(e.body ?? '', 'utf8');
-    const crc = zlib.crc32(body);
+    const body = zlib.deflateRawSync(e.body ?? '');
     const local = Buffer.alloc(30, 0);
     local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(10, 4);
-    local.writeUInt16LE(0x21, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(body.length, 18);
-    local.writeUInt32LE(body.length, 22);
     local.writeUInt16LE(name.length, 26);
     locals.push(local, name, body);
     const central = Buffer.alloc(46, 0);
     central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(((e.createSystem ?? 3) << 8) | 30, 4);
-    central.writeUInt16LE(10, 6);
-    central.writeUInt16LE(0x21, 14);
-    central.writeUInt32LE(crc, 16);
+    central.writeUInt16LE(8, 10);
     central.writeUInt32LE(body.length, 20);
-    central.writeUInt32LE(body.length, 24);
+    central.writeUInt32LE(e.inflatedSize ?? Buffer.byteLength(e.body ?? ''), 24);
     central.writeUInt16LE(name.length, 28);
-    central.writeUInt32LE((e.externalAttr ?? (S_IFREG | 0o644) << 16) >>> 0, 38);
+    central.writeUInt16LE(e.mode ?? 0o644, 40);
     central.writeUInt32LE(offset, 42);
     centrals.push(central, name);
     offset += local.length + name.length + body.length;
   }
-  const cd = Buffer.concat(centrals);
   const end = Buffer.alloc(22, 0);
   end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(entries.length, 8);
   end.writeUInt16LE(entries.length, 10);
-  end.writeUInt32LE(cd.length, 12);
   end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, cd, end]);
+  return Buffer.concat([...locals, ...centrals, end]);
 }
-
-const zipSymlink = (name: string, target = '/etc/passwd'): ZipEntry => ({
-  name,
-  body: target,
-  createSystem: 3,
-  externalAttr: (S_IFLNK | 0o777) << 16,
-});
 
 /** Every entry under `root` as `[relative path, lstat type]`, sorted. */
 function tree(root: string): Array<[string, 'file' | 'dir' | 'other']> {
@@ -140,9 +74,7 @@ function tree(root: string): Array<[string, 'file' | 'dir' | 'other']> {
  * Skill version archives are packaged wrapped in a single directory named
  * after the skill (e.g. `pdf/SKILL.md`). Extraction must strip that wrapper so
  * files land at `dest/SKILL.md`, not the doubled `dest/pdf/SKILL.md` the
- * agent's skill discovery does not find. It must also still refuse zip-slip,
- * and skip (never materialise) members that are not regular files or
- * directories.
+ * agent's skill discovery does not find.
  */
 describe('extractSkillArchive', () => {
   let work: string;
@@ -156,27 +88,15 @@ describe('extractSkillArchive', () => {
     fs.rmSync(work, { recursive: true, force: true });
   });
 
-  /** Lay out `files` under a temp tree, then pack it with the given CLI. */
-  function pack(kind: 'zip' | 'targz', files: Record<string, string>): Buffer {
-    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'skillsrc-'));
-    try {
-      for (const [rel, body] of Object.entries(files)) {
-        const p = path.join(src, rel);
-        fs.mkdirSync(path.dirname(p), { recursive: true });
-        fs.writeFileSync(p, body);
-      }
-      const archive = path.join(work, `a.${kind === 'zip' ? 'zip' : 'tgz'}`);
-      if (kind === 'zip') {
-        execFileSync('zip', ['-rq', archive, '.'], { cwd: src });
-      } else {
-        execFileSync('tar', ['-czf', archive, '-C', src, '.']);
-      }
-      const buf = fs.readFileSync(archive);
-      fs.rmSync(archive, { force: true });
-      return buf;
-    } finally {
-      fs.rmSync(src, { recursive: true, force: true });
+  /** Lay out `files` under a temp tree, then pack it with the `zip` command. */
+  function pack(files: Record<string, string>): Buffer {
+    const src = path.join(work, 'src');
+    for (const [rel, body] of Object.entries(files)) {
+      const p = path.join(src, rel);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, body);
     }
+    return execFileSync('zip', ['-rq', '-', '.'], { cwd: src });
   }
 
   async function extractInto(buf: Buffer, into: string): Promise<void> {
@@ -184,317 +104,104 @@ describe('extractSkillArchive', () => {
     await extractSkillArchive(new Response(buf), into);
   }
 
-  for (const kind of ['zip', 'targz'] as const) {
-    test(`${kind}: strips the skill wrapper directory (no doubling)`, async () => {
-      const buf = pack(kind, {
-        'pdf/SKILL.md': '# PDF',
-        'pdf/scripts/run.py': 'print(1)',
-      });
-      await extractInto(buf, dest);
+  test('strips the skill wrapper directory (no doubling)', async () => {
+    const body = '# PDF\n'.repeat(1000);
+    await extractInto(pack({ 'pdf/SKILL.md': body, 'pdf/scripts/run.py': 'print(1)' }), dest);
 
-      expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe('# PDF');
-      expect(fs.readFileSync(path.join(dest, 'scripts', 'run.py'), 'utf8')).toBe('print(1)');
-      expect(fs.existsSync(path.join(dest, 'pdf'))).toBe(false);
-    });
-
-    test(`${kind}: flat archive (no wrapper) extracts unchanged`, async () => {
-      const buf = pack(kind, { 'SKILL.md': '# flat', 'scripts/run.py': 'x' });
-      const flat = path.join(work, 'skills', 'flat');
-      await extractInto(buf, flat);
-      expect(fs.readFileSync(path.join(flat, 'SKILL.md'), 'utf8')).toBe('# flat');
-      expect(fs.readFileSync(path.join(flat, 'scripts', 'run.py'), 'utf8')).toBe('x');
-    });
-  }
-
-  test('refuses a zip-slip member', async () => {
-    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'evil-'));
-    const archive = path.join(work, 'evil.zip');
-    try {
-      fs.writeFileSync(path.join(src, 'escape.txt'), 'pwned');
-      execFileSync('zip', ['-q', archive, 'escape.txt'], { cwd: src });
-      // Rewrite the entry name to a traversal path via zipnote.
-      execFileSync('zipnote', ['-w', archive], { input: '@ escape.txt\n@=../escape.txt\n' });
-
-      const x = path.join(work, 'skills', 'x');
-      await fsp.mkdir(x, { recursive: true });
-      await expect(extractSkillArchive(new Response(fs.readFileSync(archive)), x)).rejects.toThrow(
-        /unsafe archive member/,
-      );
-      expect(fs.existsSync(path.join(work, 'skills', 'escape.txt'))).toBe(false);
-      expect(fs.existsSync(path.join(work, 'escape.txt'))).toBe(false);
-    } finally {
-      fs.rmSync(src, { recursive: true, force: true });
-    }
+    expect(tree(dest)).toEqual([
+      ['SKILL.md', 'file'],
+      ['scripts', 'dir'],
+      ['scripts/run.py', 'file'],
+    ]);
+    expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe(body);
+    expect(fs.readFileSync(path.join(dest, 'scripts', 'run.py'), 'utf8')).toBe('print(1)');
   });
 
-  test('tar: symlink, hardlink, fifo and device members are skipped and everything else extracts', async () => {
-    const buf = makeTar([
-      { name: 'pdf/', type: '5', mode: 0o755 },
-      { name: 'pdf/SKILL.md', type: '0', body: '# PDF' },
-      { name: 'pdf/scripts/run.sh', type: '0', mode: 0o755, body: 'echo hi' },
-      { name: 'pdf/old', type: '\0', body: 'v7' },
-      { name: 'pdf/abs', type: '2', linkname: '/etc/passwd' },
-      { name: 'pdf/rel', type: '2', linkname: 'SKILL.md' },
-      { name: 'pdf/hl', type: '1', linkname: 'pdf/SKILL.md' },
-      { name: 'pdf/fifo', type: '6' },
-      { name: 'pdf/dev', type: '3' },
-    ]);
-    await extractInto(buf, dest);
+  test('strips a wrapper directory that starts with "./"', async () => {
+    await extractInto(makeZip([{ name: './pdf/SKILL.md' }]), dest);
 
-    expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe('# PDF');
-    expect(fs.readFileSync(path.join(dest, 'old'), 'utf8')).toBe('v7');
-    expect(fs.statSync(path.join(dest, 'scripts', 'run.sh')).mode & 0o777).toBe(0o755);
-    for (const skipped of ['abs', 'rel', 'hl', 'fifo', 'dev', 'pdf']) {
-      expect(() => fs.lstatSync(path.join(dest, skipped))).toThrow(/ENOENT/);
-    }
-    expect(tree(work)).toEqual([
-      ['skills', 'dir'],
-      ['skills/pdf', 'dir'],
-      ['skills/pdf/SKILL.md', 'file'],
-      ['skills/pdf/old', 'file'],
-      ['skills/pdf/scripts', 'dir'],
-      ['skills/pdf/scripts/run.sh', 'file'],
-    ]);
-  });
-
-  test('zip: a Unix-host symlink or fifo entry is skipped, not written out as a file', async () => {
-    const buf = makeZip([
-      { name: 'pdf/SKILL.md', body: '# PDF' },
-      zipSymlink('pdf/lnk'),
-      { name: 'pdf/fifo', createSystem: 3, externalAttr: (S_IFIFO | 0o644) << 16 },
-    ]);
-    await extractInto(buf, dest);
-    expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe('# PDF');
-    expect(() => fs.lstatSync(path.join(dest, 'lnk'))).toThrow(/ENOENT/);
-    expect(() => fs.lstatSync(path.join(dest, 'fifo'))).toThrow(/ENOENT/);
-  });
-
-  test('zip: symlink type bits on a non-Unix-host entry are data, so the entry is a regular file', async () => {
-    const buf = makeZip([
-      { name: 'pdf/SKILL.md', body: '# PDF' },
-      { ...zipSymlink('pdf/lnk'), createSystem: 0 },
-    ]);
-    await extractInto(buf, dest);
-    expect(fs.lstatSync(path.join(dest, 'lnk')).isFile()).toBe(true);
-    expect(fs.readFileSync(path.join(dest, 'lnk'), 'utf8')).toBe('/etc/passwd');
-  });
-
-  test('zip: entries with no Unix type bits still extract as files', async () => {
-    const buf = makeZip([
-      { name: 'pdf/SKILL.md', body: '# PDF', createSystem: 3, externalAttr: 0o755 << 16 },
-      { name: 'pdf/notes', body: 'n', createSystem: 3, externalAttr: 0o600 << 16 },
-    ]);
-    await extractInto(buf, dest);
-    expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe('# PDF');
-    expect(fs.readFileSync(path.join(dest, 'notes'), 'utf8')).toBe('n');
-  });
-
-  test('tar: a top-level symlink beside the wrapper does not defeat wrapper stripping', async () => {
-    const buf = makeTar([
-      { name: 'link', type: '2', linkname: '/tmp' },
-      { name: 'pdf/SKILL.md', type: '0', body: '# PDF' },
-    ]);
-    await extractInto(buf, dest);
-    expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe('# PDF');
-    expect(fs.existsSync(path.join(dest, 'pdf'))).toBe(false);
-    expect(() => fs.lstatSync(path.join(dest, 'link'))).toThrow(/ENOENT/);
-  });
-
-  test('tar: a PAX global header (git archive) leaves no file behind and the wrapper is stripped', async () => {
-    const buf = makeTar([
-      { name: 'pax_global_header', type: 'g', body: '52 comment=0123456789012345678901234567890123456789\n' },
-      { name: 'pdf/SKILL.md', type: '0', body: '# PDF' },
-    ]);
-    await extractInto(buf, dest);
     expect(tree(dest)).toEqual([['SKILL.md', 'file']]);
   });
 
-  test('tar: a skipped symlink with an unsafe name still fails the whole archive', async () => {
-    const buf = makeTar([
-      { name: '../x', type: '2', linkname: '/tmp' },
-      { name: 'pdf/SKILL.md', type: '0', body: '# PDF' },
-    ]);
-    await expect(extractInto(buf, dest)).rejects.toThrow(/unsafe archive member/);
-    expect(tree(dest)).toEqual([]);
-    expect(fs.existsSync(path.join(work, 'skills', 'x'))).toBe(false);
-  });
-
-  for (const kind of ['tar', 'zip'] as const) {
-    test(`${kind}: glob characters in a skipped member's name are matched literally`, async () => {
-      const buf =
-        kind === 'tar' ?
-          makeTar([
-            { name: 'pdf/SKILL.md', type: '0', body: '# PDF' },
-            { name: 'pdf/a*', type: '2', linkname: '/tmp' },
-            { name: 'pdf/abc', type: '0', body: 'abc' },
-          ])
-        : makeZip([
-            { name: 'pdf/SKILL.md', body: '# PDF' },
-            zipSymlink('pdf/a*'),
-            { name: 'pdf/abc', body: 'abc' },
-          ]);
-      await extractInto(buf, dest);
-      expect(fs.readFileSync(path.join(dest, 'abc'), 'utf8')).toBe('abc');
-      expect(() => fs.lstatSync(path.join(dest, 'a*'))).toThrow(/ENOENT/);
-    });
-
-    test(`${kind}: an archive holding only a special member extracts to an empty directory`, async () => {
-      const buf =
-        kind === 'tar' ?
-          makeTar([{ name: 'pdf/lnk', type: '2', linkname: '/etc/passwd' }])
-        : makeZip([zipSymlink('pdf/lnk')]);
-      await extractInto(buf, dest);
-      expect(tree(dest)).toEqual([]);
-    });
-  }
-
-  const unexcludable: Array<{ description: string; buf: () => Buffer }> = [
-    {
-      description: 'zip symlink whose name starts with a dash',
-      buf: () => makeZip([{ name: 'pdf/SKILL.md', body: '#' }, zipSymlink('-dX/evil')]),
-    },
-    {
-      description: 'zip symlink with a non-ASCII name',
-      buf: () => makeZip([{ name: 'pdf/SKILL.md', body: '#' }, zipSymlink('pdf/café')]),
-    },
-    {
-      description: 'zip symlink with a control character in its name',
-      buf: () => makeZip([{ name: 'pdf/SKILL.md', body: '#' }, zipSymlink('pdf/c\x01d')]),
-    },
-    {
-      description: 'tar symlink with a non-ASCII name',
-      buf: () =>
-        makeTar([
-          { name: 'pdf/SKILL.md', type: '0', body: '#' },
-          { name: 'pdf/café', type: '2', linkname: '/tmp' },
-        ]),
-    },
-    {
-      description: 'tar symlink with a control character in its name',
-      buf: () =>
-        makeTar([
-          { name: 'pdf/SKILL.md', type: '0', body: '#' },
-          { name: 'pdf/c\x01d', type: '2', linkname: '/tmp' },
-        ]),
-    },
-    {
-      description: 'tar symlink with a backslash in its name',
-      buf: () =>
-        makeTar([
-          { name: 'pdf/SKILL.md', type: '0', body: '#' },
-          { name: 'pdf/back\\slash', type: '2', linkname: '/tmp' },
-        ]),
-    },
-  ];
-  for (const tc of unexcludable) {
-    test(`refuses the archive when a special member cannot be excluded by name: ${tc.description}`, async () => {
-      await expect(extractInto(tc.buf(), dest)).rejects.toThrow(/cannot safely exclude member/);
-      expect(tree(dest)).toEqual([]);
-      expect(fs.existsSync(path.join(work, 'skills', 'X'))).toBe(false);
-      expect(tree(work).filter(([, type]) => type === 'other')).toEqual([]);
-    });
-  }
-
-  test('tar: over-exclusion of a name twin never leaves a symlink behind', async () => {
-    const buf = makeTar([
-      { name: 'SKILL.md', type: '2', linkname: '/etc/passwd' },
-      { name: 'pdf/SKILL.md', type: '0', body: '# PDF' },
-      { name: 'pdf/x', type: '0', body: 'x' },
-    ]);
-    await extractInto(buf, dest).catch((e: unknown) => {
-      expect(String(e)).toMatch(/listing is inconsistent/);
-    });
-    expect(tree(work).filter(([, type]) => type === 'other')).toEqual([]);
-    if (fs.existsSync(path.join(dest, 'SKILL.md'))) {
-      expect(fs.lstatSync(path.join(dest, 'SKILL.md')).isFile()).toBe(true);
+  test('a flat archive replaces what it brings and leaves the rest of the directory', async () => {
+    for (const name of ['scripts/old.py', 'notes.md']) {
+      fs.mkdirSync(path.dirname(path.join(dest, name)), { recursive: true });
+      fs.writeFileSync(path.join(dest, name), '');
     }
-  });
-});
+    await extractInto(pack({ 'SKILL.md': '# flat', 'scripts/run.py': 'x' }), dest);
 
-describe('classifyArchiveListing', () => {
-  test('splits members by the typed listing and keeps zipinfo "?" rows as plain', () => {
-    const names = 'pdf/SKILL.md\npdf/lnk\npdf/nobits\npdf/sub/\npdf/fifo\n';
-    const typed = [
-      '-rw-r--r--  3.0 unx        5 b- stor 80-Jan-01 00:00 pdf/SKILL.md',
-      'lrwxrwxrwx  3.0 unx       11 b- stor 80-Jan-01 00:00 pdf/lnk',
-      '?rwxr-xr-x  3.0 unx        1 b- stor 80-Jan-01 00:00 pdf/nobits',
-      'drwxr-xr-x  3.0 unx        0 b- stor 80-Jan-01 00:00 pdf/sub/',
-      'prw-r--r--  3.0 unx        0 b- stor 80-Jan-01 00:00 pdf/fifo',
-      '',
-    ].join('\n');
-    expect(classifyArchiveListing('unzip', names, typed)).toEqual({
-      plain: ['pdf/SKILL.md', 'pdf/nobits', 'pdf/sub/'],
-      special: ['pdf/lnk', 'pdf/fifo'],
+    expect(tree(dest)).toEqual([
+      ['SKILL.md', 'file'],
+      ['notes.md', 'file'],
+      ['scripts', 'dir'],
+      ['scripts/run.py', 'file'],
+    ]);
+  });
+
+  test('a connection that drops during the download raises an APIConnectionError', async () => {
+    const dropped = new TypeError('terminated');
+    const archive = makeZip([{ name: 'pdf/SKILL.md', body: '# PDF' }]);
+    const body = new ReadableStream({
+      start: (controller) => controller.enqueue(archive.subarray(0, 100)),
+      pull: (controller) => controller.error(dropped),
     });
+    await fsp.mkdir(dest, { recursive: true });
+
+    const error = await extractSkillArchive(new Response(body), dest).catch((e) => e);
+
+    expect(error).toBeInstanceOf(Anthropic.APIConnectionError);
+    expect(error.cause).toBe(dropped);
+    expect(tree(work)).toEqual([
+      ['skills', 'dir'],
+      ['skills/pdf', 'dir'],
+    ]);
   });
 
-  test('treats GNU tar contiguous files as plain and hardlinks as special', () => {
-    const names = 'pdf/cont\npdf/hl\n';
-    const typed =
-      'Crw-r--r-- 0/0 4 1970-01-01 00:00 pdf/cont\nhrw-r--r-- 0/0 0 1970-01-01 00:00 pdf/hl link to pdf/SKILL.md\n';
-    expect(classifyArchiveListing('tar', names, typed)).toEqual({ plain: ['pdf/cont'], special: ['pdf/hl'] });
+  test.each([
+    {
+      what: 'a member that leads outside',
+      archive: () => makeZip([{ name: 'pdf/SKILL.md' }, { name: 'pdf/../up' }]),
+      message: 'unsafe path',
+    },
+    {
+      what: 'a member larger than it declares',
+      archive: () => makeZip([{ name: 'pdf/SKILL.md', body: '# PDF', inflatedSize: 4 }]),
+      message: 'cannot extract the skill archive',
+    },
+    {
+      what: 'a zip64 archive',
+      archive: () => makeZip([{ name: 'pdf/SKILL.md', inflatedSize: 0xffffffff }]),
+      message: 'zip64',
+    },
+    {
+      what: 'a tar archive',
+      archive: () => zlib.gzipSync(Buffer.alloc(10240)),
+      message: 'not a zip archive',
+    },
+  ])('refuses $what', async ({ archive, message }) => {
+    const error = await extractInto(archive(), dest).catch((e) => e);
+
+    expect(error).toBeInstanceOf(Anthropic.AnthropicError);
+    expect(error.message).toContain(message);
+
+    expect(tree(work)).toEqual([
+      ['skills', 'dir'],
+      ['skills/pdf', 'dir'],
+    ]);
   });
 
-  test('refuses listings whose line counts differ', () => {
-    expect(() => classifyArchiveListing('tar', 'a\nb\n', '-rw a\n')).toThrow(/listing is inconsistent/);
-  });
+  test.skipIf(process.platform === 'win32')('keeps only the executable bit of a mode', async () => {
+    await extractInto(
+      makeZip([
+        { name: 'pdf/SKILL.md', mode: 0o666 },
+        { name: 'pdf/run.sh', mode: 0o4755 },
+      ]),
+      dest,
+    );
 
-  const link = 'lrwxrwxrwx x';
-  const cases: Array<{ cmd: 'unzip' | 'tar'; name: string }> = [
-    { cmd: 'unzip', name: '-dX/evil' },
-    { cmd: 'unzip', name: 'pdf/c^Ad' },
-    { cmd: 'unzip', name: 'pdf/café' },
-    { cmd: 'unzip', name: 'pdf/#U00e9' },
-    { cmd: 'tar', name: 'pdf/café' },
-    { cmd: 'tar', name: 'pdf/c\\001d' },
-    { cmd: 'tar', name: 'pdf/back\\\\slash' },
-  ];
-  for (const tc of cases) {
-    test(`refuses a special member the CLI cannot exclude verbatim: ${tc.cmd} ${JSON.stringify(
-      tc.name,
-    )}`, () => {
-      expect(() => classifyArchiveListing(tc.cmd, `${tc.name}\n`, `${link}\n`)).toThrow(
-        /cannot safely exclude member/,
-      );
-    });
-  }
-
-  test('a leading dash only matters for unzip, and only on special members', () => {
-    expect(classifyArchiveListing('tar', '-x\n', `${link}\n`)).toEqual({ plain: [], special: ['-x'] });
-    expect(classifyArchiveListing('unzip', '-x\n', '-rw x\n')).toEqual({ plain: ['-x'], special: [] });
-  });
-});
-
-describe('assertOnlyPlainEntries', () => {
-  let root: string;
-  beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'plain-'));
-    fs.mkdirSync(path.join(root, 'd'));
-    fs.writeFileSync(path.join(root, 'd', 'f'), 'x');
-  });
-  afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  test('accepts a tree of files and directories', async () => {
-    await expect(assertOnlyPlainEntries(root)).resolves.toBeUndefined();
-  });
-
-  testPosix('rejects a symlink to a directory without reading through it', async () => {
-    const target = fs.mkdtempSync(path.join(os.tmpdir(), 'plain-target-'));
-    fs.chmodSync(target, 0o000);
-    try {
-      fs.symlinkSync(target, path.join(root, 'd', 'link'), 'dir');
-      await expect(assertOnlyPlainEntries(root)).rejects.toThrow(/listing is inconsistent/);
-    } finally {
-      fs.chmodSync(target, 0o755);
-      fs.rmSync(target, { recursive: true, force: true });
-    }
-  });
-
-  testPosix('rejects a fifo', async () => {
-    execFileSync('mkfifo', [path.join(root, 'd', 'pipe')]);
-    await expect(assertOnlyPlainEntries(root)).rejects.toThrow(/listing is inconsistent/);
+    const mode = (name: string) => fs.statSync(path.join(dest, name)).mode & 0o7777;
+    expect(mode('SKILL.md')).toBe(0o600);
+    expect(mode('run.sh')).toBe(0o700);
   });
 });
 
@@ -557,6 +264,85 @@ describe('setupSkills session resolution', () => {
   });
 });
 
+// If this does not compile, update `skillsWithSubagents` in `skills.ts`.
+test('setupSkills knows every place of `multiagent` that can have skills', () => {
+  compareType<Multiagent['type'], 'coordinator' | 'multiagent_20261001'>(true);
+  compareType<keyof Coordinator, 'type' | 'agents'>(true);
+  compareType<Coordinator['agents'][number]['type'], 'agent' | 'advisor'>(true);
+  compareType<keyof Multiagent20261001, 'type' | 'advisor' | 'subagents' | 'workflows'>(true);
+  compareType<Multiagent20261001['subagents' | 'workflows']['type'], 'enabled' | 'disabled'>(true);
+});
+
+test.each<{ broken: string[]; kept: string; warned: string[]; left: string[] }>([
+  { broken: [], kept: 'skill_1', warned: ['skill_2', 'skill_3'], left: [] },
+  { broken: ['skill_1'], kept: 'skill_2', warned: ['skill_1', 'skill_3'], left: [] },
+  {
+    broken: ['skill_1', 'skill_2'],
+    kept: 'earlier',
+    warned: ['skill_1', 'skill_2', 'skill_3'],
+    left: ['pdf'],
+  },
+])(
+  'of a folder and two skills with its name, $kept is kept when $broken cannot be extracted',
+  async ({ broken, kept, warned, left }) => {
+    const workdir = fs.mkdtempSync(path.join(os.tmpdir(), 'skilltest-'));
+    const skills = path.join(workdir, 'skills');
+    fs.mkdirSync(path.join(skills, 'pdf', 'earlier'), { recursive: true });
+    const warn = vi.fn();
+    const client = new Anthropic({
+      apiKey: 'my-anthropic-api-key',
+      logger: { ...console, warn },
+      fetch: async (url) => {
+        const { pathname } = new URL(String(url));
+        const id = pathname.split('/')[3]!;
+        const name = { skill_0: 'other', skill_3: 'other/../pdf' }[id] ?? 'pdf';
+        if (!pathname.endsWith('/content')) return Response.json({ id: 'skillver_123', name });
+        return new Response(broken.includes(id) ? 'broken' : makeZip([{ name: id }]));
+      },
+    });
+    const agent = { skills: [0, 1, 2, 3].map((n) => ({ skill_id: `skill_${n}`, version: 'latest' })) };
+
+    try {
+      const cleanup = await setupSkills({ workdir, client, session: { agent } as BetaManagedAgentsSession });
+
+      expect(fs.readdirSync(skills)).toEqual(['other', 'pdf']);
+      expect(fs.readdirSync(path.join(skills, 'pdf'))).toEqual([kept]);
+      expect(warn.mock.calls.map(([, fields]) => fields.skill_id)).toEqual(warned);
+      await cleanup();
+      expect(fs.readdirSync(skills)).toEqual(left);
+    } finally {
+      fs.rmSync(workdir, { recursive: true, force: true });
+    }
+  },
+);
+
+test('setupSkills does not follow a link at `skills` that leads outside the workdir', async () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'skilltest-'));
+  const [workdir, outside] = [path.join(work, 'workdir'), path.join(work, 'outside')];
+  fs.mkdirSync(workdir);
+  fs.mkdirSync(outside);
+  fs.symlinkSync('../outside', path.join(workdir, 'skills'));
+  const warn = vi.fn();
+  const client = new Anthropic({
+    apiKey: 'my-anthropic-api-key',
+    logger: { ...console, warn },
+    fetch: async (url) =>
+      String(url).includes('/content') ?
+        new Response(makeZip([{ name: 'pdf/SKILL.md' }]))
+      : Response.json({ id: 'skillver_123', name: 'pdf' }),
+  });
+  const agent = { skills: [{ skill_id: 'skill_1', version: 'latest' }] };
+
+  try {
+    await setupSkills({ workdir, client, session: { agent } as BetaManagedAgentsSession });
+
+    expect(warn).toHaveBeenCalledOnce();
+    expect(fs.readdirSync(outside)).toEqual([]);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
 describe('setupSkills version resolution', () => {
   it('retrieves by the configured version and downloads by the returned id', async () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'skilltest-'));
@@ -574,7 +360,7 @@ describe('setupSkills version resolution', () => {
               },
               download: async (version: string, params: { skill_id: string }) => {
                 downloads.push(`${params.skill_id}@${version}`);
-                return new Response(makeTar([{ name: 'pdf/SKILL.md', type: '0', body: '# PDF' }]));
+                return new Response(makeZip([{ name: 'pdf/SKILL.md', body: '# PDF' }]));
               },
             },
           },

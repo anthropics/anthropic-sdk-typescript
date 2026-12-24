@@ -330,6 +330,20 @@ export function stalledToolUse(id: string, text: string, { toolUseId }: { toolUs
   return stalls(id, [...events.slice(0, toolStart + 1), partialInput]);
 }
 
+export function stalledAfterIncompleteThinking(id: string): Responder {
+  const [start, ...rest] = toStreamEvents(betaMessage(id, '', { toolUseId: 'toolu_a', fallback: true }));
+  return stalls(id, [
+    start!,
+    {
+      type: 'content_block_start',
+      index: 0,
+      content_block: { type: 'thinking', thinking: '', signature: '' },
+    },
+    { type: 'content_block_stop', index: 0, incomplete: true },
+    ...rest.slice(0, rest.findIndex((event) => event.type === 'content_block_delta') + 1),
+  ]);
+}
+
 /**
  * Streams the events of a `text` reply up to and including its first `deltas` text deltas, then ends the body, like a
  * response the server closes before `message_stop`.

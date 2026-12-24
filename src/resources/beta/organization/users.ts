@@ -6,7 +6,7 @@ import { BadRequestError, PermissionDeniedError } from '../../../core/error';
 import { Page, type PageParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -33,8 +33,8 @@ export class BetaCannotSignOutSelfError extends BadRequestError {
 }
 
 /**
- * On a public-sector deployment, only an API key or token that belongs to a person
- * with owner permissions can sign out a member with the `managed` role.
+ * The member has the `managed` role, and this API key or token cannot sign them
+ * out. The error message says which keys and tokens can.
  */
 export class BetaCannotSignOutManagedMemberError extends PermissionDeniedError {
   declare readonly errorCode: 'cannot_sign_out_managed_member';
@@ -95,7 +95,7 @@ export class Users extends APIResource {
     return this._client.get(path`/v1/organizations/users/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.retrieve', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -104,6 +104,8 @@ export class Users extends APIResource {
 
   /**
    * Update a member's organization role.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -118,7 +120,7 @@ export class Users extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.update', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -144,7 +146,7 @@ export class Users extends APIResource {
       query,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.list', options, {
         route: '/v1/organizations/users',
         queryParams: ['after_id', 'before_id', 'email', 'limit', 'roles'],
       }),
@@ -155,6 +157,8 @@ export class Users extends APIResource {
    * Remove a member from the organization.
    *
    * @throws {CannotRemoveLastMemberError}
+   * @throws {APIKeyRequesterUnconfirmedError}
+   * @throws {SandboxEgressRestrictedError}
    * @throws {ConcurrentMembershipChangeError}
    *
    * @example
@@ -168,7 +172,7 @@ export class Users extends APIResource {
     return this._client.delete(path`/v1/organizations/users/${userID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.remove', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.remove', options, {
         route: '/v1/organizations/users/{user_id}',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -197,10 +201,10 @@ export class Users extends APIResource {
    *
    * Every request must include the beta header
    * `anthropic-beta: admin-user-sign-out-2026-10-08`. A request without it returns
-   * `400`. Sign-out is in beta. Anthropic turns it on for each organization and has
-   * turned it on for every Claude Enterprise organization; until yours is on,
-   * requests also return `400`. In a Claude Enterprise organization, an API key
-   * needs the `write:members` scope; a key without it gets `403`.
+   * `400`. Sign-out is in beta for Claude Enterprise organizations. In an
+   * organization where it is not enabled, a request returns `400` with `error_code`
+   * `organization_not_enrolled_in_beta`. In a Claude Enterprise organization, an API
+   * key needs the `write:members` scope; a key without it gets `403`.
    *
    * @throws {BetaCannotSignOutPrimaryOwnerError}
    * @throws {BetaCannotSignOutSelfError}
@@ -209,6 +213,7 @@ export class Users extends APIResource {
    * @throws {BetaCannotSignOutMembershipAdminError}
    * @throws {BetaCannotSignOutOwnerError}
    * @throws {BetaCannotSignOutPrivilegedMemberError}
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -229,7 +234,7 @@ export class Users extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.users.sign_out', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.users.sign_out', options, {
         route: '/v1/organizations/users/{user_id}/sign_out',
         attributes: { 'anthropic.organization.user.id': userID },
       }),
@@ -240,8 +245,8 @@ export class Users extends APIResource {
 export type BetaOrganizationUsersPage = Page<BetaOrganizationUser>;
 
 /**
- * On a public-sector deployment, only an API key or token that belongs to a person
- * with owner permissions can sign out a member with the `managed` role.
+ * The member has the `managed` role, and this API key or token cannot sign them
+ * out. The error message says which keys and tokens can.
  */
 export interface BetaCannotSignOutManagedMemberErrorDetails {
   error_code: 'cannot_sign_out_managed_member';
@@ -323,7 +328,7 @@ export interface BetaOrganizationUser {
 
 export interface UserRemoveResponse {
   /**
-   * ID of the User.
+   * @deprecated Use `user_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -333,6 +338,11 @@ export interface UserRemoveResponse {
    * For Users, this is always `"user_deleted"`.
    */
   type: 'user_deleted';
+
+  /**
+   * ID of the User.
+   */
+  user_id: string;
 }
 
 export interface UserUpdateParams {

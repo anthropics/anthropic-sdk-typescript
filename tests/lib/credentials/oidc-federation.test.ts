@@ -1,4 +1,5 @@
 import type { Mock } from 'vitest';
+import { APIConnectionError } from '@anthropic-ai/sdk';
 import type { Fetch } from '@anthropic-ai/sdk/internal/builtin-types';
 import { oidcFederationProvider } from '@anthropic-ai/sdk/lib/credentials/oidc-federation';
 import {
@@ -242,6 +243,32 @@ describe('oidcFederationProvider', () => {
     }
   });
 
+  it.each([
+    [
+      'http://api.example.com',
+      'Refusing to send credential over non-https token endpoint "http://api.example.com"',
+    ],
+    [
+      'http://user:pw-dummy@gw.invalid',
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    ],
+    [
+      'http://user:a@b/dummy@gw.invalid',
+      'Refusing to send credential over non-https token endpoint (the URL is left out because it may hold a password)',
+    ],
+    [
+      'http://gw.invalid:notaport',
+      'Invalid token endpoint base URL "http://gw.invalid:notaport": TypeError: Invalid URL',
+    ],
+    [
+      'http://user:pw#dummy@gw.invalid',
+      'Invalid token endpoint base URL (the URL is left out because it may hold a password)',
+    ],
+  ])('leaves a base URL that holds an "@" out of the error for %s', async (baseURL, message) => {
+    const provider = oidcFederationProvider({ ...baseConfig, baseURL, fetch: vi.fn() });
+    await expect(provider()).rejects.toHaveProperty('message', message);
+  });
+
   it('rejects identity tokens larger than 16 KiB', async () => {
     const provider = oidcFederationProvider({
       ...baseConfig,
@@ -308,11 +335,78 @@ describe('oidcFederationProvider', () => {
     }
   });
 
-  it('throws WorkloadIdentityError on network failure', async () => {
-    const mockFetch: Fetch = vi.fn().mockRejectedValue(new Error('network down'));
+  const nodeFetch: Fetch = async (url, init) => {
+    const response = fetch(url, init);
+    await expect(response).rejects.toThrow('URL that includes credentials');
+    return response;
+  };
 
-    const provider = oidcFederationProvider({ ...baseConfig, fetch: mockFetch });
-    await expect(provider()).rejects.toThrow('Failed to reach token endpoint');
+  it.each<[string, string, Fetch, string]>([
+    [
+      "Node's own fetch",
+      'https://user:pw-dummy@gw.invalid',
+      nodeFetch,
+      'Failed to reach token endpoint (the URL and the reason are left out because the URL may hold a password)',
+    ],
+    [
+      'a fetch that quotes the URL',
+      'https://user:pw-dummy@gw.invalid',
+      () => Promise.reject(new Error('request to https://user:pw-dummy@gw.invalid/v1/oauth/token failed')),
+      'Failed to reach token endpoint (the URL and the reason are left out because the URL may hold a password)',
+    ],
+    [
+      'a password that holds an "@"',
+      'https://user:a@b/dummy@gw.invalid',
+      () => Promise.reject(new Error('network down')),
+      'Failed to reach token endpoint (the URL and the reason are left out because the URL may hold a password)',
+    ],
+    [
+      'a URL with no "@"',
+      'https://api.anthropic.com',
+      () => Promise.reject(new Error('network down')),
+      'Failed to reach token endpoint https://api.anthropic.com/v1/oauth/token: Error: network down',
+    ],
+  ])('wraps any other error that its fetch throws, with %s', async (_, baseURL, testFetch, message) => {
+    const token = oidcFederationProvider({ ...baseConfig, baseURL, fetch: testFetch })();
+
+    await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
+    await expect(token).rejects.toHaveProperty('message', message);
+  });
+
+  it('passes on an APIConnectionError that its fetch throws', async () => {
+    const error = new APIConnectionError({});
+    const token = oidcFederationProvider({ ...baseConfig, fetch: () => Promise.reject(error) })();
+
+    await expect(token).rejects.toBe(error);
+  });
+
+  const cutOff = (status: number) =>
+    new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }), { status });
+
+  it('throws APIConnectionError when the connection drops part-way through the token', async () => {
+    const token = oidcFederationProvider({ ...baseConfig, fetch: async () => cutOff(200) })();
+
+    await expect(token).rejects.toBeInstanceOf(APIConnectionError);
+    await expect(token).rejects.toHaveProperty('cause', new TypeError('terminated'));
+  });
+
+  it('keeps the status of a refusal whose body is cut off', async () => {
+    const token = oidcFederationProvider({ ...baseConfig, fetch: async () => cutOff(400) })();
+
+    await expect(token).rejects.toBeInstanceOf(WorkloadIdentityError);
+    await expect(token).rejects.toHaveProperty('statusCode', 400);
+  });
+
+  it('stops reading a token response at 1 MiB', async () => {
+    const cancel = vi.fn();
+    const endless = new ReadableStream({
+      pull: (c) => c.enqueue(new Uint8Array(1 << 16).fill(0x20)),
+      cancel,
+    });
+    const token = oidcFederationProvider({ ...baseConfig, fetch: async () => new Response(endless) })();
+
+    await expect(token).rejects.toThrow('non-JSON response');
+    expect(cancel).toHaveBeenCalled();
   });
 
   it('supports async identity token providers', async () => {
