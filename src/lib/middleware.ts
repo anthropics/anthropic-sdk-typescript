@@ -642,7 +642,7 @@ function hopIterations(
 ): BetaIterationsUsage {
   const entries: BetaIterationsUsage = (usage.iterations ?? []).map((entry) =>
     entry.type === 'message' || entry.type === 'fallback_message' ?
-      { ...entry, type: 'message', model: entry.model ?? model }
+      { ...entry, type: 'message', model: entry.model || model }
     : entry,
   );
   const last = entries.filter((entry): entry is BetaMessageIterationUsage => entry.type === 'message').pop();
