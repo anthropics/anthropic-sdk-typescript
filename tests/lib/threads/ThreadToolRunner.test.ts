@@ -585,6 +585,30 @@ describe('BetaToolRunner over a thread', () => {
     expect(api.helpers()).toEqual(Array(4).fill('BetaToolRunner, message-thread'));
   });
 
+  test('a new runner compacts first on a thread that ends in a compaction response', async () => {
+    const summary = { type: 'compaction', content: 'Sunny.', encrypted_content: null, signature: 'sig_a' };
+    api.queue(
+      unsupported('context_management'),
+      () => Response.json({ ...betaMessage('msg_a'), content: [summary], stop_reason: 'compaction' }),
+      () => Response.json({ ...betaMessage('msg_b'), content: [summary], stop_reason: 'compaction' }),
+    );
+    const thread = makeThread(api, {
+      betas: ['compact-2026-09-04'],
+      unsupportedRequestBehavior: 'continue_unthreaded',
+    });
+    await thread.send(WEATHER_QUESTION, { compaction: { type: 'summarize' } });
+    const runner = thread.toolRunner();
+    runner.setMessagesParams((params) => ({ ...params, messages: params.messages.slice(-1) }));
+
+    runner.compactBeforeNextTurn();
+    await nextReply(runner[Symbol.asyncIterator]());
+
+    expect(api.bodies()[2]).toMatchObject({
+      compaction: { type: 'summarize' },
+      messages: [{ role: 'assistant', content: [summary] }],
+    });
+  });
+
   test('runner sends a message appended to the thread during a compaction after the summary', async () => {
     const summary = { type: 'compaction', content: 'Sunny.', encrypted_content: null, signature: 'sig_a' };
     api.queue(

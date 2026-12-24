@@ -11,6 +11,7 @@ import * as SkillsAPI from './skills/skills';
 import * as UserProfilesAPI from './user-profiles/user-profiles';
 import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
+import * as BetaMessagesAPI from './beta/messages/messages';
 import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
 import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
@@ -583,7 +584,12 @@ export type ErrorDetails =
   | PluginsAPI.ScanFailedErrorDetails
   | PluginsAPI.ScanPendingErrorDetails
   | BetaAPI.BetaMCPServerNameInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionRequestChangedErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenRequiredErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenUnusableErrorDetails
   | BetaAPI.BetaOrganizationMCPServersDisabledErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenCheckUnavailableErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails
@@ -673,18 +679,30 @@ export type ErrorDetails =
   | EnvironmentsAPI.BetaEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpSettingsConflictErrorDetails
-  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
-  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
+  | ClaudeTagAPI.BetaBundleLimitExceededErrorDetails
   | BetaAPI.BetaCMEKNotRuledOutErrorDetails
   | BetaAPI.BetaCMEKOperationUnsupportedErrorDetails
+  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
+  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
   | ClaudeTagAPI.BetaPluginLimitExceededErrorDetails
   | ClaudeTagAPI.BetaPluginNotAvailableErrorDetails
-  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
   | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
   | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails
-  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails;
+  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails
+  | BetaAPI.BetaCredentialAuthRequiredErrorDetails
+  | BetaAPI.BetaCredentialHostNotAllowedErrorDetails
+  | BetaAPI.BetaCredentialHostRestrictedErrorDetails
+  | BetaAPI.BetaCredentialLimitExceededErrorDetails
+  | BetaAPI.BetaCredentialAlreadyExistsErrorDetails
+  | BetaAPI.BetaCredentialHostInUseErrorDetails
+  | BetaAPI.BetaCredentialReadOnlyErrorDetails
+  | ClaudeTagAPI.BetaClaudeTagCredentialsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaDomainLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaDomainAlreadyExistsErrorDetails
+  | ClaudeTagAPI.BetaDomainReadOnlyErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject

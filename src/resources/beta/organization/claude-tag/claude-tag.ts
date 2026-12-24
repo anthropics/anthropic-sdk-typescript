@@ -24,6 +24,7 @@ import * as BundlesAPI from './bundles/bundles';
 import {
   BetaClaudeTagBundle,
   BetaClaudeTagBundlesPageCursor,
+  BundleCreateParams,
   BundleListParams,
   BundleRetrieveParams,
   BundleUpdateParams,
@@ -44,6 +45,17 @@ export class BetaBundleAttachmentNotSupportedError extends BadRequestError {
 }
 
 /**
+ * The organization has reached the limit on Bundles.
+ */
+export class BetaBundleLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'bundle_limit_exceeded';
+  declare readonly details: BetaBundleLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaBundleLimitExceededError';
+}
+
+/**
  * This Bundle is managed in claude.ai and can't be changed through the API.
  */
 export class BetaBundleOnCallError extends BadRequestError {
@@ -52,6 +64,28 @@ export class BetaBundleOnCallError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'BetaBundleOnCallError';
+}
+
+/**
+ * The Bundle holds as many Bundle Domains as it can. Only a create returns this.
+ */
+export class BetaDomainLimitExceededError extends BadRequestError {
+  declare readonly errorCode: 'domain_limit_exceeded';
+  declare readonly details: BetaDomainLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaDomainLimitExceededError';
+}
+
+/**
+ * The Bundle Domain is read-only.
+ */
+export class BetaDomainReadOnlyError extends BadRequestError {
+  declare readonly errorCode: 'domain_read_only';
+  declare readonly details: BetaDomainReadOnlyErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaDomainReadOnlyError';
 }
 
 /**
@@ -161,6 +195,18 @@ export class BetaAPIKeyScopeMissingError extends PermissionDeniedError {
 }
 
 /**
+ * Bundle Credentials are not enabled for the organization. An organization owner
+ * can delete the credential in claude.ai.
+ */
+export class BetaClaudeTagCredentialsNotEnabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'claude_tag_credentials_not_enabled';
+  declare readonly details: BetaClaudeTagCredentialsNotEnabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaClaudeTagCredentialsNotEnabledError';
+}
+
+/**
  * Changes through the Claude Tag API are not enabled for the organization.
  */
 export class BetaClaudeTagWritesNotEnabledError extends PermissionDeniedError {
@@ -208,6 +254,17 @@ export class BetaSlackChannelSetUpEnvironmentNotFoundError extends NotFoundError
 }
 
 /**
+ * Another Bundle Domain of the Bundle has the same `match` and `action`.
+ */
+export class BetaDomainAlreadyExistsError extends ConflictError {
+  declare readonly errorCode: 'domain_already_exists';
+  declare readonly details: BetaDomainAlreadyExistsErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaDomainAlreadyExistsError';
+}
+
+/**
  * The request set the channel up, and something else then changed the channel or
  * removed it. Nothing of `settings` was stored.
  */
@@ -242,10 +299,25 @@ export interface BetaBundleAttachmentNotSupportedErrorDetails {
 }
 
 /**
+ * The organization has reached the limit on Bundles.
+ */
+export interface BetaBundleLimitExceededErrorDetails {
+  error_code: 'bundle_limit_exceeded';
+}
+
+/**
  * This Bundle is managed in claude.ai and can't be changed through the API.
  */
 export interface BetaBundleOnCallErrorDetails {
   error_code: 'bundle_on_call';
+}
+
+/**
+ * Bundle Credentials are not enabled for the organization. An organization owner
+ * can delete the credential in claude.ai.
+ */
+export interface BetaClaudeTagCredentialsNotEnabledErrorDetails {
+  error_code: 'claude_tag_credentials_not_enabled';
 }
 
 /**
@@ -629,6 +701,32 @@ export interface BetaComplianceConfigurationRestrictedErrorDetails {
 }
 
 /**
+ * Another Bundle Domain of the Bundle has the same `match` and `action`.
+ */
+export interface BetaDomainAlreadyExistsErrorDetails {
+  /**
+   * That Bundle Domain's identifier, starting with `apr_`.
+   */
+  domain_id: string;
+
+  error_code: 'domain_already_exists';
+}
+
+/**
+ * The Bundle holds as many Bundle Domains as it can. Only a create returns this.
+ */
+export interface BetaDomainLimitExceededErrorDetails {
+  error_code: 'domain_limit_exceeded';
+}
+
+/**
+ * The Bundle Domain is read-only.
+ */
+export interface BetaDomainReadOnlyErrorDetails {
+  error_code: 'domain_read_only';
+}
+
+/**
  * The credential is not a scoped API key that is bound at the organization level.
  */
 export interface BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails {
@@ -762,7 +860,10 @@ export interface BetaSlackChannelSetUpSettingsRefusedErrorDetails {
 }
 
 ClaudeTag.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
+ClaudeTag.BetaBundleLimitExceededError = BetaBundleLimitExceededError;
 ClaudeTag.BetaBundleOnCallError = BetaBundleOnCallError;
+ClaudeTag.BetaDomainLimitExceededError = BetaDomainLimitExceededError;
+ClaudeTag.BetaDomainReadOnlyError = BetaDomainReadOnlyError;
 ClaudeTag.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
 ClaudeTag.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
 ClaudeTag.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
@@ -772,10 +873,12 @@ ClaudeTag.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
 ClaudeTag.BetaRepositoryWritableError = BetaRepositoryWritableError;
 ClaudeTag.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 ClaudeTag.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
+ClaudeTag.BetaClaudeTagCredentialsNotEnabledError = BetaClaudeTagCredentialsNotEnabledError;
 ClaudeTag.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
 ClaudeTag.BetaComplianceConfigurationRestrictedError = BetaComplianceConfigurationRestrictedError;
 ClaudeTag.BetaOrganizationLevelScopedAPIKeyRequiredError = BetaOrganizationLevelScopedAPIKeyRequiredError;
 ClaudeTag.BetaSlackChannelSetUpEnvironmentNotFoundError = BetaSlackChannelSetUpEnvironmentNotFoundError;
+ClaudeTag.BetaDomainAlreadyExistsError = BetaDomainAlreadyExistsError;
 ClaudeTag.BetaSlackChannelSetUpSettingsConflictError = BetaSlackChannelSetUpSettingsConflictError;
 ClaudeTag.SlackChannels = SlackChannels;
 ClaudeTag.SlackWorkspaces = SlackWorkspaces;
@@ -784,7 +887,10 @@ ClaudeTag.Bundles = Bundles;
 export declare namespace ClaudeTag {
   export {
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
+    BetaBundleLimitExceededError as BetaBundleLimitExceededError,
     BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaDomainLimitExceededError as BetaDomainLimitExceededError,
+    BetaDomainReadOnlyError as BetaDomainReadOnlyError,
     BetaPluginLimitExceededError as BetaPluginLimitExceededError,
     BetaPluginNotAvailableError as BetaPluginNotAvailableError,
     BetaRepositoryLimitExceededError as BetaRepositoryLimitExceededError,
@@ -794,14 +900,18 @@ export declare namespace ClaudeTag {
     BetaRepositoryWritableError as BetaRepositoryWritableError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
+    BetaClaudeTagCredentialsNotEnabledError as BetaClaudeTagCredentialsNotEnabledError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
     BetaComplianceConfigurationRestrictedError as BetaComplianceConfigurationRestrictedError,
     BetaOrganizationLevelScopedAPIKeyRequiredError as BetaOrganizationLevelScopedAPIKeyRequiredError,
     BetaSlackChannelSetUpEnvironmentNotFoundError as BetaSlackChannelSetUpEnvironmentNotFoundError,
+    BetaDomainAlreadyExistsError as BetaDomainAlreadyExistsError,
     BetaSlackChannelSetUpSettingsConflictError as BetaSlackChannelSetUpSettingsConflictError,
     type BetaAPIKeyScopeMissingErrorDetails as BetaAPIKeyScopeMissingErrorDetails,
     type BetaBundleAttachmentNotSupportedErrorDetails as BetaBundleAttachmentNotSupportedErrorDetails,
+    type BetaBundleLimitExceededErrorDetails as BetaBundleLimitExceededErrorDetails,
     type BetaBundleOnCallErrorDetails as BetaBundleOnCallErrorDetails,
+    type BetaClaudeTagCredentialsNotEnabledErrorDetails as BetaClaudeTagCredentialsNotEnabledErrorDetails,
     type BetaClaudeTagDefaultSettingSource as BetaClaudeTagDefaultSettingSource,
     type BetaClaudeTagGuestPolicy as BetaClaudeTagGuestPolicy,
     type BetaClaudeTagGuestPolicyAllow as BetaClaudeTagGuestPolicyAllow,
@@ -826,6 +936,9 @@ export declare namespace ClaudeTag {
     type BetaClaudeTagSlackWorkspaceSettingSource as BetaClaudeTagSlackWorkspaceSettingSource,
     type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
     type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
+    type BetaDomainAlreadyExistsErrorDetails as BetaDomainAlreadyExistsErrorDetails,
+    type BetaDomainLimitExceededErrorDetails as BetaDomainLimitExceededErrorDetails,
+    type BetaDomainReadOnlyErrorDetails as BetaDomainReadOnlyErrorDetails,
     type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
     type BetaPluginLimitExceededErrorDetails as BetaPluginLimitExceededErrorDetails,
     type BetaPluginNotAvailableErrorDetails as BetaPluginNotAvailableErrorDetails,
@@ -864,6 +977,7 @@ export declare namespace ClaudeTag {
     Bundles as Bundles,
     type BetaClaudeTagBundle as BetaClaudeTagBundle,
     type BetaClaudeTagBundlesPageCursor as BetaClaudeTagBundlesPageCursor,
+    type BundleCreateParams as BundleCreateParams,
     type BundleRetrieveParams as BundleRetrieveParams,
     type BundleUpdateParams as BundleUpdateParams,
     type BundleListParams as BundleListParams,

@@ -55,6 +55,13 @@ The event fired when a message is done being streamed by the API. Corresponds to
 The event fired when a content block is done being streamed by the API. Corresponds to the
 `content_block_stop` SSE event.
 
+#### `.on('incompleteContentBlock', (content: BetaIncompleteContentBlock) => …)`
+
+Beta streams only. With `resumption` enabled and the `resumption-2026-10-08` beta, a block that was cut off fires this
+event in place of `contentBlock`, and moves from the message's `content` to its `incomplete_content`. `finalText()` leaves
+its text out, and rejects if there is no other text. The response that resumes the turn repeats the block. `text`,
+`thinking`, `inputJson` and `citation` do not fire for the repeated output, but their snapshots include it.
+
 #### `.on('finalMessage', (message: Message) => …)`
 
 The event fired for the final message. Currently this is equivalent to the `message` event, but is fired after
@@ -124,7 +131,7 @@ const NumbersResponse = z.object({
 });
 
 const message = await client.messages.parse({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1024,
   messages: [{ role: 'user', content: 'What are the first 3 prime numbers?' }],
   output_config: {
@@ -154,7 +161,7 @@ const NumbersResponse = toStandardJsonSchema(
 );
 
 const message = await client.beta.messages.parse({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1024,
   messages: [{ role: 'user', content: 'What are the first 3 prime numbers?' }],
   output_config: {
@@ -184,7 +191,7 @@ const NumbersResponse = {
 } as const;
 
 const message = await client.messages.parse({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1024,
   messages: [{ role: 'user', content: 'What are the first 3 prime numbers?' }],
   output_config: {
@@ -227,7 +234,7 @@ A message thread (beta) keeps the conversation on the server, so each request se
 
 ```ts
 const thread = client.beta.messages.thread({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1024,
   system: 'You are a support agent for Acme.',
 });
@@ -238,7 +245,45 @@ const second = await thread.send({ role: 'user', content: "It's been two weeks."
 
 `thread.toolRunner()` runs the [tool loop](#tool-helpers) over this thread.
 
+With `resumption` enabled and the `resumption-2026-10-08` beta, a `send()` with no messages resumes a reply that has a token. If `thread.toolRunner()` stopped there, call it again instead.
+
+The params and `headers` of the call that stopped, credentials included, carry over to that resume unless you pass new ones, `update()` them or change them with a tool runner's `setMessagesParams()`. To go back to the thread's own value, or after editing a value in place, use `update()`, because `setMessagesParams()` doesn't count those as changes. The API rejects a resume that changes most params. New `headers` replace all of the call's. Its `fallback_credit_token` and its other request options, such as `signal`, don't carry over.
+
+Objects you pass aren't copied and edits to them can reach later requests, including automatic resumes, so give each user their own thread and objects.
+
+If you use `thread.toolRunner()` or might resume by hand, set credentials and MCP servers on the thread, not per call. A runner that resumes a call sends the tool results without that call's values. Pass per-call values again after any failed call or broken stream, or when you pass a token or disable resumption.
+
+A tool runner that resumes a turn also runs the turn's earlier tool calls, which are not in the message it yields, even after a `break` (unless they were in the `deferredToolCalls` of an earlier runner on the same thread, as they are with `runToolsEagerly`). To choose which calls run, finish the turn with `send()` instead, then answer its calls in `thread.messages` yourself.
+
+If `send()` or `stream()` fails and `thread.messages` is longer than before the call, the thread kept your message. Call `send()` with no messages to try again, because sending the message again would repeat it. Otherwise, make the same call again.
+
+After an automatic resume fails or you leave its stream, trying again starts the call over, so output is billed again and tools can run again. The thread keeps that call's container, and its `system` and `tools` if it created the thread. Pass its other params and options again. If the call started that container, use `thread.update()` before you try again to set `container` to `null`, or to just `{ skills: [...] }` if it has skills. If you gave the thread a resumption token and it didn't keep your message, pass the token again. Otherwise the token stays in `thread.params`, so remove it if you reuse them with other messages.
+
 See [`examples/message-threads.ts`](examples/message-threads.ts).
+
+## Resuming a turn automatically
+
+`betaAutoResumeMiddleware` finishes turns that stop early, so that one call returns the whole turn. When a response stops at `max_tokens`, the server timeout or `pause_turn`, the middleware resumes the turn, and you get all the output as one response.
+
+```ts
+import Anthropic, { betaAutoResumeMiddleware } from '@anthropic-ai/sdk';
+
+const client = new Anthropic({ middleware: [betaAutoResumeMiddleware({ maxResumes: 3 })] });
+```
+
+- Pass `maxResumes`, `shouldResume` or both. At a limit, you get the turn as it is.
+- `max_tokens` and `timeout` apply to each request, not to the whole turn. `usage` is the total of the turn. If more than one model served the turn, `usage` covers only the last one, and `usage.iterations` covers them all.
+- To change the limits for one call, pass another instance in the `middleware` request option. The last one wins.
+- If a request that resumes the turn fails, the call throws its error.
+- If a turn cannot be resumed, for example because `max_tokens` is too small, a block that was cut off is in `incomplete_content`, not `content`.
+- If the answer is still cut off when resuming stops, `parse()` and a stream's `finalMessage()` give a `parsed_output` of `null`, unless a complete text block came before it.
+- To turn it off for one call, pass `resumption: { type: 'disabled' }`.
+- A [thread](#message-threads) resumes its turns within the same limits. A tool runner stops at a turn that reaches them.
+- Add it to `middleware` directly. If you wrap it in another middleware, threads do not resume and tool runners ignore its limits.
+- It does not apply to requests that set `thread`, to `countTokens()` or to batches, and they do not get the `resumption-2026-10-08` beta. If they need it, pass it in `betas`.
+- It cannot be combined with `betaRefusalFallbackMiddleware`. To handle refusals, use the `fallbacks` request param, where it is available. Fallbacks are not tried once a turn resumes. With auto-resume on, a fallback model starts the text again instead of continuing it, so text before a `fallback` block can be repeated after it. To avoid showing it twice, clear the reply's displayed text since the last tool result when that block arrives, and send the history back unchanged. The `text` event does not include the block, so listen for `contentBlock` too.
+
+See [`examples/auto-resume.ts`](examples/auto-resume.ts).
 
 ## Tool Helpers
 
@@ -262,7 +307,7 @@ const weatherTool = betaZodTool({
 });
 
 const finalMessage = await anthropic.beta.messages.toolRunner({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1000,
   messages: [{ role: 'user', content: 'What is the weather in San Francisco?' }],
   tools: [weatherTool],
@@ -278,7 +323,7 @@ When you need to process intermediate messages or control the conversation flow,
 
 ```ts
 const runner = anthropic.beta.messages.toolRunner({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1000,
   messages: [{ role: 'user', content: 'What is the weather in San Francisco?' }],
   tools: [weatherTool],
@@ -300,7 +345,7 @@ example.
 
 ```ts
 const runner = anthropic.beta.messages.toolRunner({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1000,
   messages: [{ role: 'user', content: 'What is the weather in San Francisco?' }],
   tools: [calculatorTool],
@@ -327,7 +372,7 @@ By default, the runner runs a reply's tools after your loop body for that reply 
 
 ```ts
 const runner = anthropic.beta.messages.toolRunner({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1000,
   messages: [{ role: 'user', content: 'Clean up the log files in /tmp/demo.' }],
   tools: [listFiles, deleteFile],
@@ -362,7 +407,7 @@ const controller = new AbortController();
 
 const runner = anthropic.beta.messages.toolRunner(
   {
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     max_tokens: 1000,
     messages: [{ role: 'user', content: 'Do a long task' }],
     tools: [
@@ -401,7 +446,7 @@ With the `compact-2026-09-04` beta you decide when a conversation is compacted: 
 
 ```ts
 const runner = anthropic.beta.messages.toolRunner({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1000,
   betas: ['compact-2026-09-04'],
   messages: [{ role: 'user', content: 'Find every page that mentions rate limits.' }],
@@ -415,7 +460,7 @@ for await (const message of runner) {
 }
 ```
 
-The call only schedules the compaction. Once the current turn has finished, including any tool calls, the runner requests a summary, replaces its message history with the compaction response the API returns, and carries on. A turn that was paused (`pause_turn`) is resumed and finished first. If the current turn is the last one, the runner compacts and then stops. If you call it before iterating, the compaction is the first request.
+The call only schedules the compaction. Once the current turn has finished, including any tool calls, the runner requests a summary, replaces its message history with the compaction response the API returns, and carries on. A turn that was paused (`pause_turn`) is resumed and finished first. If the current turn is the last one, the runner compacts and then stops. If you call it before iterating, the compaction is the first request, unless a paused turn has to be finished first.
 
 The compaction response is yielded like any other message and doesn't count towards `max_iterations`. It has `stop_reason: 'compaction'`, the summary is in the `content` of its first content block, and its top-level `usage.input_tokens` and `usage.output_tokens` are 0: what the compaction cost is in `usage.iterations`. Calling `compactBeforeNextTurn()` while handling that message does nothing, so a threshold like the one above doesn't compact twice.
 
@@ -432,7 +477,7 @@ A few things to know:
 - A compaction request returns only the compaction block, never a reply, so the API doesn't accept `compaction` together with `context_management` or with the params that only shape a reply: `stop_sequences`, a `tool_choice` that forces a tool (`any` or `tool`), and `output_config.format` (or the deprecated `output_format`), including the `output_config.format` of any entry in `fallbacks`. The runner leaves these out of the compaction request and sends them again afterwards. `compactBeforeNextTurn()` throws if `context_management` has a `compact_*` edit, and so does adding one with `setMessagesParams()` while a compaction is scheduled.
 - While you're handling the compaction response, `pushMessages()` and replacing `messages` with `setMessagesParams()` throw, because the compaction response is about to replace the messages. Other params can still be changed.
 - If the API returns no summary, the runner logs a warning and keeps the history as it is.
-- If the run ends on a turn that was cut short with tool calls that never ran (`stop_reason: 'max_tokens'`, for example), the pending compaction is skipped with a warning. It is also skipped if `max_iterations` ends the run after a turn with tool calls, or you `break` out of the loop.
+- If the run ends on a turn that was cut short (`stop_reason: 'max_tokens'`, for example), the pending compaction is skipped with a warning if the turn has tool calls that never ran or can still be resumed. With the resumption beta, the same goes for a turn whose last complete block is thinking or a server tool's call or result. It is also skipped if `max_iterations` ends the run after a turn with tool calls, or you `break` out of the loop.
 - When the runner compacts on the last turn and a summary comes back, the compaction response is the last message it receives, so that is what `await runner` and `runner.done()` resolve to.
 - The `compaction` param itself can't be set on a tool runner, because every request in the loop would compact again.
 
@@ -627,7 +672,7 @@ Changing `tools` in the middle of a conversation misses the prompt cache for eve
 
 ```ts
 const runner = anthropic.beta.messages.toolRunner({
-  model: 'claude-sonnet-5-5',
+  model: 'claude-sonnet-5-6',
   max_tokens: 1000,
   betas: ['inline-tools-2026-09-15'],
   messages: [{ role: 'user', content: 'How many orders shipped late last week?' }],

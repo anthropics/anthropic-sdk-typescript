@@ -6,6 +6,7 @@ import { checkNever } from '../internal/utils/values';
 import { type RequestOptions } from '../internal/request-options';
 import {
   type BetaContentBlock,
+  type BetaIncompleteContentBlock,
   type BetaMCPToolUseBlock,
   type BetaMessage,
   type BetaMessageParam,
@@ -23,6 +24,7 @@ import { Stream } from '../streaming';
 import { maybeParseBetaMessage, type ParsedBetaMessage } from './beta-parser';
 import type { APIPromise } from '../core/api-promise';
 import { startMessagesStreamSpan } from './internal/beta-messages-request';
+import { toIncompleteContent } from './internal/incomplete-content';
 import { recordStreamedMessageContent } from './internal/tracing';
 import type { MessagesCreateSpan } from './internal/tracing/types';
 import { JSON_BUF_PROPERTY, withLazyInput } from '../internal/message-stream-utils';
@@ -40,6 +42,8 @@ export interface MessageStreamEvents<ParsedT = null> {
   compaction: (compactedContent: string) => void;
   message: (message: ParsedBetaMessage<ParsedT>) => void;
   contentBlock: (content: BetaContentBlock) => void;
+  /** Fired in place of `contentBlock` for a block that was cut off. */
+  incompleteContentBlock: (content: BetaIncompleteContentBlock) => void;
   finalMessage: (message: ParsedBetaMessage<ParsedT>) => void;
   error: (error: AnthropicError) => void;
   abort: (error: APIUserAbortError) => void;
@@ -559,6 +563,7 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
 
     switch (event.type) {
       case 'content_block_delta': {
+        if (event.replayed) break;
         const content = messageSnapshot.content.at(-1)!;
         switch (event.delta.type) {
           case 'text_delta': {
@@ -627,7 +632,12 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
         break;
       }
       case 'content_block_stop': {
-        this._emit('contentBlock', messageSnapshot.content.at(-1)!);
+        if (event.incomplete) {
+          const block = messageSnapshot.incomplete_content?.at(-1);
+          if (block) this._emit('incompleteContentBlock', block);
+        } else {
+          this._emit('contentBlock', messageSnapshot.content.at(-1)!);
+        }
         break;
       }
       case 'message_start': {
@@ -753,6 +763,7 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
 
         return snapshot;
       case 'content_block_start':
+        if (snapshot.incomplete_content) snapshot.incomplete_content = [];
         snapshot.content.push(event.content_block);
         if (event.content_block.type === 'fallback') {
           // the final hop's fallback block names the model that served the response —
@@ -825,6 +836,10 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
         return snapshot;
       }
       case 'content_block_stop': {
+        if (event.incomplete) {
+          snapshot.incomplete_content = snapshot.content.splice(event.index, 1).flatMap(toIncompleteContent);
+          return snapshot;
+        }
         const snapshotContent = snapshot.content.at(event.index);
         if (snapshotContent && tracksToolInput(snapshotContent) && JSON_BUF_PROPERTY in snapshotContent) {
           let input: unknown;

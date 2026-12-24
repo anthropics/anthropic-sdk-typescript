@@ -30,7 +30,7 @@ async function main() {
         content: 'Hey Claude!',
       },
     ],
-    model: 'claude-sonnet-5-5',
+    model: 'claude-sonnet-5-6',
     max_tokens: 300,
   });
   console.log(JSON.stringify(result, null, 2));
@@ -54,7 +54,7 @@ import { AnthropicVertex } from '@anthropic-ai/vertex-sdk';
 
 // Uses default authentication and environment variables
 const client = new AnthropicVertex({
-  region: 'us-central1',
+  region: 'global',
   projectId: 'my-project-id',
 });
 ```
@@ -72,7 +72,7 @@ const client = new AnthropicVertex({
     scopes: 'https://www.googleapis.com/auth/cloud-platform',
     keyFile: '/path/to/service-account.json',
   }),
-  region: 'us-central1',
+  region: 'global',
   projectId: 'my-project-id',
 });
 ```
@@ -96,7 +96,7 @@ const authClient = new Impersonated({
 
 const client = new AnthropicVertex({
   authClient,
-  region: 'us-central1',
+  region: 'global',
   projectId: 'my-project-id',
 });
 ```

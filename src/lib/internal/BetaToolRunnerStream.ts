@@ -23,8 +23,8 @@ export class BetaToolRunnerStream extends BetaMessageStream {
   #closed: BetaToolUseBlock | undefined;
   /** The calls the model has moved on from, in its order, until every reader has caught up with them */
   #ready: ReadyCall[] = [];
-  /** Whether a refusal has handed the reply to a fallback model */
-  #fallback = false;
+  /** Whether calls still start early. They stop once a refusal has handed the reply to a fallback model. */
+  #startsCalls = true;
 
   constructor(
     params: MessageCreateParamsBase,
@@ -38,6 +38,12 @@ export class BetaToolRunnerStream extends BetaMessageStream {
   /** The `tool_use` blocks that have finished streaming, in the model's order */
   get toolCalls(): readonly BetaToolUseBlock[] {
     return this.#toolCalls;
+  }
+
+  /** Adds the calls of the turn that the reply resumes. The reply's own calls wait with them. */
+  addWaitingCalls(toolUses: readonly BetaToolUseBlock[]): void {
+    this.#toolCalls.push(...toolUses);
+    if (toolUses.length) this.#startsCalls = false;
   }
 
   protected override _deliverEvent(event: BetaRawMessageStreamEvent, snapshot: BetaMessage | undefined) {
@@ -89,12 +95,12 @@ export class BetaToolRunnerStream extends BetaMessageStream {
   }
 
   #track(event: BetaRawMessageStreamEvent, closed: BetaToolUseBlock | undefined): void {
-    if (this.#fallback) {
+    if (!this.#startsCalls) {
       return;
     }
     if (event.type === 'content_block_start' && event.content_block.type === 'fallback') {
       // The refusal that led to the fallback may have cut the call before it off.
-      this.#fallback = true;
+      this.#startsCalls = false;
       this.#closed = undefined;
       return;
     }

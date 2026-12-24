@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.2...foundry-sdk-v1.2.3) (2026-12-22)
+
+### Bug Fixes
+
+* **client:** hide the methods that a cloud platform lacks from its client
+
+
+### Documentation
+
+* use Claude Sonnet 5.6 in examples
+
 ## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.1...foundry-sdk-v1.2.2) (2026-12-16)
 
 ### Chores

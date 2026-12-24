@@ -432,8 +432,8 @@ export interface BetaInferenceDataPrivacy {
    * `external` sends it to the External Storage that `external_storage_id` names.
    * `internal` means no External Storage: it goes to Anthropic's storage or, on a
    * cloud provider's platform, to that provider's storage. `none` means that the
-   * organization's zero data retention applies. A recent change may not have taken
-   * effect yet.
+   * organization's zero data retention applies, even if External Storage is still
+   * attached. A recent change may not have taken effect yet.
    */
   safeguards_storage?: BetaStorageMember;
 
@@ -653,9 +653,11 @@ export interface BetaWorkspace {
 
   /**
    * Where the Workspace's retained inference data and transcript copies go, and
-   * whether Anthropic's human review applies. Returned only to requests that send
-   * the `efs-2026-10-01` `anthropic-beta` value, and each member only to
-   * organizations enabled for it.
+   * whether Anthropic's human review applies. The API returns this object only if
+   * you send `efs-2026-10-01` in the `anthropic-beta` header. The object includes
+   * `safeguards_storage` even if your organization doesn't have External Storage
+   * enabled. Each of the object's other fields appears only if the corresponding
+   * feature is enabled.
    */
   inference_data_privacy?: BetaInferenceDataPrivacy;
 }
@@ -750,9 +752,10 @@ export interface WorkspaceCreateParams {
    * the `anthropic-beta` header. The field can't be null. If you omit it,
    * `human_review` defaults to `enabled`, and both `safeguards_storage` and
    * `transcripts_storage` default to `internal`. With zero data retention,
-   * `safeguards_storage` defaults to `none` instead. An Admin API key can't set this
-   * field, because it doesn't belong to a user or a service account. Use an API key
-   * that belongs to one, or an OAuth token.
+   * `safeguards_storage` defaults to `none` instead. To set this field, use an OAuth
+   * token or an API key that belongs to a user or a service account. An Admin API
+   * key can only set `safeguards_storage` to `none`, and only if the organization is
+   * on zero data retention and the change doesn't detach storage.
    */
   inference_data_privacy?: BetaInferenceDataPrivacyCreateParam | null;
 
@@ -817,9 +820,10 @@ export interface WorkspaceUpdateParams {
    * Body param: Changes to where the Workspace's retained inference data and
    * transcript copies go, and to whether Anthropic's human review applies. Requires
    * the `efs-2026-10-01` `anthropic-beta` value. An omitted member is unchanged.
-   * Cannot be null. An Admin API key can't set this field, because it doesn't belong
-   * to a user or a service account. Use an API key that belongs to one, or an OAuth
-   * token.
+   * Cannot be null. To set this field, use an OAuth token or an API key that belongs
+   * to a user or a service account. An Admin API key can only set
+   * `safeguards_storage` to `none`, and only if the organization is on zero data
+   * retention and the change doesn't detach storage.
    */
   inference_data_privacy?: BetaInferenceDataPrivacyUpdateParam | null;
 

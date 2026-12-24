@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.2...vertex-sdk-v1.2.3) (2026-12-22)
+
+### Bug Fixes
+
+* **vertex:** don't repeat the version in the URL of a raw request
+
+
+### Chores
+
+* **internal:** only remove a repeated version from the URL of raw requests on Vertex
+
+
+### Documentation
+
+* use Claude Sonnet 5.6 in examples
+
 ## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/vertex-sdk-v1.2.1...vertex-sdk-v1.2.2) (2026-12-16)
 
 ### Chores
