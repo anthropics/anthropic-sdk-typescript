@@ -907,6 +907,7 @@ export interface ClientOptions {
 
   /**
    * Additional `RequestInit` options to be passed to `fetch` calls.
+   * Available options follow the global fetch types and the resolved undici and node-fetch packages.
    * Properties will be overridden by per-request `fetchOptions`.
    */
   fetchOptions?: MergedRequestInit | undefined;
