@@ -10,7 +10,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 
 - The official TypeScript SDK for the Claude API (`@anthropic-ai/sdk`). Hand-written helpers, streams, tool runners, credentials, and middleware sit on top of the generated code. The platform clients live in `packages/{aws,bedrock,foundry,google-cloud,vertex}-sdk` and are released as separate packages.
 - `src/helpers/` and `src/tools/` are hand-written, like `src/lib/` and `examples/`. The generator never touches them.
-- `packages/` is hand-written too, except for each package's `package.json` and build files: `build`, `tsc-multi.json`, the `tsconfig*.json` files, `vitest.config.mts`, and `tests/vitest-globals.d.ts`.
+- In `packages/`, the generator writes each package's `src/`, most of its tests, its `package.json`, and its build files (`build`, `tsc-multi.json`, the `tsconfig*.json` files, `vitest.config.mts`, and `tests/vitest-globals.d.ts`).
 - `stream()`, `parse()`, and `toolRunner()` in `src/resources/beta/messages/messages.ts` are hand-written.
 - Each package has its own `CHANGELOG.md`, so a PR adds its line to the changelog of the package it changes.
 - Describe a public type change in its doc comment and in its changelog line.
@@ -254,7 +254,9 @@ The SDK runs on Node, Deno, Bun, edge runtimes, and in browsers. Bundlers follow
 - If an internal reference can't be avoided, go through `src/internal/node.ts` with a lazy import, and shim the module in the package.json `browser` field. The shim is a `<name>.browser.ts` with the same exports, which throw when they're used.
 - Don't hide imports from bundlers with `webpackIgnore` comments, variable specifiers, or `eval`. Don't reference `process` at module scope unless a `typeof process` (or `globalThis.process?.`) guard covers it.
 - Read environment variables with `readEnv`, not `process.env`. Outside Node-only modules, use `src/internal/utils/base64.ts` and `uuid4()`, not `Buffer` or `require`.
-- Use async `fs/promises` in Node-only code. A `*Sync` call blocks the caller's event loop.
+- Reach the file system through `src/internal/secure-fs/node.ts`, not through `fs`. eslint enforces this. The rule in `eslint.config.mjs` lists the files that still use `fs`, and a file comes off the list when it moves over.
+- Start and signal processes through `src/internal/secure-process/node.ts`, not through `child_process` or `process.kill`. The rule for it has a list of its own.
+- A `*Sync` call blocks the caller's event loop.
 
 ### Code organization
 

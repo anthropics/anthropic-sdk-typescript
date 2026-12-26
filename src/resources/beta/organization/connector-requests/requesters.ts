@@ -5,7 +5,7 @@ import * as ConnectorsAPI from '../connectors/connectors';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Requesters extends APIResource {
@@ -21,7 +21,8 @@ export class Requesters extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:connectors` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every request must include the beta header
    * `anthropic-beta: ce-connectors-2026-09-16`. A request without it returns `404`,
@@ -59,7 +60,7 @@ export class Requesters extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.connector_requests.requesters.list',
           options,

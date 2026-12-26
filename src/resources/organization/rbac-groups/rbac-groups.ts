@@ -13,7 +13,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { BadRequestError } from '../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 /**
@@ -66,7 +66,7 @@ export class RBACGroups extends APIResource {
     return this._client.post('/v1/organizations/rbac_groups', {
       body,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.create', options, {
         route: '/v1/organizations/rbac_groups',
         createdIDAttribute: 'anthropic.organization.rbac_group.id',
       }),
@@ -89,7 +89,7 @@ export class RBACGroups extends APIResource {
   retrieve(rbacGroupID: string, options?: RequestOptions): APIPromise<RBACGroup> {
     return this._client.get(path`/v1/organizations/rbac_groups/${rbacGroupID}`, {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.retrieve', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
       }),
@@ -117,7 +117,7 @@ export class RBACGroups extends APIResource {
     return this._client.post(path`/v1/organizations/rbac_groups/${rbacGroupID}`, {
       body,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.update', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
       }),
@@ -144,7 +144,7 @@ export class RBACGroups extends APIResource {
     return this._client.getAPIList('/v1/organizations/rbac_groups', PageCursor<RBACGroup>, {
       query,
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.list', options, {
         route: '/v1/organizations/rbac_groups',
         queryParams: ['limit', 'page'],
       }),
@@ -172,7 +172,7 @@ export class RBACGroups extends APIResource {
   delete(rbacGroupID: string, options?: RequestOptions): APIPromise<DeletedRBACGroup> {
     return this._client.delete(path`/v1/organizations/rbac_groups/${rbacGroupID}`, {
       ...options,
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rbac_groups.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rbac_groups.delete', options, {
         route: '/v1/organizations/rbac_groups/{rbac_group_id}',
         attributes: { 'anthropic.organization.rbac_group.id': rbacGroupID },
       }),
@@ -184,9 +184,14 @@ export type RBACGroupsPageCursor = PageCursor<RBACGroup>;
 
 export interface DeletedRBACGroup {
   /**
-   * ID of the RBAC Group.
+   * @deprecated Use `rbac_group_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the RBAC Group.
+   */
+  rbac_group_id: string;
 
   /**
    * Deleted object type.

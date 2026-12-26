@@ -12,7 +12,7 @@ import { BadRequestError } from '../../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 /**
@@ -78,7 +78,8 @@ export class Connectors extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:connectors` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every request must include the beta header
    * `anthropic-beta: ce-connectors-2026-09-16`. A request without it returns `404`,
@@ -109,7 +110,7 @@ export class Connectors extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.connectors.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.connectors.retrieve', options, {
         route: '/v1/organizations/connectors/{connector_id}',
         queryParams: ['organization_id'],
         attributes: { 'anthropic.organization.connector.id': connectorID },
@@ -130,7 +131,8 @@ export class Connectors extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:connectors` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every request must include the beta header
    * `anthropic-beta: ce-connectors-2026-09-16`. A request without it returns `404`,
@@ -162,7 +164,7 @@ export class Connectors extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.connectors.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.connectors.list', options, {
         route: '/v1/organizations/connectors',
         queryParams: [
           'created_at[gt]',

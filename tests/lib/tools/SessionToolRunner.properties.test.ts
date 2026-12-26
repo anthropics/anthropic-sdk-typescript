@@ -282,7 +282,8 @@ class Oracle implements Observer {
     this.#check(session, session.trace.aborted === undefined, `yielded ${id} after an abort`);
     if (ran) {
       const posts = session.trace.postsOf(id);
-      const terminated = threadTerminated(session, state);
+      // The runner can have decided not to post just before it read the newest events.
+      const terminated = [Infinity, session.now()].some((time) => threadTerminated(session, state, time));
       this.#check(session, posts.length > 0 || terminated, `did not post the result of ${id}`);
       const posted = posts[posts.length - 1]?.status === 200;
       const result: Event = posts[posted ? posts.length - 1 : 0]?.events[0] ?? call.result!;
@@ -574,12 +575,13 @@ function denied(session: FakeSession, state: CallState): boolean {
   return beforeResult && !threadTerminated(session, state);
 }
 
-function threadTerminated(session: FakeSession, state: CallState): boolean {
+function threadTerminated(session: FakeSession, state: CallState, usableBefore = Infinity): boolean {
   const { view } = session;
   if (!view?.inOrder) return wasEverTerminated(session, state.call.thread);
   const statuses = [...session.log, ...session.pending].filter(
     (event) =>
       view.delivered.has(event['id']) &&
+      (session.usableSince.get(event['id']) ?? Infinity) < usableBefore &&
       event['type'].startsWith('session.thread_status_') &&
       event['session_thread_id'] === state.call.thread,
   );
@@ -816,6 +818,18 @@ describe('the oracle', () => {
     ...requiringAction([{ ...ASK_A, thread: CHILD }]),
     [0, 'confirm', 'a', 'deny'],
   ];
+  const RESUMED_AS_CHILD_A_ENDS: Step[] = [
+    ...requiringAction([{ ...CHILD_A, ms: 3_000 }]),
+    [1_000, 'terminateThread'],
+    [3_002, 'resumeTerminatedThread'],
+  ];
+  const RESUMED_WHILE_DISCONNECTED: Step[] = [
+    ...requiringAction([{ ...CHILD_A, ms: 2_004 }]),
+    [1_000, 'terminateThread'],
+    [1_500, 'closeStream'],
+    [1_501, 'resumeTerminatedThread'],
+  ];
+  const RESUMED_BEFORE_THE_LAST_PAGE: Step[] = [...RESUMED_WHILE_DISCONNECTED, [1_502, 'interrupt', PRIMARY]];
   const ENDED_TURN = timed(0, [['startTurn'], ['endTurn']]);
   const TWO_THREADS: Step[] = [...requiringAction([call('c', { thread: CHILD })]), [0, 'emitCalls', A, B]];
   const CONNECT: ScriptedAction = ['connect'];
@@ -926,6 +940,8 @@ describe('the oracle', () => {
       [...DENIED_CHILD_A, [1_000, 'terminateThread']],
       yielding([{}], 5_000),
     ],
+    ['did not post the result of a', RESUMED_AS_CHILD_A_ENDS, yielding([{}], 1)],
+    ['did not post the result of a', RESUMED_BEFORE_THE_LAST_PAGE, { ...yielding([{}], 1), pageSize: 1 }],
     ['yielded a after an abort', [...requiringAction([A]), [1_000, 'abort']], yielding([{}], 5_000)],
     [
       'yielded a while stopping',
@@ -949,15 +965,38 @@ describe('the oracle', () => {
     expect(await violations(steps, performing(CONNECT, ['sleep', 2_000]))).not.toContain('left to run');
   });
 
-  test('expects no yield for a denial that follows the result of the call', async () => {
-    expect(await violations([...DENIED_A, [0, 'interrupt'], [1_000, 'sendMessage']], yielding([]))).toBe('');
-  });
-
-  test('expects the confirmation that a call ran with once the history has lost it', async () => {
-    const confirmed: Step[] = [...requiringAction([{ ...ASK_A, ms: 10_000 }]), [0, 'confirm', 'a', 'allow']];
-    const lost = timed(1_000, [['resume'], ['closeCall', 'a', 'agent.tool_result'], ['closeStream']]);
-
-    expect(await violations([...confirmed, ...lost], { asyncTools: 'enabled', maxIdleMs: 20_000 })).toBe('');
+  test.each<[string, Step[], RunOptions<unknown>]>([
+    [
+      'expects no yield for a denial that follows the result of the call',
+      [...DENIED_A, [0, 'interrupt'], [1_000, 'sendMessage']],
+      yielding([]),
+    ],
+    [
+      'accepts an unposted result when the thread resumes as the call ends',
+      RESUMED_AS_CHILD_A_ENDS,
+      { maxIdleMs: 20_000 },
+    ],
+    [
+      'accepts an unposted result when the history with the resume is read to the end as the call ends',
+      RESUMED_BEFORE_THE_LAST_PAGE,
+      { maxIdleMs: 20_000, pageSize: 1 },
+    ],
+    [
+      'accepts an unposted result when the history with the resume shows that the session ended',
+      [...RESUMED_WHILE_DISCONNECTED, [1_502, 'terminate']],
+      { maxIdleMs: 20_000 },
+    ],
+    [
+      'expects the confirmation that a call ran with once the history has lost it',
+      [
+        ...requiringAction([{ ...ASK_A, ms: 10_000 }]),
+        [0, 'confirm', 'a', 'allow'],
+        ...timed(1_000, [['resume'], ['closeCall', 'a', 'agent.tool_result'], ['closeStream']]),
+      ],
+      { asyncTools: 'enabled', maxIdleMs: 20_000 },
+    ],
+  ])('%s', async (_, steps, options) => {
+    expect(await violations(steps, options)).toBe('');
   });
 
   test.each<[violation: string, steps: Step[], options: RunOptions<unknown>]>([

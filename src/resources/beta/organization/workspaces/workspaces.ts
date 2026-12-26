@@ -38,7 +38,7 @@ import { BadRequestError, ConflictError } from '../../../../core/error';
 import { Page, type PageParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 /**
@@ -57,11 +57,10 @@ export class BetaHumanReviewOnWithExternalStorageError extends BadRequestError {
 }
 
 /**
- * In an organization managed through AWS or Google Cloud, the request would leave
- * the Workspace with `inference_data_privacy.human_review` disabled and
- * `inference_data_privacy.transcripts_storage` not set to External Storage. With
- * human review disabled, the organization reviews its own flagged requests, and it
- * receives them only in that storage.
+ * The request would leave the Workspace with `inference_data_privacy.human_review`
+ * disabled and `inference_data_privacy.transcripts_storage` not set to External
+ * Storage. With human review disabled, the organization reviews its own flagged
+ * requests, and for this Workspace it can receive them only in that storage.
  */
 export class BetaTranscriptsStorageRequiredError extends BadRequestError {
   declare readonly errorCode: 'transcripts_storage_required';
@@ -134,7 +133,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.create', options, {
         route: '/v1/organizations/workspaces',
         createdIDAttribute: 'anthropic.organization.workspace.id',
       }),
@@ -165,7 +164,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.retrieve', options, {
         route: '/v1/organizations/workspaces/{workspace_id}',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
       }),
@@ -226,7 +225,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.update', options, {
         route: '/v1/organizations/workspaces/{workspace_id}',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
       }),
@@ -257,7 +256,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.list', options, {
         route: '/v1/organizations/workspaces',
         queryParams: [
           'after_id',
@@ -299,7 +298,7 @@ export class Workspaces extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.workspaces.archive', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.workspaces.archive', options, {
         route: '/v1/organizations/workspaces/{workspace_id}/archive',
         attributes: { 'anthropic.organization.workspace.id': workspaceID },
       }),
@@ -432,8 +431,9 @@ export interface BetaInferenceDataPrivacy {
    * Where the data Anthropic's safeguards systems retain for the Workspace goes.
    * `external` sends it to the External Storage that `external_storage_id` names.
    * `internal` means no External Storage: it goes to Anthropic's storage or, on a
-   * cloud provider's platform, to that provider's storage. A recent change may not
-   * have taken effect yet.
+   * cloud provider's platform, to that provider's storage. `none` means that the
+   * organization's zero data retention applies, even if External Storage is still
+   * attached. A recent change may not have taken effect yet.
    */
   safeguards_storage?: BetaStorageMember;
 
@@ -463,7 +463,12 @@ export interface BetaInferenceDataPrivacyCreateParam {
    * `external` sends it, once the attach takes effect, to the External Storage that
    * `external_storage_id` names. `internal` means no External Storage: it goes to
    * Anthropic's storage or, on a cloud provider's platform, to that provider's
-   * storage. When omitted, `internal`. Cannot be null.
+   * storage. Organizations with zero data retention must use the Console to change
+   * to `internal`. For these organizations, `none` turns retention off and detaches
+   * this field's External Storage, while changing to `external` turns retention on.
+   * If an existing Workspace can't change to `external`, create a new one with that
+   * storage. When omitted, `internal`, or `none` with zero data retention. Cannot be
+   * null.
    */
   safeguards_storage?: BetaStorageMemberParam;
 
@@ -494,6 +499,10 @@ export interface BetaInferenceDataPrivacyUpdateParam {
    * the change takes effect. `external` sends it to the External Storage that
    * `external_storage_id` names. `internal` means no External Storage: it goes to
    * Anthropic's storage or, on a cloud provider's platform, to that provider's
+   * storage. Organizations with zero data retention must use the Console to change
+   * to `internal`. For these organizations, `none` turns retention off and detaches
+   * this field's External Storage, while changing to `external` turns retention on.
+   * If an existing Workspace can't change to `external`, create a new one with that
    * storage. When omitted, unchanged. Cannot be null.
    */
   safeguards_storage?: BetaStorageMemberParam;
@@ -528,16 +537,32 @@ export type BetaNoBillingWorkspaceRole =
   | 'workspace_restricted_developer'
   | 'workspace_user';
 
-export type BetaStorageMember = BetaInternalStorage | BetaExternalStorageMember;
-
-export type BetaStorageMemberParam = BetaInternalStorageParam | BetaExternalStorageMemberParam;
+/**
+ * The organization's zero data retention applies. For `safeguards_storage` only.
+ */
+export interface BetaNoStorage {
+  type: 'none';
+}
 
 /**
- * In an organization managed through AWS or Google Cloud, the request would leave
- * the Workspace with `inference_data_privacy.human_review` disabled and
- * `inference_data_privacy.transcripts_storage` not set to External Storage. With
- * human review disabled, the organization reviews its own flagged requests, and it
- * receives them only in that storage.
+ * The organization's zero data retention applies. For `safeguards_storage` only.
+ */
+export interface BetaNoStorageParam {
+  type: 'none';
+}
+
+export type BetaStorageMember = BetaInternalStorage | BetaExternalStorageMember | BetaNoStorage;
+
+export type BetaStorageMemberParam =
+  | BetaInternalStorageParam
+  | BetaExternalStorageMemberParam
+  | BetaNoStorageParam;
+
+/**
+ * The request would leave the Workspace with `inference_data_privacy.human_review`
+ * disabled and `inference_data_privacy.transcripts_storage` not set to External
+ * Storage. With human review disabled, the organization reviews its own flagged
+ * requests, and for this Workspace it can receive them only in that storage.
  */
 export interface BetaTranscriptsStorageRequiredErrorDetails {
   error_code: 'transcripts_storage_required';
@@ -628,9 +653,11 @@ export interface BetaWorkspace {
 
   /**
    * Where the Workspace's retained inference data and transcript copies go, and
-   * whether Anthropic's human review applies. Returned only to requests that send
-   * the `efs-2026-10-01` `anthropic-beta` value, and each member only to
-   * organizations enabled for it.
+   * whether Anthropic's human review applies. The API returns this object only if
+   * you send `efs-2026-10-01` in the `anthropic-beta` header. The object includes
+   * `safeguards_storage` even if your organization doesn't have External Storage
+   * enabled. Each of the object's other fields appears only if the corresponding
+   * feature is enabled.
    */
   inference_data_privacy?: BetaInferenceDataPrivacy;
 }
@@ -721,11 +748,14 @@ export interface WorkspaceCreateParams {
 
   /**
    * Body param: Where the Workspace's retained inference data and transcript copies
-   * go, and whether Anthropic's human review applies. Requires the `efs-2026-10-01`
-   * `anthropic-beta` value. When omitted, `safeguards_storage` and
-   * `transcripts_storage` are `internal` and `human_review` is `enabled`. Cannot be
-   * null. An Admin API key can't set this field, because it doesn't belong to a user
-   * or a service account. Use an API key that belongs to one, or an OAuth token.
+   * go, and whether Anthropic's human review applies. Requires `efs-2026-10-01` in
+   * the `anthropic-beta` header. The field can't be null. If you omit it,
+   * `human_review` defaults to `enabled`, and both `safeguards_storage` and
+   * `transcripts_storage` default to `internal`. With zero data retention,
+   * `safeguards_storage` defaults to `none` instead. To set this field, use an OAuth
+   * token or an API key that belongs to a user or a service account. An Admin API
+   * key can only set `safeguards_storage` to `none`, and only if the organization is
+   * on zero data retention and the change doesn't detach storage.
    */
   inference_data_privacy?: BetaInferenceDataPrivacyCreateParam | null;
 
@@ -790,9 +820,10 @@ export interface WorkspaceUpdateParams {
    * Body param: Changes to where the Workspace's retained inference data and
    * transcript copies go, and to whether Anthropic's human review applies. Requires
    * the `efs-2026-10-01` `anthropic-beta` value. An omitted member is unchanged.
-   * Cannot be null. An Admin API key can't set this field, because it doesn't belong
-   * to a user or a service account. Use an API key that belongs to one, or an OAuth
-   * token.
+   * Cannot be null. To set this field, use an OAuth token or an API key that belongs
+   * to a user or a service account. An Admin API key can only set
+   * `safeguards_storage` to `none`, and only if the organization is on zero data
+   * retention and the change doesn't detach storage.
    */
   inference_data_privacy?: BetaInferenceDataPrivacyUpdateParam | null;
 
@@ -896,6 +927,8 @@ export declare namespace Workspaces {
     type BetaInternalStorage as BetaInternalStorage,
     type BetaInternalStorageParam as BetaInternalStorageParam,
     type BetaNoBillingWorkspaceRole as BetaNoBillingWorkspaceRole,
+    type BetaNoStorage as BetaNoStorage,
+    type BetaNoStorageParam as BetaNoStorageParam,
     type BetaStorageMember as BetaStorageMember,
     type BetaStorageMemberParam as BetaStorageMemberParam,
     type BetaTranscriptsStorageRequiredErrorDetails as BetaTranscriptsStorageRequiredErrorDetails,

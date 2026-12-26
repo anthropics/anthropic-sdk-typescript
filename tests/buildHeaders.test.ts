@@ -9,6 +9,25 @@ function inspectNullableHeaders(headers: NullableHeaders) {
 }
 
 describe('buildHeaders', () => {
+  test.each<[HeadersLike]>([
+    [{ Authorization: 'Bearer made-up-secret\nmore' }],
+    [{ Authorization: 'Bearer \r\nmade-up-secret' }],
+    [{ Authorization: ['Bearer made-up-secret\0'] }],
+    [[['Authorization', 'Bearer made-up-secret\rmore']]],
+  ])('names the header and not the value that it refuses: %j', (headers) => {
+    let error: unknown;
+
+    try {
+      buildHeaders([headers]);
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(inspect(error)).toContain('`Authorization` header');
+    expect(inspect(error)).not.toContain('made-up-secret');
+  });
+
   const cases: [HeadersLike[], string][] = [
     [[new Headers({ 'content-type': 'text/plain' })], `NullableHeaders { 'content-type': 'text/plain' }`],
     [
@@ -77,6 +96,7 @@ describe('buildHeaders', () => {
       ],
       `NullableHeaders { 'cookie': 'name1=value1; name2=value2; name3=value3' }`,
     ],
+    [[{ authorization: 'Bearer token\r\n' }], `NullableHeaders { 'authorization': 'Bearer token' }`],
     [[undefined], `NullableHeaders { }`],
     [[null], `NullableHeaders { }`],
   ];

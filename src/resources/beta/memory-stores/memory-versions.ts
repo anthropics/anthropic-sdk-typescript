@@ -5,7 +5,7 @@ import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { buildHeaders } from '../../../internal/headers';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class MemoryVersions extends APIResource {
@@ -38,7 +38,7 @@ export class MemoryVersions extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memory_versions.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memory_versions.retrieve', options, {
         route: '/v1/memory_stores/{memory_store_id}/memory_versions/{memory_version_id}',
         queryParams: ['view'],
         attributes: {
@@ -82,7 +82,7 @@ export class MemoryVersions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memory_versions.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memory_versions.list', options, {
           route: '/v1/memory_stores/{memory_store_id}/memory_versions',
           queryParams: [
             'api_key_id',
@@ -132,7 +132,7 @@ export class MemoryVersions extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.memory_stores.memory_versions.redact', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.memory_stores.memory_versions.redact', options, {
           route: '/v1/memory_stores/{memory_store_id}/memory_versions/{memory_version_id}/redact',
           attributes: {
             'gen_ai.memory.store.id': memory_store_id,

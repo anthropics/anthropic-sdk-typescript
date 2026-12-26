@@ -21,7 +21,7 @@ import {
 import Anthropic, { type ClientOptions, type Middleware } from '@anthropic-ai/sdk';
 import { AbstractPage } from '@anthropic-ai/sdk/core/pagination';
 import type { Stream } from '@anthropic-ai/sdk/core/streaming';
-import { startApiCallSpan } from '@anthropic-ai/sdk/internal/tracing';
+import { startAPICallSpan } from '@anthropic-ai/sdk/internal/tracing';
 import { multipartFormRequestOptions } from '@anthropic-ai/sdk/internal/uploads';
 
 const BASE_URL = 'http://localhost:5000/';
@@ -179,8 +179,9 @@ const FAILURES: Record<
   },
 };
 
-const makeClient = (option?: ClientOptions['openTelemetry'], Client = Anthropic) =>
-  new Client({ apiKey: 'my-anthropic-api-key', openTelemetry: option });
+function makeClient(option?: ClientOptions['openTelemetry'], Client = Anthropic) {
+  return new Client({ apiKey: 'my-anthropic-api-key', openTelemetry: option });
+}
 
 type Handler = () => Response | Promise<Response>;
 
@@ -237,18 +238,20 @@ function makeRetriedClient(openTelemetry: ClientOptions['openTelemetry'], failur
 }
 
 /** Makes an API call the way a generated method does. */
-const get = <Rsp>(client: Anthropic, options?: Anthropic.RequestOptions) =>
-  client.get<Rsp>('/cards/card_1', { ...options, __span: startApiCallSpan(client, 'test', options) });
+function get<Rsp>(client: Anthropic, options?: Anthropic.RequestOptions) {
+  return client.get<Rsp>('/cards/card_1', { ...options, __span: startAPICallSpan(client, 'test', options) });
+}
 
 const json =
   (body: unknown, status = 200) =>
   () =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-const sse = (events: unknown[]) => () =>
-  new Response(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''), {
-    headers: { 'Content-Type': 'text/event-stream' },
-  });
+const sse = (events: unknown[]) => () => {
+  const prefix = 'data: ';
+  const body = events.map((event) => prefix + JSON.stringify(event) + '\n\n').join('');
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+};
 
 type Card = { id: string };
 
@@ -296,7 +299,7 @@ const CALLS: Record<string, (options: Partial<ClientOptions>) => Promise<unknown
     );
     const ids = [];
     for await (const card of client.getAPIList<Card, CardsPage>('/cards', CardsPage, {
-      __span: startApiCallSpan(client, 'test'),
+      __span: startAPICallSpan(client, 'test'),
     })) {
       ids.push(card.id);
     }
@@ -355,7 +358,7 @@ const CALLS: Record<string, (options: Partial<ClientOptions>) => Promise<unknown
       .post(
         '/files',
         multipartFormRequestOptions(
-          { body: { file: null }, __span: startApiCallSpan(client, 'test') },
+          { body: { file: null }, __span: startAPICallSpan(client, 'test') },
           client,
         ),
       )

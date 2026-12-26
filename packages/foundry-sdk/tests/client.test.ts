@@ -344,60 +344,6 @@ describe('AnthropicFoundry', () => {
       global.fetch = originalFetch;
     });
 
-    const profileURL = 'https://my-resource.services.ai.azure.com/anthropic/v1/user_profiles';
-
-    const requestCases: Array<[string, (client: AnthropicFoundry) => PromiseLike<unknown>, string, string]> =
-      [
-        ['create', (client) => client.userProfiles.create({}), 'POST', profileURL],
-        [
-          'retrieve',
-          (client) => client.userProfiles.retrieve('uprof_fake'),
-          'GET',
-          `${profileURL}/uprof_fake`,
-        ],
-        [
-          'update',
-          (client) => client.userProfiles.update('uprof_fake', { metadata: { key: 'value' } }),
-          'POST',
-          `${profileURL}/uprof_fake`,
-        ],
-        ['list', (client) => client.userProfiles.list(), 'GET', profileURL],
-        [
-          'delete',
-          (client) => client.userProfiles.delete('uprof_fake'),
-          'DELETE',
-          `${profileURL}/uprof_fake`,
-        ],
-      ];
-
-    test.each(requestCases)('%s sends the API key', async (_name, send, method, url) => {
-      const client = new AnthropicFoundry({ apiKey: 'test-key', resource: 'my-resource', maxRetries: 0 });
-
-      await send(client);
-
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-      const [requestURL, requestInit] = mockFetch.mock.calls[0]!;
-      expect(requestURL).toBe(url);
-      expect(requestInit.method.toUpperCase()).toBe(method);
-      expect((requestInit.headers as Headers).get('x-api-key')).toBe('test-key');
-    });
-
-    test.each(requestCases)('%s sends the Azure AD token', async (_name, send, method, url) => {
-      const client = new AnthropicFoundry({
-        azureADTokenProvider: async () => 'my-azure-ad-token',
-        resource: 'my-resource',
-        maxRetries: 0,
-      });
-
-      await send(client);
-
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-      const [requestURL, requestInit] = mockFetch.mock.calls[0]!;
-      expect(requestURL).toBe(url);
-      expect(requestInit.method.toUpperCase()).toBe(method);
-      expect((requestInit.headers as Headers).get('authorization')).toBe('Bearer my-azure-ad-token');
-    });
-
     const params = {
       model: 'claude-opus-4-8',
       max_tokens: 1024,

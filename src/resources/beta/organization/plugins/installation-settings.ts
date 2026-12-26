@@ -5,10 +5,79 @@ import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class InstallationSettings extends APIResource {
+  /**
+   * Set or change an organization-owned Plugin's installation setting for the whole
+   * organization or for one RBAC Group.
+   *
+   * Writing the value a target already holds of its own changes nothing.
+   *
+   * A member-owned Plugin has shares instead of installation settings, so this path
+   * returns 404 for one.
+   *
+   * Send a Plugin's installation-setting writes one at a time. If several writes for
+   * the same Plugin arrive at the same time, the server handles them one after
+   * another and can answer some of them with `503` instead of applying them. That
+   * `503` carries `x-should-retry: true`, and the write is safe to repeat: wait a
+   * second or two, then send it again.
+   *
+   * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
+   *
+   * **Rate limit:** 60 requests per minute per organization, shared by all Plugins
+   * API requests that create, change, or delete something.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
+   *
+   * @throws {SandboxEgressRestrictedError}
+   *
+   * @example
+   * ```ts
+   * const betaPluginInstallationSetting =
+   *   await client.beta.organization.plugins.installationSettings.update(
+   *     'target',
+   *     {
+   *       plugin_id: 'plugin_id',
+   *       installation_preference: 'required',
+   *     },
+   *   );
+   * ```
+   */
+  update(
+    target: string,
+    params: InstallationSettingUpdateParams,
+    options?: RequestOptions,
+  ): APIPromise<BetaPluginInstallationSetting> {
+    const { plugin_id, betas, ...body } = params;
+    return this._client.post(path`/v1/organizations/plugins/${plugin_id}/installation_settings/${target}`, {
+      body,
+      ...options,
+      headers: buildHeaders([
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
+        options?.headers,
+      ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(
+        this._client,
+        'anthropic.organization.plugins.installation_settings.update',
+        options,
+        {
+          route: '/v1/organizations/plugins/{plugin_id}/installation_settings/{target}',
+          attributes: {
+            'anthropic.organization.plugin.id': plugin_id,
+            'anthropic.organization.plugin.installation_setting.id': target,
+          },
+        },
+      ),
+    });
+  }
+
   /**
    * List an organization-owned Plugin's installation settings, which say which
    * members it is for, most recently created first.
@@ -19,14 +88,18 @@ export class InstallationSettings extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -51,11 +124,11 @@ export class InstallationSettings extends APIResource {
         query,
         ...options,
         headers: buildHeaders([
-          { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+          { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.plugins.installation_settings.list',
           options,
@@ -91,12 +164,14 @@ export class InstallationSettings extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 60 requests per minute per organization, shared by all Plugins
+   * API requests that create, change, or delete something.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {SandboxEgressRestrictedError}
    *
@@ -118,80 +193,13 @@ export class InstallationSettings extends APIResource {
     return this._client.delete(path`/v1/organizations/plugins/${plugin_id}/installation_settings/${target}`, {
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.plugins.installation_settings.remove',
-        options,
-        {
-          route: '/v1/organizations/plugins/{plugin_id}/installation_settings/{target}',
-          attributes: {
-            'anthropic.organization.plugin.id': plugin_id,
-            'anthropic.organization.plugin.installation_setting.id': target,
-          },
-        },
-      ),
-    });
-  }
-
-  /**
-   * Set or change an organization-owned Plugin's installation setting for the whole
-   * organization or for one RBAC Group.
-   *
-   * Writing the value a target already holds of its own changes nothing.
-   *
-   * A member-owned Plugin has shares instead of installation settings, so this path
-   * returns 404 for one.
-   *
-   * Send a Plugin's installation-setting writes one at a time. If several writes for
-   * the same Plugin arrive at the same time, the server handles them one after
-   * another and can answer some of them with `503` instead of applying them. That
-   * `503` carries `x-should-retry: true`, and the write is safe to repeat: wait a
-   * second or two, then send it again.
-   *
-   * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
-   *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
-   *
-   * @throws {SandboxEgressRestrictedError}
-   *
-   * @example
-   * ```ts
-   * const betaPluginInstallationSetting =
-   *   await client.beta.organization.plugins.installationSettings.set(
-   *     'target',
-   *     {
-   *       plugin_id: 'plugin_id',
-   *       installation_preference: 'required',
-   *     },
-   *   );
-   * ```
-   */
-  set(
-    target: string,
-    params: InstallationSettingSetParams,
-    options?: RequestOptions,
-  ): APIPromise<BetaPluginInstallationSetting> {
-    const { plugin_id, betas, ...body } = params;
-    return this._client.post(path`/v1/organizations/plugins/${plugin_id}/installation_settings/${target}`, {
-      body,
-      ...options,
-      headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
-        options?.headers,
-      ]),
-      __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
-        this._client,
-        'anthropic.organization.plugins.installation_settings.set',
         options,
         {
           route: '/v1/organizations/plugins/{plugin_id}/installation_settings/{target}',
@@ -220,10 +228,7 @@ export interface BetaDeletedPluginInstallationSetting {
   /**
    * Whose setting was removed.
    */
-  target:
-    | PluginsAPI.BetaPluginTargetOrganization
-    | PluginsAPI.BetaPluginTargetRBACGroup
-    | PluginsAPI.BetaPluginTargetOrganizationMember;
+  target: PluginsAPI.BetaPluginInstallationTarget;
 
   /**
    * Always `plugin_installation_setting_deleted`.
@@ -246,7 +251,7 @@ export interface BetaPluginInstallationSetting {
    * `available`, `not_available`; a value this API does not yet name is returned as
    * stored.
    */
-  installation_preference: 'auto_install' | 'available' | 'not_available' | 'required';
+  installation_preference: PluginsAPI.BetaPluginInstallationPreference;
 
   /**
    * The Plugin's ID.
@@ -255,13 +260,9 @@ export interface BetaPluginInstallationSetting {
 
   /**
    * Whose setting this is: `organization` (the Plugin's own organization-wide
-   * setting) or `rbac_group` (one RBAC Group's own setting); `organization_member`
-   * does not occur here.
+   * setting) or `rbac_group` (one RBAC Group's own setting).
    */
-  target:
-    | PluginsAPI.BetaPluginTargetOrganization
-    | PluginsAPI.BetaPluginTargetRBACGroup
-    | PluginsAPI.BetaPluginTargetOrganizationMember;
+  target: PluginsAPI.BetaPluginInstallationTarget;
 
   /**
    * Always `plugin_installation_setting`.
@@ -272,6 +273,24 @@ export interface BetaPluginInstallationSetting {
    * When its setting last changed.
    */
   updated_at: string;
+}
+
+export interface InstallationSettingUpdateParams {
+  /**
+   * Path param: ID of the Plugin (prefixed `plugin_`).
+   */
+  plugin_id: string;
+
+  /**
+   * Body param: The installation setting the target is to hold for this Plugin: one
+   * of `required`, `auto_install`, `available`, `not_available`.
+   */
+  installation_preference: PluginsAPI.BetaPluginInstallationPreference;
+
+  /**
+   * Header param: Optional header to specify the beta version(s) you want to use.
+   */
+  betas?: Array<BetaAPI.AnthropicBeta>;
 }
 
 export interface InstallationSettingListParams extends PageCursorParams {
@@ -294,8 +313,7 @@ export interface InstallationSettingListParams extends PageCursorParams {
   target_type?: 'organization' | 'rbac_group' | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -307,27 +325,7 @@ export interface InstallationSettingRemoveParams {
   plugin_id: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
-   */
-  betas?: Array<BetaAPI.AnthropicBeta>;
-}
-
-export interface InstallationSettingSetParams {
-  /**
-   * Path param: ID of the Plugin (prefixed `plugin_`).
-   */
-  plugin_id: string;
-
-  /**
-   * Body param: The installation setting the target is to hold for this Plugin: one
-   * of `required`, `auto_install`, `available`, `not_available`.
-   */
-  installation_preference: 'auto_install' | 'available' | 'not_available' | 'required';
-
-  /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -337,8 +335,8 @@ export declare namespace InstallationSettings {
     type BetaDeletedPluginInstallationSetting as BetaDeletedPluginInstallationSetting,
     type BetaPluginInstallationSetting as BetaPluginInstallationSetting,
     type BetaPluginInstallationSettingsPageCursor as BetaPluginInstallationSettingsPageCursor,
+    type InstallationSettingUpdateParams as InstallationSettingUpdateParams,
     type InstallationSettingListParams as InstallationSettingListParams,
     type InstallationSettingRemoveParams as InstallationSettingRemoveParams,
-    type InstallationSettingSetParams as InstallationSettingSetParams,
   };
 }

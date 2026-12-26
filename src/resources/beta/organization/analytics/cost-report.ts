@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsCostReportTimeBucketsReportPageCursor } from './analytics';
 import { PagePromise, ReportPageCursor, type ReportPageCursorParams } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class CostReport extends APIResource {
   /**
@@ -45,7 +45,7 @@ export class CostReport extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.cost_report.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.cost_report.list', options, {
           route: '/v1/organizations/analytics/cost_report',
           queryParams: [
             'bucket_width',
@@ -107,7 +107,9 @@ export interface CostReportListParams extends ReportPageCursorParams {
 
   /**
    * End of range, exclusive. When omitted, defaults to the earlier of now and
-   * `starting_at` + 31 days. The range may span at most 31 days.
+   * `starting_at` + 31 days. The range may span at most 31 days. A `starting_at` or
+   * `ending_at` in the last second of a minute, such as 23:59:59, counts as the
+   * start of the next minute.
    */
   ending_at?: string | null;
 

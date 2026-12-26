@@ -3,7 +3,7 @@ import * as BetaAPI from '../../beta';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class RBACRoles extends APIResource {
@@ -27,7 +27,8 @@ export class RBACRoles extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:connectors` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every request must include the beta header
    * `anthropic-beta: ce-connectors-2026-09-16`. A request without it returns `404`,
@@ -63,7 +64,7 @@ export class RBACRoles extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.connectors.rbac_roles.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.connectors.rbac_roles.list', options, {
           route: '/v1/organizations/connectors/{connector_id}/rbac_roles',
           queryParams: ['limit', 'organization_id', 'page'],
           attributes: { 'anthropic.organization.connector.id': connectorID },

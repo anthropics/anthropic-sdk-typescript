@@ -13,7 +13,7 @@ import { BadRequestError } from '../../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 /**
@@ -65,7 +65,8 @@ export class ConnectorRequests extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:connectors` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every request must include the beta header
    * `anthropic-beta: ce-connectors-2026-09-16`. A request without it returns `404`,
@@ -98,7 +99,7 @@ export class ConnectorRequests extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.connector_requests.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.connector_requests.retrieve', options, {
         route: '/v1/organizations/connector_requests/{directory_connector_id}',
         queryParams: ['organization_id'],
         attributes: { 'anthropic.organization.connector_request.id': directoryConnectorID },
@@ -127,7 +128,8 @@ export class ConnectorRequests extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:connectors` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
    * Every request must include the beta header
    * `anthropic-beta: ce-connectors-2026-09-16`. A request without it returns `404`,
@@ -159,7 +161,7 @@ export class ConnectorRequests extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.connector_requests.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.connector_requests.list', options, {
         route: '/v1/organizations/connector_requests',
         queryParams: ['actor_ids', 'directory_connector_ids', 'limit', 'organization_id', 'page', 'status'],
       }),
@@ -247,7 +249,7 @@ export class ConnectorRequests extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.connector_requests.approve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.connector_requests.approve', options, {
         route: '/v1/organizations/connector_requests/{directory_connector_id}/approve',
         attributes: { 'anthropic.organization.connector_request.id': directoryConnectorID },
       }),
@@ -310,7 +312,7 @@ export class ConnectorRequests extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.connector_requests.deny', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.connector_requests.deny', options, {
         route: '/v1/organizations/connector_requests/{directory_connector_id}/deny',
         attributes: { 'anthropic.organization.connector_request.id': directoryConnectorID },
       }),

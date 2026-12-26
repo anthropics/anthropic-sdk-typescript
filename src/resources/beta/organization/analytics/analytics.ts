@@ -951,7 +951,7 @@ export interface BetaAnalyticsCostBucketedResult {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -959,14 +959,22 @@ export interface BetaAnalyticsCostBucketedResult {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -1104,7 +1112,7 @@ export interface BetaAnalyticsCostUsersItem {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -1112,14 +1120,22 @@ export interface BetaAnalyticsCostUsersItem {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -1162,7 +1178,8 @@ export interface BetaAnalyticsCostUsersItem {
   /**
    * Start of the row's UTC time bucket (inclusive), as an RFC 3339 timestamp. Null
    * unless `bucket_width` is set; without `bucket_width`, each row aggregates the
-   * full requested range.
+   * requested range with `starting_at` and `ending_at` each rounded down to the
+   * hour.
    */
   starting_at: string | null;
 
@@ -1518,9 +1535,15 @@ export interface BetaAnalyticsPluginActivity {
   invocation_count: number;
 
   /**
-   * Stable plugin identifier when available (e.g. `serena@claude-plugins-official`).
-   * Null for third-party Claude Code plugins (redacted at the source) and Cowork
-   * slash commands that carry only a hashed id.
+   * ID of the organization's own plugin, as the Plugins API returns it. Null for
+   * other plugins, and if the ID isn't known. A future API version will return it as
+   * `plugin_id` instead.
+   */
+  organization_plugin_id: string | null;
+
+  /**
+   * Same as `qualified_plugin_name`. A future API version will return the plugin's
+   * ID here instead.
    */
   plugin_id: string | null;
 
@@ -1528,6 +1551,12 @@ export interface BetaAnalyticsPluginActivity {
    * Name of the plugin
    */
   plugin_name: string;
+
+  /**
+   * Plugin and marketplace name (e.g. `serena@claude-plugins-official`). Null if it
+   * isn't known.
+   */
+  qualified_plugin_name: string | null;
 
   /**
    * Plugin use recorded while members had Chat and Cowork unified (Cowork's features
@@ -1617,6 +1646,14 @@ export type BetaAnalyticsPluginGroupBy = 'product' | 'rbac_group_id' | 'user_id'
  * features inside claude.ai chat: chat and Cowork usage by a member who has it
  * turned on is reported under this value instead of `chat` or `cowork`. It is
  * accepted as a filter only where Chat and Cowork unified is available.
+ * `claude_meetings` is work that Claude Meetings runs for the organization rather
+ * than for a user account. Some of that work is reported under `claude_code`
+ * instead, including work from before the organization's reports began to show
+ * `claude_meetings`. Other Claude Meetings usage, such as Claude using a member's
+ * connectors in a meeting, is reported as a member's own usage and not under
+ * `claude_meetings`. `science` is Claude Science. Use of the Claude Science plugin
+ * in chat and Cowork can be reported under `chat`, `cowork`, or
+ * `chat_cowork_unified` instead.
  */
 export type BetaAnalyticsProductFilter =
   | 'chat'
@@ -1625,8 +1662,10 @@ export type BetaAnalyticsProductFilter =
   | 'claude_code'
   | 'claude_design'
   | 'claude_in_chrome'
+  | 'claude_meetings'
   | 'cowork'
-  | 'office_agent';
+  | 'office_agent'
+  | 'science';
 
 /**
  * Per-project activity data for a given day.
@@ -1722,23 +1761,24 @@ export interface BetaAnalyticsReportUserActor {
    * True when the account has been deleted, or when the user is no longer a member
    * of the organization or its associated organizations (for example, their
    * membership was removed or they were deprovisioned via your identity provider).
-   * `email_address` stays populated for removed users and is null when the account
-   * has been deleted. `name` follows the rules described on that field. The
+   * `email_address` and `name` follow the rules described on those fields. The
    * `user_id` is still populated for reconciliation.
    */
   deleted: boolean;
 
   /**
-   * The user's current email address, including for users who are no longer members
-   * of the organization. Null when the account has been deleted and for
-   * system-minted service accounts.
+   * The user's current email address, including for most users who are no longer
+   * members of the organization. Null when the account has been deleted and for
+   * system-minted service accounts. Can also be withheld (null) for a user who is no
+   * longer a member.
    */
   email_address: string | null;
 
   /**
-   * The user's current full name. Null when the user has not set one.
-   * `"Deleted User"` when the account has been deleted, or when the user is no
-   * longer a member and the organization hides removed users' names.
+   * The user's current full name. `"Deleted User"` when the account has been
+   * deleted, or when the user is no longer a member and the organization hides
+   * removed users' names. Otherwise null when the user has not set one, or when
+   * `email_address` is withheld.
    */
   name: string | null;
 
@@ -2296,20 +2336,8 @@ export interface BetaAnalyticsSkillActivity {
   office_metrics: BetaAnalyticsSkillOfficeMetrics;
 
   /**
-   * ID of the plugin recorded as having delivered the skill (for example
-   * `plugin_01JyHfbRkZvD1gW7oTqXc3Ne`): the `id` that the Plugins API
-   * (`/v1/organizations/plugins`) returns for that plugin, so that a skill's usage
-   * can be matched to its plugin. The value is the same on every `group_by[]` and
-   * `filter[]` cut of the skill. In date-range rollup mode
-   * (`starting_date`/`ending_date`) it is the one ID recorded in the range, or null
-   * if more than one was. Null when `skill_name` is a name rather than an opaque
-   * skill id, when no plugin is recorded as having delivered the skill, for skills
-   * from plugins that Anthropic publishes, and when plugin IDs are not enabled for
-   * this organization. One skill's usage can be split between a row keyed by its id
-   * and a row keyed by its name, so a sum by `plugin_id` can under-count a plugin's
-   * use. The plugin may since have been deleted, so a lookup of the ID can
-   * return 404. This is not the `plugin_id` of
-   * `/v1/organizations/analytics/plugins`, which is a `name@marketplace` identifier.
+   * ID of the plugin that the skill came from, as the Plugins API returns it. Null
+   * if that isn't known, and for Anthropic's plugins.
    */
   plugin_id: string | null;
 
@@ -2637,7 +2665,7 @@ export interface BetaAnalyticsUsageBucketedResult {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -2650,14 +2678,22 @@ export interface BetaAnalyticsUsageBucketedResult {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -2714,6 +2750,14 @@ export type BetaAnalyticsUsageCostInferenceGeo = 'global' | 'us';
  * features inside claude.ai chat: chat and Cowork usage by a member who has it
  * turned on is reported under this value instead of `chat` or `cowork`. It is
  * accepted as a filter only where Chat and Cowork unified is available.
+ * `claude_meetings` is work that Claude Meetings runs for the organization rather
+ * than for a user account. Some of that work is reported under `claude_code`
+ * instead, including work from before the organization's reports began to show
+ * `claude_meetings`. Other Claude Meetings usage, such as Claude using a member's
+ * connectors in a meeting, is reported as a member's own usage and not under
+ * `claude_meetings`. `science` is Claude Science. Use of the Claude Science plugin
+ * in chat and Cowork can be reported under `chat`, `cowork`, or
+ * `chat_cowork_unified` instead.
  */
 export type BetaAnalyticsUsageCostProductFilter =
   | 'chat'
@@ -2722,12 +2766,14 @@ export type BetaAnalyticsUsageCostProductFilter =
   | 'claude_console'
   | 'claude_design'
   | 'claude_in_chrome'
+  | 'claude_meetings'
   | 'claude_tag'
   | 'cowork'
   | 'managed_agents_api'
   | 'message_batches_api'
   | 'messages_api'
-  | 'office_agent';
+  | 'office_agent'
+  | 'science';
 
 export type BetaAnalyticsUsageCostSortOrder = 'asc' | 'desc';
 
@@ -2811,7 +2857,7 @@ export interface BetaAnalyticsUsageUsersItem {
    * Model that produced the usage or cost, as a model name in the form the
    * `models[]` filter accepts (for example, `claude-opus-5-5`). Null unless `model`
    * is in `group_by[]`; it can also be null on grouped rows whose usage or cost is
-   * not attributed to a specific model, such as code execution.
+   * not attributed to a specific model, such as code execution or some flat fees.
    */
   model: string | null;
 
@@ -2824,14 +2870,22 @@ export interface BetaAnalyticsUsageUsersItem {
    * Product surface that produced the usage or cost. Null unless product is in
    * `group_by[]`; it can also be null on grouped rows whose usage cannot be
    * attributed to a known surface. Values include `chat`, `claude_code`, `cowork`,
-   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`, and
-   * `chat_cowork_unified`. `claude-tag` is Claude Tag, the Claude product in Slack.
-   * `chat_cowork_unified` is Chat and Cowork unified, Cowork's features inside
-   * claude.ai chat: chat and Cowork usage by a member who has it turned on is
-   * reported under this value instead of `chat` or `cowork`. It is accepted as a
-   * filter only where Chat and Cowork unified is available. `cc_security_autopatch`
-   * is work that Claude Security runs for the organization. Some unattributed usage
-   * is reported as "other".
+   * `office_agent`, `claude_in_chrome`, `claude_design`, `claude-tag`,
+   * `chat_cowork_unified`, `claude_meetings`, and `science`. `claude-tag` is Claude
+   * Tag, the Claude product in Slack. `chat_cowork_unified` is Chat and Cowork
+   * unified, Cowork's features inside claude.ai chat: chat and Cowork usage by a
+   * member who has it turned on is reported under this value instead of `chat` or
+   * `cowork`. It is accepted as a filter only where Chat and Cowork unified is
+   * available. `claude_meetings` is work that Claude Meetings runs for the
+   * organization rather than for a user account. Some of that work is reported under
+   * `claude_code` instead, including work from before the organization's reports
+   * began to show `claude_meetings`. Other Claude Meetings usage, such as Claude
+   * using a member's connectors in a meeting, is reported as a member's own usage
+   * and not under `claude_meetings`. `science` is Claude Science. Use of the Claude
+   * Science plugin in chat and Cowork can be reported under `chat`, `cowork`, or
+   * `chat_cowork_unified` instead. `cc_security_autopatch` is work that Claude
+   * Security runs for the organization. Some unattributed usage is reported as
+   * "other".
    */
   product: string | null;
 
@@ -2877,7 +2931,8 @@ export interface BetaAnalyticsUsageUsersItem {
   /**
    * Start of the row's UTC time bucket (inclusive), as an RFC 3339 timestamp. Null
    * unless `bucket_width` is set; without `bucket_width`, each row aggregates the
-   * full requested range.
+   * requested range with `starting_at` and `ending_at` each rounded down to the
+   * hour.
    */
   starting_at: string | null;
 
@@ -2923,9 +2978,43 @@ export interface BetaAnalyticsUserActivity {
   chat_metrics: BetaAnalyticsChatMetrics;
 
   /**
+   * Number of the user's requests to Claude models that ran under a tag, across all
+   * products. A request in a project counts if the project has a tag. Any other
+   * request counts if its chat or session has one. A recent day's count can still
+   * grow. Null if tags aren't available to the organization, the date range is over
+   * 31 days, rows are grouped, the request filters by `rbac_group_id` or
+   * `project_id`, or the counts can't be read.
+   */
+  claude_apps_tagged_request_count: number | null;
+
+  /**
    * Claude Code activity metrics for a single user on a given day.
    */
   claude_code_metrics: BetaAnalyticsClaudeCodeMetrics;
+
+  /**
+   * Number of completed connector file downloads by the user, into any product. File
+   * content that a connector takes or returns inside a tool call does not count,
+   * which leaves out the Google Drive, Gmail and Microsoft 365 connectors. A
+   * transfer on a day when the user had no other activity is not reported. Null if
+   * the organization has a customer-managed encryption key, on a row filtered by
+   * project, when no covered day was measured, and when the value cannot be read for
+   * the request. Counted from 2026-12-14; a date range that starts earlier covers
+   * only the days since.
+   */
+  connector_file_download_count: number | null;
+
+  /**
+   * Number of completed connector file uploads by the user, from any product. File
+   * content that a connector takes or returns inside a tool call does not count,
+   * which leaves out the Google Drive, Gmail and Microsoft 365 connectors. A
+   * transfer on a day when the user had no other activity is not reported. Null if
+   * the organization has a customer-managed encryption key, on a row filtered by
+   * project, when no covered day was measured, and when the value cannot be read for
+   * the request. Counted from 2026-12-14; a date range that starts earlier covers
+   * only the days since.
+   */
+  connector_file_upload_count: number | null;
 
   /**
    * Cowork activity metrics for a single user on a given day.
@@ -3015,17 +3104,17 @@ export interface BetaAnalyticsUserActor {
    * True when the account has been deleted, or when the user is no longer a member
    * of the organization or its associated organizations (for example, their
    * membership was removed or they were deprovisioned via your identity provider).
-   * `email_address` stays populated for removed users and is null when the account
-   * has been deleted. `name` follows the rules described on that field. The
+   * `email_address` and `name` follow the rules described on those fields. The
    * `user_id` is still populated for reconciliation.
    */
   deleted: boolean;
 
   /**
-   * The user's email address, including for users who are no longer members of the
-   * organization or its associated organizations. Null when the account has been
-   * deleted (check `deleted`) and for system-minted service accounts, which have no
-   * person's mailbox behind them (check `name`).
+   * The user's email address, including for most users who are no longer members of
+   * the organization or its associated organizations. Null when the account has been
+   * deleted and for system-minted service accounts, which have no person's mailbox
+   * behind them (check `name`). Can also be withheld (null) for a user who is no
+   * longer a member.
    */
   email_address: string | null;
 
@@ -3034,8 +3123,9 @@ export interface BetaAnalyticsUserActor {
    * `"Deleted User"` when the account itself has been deleted, or when the user is
    * no longer a member of the organization or its associated organizations and the
    * organization has chosen to hide the names of removed users. Otherwise, the name
-   * stays populated for removed users. Rows for system-minted service accounts
-   * render the service name (for example, `"Claude Security"`) or null.
+   * stays populated for removed users, unless `email_address` is withheld. The name
+   * is then null too. Rows for system-minted service accounts render the service
+   * name (for example, `"Claude Security"`) or null.
    */
   name: string | null;
 

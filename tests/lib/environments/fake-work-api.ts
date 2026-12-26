@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { vi } from 'vitest';
 import { APIError } from '@anthropic-ai/sdk';
 import type { BetaSelfHostedWork } from '@anthropic-ai/sdk/resources/beta/environments/work';
@@ -622,5 +621,5 @@ export function skill(id: string, version = 'latest') {
 function skillResponse(request: Request): Response {
   const id = request.url.pathname.split('/')[3];
   if (request.kind === 'skill') return Response.json({ id: 'version_1', name: id, skill_id: id });
-  return new Response(execFileSync('tar', ['-cf', '-', '-C', __dirname, path.basename(__filename)]));
+  return new Response(execFileSync('zip', ['-0jq', '-', __filename]));
 }

@@ -12,10 +12,12 @@ jobs:
     permissions:
       contents: read
     env:
-      NODE_OPTIONS: --use-openssl-ca
+      NODE_OPTIONS: --use-openssl-ca --tls-cipher-list=TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:HIGH:!kDHE:!aNULL:!PSK:!SRP:!CAMELLIA
       GIT_ATTR_SOURCE: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
     steps:
+      - uses: $/.github/actions/setup-tls
+
       - &ca-certificates
         name: Set up CA certificates
         shell: sudo /usr/bin/python3 -I {0}
@@ -105,10 +107,12 @@ jobs:
       id-token: write
     environment: production-release
     env:
-      NODE_OPTIONS: --use-openssl-ca
+      NODE_OPTIONS: --use-openssl-ca --tls-cipher-list=TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:HIGH:!kDHE:!aNULL:!PSK:!SRP:!CAMELLIA
       GIT_ATTR_SOURCE: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
 
     steps:
+      - uses: $/.github/actions/setup-tls
+
       - *ca-certificates
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

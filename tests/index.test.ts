@@ -19,6 +19,12 @@ import type { AddressInfo } from 'node:net';
 import vm from 'node:vm';
 const defaultFetch = fetch;
 
+// For tests of whether a request is retried, not of how long the client waits before it is.
+const skipBackoff = () => {
+  const prototype = Anthropic.prototype as any;
+  vi.spyOn(prototype, 'calculateDefaultRetryTimeoutMillis').mockReturnValue(0);
+};
+
 describe('instantiate client', () => {
   const env = process.env;
 
@@ -463,13 +469,13 @@ describe('instantiate client', () => {
     });
 
     test('empty env variable', () => {
-      process.env['ANTHROPIC_BASE_URL'] = ''; // empty
+      process.env['ANTHROPIC_BASE_URL'] = '';
       const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
       expect(client.baseURL).toEqual('https://api.anthropic.com');
     });
 
     test('blank env variable', () => {
-      process.env['ANTHROPIC_BASE_URL'] = '  '; // blank
+      process.env['ANTHROPIC_BASE_URL'] = '  ';
       const client = new Anthropic({ apiKey: 'my-anthropic-api-key' });
       expect(client.baseURL).toEqual('https://api.anthropic.com');
     });
@@ -709,6 +715,11 @@ describe('middleware', () => {
 
   beforeEach(() => {
     requests = [];
+    skipBackoff();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   test('runs from the client to the request to the backend', async () => {
@@ -1136,7 +1147,8 @@ describe('middleware', () => {
     };
     const parsed: unknown[] = [];
     const middleware: Middleware = async (_request, _next, ctx) => {
-      const response = new Response('event: unhandled\ndata: {"n":1}\n\n', {
+      const event = 'event: unhandled\ndata: {"n":1}\n\n';
+      const response = new Response(event, {
         headers: { 'content-type': 'text/event-stream' },
       });
       parsed.push(await collect(await ctx.parse(response)));
@@ -1224,12 +1236,13 @@ describe('middleware', () => {
 
 describe('retries', () => {
   test('maxRetries must be a non-negative integer', async () => {
-    expect(() => new Anthropic({ apiKey: 'my-anthropic-api-key', maxRetries: -1 })).toThrow(
-      'maxRetries must be',
-    );
-    expect(() => new Anthropic({ apiKey: 'my-anthropic-api-key', maxRetries: 1.5 })).toThrow(
-      'maxRetries must be',
-    );
+    const construct = (maxRetries: number) =>
+      new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        maxRetries,
+      });
+    expect(() => construct(-1)).toThrow('maxRetries must be');
+    expect(() => construct(1.5)).toThrow('maxRetries must be');
 
     const testFetch = async (): Promise<Response> =>
       new Response(JSON.stringify({ a: 1 }), { headers: { 'Content-Type': 'application/json' } });
@@ -1274,12 +1287,14 @@ describe('retries', () => {
     let requests: number;
 
     beforeEach(async () => {
+      skipBackoff();
       requests = 0;
+      const noRetryURL = '/no-retry';
       server = http.createServer((req, res) => {
         res.writeHead(200, {
           'content-type': 'application/json',
           'x-attempt': String(++requests),
-          ...(req.url === '/no-retry' ? { 'x-should-retry': 'false' } : {}),
+          ...(req.url === noRetryURL ? { 'x-should-retry': 'false' } : {}),
         });
         if (requests <= drops) res.write('{"a":', () => res.destroy());
         else res.end('{"a":1}');
@@ -1289,6 +1304,7 @@ describe('retries', () => {
     });
 
     afterEach(() => {
+      vi.restoreAllMocks();
       server.closeAllConnections();
       server.close();
     });
@@ -1442,25 +1458,50 @@ describe('retries', () => {
     });
   });
 
-  describe('a response whose body is still being sent', () => {
+  test('a body has what its headers left of `timeout`', async () => {
+    vi.useFakeTimers();
+    try {
+      const testFetch = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return new Response(new ReadableStream(), { headers: { 'content-type': 'application/json' } });
+      };
+      const client = new Anthropic({
+        apiKey: 'my-anthropic-api-key',
+        fetch: testFetch,
+        maxRetries: 0,
+        timeout: 100,
+      });
+
+      const onError = vi.fn();
+      client.get('/foo').catch(onError);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(onError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(onError).toHaveBeenCalledWith(expect.any(Anthropic.APIConnectionTimeoutError));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe.concurrent('a response whose body is still being sent', () => {
     let server: http.Server;
     let baseURL: string;
-    let requests: number;
+    const requests: Record<string, number> = {};
 
-    beforeEach(async () => {
-      requests = 0;
+    beforeAll(async () => {
       server = http.createServer((req, res) => {
-        requests++;
-        res.writeHead(req.url === '/error' ? 400 : 200, { 'content-type': req.headers['accept'] });
+        const path = req.url!.split('?')[0]!;
+        requests[path] = (requests[path] ?? 0) + 1;
+        res.writeHead(path === '/error' ? 400 : 200, { 'content-type': req.headers['accept'] });
         // The rest of the body never comes.
         res.write('data: 1\n\n');
-        if (req.url === '/ends-when-retried' && requests > 1) res.end();
+        if (path === '/ends-when-retried' && requests[path] > 1) res.end();
       });
       await new Promise<void>((resolve) => server.listen(0, resolve));
       baseURL = `http://localhost:${(server.address() as AddressInfo).port}`;
     });
 
-    afterEach(() => {
+    afterAll(() => {
       server.closeAllConnections();
       server.close();
     });
@@ -1514,7 +1555,7 @@ describe('retries', () => {
 
       const headers = { accept: 'text/plain' };
       expect(await client.get('/ends-when-retried', { timeout: 500, headers })).toEqual('data: 1\n\n');
-      expect(requests).toEqual(2);
+      expect(requests['/ends-when-retried']).toEqual(2);
     });
 
     test('is not limited by `timeout` when the caller reads it', async () => {
@@ -1540,31 +1581,6 @@ describe('retries', () => {
       }
     });
 
-    test('has what its headers left of `timeout`', async () => {
-      vi.useFakeTimers();
-      try {
-        const testFetch = async () => {
-          await new Promise((resolve) => setTimeout(resolve, 80));
-          return new Response(new ReadableStream(), { headers: { 'content-type': 'application/json' } });
-        };
-        const client = new Anthropic({
-          apiKey: 'my-anthropic-api-key',
-          fetch: testFetch,
-          maxRetries: 0,
-          timeout: 100,
-        });
-
-        const onError = vi.fn();
-        client.get('/foo').catch(onError);
-        await vi.advanceTimersByTimeAsync(99);
-        expect(onError).not.toHaveBeenCalled();
-        await vi.advanceTimersByTimeAsync(1);
-        expect(onError).toHaveBeenCalledWith(expect.any(Anthropic.APIConnectionTimeoutError));
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
     test('is not requested again when the caller aborts', async () => {
       const controller = new AbortController();
       const client = new Anthropic({
@@ -1573,12 +1589,12 @@ describe('retries', () => {
         maxRetries: 2,
       });
 
-      const promise = client.request({ path: '/foo', method: 'get', signal: controller.signal });
+      const promise = client.request({ path: '/aborted', method: 'get', signal: controller.signal });
       await promise.asResponse();
       controller.abort();
       const error = await promise.catch((err) => err);
       expect(error).toMatchObject({ name: 'AbortError' });
-      expect(requests).toEqual(1);
+      expect(requests['/aborted']).toEqual(1);
     });
   });
 
@@ -1613,7 +1629,7 @@ describe('retries', () => {
     expect(count).toEqual(3);
   });
 
-  test('every attempt has the qualifiers', async () => {
+  test.concurrent('every attempt has the qualifiers', async () => {
     const debugMock = vi.fn();
     let count = 0;
     const testFetch = async (): Promise<Response> =>
@@ -1637,7 +1653,7 @@ describe('retries', () => {
     ]);
   });
 
-  test('retry count header', async () => {
+  test.concurrent('retry count header', async () => {
     let count = 0;
     let capturedRequest: RequestInit | undefined;
     const testFetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -1666,7 +1682,7 @@ describe('retries', () => {
     expect(count).toEqual(3);
   });
 
-  test('omit retry count header', async () => {
+  test.concurrent('omit retry count header', async () => {
     let count = 0;
     let capturedRequest: RequestInit | undefined;
     const testFetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -1699,7 +1715,7 @@ describe('retries', () => {
     expect((capturedRequest!.headers as Headers).has('x-stainless-retry-count')).toBe(false);
   });
 
-  test('omit retry count header by default', async () => {
+  test.concurrent('omit retry count header by default', async () => {
     let count = 0;
     let capturedRequest: RequestInit | undefined;
     const testFetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -1732,7 +1748,7 @@ describe('retries', () => {
     expect((capturedRequest!.headers as Headers).has('x-stainless-retry-count')).toBe(false);
   });
 
-  test('overwrite retry count header', async () => {
+  test.concurrent('overwrite retry count header', async () => {
     let count = 0;
     let capturedRequest: RequestInit | undefined;
     const testFetch = async (url: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -1765,7 +1781,7 @@ describe('retries', () => {
     expect((capturedRequest!.headers as Headers).get('x-stainless-retry-count')).toEqual('42');
   });
 
-  test('retry on 429 with retry-after', async () => {
+  test.concurrent('retry on 429 with retry-after', async () => {
     let count = 0;
     const testFetch = async (
       url: string | URL | Request,
@@ -1795,7 +1811,7 @@ describe('retries', () => {
     expect(count).toEqual(3);
   });
 
-  test.each(['junk', '0', '-1', 'Thu, 01 Jan 1970 00:00:00 GMT', '2147484'])(
+  test.concurrent.each(['junk', '0', '-1', 'Thu, 01 Jan 1970 00:00:00 GMT', '2147484'])(
     'retry-after of %j falls back to the default backoff',
     async (retryAfter) => {
       const attempts: number[] = [];
@@ -1817,7 +1833,7 @@ describe('retries', () => {
     },
   );
 
-  test('aborting the request interrupts the retry backoff', async () => {
+  test.concurrent('aborting the request interrupts the retry backoff', async () => {
     const controller = new AbortController();
     let count = 0;
     const testFetch = async (): Promise<Response> => {
@@ -1836,7 +1852,7 @@ describe('retries', () => {
     expect(count).toEqual(1);
   });
 
-  test('retry on 429 with retry-after-ms', async () => {
+  test.concurrent('retry on 429 with retry-after-ms', async () => {
     let count = 0;
     const testFetch = async (
       url: string | URL | Request,

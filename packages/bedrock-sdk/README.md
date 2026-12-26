@@ -27,7 +27,7 @@ const client = new AnthropicBedrock();
 
 async function main() {
   const message = await client.messages.create({
-    model: 'global.anthropic.claude-sonnet-5-5',
+    model: 'global.anthropic.claude-sonnet-5-6',
     messages: [
       {
         role: 'user',

@@ -156,6 +156,8 @@ export class AnthropicVertex extends BaseAnthropic {
       this._auth =
         opts.googleAuth ?? new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
       this._authClientPromise = this._auth.getClient();
+      // Suppress unhandledRejection; the error surfaces on the first request.
+      this._authClientPromise.catch(() => {});
     }
   }
 
@@ -296,6 +298,12 @@ export class AnthropicVertex extends BaseAnthropic {
           path`/projects/${this.projectId}/locations/${this.region}/publishers/anthropic/models/count-tokens:rawPredict`;
         url.searchParams.delete('beta');
       }
+    }
+
+    // A raw request such as `/v1/projects/…` starts with the version that the base URL ends in.
+    const rawPath = options && new URL(options.path, url).pathname;
+    if (rawPath?.startsWith('/v1/') && url.pathname.endsWith(`/v1${rawPath}`)) {
+      url.pathname = url.pathname.slice(0, -rawPath.length) + rawPath.slice('/v1'.length);
     }
 
     const adapted = {

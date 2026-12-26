@@ -4,7 +4,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Values extends APIResource {
@@ -58,7 +58,7 @@ export class Values extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.apps.project_tag_keys.values.create',
         options,
@@ -117,7 +117,7 @@ export class Values extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.apps.project_tag_keys.values.list',
           options,

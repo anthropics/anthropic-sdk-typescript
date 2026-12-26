@@ -28,9 +28,15 @@ export class Webhooks extends APIResource {
 
 export interface BetaWebhookAgentArchivedEventData {
   /**
-   * ID of the agent that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the agent that triggered the event.
+   */
+  agent_id: string;
 
   organization_id: string;
 
@@ -41,9 +47,15 @@ export interface BetaWebhookAgentArchivedEventData {
 
 export interface BetaWebhookAgentCreatedEventData {
   /**
-   * ID of the agent that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the agent that triggered the event.
+   */
+  agent_id: string;
 
   organization_id: string;
 
@@ -54,9 +66,15 @@ export interface BetaWebhookAgentCreatedEventData {
 
 export interface BetaWebhookAgentDeletedEventData {
   /**
-   * ID of the agent that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the agent that triggered the event.
+   */
+  agent_id: string;
 
   organization_id: string;
 
@@ -67,9 +85,15 @@ export interface BetaWebhookAgentDeletedEventData {
 
 export interface BetaWebhookAgentUpdatedEventData {
   /**
-   * ID of the agent that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the agent that triggered the event.
+   */
+  agent_id: string;
 
   organization_id: string;
 
@@ -80,9 +104,15 @@ export interface BetaWebhookAgentUpdatedEventData {
 
 export interface BetaWebhookDeploymentArchivedEventData {
   /**
-   * ID of the deployment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment that triggered the event.
+   */
+  deployment_id: string;
 
   organization_id: string;
 
@@ -93,9 +123,15 @@ export interface BetaWebhookDeploymentArchivedEventData {
 
 export interface BetaWebhookDeploymentCreatedEventData {
   /**
-   * ID of the deployment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment that triggered the event.
+   */
+  deployment_id: string;
 
   organization_id: string;
 
@@ -106,9 +142,15 @@ export interface BetaWebhookDeploymentCreatedEventData {
 
 export interface BetaWebhookDeploymentDeletedEventData {
   /**
-   * ID of the deployment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment that triggered the event.
+   */
+  deployment_id: string;
 
   organization_id: string;
 
@@ -119,9 +161,15 @@ export interface BetaWebhookDeploymentDeletedEventData {
 
 export interface BetaWebhookDeploymentPausedEventData {
   /**
-   * ID of the deployment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment that triggered the event.
+   */
+  deployment_id: string;
 
   organization_id: string;
 
@@ -132,9 +180,15 @@ export interface BetaWebhookDeploymentPausedEventData {
 
 export interface BetaWebhookDeploymentRunFailedEventData {
   /**
-   * ID of the deployment run that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment run that triggered the event.
+   */
+  deployment_run_id: string;
 
   organization_id: string;
 
@@ -145,9 +199,15 @@ export interface BetaWebhookDeploymentRunFailedEventData {
 
 export interface BetaWebhookDeploymentRunStartedEventData {
   /**
-   * ID of the deployment run that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment run that triggered the event.
+   */
+  deployment_run_id: string;
 
   organization_id: string;
 
@@ -158,9 +218,15 @@ export interface BetaWebhookDeploymentRunStartedEventData {
 
 export interface BetaWebhookDeploymentRunSucceededEventData {
   /**
-   * ID of the deployment run that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment run that triggered the event.
+   */
+  deployment_run_id: string;
 
   organization_id: string;
 
@@ -171,9 +237,15 @@ export interface BetaWebhookDeploymentRunSucceededEventData {
 
 export interface BetaWebhookDeploymentUnpausedEventData {
   /**
-   * ID of the deployment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment that triggered the event.
+   */
+  deployment_id: string;
 
   organization_id: string;
 
@@ -184,9 +256,15 @@ export interface BetaWebhookDeploymentUnpausedEventData {
 
 export interface BetaWebhookDeploymentUpdatedEventData {
   /**
-   * ID of the deployment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the deployment that triggered the event.
+   */
+  deployment_id: string;
 
   organization_id: string;
 
@@ -197,9 +275,15 @@ export interface BetaWebhookDeploymentUpdatedEventData {
 
 export interface BetaWebhookEnvironmentArchivedEventData {
   /**
-   * ID of the environment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the environment that triggered the event.
+   */
+  environment_id: string;
 
   organization_id: string;
 
@@ -210,9 +294,15 @@ export interface BetaWebhookEnvironmentArchivedEventData {
 
 export interface BetaWebhookEnvironmentCreatedEventData {
   /**
-   * ID of the environment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the environment that triggered the event.
+   */
+  environment_id: string;
 
   organization_id: string;
 
@@ -223,9 +313,15 @@ export interface BetaWebhookEnvironmentCreatedEventData {
 
 export interface BetaWebhookEnvironmentDeletedEventData {
   /**
-   * ID of the environment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the environment that triggered the event.
+   */
+  environment_id: string;
 
   organization_id: string;
 
@@ -236,9 +332,15 @@ export interface BetaWebhookEnvironmentDeletedEventData {
 
 export interface BetaWebhookEnvironmentUpdatedEventData {
   /**
-   * ID of the environment that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the environment that triggered the event.
+   */
+  environment_id: string;
 
   organization_id: string;
 
@@ -321,9 +423,15 @@ export type BetaWebhookEventData =
 
 export interface BetaWebhookExternalKeyFailedEventData {
   /**
-   * ID (`ekey_...`) of the external key that stopped working or works again.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID (`ekey_...`) of the external key that stopped working or works again.
+   */
+  external_key_id: string;
 
   organization_id: string;
 
@@ -332,9 +440,15 @@ export interface BetaWebhookExternalKeyFailedEventData {
 
 export interface BetaWebhookExternalKeyRecoveredEventData {
   /**
-   * ID (`ekey_...`) of the external key that stopped working or works again.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID (`ekey_...`) of the external key that stopped working or works again.
+   */
+  external_key_id: string;
 
   organization_id: string;
 
@@ -343,10 +457,16 @@ export interface BetaWebhookExternalKeyRecoveredEventData {
 
 export interface BetaWebhookExternalStorageFailedEventData {
   /**
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
+   */
+  id: string;
+
+  /**
    * ID (`estrg_...`) of the External Storage whose bucket failed Anthropic's check
    * or passes it again.
    */
-  id: string;
+  external_storage_id: string;
 
   organization_id: string;
 
@@ -355,10 +475,16 @@ export interface BetaWebhookExternalStorageFailedEventData {
 
 export interface BetaWebhookExternalStorageRecoveredEventData {
   /**
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
+   */
+  id: string;
+
+  /**
    * ID (`estrg_...`) of the External Storage whose bucket failed Anthropic's check
    * or passes it again.
    */
-  id: string;
+  external_storage_id: string;
 
   organization_id: string;
 
@@ -367,9 +493,15 @@ export interface BetaWebhookExternalStorageRecoveredEventData {
 
 export interface BetaWebhookMemoryStoreArchivedEventData {
   /**
-   * ID of the memory store that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the memory store that triggered the event.
+   */
+  memory_store_id: string;
 
   organization_id: string;
 
@@ -380,9 +512,15 @@ export interface BetaWebhookMemoryStoreArchivedEventData {
 
 export interface BetaWebhookMemoryStoreCreatedEventData {
   /**
-   * ID of the memory store that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the memory store that triggered the event.
+   */
+  memory_store_id: string;
 
   organization_id: string;
 
@@ -393,9 +531,15 @@ export interface BetaWebhookMemoryStoreCreatedEventData {
 
 export interface BetaWebhookMemoryStoreDeletedEventData {
   /**
-   * ID of the memory store that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
+
+  /**
+   * ID of the memory store that triggered the event.
+   */
+  memory_store_id: string;
 
   organization_id: string;
 
@@ -404,13 +548,22 @@ export interface BetaWebhookMemoryStoreDeletedEventData {
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent. Use `session.status_terminated` instead.
+ */
 export interface BetaWebhookSessionArchivedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.archived';
 
@@ -419,24 +572,39 @@ export interface BetaWebhookSessionArchivedEventData {
 
 export interface BetaWebhookSessionBudgetReachedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.budget_reached';
 
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent, and nothing replaces it.
+ */
 export interface BetaWebhookSessionCreatedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.created';
 
@@ -445,24 +613,39 @@ export interface BetaWebhookSessionCreatedEventData {
 
 export interface BetaWebhookSessionDeletedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.deleted';
 
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent. Use `session.status_idled` instead.
+ */
 export interface BetaWebhookSessionIdledEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.idled';
 
@@ -471,24 +654,39 @@ export interface BetaWebhookSessionIdledEventData {
 
 export interface BetaWebhookSessionOutcomeEvaluationEndedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.outcome_evaluation_ended';
 
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent, and nothing replaces it.
+ */
 export interface BetaWebhookSessionPendingEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.pending';
 
@@ -497,24 +695,39 @@ export interface BetaWebhookSessionPendingEventData {
 
 export interface BetaWebhookSessionRequiresActionEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.requires_action';
 
   workspace_id: string;
 }
 
+/**
+ * @deprecated This event is never sent. Use `session.status_run_started` instead.
+ */
 export interface BetaWebhookSessionRunningEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.running';
 
@@ -523,11 +736,17 @@ export interface BetaWebhookSessionRunningEventData {
 
 export interface BetaWebhookSessionStatusIdledEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.status_idled';
 
@@ -536,11 +755,17 @@ export interface BetaWebhookSessionStatusIdledEventData {
 
 export interface BetaWebhookSessionStatusRescheduledEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.status_rescheduled';
 
@@ -549,11 +774,17 @@ export interface BetaWebhookSessionStatusRescheduledEventData {
 
 export interface BetaWebhookSessionStatusRunStartedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.status_run_started';
 
@@ -562,11 +793,17 @@ export interface BetaWebhookSessionStatusRunStartedEventData {
 
 export interface BetaWebhookSessionStatusTerminatedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.status_terminated';
 
@@ -575,11 +812,17 @@ export interface BetaWebhookSessionStatusTerminatedEventData {
 
 export interface BetaWebhookSessionThreadCreatedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   /**
    * ID of the session thread this event refers to.
@@ -593,11 +836,17 @@ export interface BetaWebhookSessionThreadCreatedEventData {
 
 export interface BetaWebhookSessionThreadIdledEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   /**
    * ID of the session thread this event refers to.
@@ -611,11 +860,17 @@ export interface BetaWebhookSessionThreadIdledEventData {
 
 export interface BetaWebhookSessionThreadTerminatedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   /**
    * ID of the session thread this event refers to.
@@ -629,11 +884,17 @@ export interface BetaWebhookSessionThreadTerminatedEventData {
 
 export interface BetaWebhookSessionUpdatedEventData {
   /**
-   * ID of the session that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
+
+  /**
+   * ID of the session that triggered the event.
+   */
+  session_id: string;
 
   type: 'session.updated';
 
@@ -642,7 +903,8 @@ export interface BetaWebhookSessionUpdatedEventData {
 
 export interface BetaWebhookUserProfileEnforcementActionOpenedEventData {
   /**
-   * ID of the user profile the enforcement action is on.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
@@ -654,11 +916,17 @@ export interface BetaWebhookUserProfileEnforcementActionOpenedEventData {
   organization_id: string;
 
   type: 'user_profile.enforcement_action_opened';
+
+  /**
+   * ID of the user profile the enforcement action is on.
+   */
+  user_profile_id: string;
 }
 
 export interface BetaWebhookUserProfileEnforcementActionResolvedEventData {
   /**
-   * ID of the user profile the enforcement action is on.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
@@ -670,22 +938,34 @@ export interface BetaWebhookUserProfileEnforcementActionResolvedEventData {
   organization_id: string;
 
   type: 'user_profile.enforcement_action_resolved';
+
+  /**
+   * ID of the user profile the enforcement action is on.
+   */
+  user_profile_id: string;
 }
 
 export interface BetaWebhookUserProfileProgramStatusUpdatedEventData {
   /**
-   * ID of the user profile that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
 
   type: 'user_profile.program_status_updated';
+
+  /**
+   * ID of the user profile that triggered the event.
+   */
+  user_profile_id: string;
 }
 
 export interface BetaWebhookVaultArchivedEventData {
   /**
-   * ID of the vault that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
@@ -693,12 +973,18 @@ export interface BetaWebhookVaultArchivedEventData {
 
   type: 'vault.archived';
 
+  /**
+   * ID of the vault that triggered the event.
+   */
+  vault_id: string;
+
   workspace_id: string;
 }
 
 export interface BetaWebhookVaultCreatedEventData {
   /**
-   * ID of the vault that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
@@ -706,18 +992,29 @@ export interface BetaWebhookVaultCreatedEventData {
 
   type: 'vault.created';
 
+  /**
+   * ID of the vault that triggered the event.
+   */
+  vault_id: string;
+
   workspace_id: string;
 }
 
 export interface BetaWebhookVaultCredentialArchivedEventData {
   /**
-   * ID of the vault credential that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
 
   type: 'vault_credential.archived';
+
+  /**
+   * ID of the vault credential that triggered the event.
+   */
+  vault_credential_id: string;
 
   /**
    * ID of the vault that owns this credential.
@@ -729,13 +1026,19 @@ export interface BetaWebhookVaultCredentialArchivedEventData {
 
 export interface BetaWebhookVaultCredentialCreatedEventData {
   /**
-   * ID of the vault credential that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
 
   type: 'vault_credential.created';
+
+  /**
+   * ID of the vault credential that triggered the event.
+   */
+  vault_credential_id: string;
 
   /**
    * ID of the vault that owns this credential.
@@ -747,13 +1050,19 @@ export interface BetaWebhookVaultCredentialCreatedEventData {
 
 export interface BetaWebhookVaultCredentialDeletedEventData {
   /**
-   * ID of the vault credential that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
 
   type: 'vault_credential.deleted';
+
+  /**
+   * ID of the vault credential that triggered the event.
+   */
+  vault_credential_id: string;
 
   /**
    * ID of the vault that owns this credential.
@@ -765,13 +1074,19 @@ export interface BetaWebhookVaultCredentialDeletedEventData {
 
 export interface BetaWebhookVaultCredentialRefreshFailedEventData {
   /**
-   * ID of the vault credential that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
 
   type: 'vault_credential.refresh_failed';
+
+  /**
+   * ID of the vault credential that triggered the event.
+   */
+  vault_credential_id: string;
 
   /**
    * ID of the vault that owns this credential.
@@ -783,13 +1098,19 @@ export interface BetaWebhookVaultCredentialRefreshFailedEventData {
 
 export interface BetaWebhookVaultDeletedEventData {
   /**
-   * ID of the vault that triggered the event.
+   * @deprecated Use the field named for the event's resource instead, such as
+   * `session_id` on a session event.
    */
   id: string;
 
   organization_id: string;
 
   type: 'vault.deleted';
+
+  /**
+   * ID of the vault that triggered the event.
+   */
+  vault_id: string;
 
   workspace_id: string;
 }

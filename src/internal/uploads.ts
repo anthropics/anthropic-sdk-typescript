@@ -2,7 +2,7 @@ import { type RequestOptions } from './request-options';
 import type { FilePropertyBag, Fetch } from './builtin-types';
 import type { BaseAnthropic } from '../client';
 import { ReadableStreamFrom } from './shims';
-import { endApiCallSpan, guardTracing } from './tracing';
+import { endAPICallSpan, guardTracing } from './tracing';
 
 export type BlobPart = string | ArrayBuffer | ArrayBufferView | Blob | DataView;
 type FsReadStream = AsyncIterable<Uint8Array> & { path: string | { toString(): string } };
@@ -93,7 +93,7 @@ export const multipartFormRequestOptions = async (
     const span = opts.__span?.span;
     if (span) {
       guardTracing(typeof fetch === 'function' ? undefined : fetch, () =>
-        endApiCallSpan(span, { status: 'error', options: opts, error }),
+        endAPICallSpan(span, { status: 'error', options: opts, error }),
       );
     }
     throw error;

@@ -404,6 +404,35 @@ describe('AnthropicVertex', () => {
       );
     });
 
+    test.each([
+      { path: '/v1/projects/p/locations/us-east5/models', sent: '/v1/projects/p/locations/us-east5/models' },
+      { path: '/projects/p/locations/us-east5/models', sent: '/v1/projects/p/locations/us-east5/models' },
+      { path: '/v1/new?beta=true', sent: '/v1/new?beta=true' },
+    ])('a raw request to $path goes to $sent', async ({ path, sent }) => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        fetch: mockFetch as any,
+      });
+
+      await client.get(path);
+
+      expect(mockFetch.mock.calls[0]![0]).toBe(`https://us-east5-aiplatform.googleapis.com${sent}`);
+    });
+
+    test('a message keeps a base URL that has the version twice', async () => {
+      const client = new AnthropicVertex({
+        region: 'us-east5',
+        projectId: 'test-project',
+        baseURL: 'https://gateway.test/v1/v1',
+        fetch: mockFetch as any,
+      });
+
+      await client.messages.create(createParams);
+
+      expect(mockFetch.mock.calls[0]![0]).toMatch(/^https:\/\/gateway\.test\/v1\/v1\/projects\//);
+    });
+
     test.each(
       ['..', ';x', '.;x', '..;x'].flatMap((value) => [
         { name: 'project ID', value, override: { projectId: value } },
@@ -518,6 +547,22 @@ describe('AnthropicVertex', () => {
     expect(() => (client.beta as any).organization).toThrow(
       'The Admin API is not available on `AnthropicVertex`',
     );
+  });
+
+  test('a raw request to an endpoint that Vertex lacks is sent', async () => {
+    const fetch = vi.fn().mockImplementation(async () => Response.json({}));
+    const client = new AnthropicVertex({
+      region: 'us-east5',
+      projectId: 'test-project',
+      baseURL: 'http://localhost:4010',
+      fetch,
+    });
+
+    await client.post('/v1/messages/future', { body: { model: 'claude-a' } });
+
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe('http://localhost:4010/v1/messages/future');
+    expect(JSON.parse(init.body).model).toBe('claude-a');
   });
 
   describe('ambient first-party credentials never reach Vertex', () => {
@@ -773,5 +818,30 @@ describe('credential resolution retries', () => {
 
     expect(getRequestHeaders).toHaveBeenCalledTimes(2);
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  test('does not emit unhandledRejection when credentials fail to load; the error surfaces on the first request', async () => {
+    const loadFailure = new Error('Could not load the default credentials');
+
+    const handler = vi.fn();
+    process.on('unhandledRejection', handler);
+    try {
+      const client = new AnthropicVertex({
+        region: 'us-central1',
+        projectId: 'test-project',
+        googleAuth: { getClient: () => Promise.reject(loadFailure) } as any,
+        fetch: mockFetch as any,
+        maxRetries: 0,
+      });
+      await new Promise((r) => setImmediate(r));
+      expect(handler).not.toHaveBeenCalled();
+
+      const error = await client.messages.create(createParams).catch((err) => err);
+      expect(error).toBeInstanceOf(APIConnectionError);
+      expect(error.cause).toBe(loadFailure);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', handler);
+    }
   });
 });

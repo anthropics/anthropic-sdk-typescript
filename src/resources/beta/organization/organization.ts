@@ -8,6 +8,7 @@ import {
   BetaAPIKeyCreatedBy,
   BetaAPIKeyOrganizationScope,
   BetaAPIKeyServiceAccountActor,
+  BetaAPIKeyType,
   BetaAPIKeyUserActor,
   BetaAPIKeyWorkspaceScope,
   BetaAPIKeysPage,
@@ -151,6 +152,7 @@ import {
 import * as PluginMarketplacesAPI from './plugin-marketplaces';
 import {
   BetaPluginMarketplace,
+  BetaPluginMarketplaceSource,
   BetaPluginMarketplaceValidationPluginError,
   BetaPluginMarketplaceValidationPluginErrorObject,
   BetaPluginMarketplaceValidationPluginWarning,
@@ -216,6 +218,8 @@ import {
   WebhookUpdateParams,
   Webhooks,
 } from './webhooks';
+import * as AcademyAPI from './academy/academy';
+import { Academy } from './academy/academy';
 import * as AnalyticsAPI from './analytics/analytics';
 import {
   Analytics,
@@ -315,8 +319,12 @@ import {
   BetaAPIKeyScopeMissingErrorDetails,
   BetaBundleAttachmentNotSupportedError,
   BetaBundleAttachmentNotSupportedErrorDetails,
+  BetaBundleLimitExceededError,
+  BetaBundleLimitExceededErrorDetails,
   BetaBundleOnCallError,
   BetaBundleOnCallErrorDetails,
+  BetaClaudeTagCredentialsNotEnabledError,
+  BetaClaudeTagCredentialsNotEnabledErrorDetails,
   BetaClaudeTagDefaultSettingSource,
   BetaClaudeTagGuestPolicy,
   BetaClaudeTagGuestPolicyAllow,
@@ -343,6 +351,12 @@ import {
   BetaClaudeTagWritesNotEnabledErrorDetails,
   BetaComplianceConfigurationRestrictedError,
   BetaComplianceConfigurationRestrictedErrorDetails,
+  BetaDomainAlreadyExistsError,
+  BetaDomainAlreadyExistsErrorDetails,
+  BetaDomainLimitExceededError,
+  BetaDomainLimitExceededErrorDetails,
+  BetaDomainReadOnlyError,
+  BetaDomainReadOnlyErrorDetails,
   BetaOrganizationLevelScopedAPIKeyRequiredError,
   BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
   BetaPluginLimitExceededError,
@@ -357,6 +371,8 @@ import {
   BetaRepositoryReadOnlyErrorDetails,
   BetaRepositoryRenamedError,
   BetaRepositoryRenamedErrorDetails,
+  BetaRepositoryWritableError,
+  BetaRepositoryWritableErrorDetails,
   BetaSlackChannelSetUpEnvironmentNotFoundError,
   BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
   BetaSlackChannelSetUpSettingsConflictError,
@@ -411,25 +427,22 @@ import {
   BetaDeletedPlugin,
   BetaPlugin,
   BetaPluginAPIActor,
+  BetaPluginActor,
   BetaPluginComponent,
   BetaPluginContentScan,
-  BetaPluginNameTakenError,
-  BetaPluginNameTakenErrorDetails,
+  BetaPluginInstallationPreference,
+  BetaPluginInstallationTarget,
+  BetaPluginOwner,
   BetaPluginOwnerOrganization,
+  BetaPluginOwnerType,
   BetaPluginOwnerUser,
+  BetaPluginReach,
+  BetaPluginShareTarget,
   BetaPluginTargetOrganization,
   BetaPluginTargetOrganizationMember,
   BetaPluginTargetRBACGroup,
   BetaPluginUserActor,
   BetaPluginsPageCursor,
-  BetaRegistrationPendingError,
-  BetaRegistrationPendingErrorDetails,
-  BetaScanFailedError,
-  BetaScanFailedErrorDetails,
-  BetaScanPendingError,
-  BetaScanPendingErrorDetails,
-  BetaSkillNameTakenError,
-  BetaSkillNameTakenErrorDetails,
   PluginCreateParams,
   PluginDeleteParams,
   PluginListParams,
@@ -476,6 +489,10 @@ import {
 import * as SpendLimitsAPI from './spend-limits/spend-limits';
 import {
   BetaSpendLimit,
+  BetaSpendLimitAutoRaise,
+  BetaSpendLimitAutoRaiseRevertsTo,
+  BetaSpendLimitAutoRaiseRevertsToAmount,
+  BetaSpendLimitAutoRaiseRevertsToInherited,
   BetaSpendLimitOrganizationScope,
   BetaSpendLimitOrganizationServiceScope,
   BetaSpendLimitPeriod,
@@ -554,6 +571,8 @@ import {
   BetaInternalStorage,
   BetaInternalStorageParam,
   BetaNoBillingWorkspaceRole,
+  BetaNoStorage,
+  BetaNoStorageParam,
   BetaStorageMember,
   BetaStorageMemberParam,
   BetaTranscriptsStorageRequiredError,
@@ -575,7 +594,7 @@ import {
 import { APIPromise } from '../../../core/api-promise';
 import { BadRequestError, ServiceUnavailableError } from '../../../core/error';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 
 /**
  * Turning human review off needs Anthropic's approval for the organization, and
@@ -701,6 +720,7 @@ export class Organization extends APIResource {
   pluginMarketplaces: PluginMarketplacesAPI.PluginMarketplaces = new PluginMarketplacesAPI.PluginMarketplaces(
     this._client,
   );
+  academy: AcademyAPI.Academy = new AcademyAPI.Academy(this._client);
   connectors: ConnectorsAPI.Connectors = new ConnectorsAPI.Connectors(this._client);
   connectorRequests: ConnectorRequestsAPI.ConnectorRequests = new ConnectorRequestsAPI.ConnectorRequests(
     this._client,
@@ -728,7 +748,7 @@ export class Organization extends APIResource {
     return this._client.get('/v1/organizations/me', {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.retrieve', options, {
         route: '/v1/organizations/me',
       }),
     });
@@ -898,12 +918,8 @@ Organization.RBACGroups = RBACGroups;
 Organization.BetaRBACGroupNotFoundError = BetaRBACGroupNotFoundError;
 Organization.RBACRoles = RBACRoles;
 Organization.Plugins = Plugins;
-Organization.BetaScanFailedError = BetaScanFailedError;
-Organization.BetaPluginNameTakenError = BetaPluginNameTakenError;
-Organization.BetaScanPendingError = BetaScanPendingError;
-Organization.BetaSkillNameTakenError = BetaSkillNameTakenError;
-Organization.BetaRegistrationPendingError = BetaRegistrationPendingError;
 Organization.PluginMarketplaces = PluginMarketplaces;
+Organization.Academy = Academy;
 Organization.Connectors = Connectors;
 Organization.BetaConnectorPreviouslyRemovedError = BetaConnectorPreviouslyRemovedError;
 Organization.BetaConnectorRequiresSetupError = BetaConnectorRequiresSetupError;
@@ -922,19 +938,25 @@ Organization.Apps = Apps;
 Organization.ClaudeCode = ClaudeCode;
 Organization.ClaudeTag = ClaudeTag;
 Organization.BetaBundleAttachmentNotSupportedError = BetaBundleAttachmentNotSupportedError;
+Organization.BetaBundleLimitExceededError = BetaBundleLimitExceededError;
 Organization.BetaBundleOnCallError = BetaBundleOnCallError;
+Organization.BetaDomainLimitExceededError = BetaDomainLimitExceededError;
+Organization.BetaDomainReadOnlyError = BetaDomainReadOnlyError;
 Organization.BetaPluginLimitExceededError = BetaPluginLimitExceededError;
 Organization.BetaPluginNotAvailableError = BetaPluginNotAvailableError;
 Organization.BetaRepositoryLimitExceededError = BetaRepositoryLimitExceededError;
 Organization.BetaRepositoryNotAvailableError = BetaRepositoryNotAvailableError;
 Organization.BetaRepositoryReadOnlyError = BetaRepositoryReadOnlyError;
 Organization.BetaRepositoryRenamedError = BetaRepositoryRenamedError;
+Organization.BetaRepositoryWritableError = BetaRepositoryWritableError;
 Organization.BetaSlackChannelSetUpSettingsRefusedError = BetaSlackChannelSetUpSettingsRefusedError;
 Organization.BetaAPIKeyScopeMissingError = BetaAPIKeyScopeMissingError;
+Organization.BetaClaudeTagCredentialsNotEnabledError = BetaClaudeTagCredentialsNotEnabledError;
 Organization.BetaClaudeTagWritesNotEnabledError = BetaClaudeTagWritesNotEnabledError;
 Organization.BetaComplianceConfigurationRestrictedError = BetaComplianceConfigurationRestrictedError;
 Organization.BetaOrganizationLevelScopedAPIKeyRequiredError = BetaOrganizationLevelScopedAPIKeyRequiredError;
 Organization.BetaSlackChannelSetUpEnvironmentNotFoundError = BetaSlackChannelSetUpEnvironmentNotFoundError;
+Organization.BetaDomainAlreadyExistsError = BetaDomainAlreadyExistsError;
 Organization.BetaSlackChannelSetUpSettingsConflictError = BetaSlackChannelSetUpSettingsConflictError;
 
 export declare namespace Organization {
@@ -965,6 +987,7 @@ export declare namespace Organization {
     type BetaAPIKeyCreatedBy as BetaAPIKeyCreatedBy,
     type BetaAPIKeyOrganizationScope as BetaAPIKeyOrganizationScope,
     type BetaAPIKeyServiceAccountActor as BetaAPIKeyServiceAccountActor,
+    type BetaAPIKeyType as BetaAPIKeyType,
     type BetaAPIKeyUserActor as BetaAPIKeyUserActor,
     type BetaAPIKeyWorkspaceScope as BetaAPIKeyWorkspaceScope,
     type BetaAPIKeysPage as BetaAPIKeysPage,
@@ -1106,6 +1129,8 @@ export declare namespace Organization {
     type BetaInternalStorage as BetaInternalStorage,
     type BetaInternalStorageParam as BetaInternalStorageParam,
     type BetaNoBillingWorkspaceRole as BetaNoBillingWorkspaceRole,
+    type BetaNoStorage as BetaNoStorage,
+    type BetaNoStorageParam as BetaNoStorageParam,
     type BetaStorageMember as BetaStorageMember,
     type BetaStorageMemberParam as BetaStorageMemberParam,
     type BetaTranscriptsStorageRequiredErrorDetails as BetaTranscriptsStorageRequiredErrorDetails,
@@ -1274,6 +1299,10 @@ export declare namespace Organization {
     SpendLimits as SpendLimits,
     BetaSpendLimitsAdminAPIWritesNotEnabledError as BetaSpendLimitsAdminAPIWritesNotEnabledError,
     type BetaSpendLimit as BetaSpendLimit,
+    type BetaSpendLimitAutoRaise as BetaSpendLimitAutoRaise,
+    type BetaSpendLimitAutoRaiseRevertsTo as BetaSpendLimitAutoRaiseRevertsTo,
+    type BetaSpendLimitAutoRaiseRevertsToAmount as BetaSpendLimitAutoRaiseRevertsToAmount,
+    type BetaSpendLimitAutoRaiseRevertsToInherited as BetaSpendLimitAutoRaiseRevertsToInherited,
     type BetaSpendLimitOrganizationScope as BetaSpendLimitOrganizationScope,
     type BetaSpendLimitOrganizationServiceScope as BetaSpendLimitOrganizationServiceScope,
     type BetaSpendLimitPeriod as BetaSpendLimitPeriod,
@@ -1316,27 +1345,24 @@ export declare namespace Organization {
 
   export {
     Plugins as Plugins,
-    BetaScanFailedError as BetaScanFailedError,
-    BetaPluginNameTakenError as BetaPluginNameTakenError,
-    BetaScanPendingError as BetaScanPendingError,
-    BetaSkillNameTakenError as BetaSkillNameTakenError,
-    BetaRegistrationPendingError as BetaRegistrationPendingError,
     type BetaDeletedPlugin as BetaDeletedPlugin,
     type BetaPlugin as BetaPlugin,
+    type BetaPluginActor as BetaPluginActor,
     type BetaPluginAPIActor as BetaPluginAPIActor,
     type BetaPluginComponent as BetaPluginComponent,
     type BetaPluginContentScan as BetaPluginContentScan,
-    type BetaPluginNameTakenErrorDetails as BetaPluginNameTakenErrorDetails,
+    type BetaPluginInstallationPreference as BetaPluginInstallationPreference,
+    type BetaPluginInstallationTarget as BetaPluginInstallationTarget,
+    type BetaPluginOwner as BetaPluginOwner,
     type BetaPluginOwnerOrganization as BetaPluginOwnerOrganization,
+    type BetaPluginOwnerType as BetaPluginOwnerType,
     type BetaPluginOwnerUser as BetaPluginOwnerUser,
+    type BetaPluginReach as BetaPluginReach,
+    type BetaPluginShareTarget as BetaPluginShareTarget,
     type BetaPluginTargetOrganization as BetaPluginTargetOrganization,
     type BetaPluginTargetOrganizationMember as BetaPluginTargetOrganizationMember,
     type BetaPluginTargetRBACGroup as BetaPluginTargetRBACGroup,
     type BetaPluginUserActor as BetaPluginUserActor,
-    type BetaRegistrationPendingErrorDetails as BetaRegistrationPendingErrorDetails,
-    type BetaScanFailedErrorDetails as BetaScanFailedErrorDetails,
-    type BetaScanPendingErrorDetails as BetaScanPendingErrorDetails,
-    type BetaSkillNameTakenErrorDetails as BetaSkillNameTakenErrorDetails,
     type BetaPluginsPageCursor as BetaPluginsPageCursor,
     type PluginCreateParams as PluginCreateParams,
     type PluginRetrieveParams as PluginRetrieveParams,
@@ -1348,6 +1374,7 @@ export declare namespace Organization {
   export {
     PluginMarketplaces as PluginMarketplaces,
     type BetaPluginMarketplace as BetaPluginMarketplace,
+    type BetaPluginMarketplaceSource as BetaPluginMarketplaceSource,
     type BetaPluginMarketplaceValidationPluginErrorObject as BetaPluginMarketplaceValidationPluginErrorObject,
     type BetaPluginMarketplaceValidationPluginWarning as BetaPluginMarketplaceValidationPluginWarning,
     type BetaPluginMarketplaceValidationPluginWarnings as BetaPluginMarketplaceValidationPluginWarnings,
@@ -1360,6 +1387,8 @@ export declare namespace Organization {
     type PluginMarketplaceValidateArchiveParams as PluginMarketplaceValidateArchiveParams,
     type PluginMarketplaceValidateRepositoryParams as PluginMarketplaceValidateRepositoryParams,
   };
+
+  export { Academy as Academy };
 
   export {
     Connectors as Connectors,
@@ -1479,23 +1508,31 @@ export declare namespace Organization {
   export {
     ClaudeTag as ClaudeTag,
     BetaBundleAttachmentNotSupportedError as BetaBundleAttachmentNotSupportedError,
+    BetaBundleLimitExceededError as BetaBundleLimitExceededError,
     BetaBundleOnCallError as BetaBundleOnCallError,
+    BetaDomainLimitExceededError as BetaDomainLimitExceededError,
+    BetaDomainReadOnlyError as BetaDomainReadOnlyError,
     BetaPluginLimitExceededError as BetaPluginLimitExceededError,
     BetaPluginNotAvailableError as BetaPluginNotAvailableError,
     BetaRepositoryLimitExceededError as BetaRepositoryLimitExceededError,
     BetaRepositoryNotAvailableError as BetaRepositoryNotAvailableError,
     BetaRepositoryReadOnlyError as BetaRepositoryReadOnlyError,
     BetaRepositoryRenamedError as BetaRepositoryRenamedError,
+    BetaRepositoryWritableError as BetaRepositoryWritableError,
     BetaSlackChannelSetUpSettingsRefusedError as BetaSlackChannelSetUpSettingsRefusedError,
     BetaAPIKeyScopeMissingError as BetaAPIKeyScopeMissingError,
+    BetaClaudeTagCredentialsNotEnabledError as BetaClaudeTagCredentialsNotEnabledError,
     BetaClaudeTagWritesNotEnabledError as BetaClaudeTagWritesNotEnabledError,
     BetaComplianceConfigurationRestrictedError as BetaComplianceConfigurationRestrictedError,
     BetaOrganizationLevelScopedAPIKeyRequiredError as BetaOrganizationLevelScopedAPIKeyRequiredError,
     BetaSlackChannelSetUpEnvironmentNotFoundError as BetaSlackChannelSetUpEnvironmentNotFoundError,
+    BetaDomainAlreadyExistsError as BetaDomainAlreadyExistsError,
     BetaSlackChannelSetUpSettingsConflictError as BetaSlackChannelSetUpSettingsConflictError,
     type BetaAPIKeyScopeMissingErrorDetails as BetaAPIKeyScopeMissingErrorDetails,
     type BetaBundleAttachmentNotSupportedErrorDetails as BetaBundleAttachmentNotSupportedErrorDetails,
+    type BetaBundleLimitExceededErrorDetails as BetaBundleLimitExceededErrorDetails,
     type BetaBundleOnCallErrorDetails as BetaBundleOnCallErrorDetails,
+    type BetaClaudeTagCredentialsNotEnabledErrorDetails as BetaClaudeTagCredentialsNotEnabledErrorDetails,
     type BetaClaudeTagDefaultSettingSource as BetaClaudeTagDefaultSettingSource,
     type BetaClaudeTagGuestPolicy as BetaClaudeTagGuestPolicy,
     type BetaClaudeTagGuestPolicyAllow as BetaClaudeTagGuestPolicyAllow,
@@ -1520,6 +1557,9 @@ export declare namespace Organization {
     type BetaClaudeTagSlackWorkspaceSettingSource as BetaClaudeTagSlackWorkspaceSettingSource,
     type BetaClaudeTagWritesNotEnabledErrorDetails as BetaClaudeTagWritesNotEnabledErrorDetails,
     type BetaComplianceConfigurationRestrictedErrorDetails as BetaComplianceConfigurationRestrictedErrorDetails,
+    type BetaDomainAlreadyExistsErrorDetails as BetaDomainAlreadyExistsErrorDetails,
+    type BetaDomainLimitExceededErrorDetails as BetaDomainLimitExceededErrorDetails,
+    type BetaDomainReadOnlyErrorDetails as BetaDomainReadOnlyErrorDetails,
     type BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails as BetaOrganizationLevelScopedAPIKeyRequiredErrorDetails,
     type BetaPluginLimitExceededErrorDetails as BetaPluginLimitExceededErrorDetails,
     type BetaPluginNotAvailableErrorDetails as BetaPluginNotAvailableErrorDetails,
@@ -1527,6 +1567,7 @@ export declare namespace Organization {
     type BetaRepositoryNotAvailableErrorDetails as BetaRepositoryNotAvailableErrorDetails,
     type BetaRepositoryReadOnlyErrorDetails as BetaRepositoryReadOnlyErrorDetails,
     type BetaRepositoryRenamedErrorDetails as BetaRepositoryRenamedErrorDetails,
+    type BetaRepositoryWritableErrorDetails as BetaRepositoryWritableErrorDetails,
     type BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails as BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails,
     type BetaSlackChannelSetUpSettingsConflictErrorDetails as BetaSlackChannelSetUpSettingsConflictErrorDetails,
     type BetaSlackChannelSetUpSettingsRefusedErrorDetails as BetaSlackChannelSetUpSettingsRefusedErrorDetails,

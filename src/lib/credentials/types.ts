@@ -168,89 +168,12 @@ export function redactSensitive(body: unknown): unknown {
 }
 
 /**
- * Best-effort safety check on a credentials file before reading it.
- *
- * On POSIX: resolves symlinks (so containerized deployments that mount the
- * credential as a symlink to a tmpfs-backed file keep working), then rejects
- * the resolved target if it is group- or world- readable or writable. A uid
- * mismatch on the resolved target is surfaced via `onWarn` since
- * root-written/app-read is common in init-container setups. No-op on Windows.
- */
-export async function checkCredentialsFileSafety(
-  path: string,
-  onWarn: (msg: string) => void = (m) => console.warn(`anthropic-sdk: ${m}`),
-): Promise<void> {
-  if (typeof process === 'undefined' || process.platform === 'win32') return;
-  const { fs } = await import('../../internal/node');
-  let resolved = path;
-  let st;
-  try {
-    resolved = await fs.promises.realpath(path);
-    st = await fs.promises.stat(resolved);
-  } catch {
-    return; // ENOENT etc — let the subsequent read surface a precise error
-  }
-  const mode = st.mode & 0o777;
-  // 0o022 = group/world write; 0o044 = group/world read.
-  if (mode & 0o022) {
-    throw new WorkloadIdentityError(
-      `Credentials file at ${resolved} is group/world-writable (mode 0o${mode.toString(8)}); ` +
-        `this allows other local users to plant tokens. Run \`chmod 600 ${resolved}\`.`,
-    );
-  }
-  if (mode & 0o044) {
-    throw new WorkloadIdentityError(
-      `Credentials file at ${resolved} is group/world-readable (mode 0o${mode.toString(8)}); ` +
-        `run \`chmod 600 ${resolved}\` before retrying.`,
-    );
-  }
-  if (typeof process.getuid === 'function' && st.uid !== process.getuid()) {
-    onWarn(
-      `credentials file at ${resolved} is owned by uid ${
-        st.uid
-      } (current process uid ${process.getuid()}); ` + `verify this is intentional.`,
-    );
-  }
-}
-
-/**
- * Atomically writes JSON to `targetPath` via a `.tmp` sibling + rename,
- * with fsync on the file and (best-effort) on the parent directory.
- * Creates the parent directory with mode 0700 and the file with mode 0600.
+ * Atomically writes JSON to `targetPath`, readable by its owner only.
+ * Missing parent directories are owner-only too.
  */
 export async function writeCredentialsFileAtomic(targetPath: string, data: unknown): Promise<void> {
-  const { fs, path } = await import('../../internal/node');
-  const dir = path.dirname(targetPath);
-  await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-  // Unique temp name avoids two concurrent writers (different processes or
-  // SDK instances) racing on the same '.tmp' sibling and corrupting each
-  // other's bytes mid-write before the rename.
-  const tmpPath = `${targetPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  try {
-    const fh = await fs.promises.open(tmpPath, 'w', 0o600);
-    try {
-      await fh.writeFile(JSON.stringify(data, null, 2));
-      await fh.sync();
-    } finally {
-      await fh.close();
-    }
-    await fs.promises.rename(tmpPath, targetPath);
-  } catch (err) {
-    // Don't leak the temp file if anything between create and rename failed.
-    await fs.promises.unlink(tmpPath).catch(() => {});
-    throw err;
-  }
-  // fsync the parent directory so the rename survives a crash.
-  try {
-    const dirFh = await fs.promises.open(dir, 'r');
-    try {
-      await dirFh.sync();
-    } finally {
-      await dirFh.close();
-    }
-  } catch {
-    // Directory fsync is best-effort (unsupported on some platforms, e.g. Windows).
-  }
+  const { TrustedPath, writeSecretFile } = await import('../../internal/secure-fs/node');
+  await writeSecretFile(TrustedPath.trust(targetPath), JSON.stringify(data, null, 2));
 }
 
 async function readLimitedText(resp: Response): Promise<string> {

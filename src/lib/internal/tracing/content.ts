@@ -1,5 +1,5 @@
 import type { Span } from '@opentelemetry/api';
-import type { ApiCallSpan } from '../../../internal/tracing';
+import type { APICallSpan } from '../../../internal/tracing';
 import {
   ATTR_ANTHROPIC_CONTENT_TRUNCATED,
   ATTR_ANTHROPIC_TOOL_RESULT_CONTENT,
@@ -22,7 +22,7 @@ import type {
  * again to remove more of it.
  */
 export function setMessageContentAttributes(
-  call: ApiCallSpan,
+  call: APICallSpan,
   body: MessageCreateBody,
   output: ReadonlyArray<AnyContentBlock> | undefined,
   limit: number,

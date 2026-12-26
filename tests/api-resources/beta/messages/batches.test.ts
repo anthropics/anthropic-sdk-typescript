@@ -94,6 +94,8 @@ describe('resource batches', () => {
               schema: { foo: 'bar' },
               type: 'json_schema',
             },
+            resumption: { type: 'enabled', token: 'token' },
+            server_timeout_minutes: 15,
             service_tier: 'auto',
             speed: 'standard',
             stop_sequences: ['string'],

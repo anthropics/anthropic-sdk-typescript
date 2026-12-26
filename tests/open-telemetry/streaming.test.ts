@@ -67,6 +67,7 @@ void _namesReadFromUsage;
 const KNOWN_AT_MESSAGE_START = [
   'id',
   'model',
+  'usage.input_tokens',
   'usage.cache_creation_input_tokens',
   'usage.cache_read_input_tokens',
   'usage.cache_creation.ephemeral_5m_input_tokens',
@@ -76,9 +77,12 @@ const KNOWN_AT_MESSAGE_START = [
 
 describe('OpenTelemetry spans', () => {
   test('tripwire: each response path of messages.create is final from message_start or from message_delta', () => {
-    const paths = (SPAN_ATTRIBUTES['anthropic.messages.create']?.response ?? []).map(([, path]) =>
-      path.join('.'),
-    );
+    const { response = [], responseSums } = SPAN_ATTRIBUTES['anthropic.messages.create']!;
+    const { otherwise, attributes } = responseSums!;
+    const paths = [
+      ...response.map(([, path]) => path),
+      ...attributes.flatMap(([, summed]) => summed.map((path) => [...otherwise, ...path])),
+    ].map((path) => path.join('.'));
     const fromDelta = FINAL_FROM_MESSAGE_DELTA.map((path) => path.join('.'));
     const under = (path: string, parent: string) => path === parent || path.startsWith(parent + '.');
 
@@ -797,10 +801,16 @@ describe('OpenTelemetry spans', () => {
   ])('a %s stream', (_, read) => {
     const [start, stop] = [STREAM_EVENTS[0]!, STREAM_EVENTS[5]!];
 
-    test('takes only the totals and the stop reason from message_delta', async () => {
+    test('takes only the totals, the stop reason and its details from message_delta', async () => {
       const delta = {
         type: 'message_delta',
-        delta: { stop_reason: 'max_tokens', stop_sequence: null, id: 'msg_other', model: 'model-other' },
+        delta: {
+          stop_reason: 'refusal',
+          stop_sequence: null,
+          stop_details: { type: 'refusal', category: 'cyber', explanation: null },
+          id: 'msg_other',
+          model: 'model-other',
+        },
         usage: {
           input_tokens: 100,
           cache_creation_input_tokens: 30,
@@ -820,7 +830,8 @@ describe('OpenTelemetry spans', () => {
         'anthropic.response.service_tier': 'standard',
         'anthropic.usage.cache_creation.ephemeral_5m_input_tokens': 2,
         'anthropic.usage.cache_creation.ephemeral_1h_input_tokens': 0,
-        'anthropic.message.stop_reason': 'max_tokens',
+        'anthropic.message.stop_reason': 'refusal',
+        'anthropic.message.stop_details.category': 'cyber',
         'gen_ai.usage.input_tokens': 170,
         'gen_ai.usage.cache_write.input_tokens': 30,
         'gen_ai.usage.cache_read.input_tokens': 40,

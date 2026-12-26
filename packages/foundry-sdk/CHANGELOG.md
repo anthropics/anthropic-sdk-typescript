@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.2.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.2...foundry-sdk-v1.2.3) (2026-12-22)
+
+### Bug Fixes
+
+* **client:** hide the methods that a cloud platform lacks from its client
+
+
+### Documentation
+
+* use Claude Sonnet 5.6 in examples
+
+## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.1...foundry-sdk-v1.2.2) (2026-12-16)
+
+### Chores
+
+* **internal:** generate the clients for other platforms
+* **internal:** remove unused dev dependencies
+
+## [1.2.1](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.2.0...foundry-sdk-v1.2.1) (2026-12-14)
+
+### Chores
+
+* **internal:** tidy tests and tool configs
+
+
+### Documentation
+
+* **readme:** pass a resource name, not a hostname, as `resource`
+
+  The examples passed a hostname, which the client would turn into a base URL that doesn't exist. The "Using Model Deployments" section is gone, because the client has no deployment routing.
+
 ## [1.2.0](https://github.com/anthropics/anthropic-sdk-typescript/compare/foundry-sdk-v1.1.1...foundry-sdk-v1.2.0) (2026-12-09)
 
 ### Features

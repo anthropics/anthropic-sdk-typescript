@@ -4,7 +4,7 @@ import { Stream } from '../../core/streaming';
 import { DEPRECATED_MODELS, MODELS_TO_WARN_WITH_THINKING_ENABLED } from '../../internal/data';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
-import { startApiCallSpan } from '../../internal/tracing';
+import { startAPICallSpan } from '../../internal/tracing';
 import {
   messagesCreateSpanSettings,
   recordMessagesCreateRequest,
@@ -38,7 +38,7 @@ import {
   MessageBatchSucceededResult,
   MessageBatchesPage,
 } from './batches';
-import { BadRequestError, NotFoundError, OverloadedError } from '../../core/error';
+import { BadRequestError, NotFoundError, OverloadedError, RateLimitError } from '../../core/error';
 import * as MessagesAPI from './messages';
 
 import { MODEL_NONSTREAMING_TOKENS } from '../../internal/constants';
@@ -290,6 +290,19 @@ export class ThreadNotFoundError extends NotFoundError {
 }
 
 /**
+ * The request's JSON schemas can't be compiled now, usually because the
+ * organization reached its schema compilation limit. Retry after the time in the
+ * `retry-after` header.
+ */
+export class SchemaCompilationRateLimitExceededError extends RateLimitError {
+  declare readonly errorCode: 'schema_compilation_rate_limit_exceeded';
+  declare readonly details: SchemaCompilationRateLimitExceededErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'SchemaCompilationRateLimitExceededError';
+}
+
+/**
  * The compaction could not be completed for a transient server reason. Retry the
  * request.
  */
@@ -319,6 +332,7 @@ export class Messages extends APIResource {
    * @throws {ClaudeCodeVersionTooOldError}
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {CompactionBlockAmbiguousError}
    * @throws {CompactionBlockMisplacedError}
    * @throws {CompactionContentMismatchError}
@@ -346,6 +360,7 @@ export class Messages extends APIResource {
    * @throws {LinkedOrganizationBillingUnavailableError}
    * @throws {LinkedOrganizationSpendLimitReachedError}
    * @throws {LinkedBillingRequiredError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {UserProfileBillingNotAuthorizedError}
    * @throws {UserProfileNotBillableError}
    * @throws {ThreadNotFoundError}
@@ -354,6 +369,7 @@ export class Messages extends APIResource {
    * @throws {ContractSpendLimitReachedError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {RampLimitExceededError}
+   * @throws {SchemaCompilationRateLimitExceededError}
    * @throws {CMEKKeyUnreachableError}
    * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
@@ -414,7 +430,7 @@ export class Messages extends APIResource {
     // A client whose spans are disabled computes nothing for one, and returns its request as it is.
     const call =
       this._client._tracer &&
-      startApiCallSpan(
+      startAPICallSpan(
         this._client,
         'anthropic.messages.create',
         options,
@@ -441,7 +457,7 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.messages.parse({
-   *   model: 'claude-sonnet-5-5',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
    *   output_config: {
@@ -470,7 +486,7 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const stream = client.messages.stream({
-   *   model: 'claude-sonnet-5-5',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
    *   output_config: {
@@ -519,6 +535,7 @@ export class Messages extends APIResource {
    * @throws {RequestJSONValuesLimitExceededError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
+   * @throws {OrganizationMediaURLsDisabledError}
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
@@ -547,7 +564,7 @@ export class Messages extends APIResource {
     };
     return this._client.post('/v1/messages/count_tokens', {
       ...request,
-      __span: startApiCallSpan(this._client, 'anthropic.messages.count_tokens', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.messages.count_tokens', options, {
         route: '/v1/messages/count_tokens',
         request,
       }),
@@ -5222,22 +5239,25 @@ export interface Message {
   stop_details: RefusalStopDetails | null;
 
   /**
-   * The reason that we stopped.
+   * The reason the response stopped.
    *
-   * This may be one the following values:
+   * Possible values:
    *
-   * - `"end_turn"`: the model reached a natural stopping point
-   * - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
-   * - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
-   * - `"tool_use"`: the model invoked one or more tools
-   * - `"pause_turn"`: we paused a long-running turn. You may provide the response
-   *   back as-is in a subsequent request to let the model continue.
-   * - `"refusal"`: when streaming classifiers intervene to handle potential policy
-   *   violations
-   * - `"model_context_window_exceeded"`: we exceeded the model's context window
+   * - `"end_turn"`: The model reached a natural stopping point.
+   * - `"max_tokens"`: The response reached your `max_tokens` limit or the model's
+   *   maximum.
+   * - `"stop_sequence"`: The model generated one of your `stop_sequences`.
+   * - `"tool_use"`: The model called one or more tools.
+   * - `"pause_turn"`: The API paused a long-running turn. To continue, send the
+   *   response back as-is in another request.
+   * - `"refusal"`: Streaming classifiers intervened to handle a possible policy
+   *   violation.
+   * - `"model_context_window_exceeded"`: The model reached its context window limit.
+   * - `"schema_enforcement_failed"`: The model's output didn't match the schema of
+   *   your output format or strict tool. Discard the response, and don't run its
+   *   tool calls.
    *
-   * In non-streaming mode this value is always non-null. In streaming mode, it is
-   * null in the `message_start` event and non-null otherwise.
+   * This value is null only in the `message_start` event of a streaming response.
    */
   stop_reason: StopReason | null;
 
@@ -5372,6 +5392,8 @@ export interface Metadata {
  * details and options.
  */
 export type Model =
+  | 'claude-opus-5-6'
+  | 'claude-sonnet-5-6'
   | 'claude-fable-5-2'
   | 'claude-mythos-5-2'
   | 'claude-haiku-5-5'
@@ -5578,10 +5600,8 @@ export interface RefusalStopDetails {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
@@ -5611,6 +5631,15 @@ export interface RefusalStopDetails {
   explanation: string | null;
 
   type: 'refusal';
+}
+
+/**
+ * The request's JSON schemas can't be compiled now, usually because the
+ * organization reached its schema compilation limit. Retry after the time in the
+ * `retry-after` header.
+ */
+export interface SchemaCompilationRateLimitExceededErrorDetails {
+  error_code: 'schema_compilation_rate_limit_exceeded';
 }
 
 export interface SearchResultBlockParam {
@@ -5738,7 +5767,8 @@ export type StopReason =
   | 'tool_use'
   | 'pause_turn'
   | 'refusal'
-  | 'model_context_window_exceeded';
+  | 'model_context_window_exceeded'
+  | 'schema_enforcement_failed';
 
 export interface SystemMessageParam {
   content: string | Array<TextBlockParam>;
@@ -8377,6 +8407,7 @@ Messages.ThreadUnsupportedRequestError = ThreadUnsupportedRequestError;
 Messages.ToolNameConflictError = ToolNameConflictError;
 Messages.ToolReferenceUnresolvedError = ToolReferenceUnresolvedError;
 Messages.ThreadNotFoundError = ThreadNotFoundError;
+Messages.SchemaCompilationRateLimitExceededError = SchemaCompilationRateLimitExceededError;
 Messages.CompactionUnavailableError = CompactionUnavailableError;
 Messages.Batches = Batches;
 
@@ -8402,6 +8433,7 @@ export declare namespace Messages {
     ToolNameConflictError as ToolNameConflictError,
     ToolReferenceUnresolvedError as ToolReferenceUnresolvedError,
     ThreadNotFoundError as ThreadNotFoundError,
+    SchemaCompilationRateLimitExceededError as SchemaCompilationRateLimitExceededError,
     CompactionUnavailableError as CompactionUnavailableError,
     type AssistantMessageParam as AssistantMessageParam,
     type AvailableToolsLimitExceededErrorDetails as AvailableToolsLimitExceededErrorDetails,
@@ -8684,6 +8716,7 @@ export declare namespace Messages {
     type RedactedThinkingBlock as RedactedThinkingBlock,
     type RedactedThinkingBlockParam as RedactedThinkingBlockParam,
     type RefusalStopDetails as RefusalStopDetails,
+    type SchemaCompilationRateLimitExceededErrorDetails as SchemaCompilationRateLimitExceededErrorDetails,
     type SearchResultBlockParam as SearchResultBlockParam,
     type ServerToolCaller as ServerToolCaller,
     type ServerToolCaller20260120 as ServerToolCaller20260120,

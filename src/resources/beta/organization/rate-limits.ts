@@ -1,7 +1,7 @@
 import { APIResource } from '../../../core/resource';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 
 export class RateLimits extends APIResource {
   /**
@@ -30,7 +30,7 @@ export class RateLimits extends APIResource {
       query,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.rate_limits.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.rate_limits.list', options, {
         route: '/v1/organizations/rate_limits',
         queryParams: ['group_type', 'limit', 'model', 'page'],
       }),

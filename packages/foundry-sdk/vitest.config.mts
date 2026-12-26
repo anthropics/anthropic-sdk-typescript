@@ -6,8 +6,14 @@ const src = fileURLToPath(new URL('./src', import.meta.url));
 export default defineConfig({
   resolve: {
     alias: [
-      { find: /^@anthropic-ai\/foundry-sdk\/(.*)$/, replacement: `${src}/$1` },
-      { find: /^@anthropic-ai\/foundry-sdk$/, replacement: `${src}/index.ts` },
+      {
+        find: /^@anthropic-ai\/foundry-sdk\/(.*)$/,
+        replacement: `${src}/$1`,
+      },
+      {
+        find: /^@anthropic-ai\/foundry-sdk$/,
+        replacement: `${src}/index.ts`,
+      },
     ],
   },
   test: {

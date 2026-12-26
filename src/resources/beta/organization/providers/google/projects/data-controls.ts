@@ -3,7 +3,7 @@ import * as BetaAPI from '../../../../beta';
 import { APIPromise } from '../../../../../../core/api-promise';
 import { buildHeaders } from '../../../../../../internal/headers';
 import { RequestOptions } from '../../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../../internal/tracing';
 import { path } from '../../../../../../internal/utils/path';
 
 export class DataControls extends APIResource {
@@ -36,7 +36,7 @@ export class DataControls extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.providers.google.projects.data_controls.retrieve',
           options,
@@ -62,7 +62,7 @@ export class DataControls extends APIResource {
    * controls. The `admin`, `owner` and `primary_owner` roles can. An Admin API key
    * gets a `403` error.
    *
-   * @throws {BetaCMEKNotApprovedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {BetaExternalKeyNotFoundError}
    * @throws {BetaExternalKeyProviderMismatchError}
    * @throws {BetaGCPProjectNotVerifiedError}
@@ -100,7 +100,7 @@ export class DataControls extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.providers.google.projects.data_controls.update',
           options,

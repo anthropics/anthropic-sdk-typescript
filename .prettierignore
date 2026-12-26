@@ -1,8 +1,11 @@
 CHANGELOG.md
 .changelog
+/pnpm-lock.yaml
 /ecosystem-tests/*/**
 /node_modules
 /deno
+/tests/internal/secure-fs/cases.json
+/tests/internal/secure-process/cases.json
 
 # don't format tsc output, will break source maps
 /dist

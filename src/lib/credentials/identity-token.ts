@@ -1,4 +1,5 @@
 import { AnthropicError } from '../../core/error';
+import { decodeUTF8 } from '../../internal/utils/bytes';
 import type { IdentityTokenProvider } from './types';
 
 /**
@@ -11,14 +12,17 @@ export function identityTokenFromFile(path: string): IdentityTokenProvider {
   }
 
   return async () => {
-    const { fs } = await import('../../internal/node');
-    let content: string;
+    const { readUncheckedFile, TrustedPath } = await import('../../internal/secure-fs/node');
+    let content: Uint8Array | undefined;
     try {
-      content = await fs.promises.readFile(path, 'utf-8');
+      content = await readUncheckedFile(TrustedPath.trust(path));
     } catch (err) {
       throw new AnthropicError(`Failed to read identity token file at ${path}: ${err}`);
     }
-    const token = content.trim();
+    if (!content) {
+      throw new AnthropicError(`Failed to read identity token file at ${path}: it does not exist`);
+    }
+    const token = decodeUTF8(content).trim();
     if (!token) {
       throw new AnthropicError(`Identity token file at ${path} is empty`);
     }

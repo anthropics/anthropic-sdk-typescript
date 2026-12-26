@@ -9,12 +9,13 @@ import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core
 import { Stream } from '../../../../core/streaming';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class BedrockEvents extends APIResource {
   /**
-   * List Events
+   * Lists the session's events. The result of a built-in tool call can be a
+   * `user.tool_result` event or an `agent.tool_result` event, so handle both.
    */
   list(
     sessionID: string,
@@ -33,7 +34,7 @@ export class BedrockEvents extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true', bedrock: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.sessions.events.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.sessions.events.list', options, {
           route: '/v1/sessions/{session_id}/events',
           queryParams: [
             'created_at[gt]',
@@ -53,10 +54,10 @@ export class BedrockEvents extends APIResource {
 
   /**
    * Sends events to the session. Unless it holds only `user.interrupt` events, the
-   * request starts the session's sandbox if none is running. In a session that has
-   * an `s3_mount` or `s3_object` resource, the request does not wait for the
-   * sandbox: if the sandbox does not start, the request still succeeds. In such a
-   * session, `session.error` events report a failed mount or copy, or a
+   * request tries to start the session's sandbox if none is running. In a session
+   * that has an `s3_mount` or `s3_object` resource, the request does not wait for
+   * the sandbox: if the sandbox does not start, the request still succeeds. In such
+   * a session, `session.error` events report a failed mount or copy, or a
    * `working_directory` that cannot be created, and can report other causes.
    * Messages the session accepted are kept if the sandbox does not start, so do not
    * send them again. In a session with no S3 resource and no S3 skills folder, the
@@ -76,7 +77,7 @@ export class BedrockEvents extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.events.send', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.events.send', options, {
         route: '/v1/sessions/{session_id}/events',
         attributes: { 'anthropic.session.id': sessionID },
       }),
@@ -84,7 +85,8 @@ export class BedrockEvents extends APIResource {
   }
 
   /**
-   * Stream Events
+   * Streams the session's events. The result of a built-in tool call can be a
+   * `user.tool_result` event or an `agent.tool_result` event, so handle both.
    */
   stream(
     sessionID: string,
@@ -101,7 +103,7 @@ export class BedrockEvents extends APIResource {
       ]),
       stream: true,
       __qualifiers: { beta: 'true', bedrock: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.sessions.events.stream', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.sessions.events.stream', options, {
         route: '/v1/sessions/{session_id}/events/stream',
         queryParams: ['event_deltas'],
         attributes: { 'anthropic.session.id': sessionID },
@@ -218,7 +220,10 @@ export interface BetaManagedAgentsBedrockAgentMCPToolResultEvent {
 }
 
 /**
- * Event representing the result of an agent tool execution.
+ * The result of a tool call that the service ran or ended itself, such as a memory
+ * tool call, or a built-in tool call that was interrupted or denied. A call that
+ * goes to the sandbox normally gets a `user.tool_result` event instead, even when
+ * the sandbox does not start or stops answering. Clients cannot send either event.
  */
 export interface BetaManagedAgentsBedrockAgentToolResultEvent {
   /**
@@ -256,7 +261,8 @@ export interface BetaManagedAgentsBedrockAgentToolResultEvent {
 
 /**
  * Document content, specified directly as base64 data or as text. Amazon Bedrock
- * does not take a document by URL or by file ID. A base64 document must be a PDF.
+ * does not take a document by URL or by file ID. A base64 document must be a PDF,
+ * with `media_type` set to `application/pdf`.
  */
 export interface BetaManagedAgentsBedrockDocumentBlock {
   /**
@@ -945,7 +951,8 @@ export interface BetaManagedAgentsS3MountErrorObject {
    * `retries_exhausted`. To retry, send a new message, which tries the mounts and
    * copies again. Messages the session already accepted are kept, so do not send
    * them again. If the session is already idle, it keeps its stop reason, and no
-   * `session.status_idle` event follows.
+   * `session.status_idle` event follows. If the sandbox stopped while a tool call
+   * was running and the retry fails too, create a new session.
    */
   retry_status:
     | EventsAPI.BetaManagedAgentsRetryStatusRetrying

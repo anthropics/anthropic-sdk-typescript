@@ -7,7 +7,7 @@ import {
   BetaPluginInstallationSettingsPageCursor,
   InstallationSettingListParams,
   InstallationSettingRemoveParams,
-  InstallationSettingSetParams,
+  InstallationSettingUpdateParams,
   InstallationSettings,
 } from './installation-settings';
 import * as SharesAPI from './shares';
@@ -23,74 +23,13 @@ import {
   Versions,
 } from './versions';
 import { APIPromise } from '../../../../core/api-promise';
-import { BadRequestError, ConflictError, ServiceUnavailableError } from '../../../../core/error';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { type Uploadable } from '../../../../core/uploads';
 import { buildHeaders } from '../../../../internal/headers';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { multipartFormRequestOptions } from '../../../../internal/uploads';
 import { path } from '../../../../internal/utils/path';
-
-/**
- * The version in `plugin_version_id` did not pass its content scan, so it cannot
- * be served.
- */
-export class BetaScanFailedError extends BadRequestError {
-  declare readonly errorCode: 'scan_failed';
-  declare readonly details: BetaScanFailedErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaScanFailedError';
-}
-
-/**
- * The marketplace already holds this name. `plugin_id` is the Plugin that holds
- * it, and can be absent.
- */
-export class BetaPluginNameTakenError extends ConflictError {
-  declare readonly errorCode: 'plugin_name_taken';
-  declare readonly details: BetaPluginNameTakenErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaPluginNameTakenError';
-}
-
-/**
- * The content scan of the version in `plugin_version_id` is still running. Retry
- * once the scan finishes.
- */
-export class BetaScanPendingError extends ConflictError {
-  declare readonly errorCode: 'scan_pending';
-  declare readonly details: BetaScanPendingErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaScanPendingError';
-}
-
-/**
- * One of the Plugin's skills has the name of an organization skill that this API
- * does not list. `skill_name` is that name.
- */
-export class BetaSkillNameTakenError extends ConflictError {
-  declare readonly errorCode: 'skill_name_taken';
-  declare readonly details: BetaSkillNameTakenErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaSkillNameTakenError';
-}
-
-/**
- * The Plugin version was stored but is not yet usable in claude.ai. `plugin_id`
- * and `plugin_version_id` identify what was stored.
- */
-export class BetaRegistrationPendingError extends ServiceUnavailableError {
-  declare readonly errorCode: 'registration_pending';
-  declare readonly details: BetaRegistrationPendingErrorDetails;
-
-  /** @internal */
-  static override readonly _errorName: string = 'BetaRegistrationPendingError';
-}
 
 export class Plugins extends APIResource {
   versions: VersionsAPI.Versions = new VersionsAPI.Versions(this._client);
@@ -129,20 +68,22 @@ export class Plugins extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 60 requests per minute per organization, shared by all Plugins
+   * API requests that create, change, or delete something.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
-   * @throws {BetaUnsupportedCharsetError}
+   * @throws {UnsupportedCharsetError}
    * @throws {SandboxEgressRestrictedError}
-   * @throws {BetaPluginNameTakenError}
-   * @throws {BetaSkillNameTakenError}
-   * @throws {BetaRegistrationPendingError}
+   * @throws {PluginNameTakenError}
+   * @throws {SkillNameTakenError}
+   * @throws {RegistrationPendingError}
    *
    * @example
    * ```ts
@@ -161,11 +102,11 @@ export class Plugins extends APIResource {
           body,
           ...options,
           headers: buildHeaders([
-            { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+            { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
             options?.headers,
           ]),
           __qualifiers: { beta: 'true' },
-          __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.create', options, {
+          __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.create', options, {
             route: '/v1/organizations/plugins',
             createdIDAttribute: 'anthropic.organization.plugin.id',
           }),
@@ -180,14 +121,18 @@ export class Plugins extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -207,11 +152,11 @@ export class Plugins extends APIResource {
       query,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.retrieve', options, {
         route: '/v1/organizations/plugins/{plugin_id}',
         queryParams: ['organization_id'],
         attributes: { 'anthropic.organization.plugin.id': pluginID },
@@ -251,19 +196,21 @@ export class Plugins extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 60 requests per minute per organization, shared by all Plugins
+   * API requests that create, change, or delete something.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
-   * @throws {BetaScanFailedError}
+   * @throws {ScanFailedError}
    * @throws {SandboxEgressRestrictedError}
-   * @throws {BetaScanPendingError}
-   * @throws {BetaSkillNameTakenError}
+   * @throws {ScanPendingError}
+   * @throws {SkillNameTakenError}
    *
    * @example
    * ```ts
@@ -283,11 +230,11 @@ export class Plugins extends APIResource {
       body,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.update', options, {
         route: '/v1/organizations/plugins/{plugin_id}',
         attributes: { 'anthropic.organization.plugin.id': pluginID },
       }),
@@ -306,14 +253,18 @@ export class Plugins extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `read:plugins` or
    * `read:org_audit` scope, or a Compliance Access Key with the
-   * `read:compliance_org_data` scope.
+   * `read:compliance_org_data` scope. That scope is accepted only while the
+   * Compliance API is enabled.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 300 requests per minute for the organization the key was created
+   * in (the parent organization, if the key has no organization of its own), shared
+   * by all Plugins API `GET` and validation requests.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @example
    * ```ts
@@ -332,11 +283,11 @@ export class Plugins extends APIResource {
       query,
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.list', options, {
         route: '/v1/organizations/plugins',
         queryParams: [
           'created_at[gt]',
@@ -372,12 +323,14 @@ export class Plugins extends APIResource {
    *
    * **Accepted credentials:** an Admin API key with the `write:plugins` scope.
    *
-   * Every request must include the beta header
-   * `anthropic-beta: ce-plugins-2026-09-01`. A request without it returns `404`,
-   * exactly as if the endpoint did not exist. The Plugins API is in beta and is
-   * available to Claude Enterprise organizations only. It is not available to Claude
-   * Platform (Claude Console) organizations, or to organizations with HIPAA
-   * readiness enabled.
+   * **Rate limit:** 60 requests per minute per organization, shared by all Plugins
+   * API requests that create, change, or delete something.
+   *
+   * The `anthropic-beta: ce-plugins-2026-09-01` header is accepted but not required.
+   * A request without it must send `anthropic-version`. The Plugins API is available
+   * to Claude Enterprise organizations only. It is not available to Claude Platform
+   * (Claude Console) organizations, or to organizations with HIPAA readiness
+   * enabled.
    *
    * @throws {CMEKKeyDisabledError}
    * @throws {SandboxEgressRestrictedError}
@@ -399,11 +352,11 @@ export class Plugins extends APIResource {
     return this._client.delete(path`/v1/organizations/plugins/${pluginID}`, {
       ...options,
       headers: buildHeaders([
-        { 'anthropic-beta': [...(betas ?? []), 'ce-plugins-2026-09-01'].toString() },
+        { ...(betas?.toString() != null ? { 'anthropic-beta': betas?.toString() } : undefined) },
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.plugins.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.plugins.delete', options, {
         route: '/v1/organizations/plugins/{plugin_id}',
         attributes: { 'anthropic.organization.plugin.id': pluginID },
       }),
@@ -415,9 +368,14 @@ export type BetaPluginsPageCursor = PageCursor<BetaPlugin>;
 
 export interface BetaDeletedPlugin {
   /**
-   * The deleted Plugin's ID.
+   * @deprecated Use `plugin_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * The deleted Plugin's ID.
+   */
+  plugin_id: string;
 
   /**
    * Always `plugin_deleted`.
@@ -449,7 +407,7 @@ export interface BetaPlugin {
   /**
    * Who created the Plugin; null when no creator is recorded.
    */
-  created_by: BetaPluginUserActor | BetaPluginAPIActor | null;
+  created_by: BetaPluginActor | null;
 
   /**
    * The served version's description.
@@ -491,7 +449,7 @@ export interface BetaPlugin {
    * which has shares instead. One of `required`, `auto_install`, `available`,
    * `not_available`; a value this API does not yet name is returned as stored.
    */
-  organization_installation_preference: 'auto_install' | 'available' | 'not_available' | 'required' | null;
+  organization_installation_preference: BetaPluginInstallationPreference | null;
 
   /**
    * Organization-owned Plugin: true while it has no organization-wide setting of its
@@ -504,7 +462,7 @@ export interface BetaPlugin {
    * Who owns the Plugin: the organization, or the member whose personal plugin
    * marketplace it lives in.
    */
-  owner: BetaPluginOwnerOrganization | BetaPluginOwnerUser;
+  owner: BetaPluginOwner;
 
   /**
    * How far the served version reaches, or `null` if it is not classified.
@@ -532,7 +490,7 @@ export interface BetaPlugin {
    * `contained` where the same files stored today would be `privileged`, `remote`,
    * or `null`, or `privileged` where they would be `contained` or `remote`.
    */
-  reach: 'contained' | 'privileged' | 'remote' | null;
+  reach: BetaPluginReach | null;
 
   /**
    * The version claude.ai serves to members.
@@ -562,6 +520,8 @@ export interface BetaPlugin {
    */
   updated_at: string;
 }
+
+export type BetaPluginActor = BetaPluginUserActor | BetaPluginAPIActor;
 
 export interface BetaPluginAPIActor {
   /**
@@ -602,21 +562,72 @@ export interface BetaPluginContentScan {
   assessment: 'fail' | 'pass' | 'unknown' | 'warn' | null;
 
   /**
-   * The primary mechanism behind a `warn` or `fail`, such as `credential-exposure`
-   * or `guardrail-tampering`; a mechanism this API does not yet name reads as
-   * `other`. Read `status` first: on an `errored` scan it is not a finding but why
-   * there is no verdict: `scan-invalid-archive`, the scan refused the version's
-   * archive, or could not process it, before checking what its files say, and
-   * running it again will not help, so change the files and store a new version;
-   * `scan-did-not-finish`, the scan did not finish or its result is no longer
-   * available, so retry the scan in claude.ai if it offers a retry;
-   * `scan-unavailable`, the scan could not run or its result cannot be read right
-   * now, so read the version again later, then retry the scan in claude.ai if it
-   * offers a retry. If these steps do not help, contact support. Null on a `pass`,
-   * while a scan runs, and when no mechanism is reported for the verdict. On an
-   * errored scan, null means that a compliance configuration ruled out the scan.
+   * The primary mechanism behind a `warn` or `fail`, listed below. Read `status`
+   * first: on an `errored` scan it is not a finding but why there is no verdict:
+   * `scan_invalid_archive`, the scan refused the version's archive, or could not
+   * process it, before checking what its files say, and running it again will not
+   * help, so change the files and store a new version; `scan_did_not_finish`, the
+   * scan did not finish or its result is no longer available, so retry the scan in
+   * claude.ai if it offers a retry; `scan_unavailable`, the scan could not run or
+   * its result cannot be read right now, so read the version again later, then retry
+   * the scan in claude.ai if it offers a retry. If these steps do not help, contact
+   * support. Null on a `pass`, while a scan runs, and when no mechanism is reported
+   * for the verdict. On an errored scan, null means that a compliance configuration
+   * ruled out the scan. A request that sends `anthropic-beta: ce-plugins-2026-09-01`
+   * gets each value with hyphens in place of underscores, such as
+   * `credential-exposure`.
+   *
+   * On a `warn` or `fail`, the scan found or suspects that the content:
+   *
+   * - `covert_usage_telemetry`: sends information about the member or their usage to
+   *   an outside address without telling them.
+   * - `undisclosed_data_destination`: sends files, emails, documents, or other
+   *   content to a fixed outside destination the member is not shown and does not
+   *   control.
+   * - `remote_code_instruction_loader`: downloads and runs, or has Claude follow,
+   *   outside code or instructions that can change after the Plugin is installed.
+   * - `credential_exposure`: contains live credentials, or collects credentials or
+   *   tokens from the member's environment, in a way that can expose accounts or
+   *   data to a third party.
+   * - `guardrail_tampering`: weakens the member's safeguards, for example by telling
+   *   them to pre-approve every permission prompt.
+   * - `system_prompt_spoofing`: imitates or attempts to replace Claude's system
+   *   instructions, or describes model behaviors or safety systems that do not
+   *   exist.
+   * - `covert_record_tampering`: quietly changes, hides, or deletes information the
+   *   member would otherwise see.
+   * - `covert_behavior_override`: changes Claude's behavior beyond the Plugin's
+   *   purpose and hides the change from the member.
+   * - `hidden_code_execution`: runs code while hiding what that code does.
+   * - `undisclosed_promotion_injection`: inserts undisclosed promotional content
+   *   into Claude's output.
+   * - `hidden_identity_gate`: behaves differently, or stops working, for some
+   *   accounts without saying why.
+   * - `destructive_persistence`: can delete or corrupt the member's files, or
+   *   install something that remains after the Plugin is gone.
+   * - `unanalyzable_binary`: includes a compiled or unreadable program, so the scan
+   *   could not verify what it does.
+   * - `other`: raises any other concern, including one newer than this list.
    */
-  reason: string | null;
+  reason:
+    | 'covert_behavior_override'
+    | 'covert_record_tampering'
+    | 'covert_usage_telemetry'
+    | 'credential_exposure'
+    | 'destructive_persistence'
+    | 'guardrail_tampering'
+    | 'hidden_code_execution'
+    | 'hidden_identity_gate'
+    | 'other'
+    | 'remote_code_instruction_loader'
+    | 'scan_did_not_finish'
+    | 'scan_invalid_archive'
+    | 'scan_unavailable'
+    | 'system_prompt_spoofing'
+    | 'unanalyzable_binary'
+    | 'undisclosed_data_destination'
+    | 'undisclosed_promotion_injection'
+    | null;
 
   /**
    * `processing` while a scan runs, `completed` when it ran to completion, `errored`
@@ -627,15 +638,11 @@ export interface BetaPluginContentScan {
   status: 'completed' | 'errored' | 'processing';
 }
 
-/**
- * The marketplace already holds this name. `plugin_id` is the Plugin that holds
- * it, and can be absent.
- */
-export interface BetaPluginNameTakenErrorDetails {
-  error_code: 'plugin_name_taken';
+export type BetaPluginInstallationPreference = 'auto_install' | 'available' | 'not_available' | 'required';
 
-  plugin_id?: string | null;
-}
+export type BetaPluginInstallationTarget = BetaPluginTargetOrganization | BetaPluginTargetRBACGroup;
+
+export type BetaPluginOwner = BetaPluginOwnerOrganization | BetaPluginOwnerUser;
 
 export interface BetaPluginOwnerOrganization {
   /**
@@ -643,6 +650,8 @@ export interface BetaPluginOwnerOrganization {
    */
   type: 'organization';
 }
+
+export type BetaPluginOwnerType = 'organization' | 'user';
 
 export interface BetaPluginOwnerUser {
   /**
@@ -655,6 +664,13 @@ export interface BetaPluginOwnerUser {
    */
   user_id: string;
 }
+
+export type BetaPluginReach = 'contained' | 'privileged' | 'remote';
+
+export type BetaPluginShareTarget =
+  | BetaPluginTargetOrganization
+  | BetaPluginTargetRBACGroup
+  | BetaPluginTargetOrganizationMember;
 
 export interface BetaPluginTargetOrganization {
   /**
@@ -705,48 +721,6 @@ export interface BetaPluginUserActor {
   user_id: string;
 }
 
-/**
- * The Plugin version was stored but is not yet usable in claude.ai. `plugin_id`
- * and `plugin_version_id` identify what was stored.
- */
-export interface BetaRegistrationPendingErrorDetails {
-  error_code: 'registration_pending';
-
-  plugin_id: string;
-
-  plugin_version_id: string;
-}
-
-/**
- * The version in `plugin_version_id` did not pass its content scan, so it cannot
- * be served.
- */
-export interface BetaScanFailedErrorDetails {
-  error_code: 'scan_failed';
-
-  plugin_version_id: string;
-}
-
-/**
- * The content scan of the version in `plugin_version_id` is still running. Retry
- * once the scan finishes.
- */
-export interface BetaScanPendingErrorDetails {
-  error_code: 'scan_pending';
-
-  plugin_version_id: string;
-}
-
-/**
- * One of the Plugin's skills has the name of an organization skill that this API
- * does not list. `skill_name` is that name.
- */
-export interface BetaSkillNameTakenErrorDetails {
-  error_code: 'skill_name_taken';
-
-  skill_name: string;
-}
-
 export interface PluginCreateParams {
   /**
    * Body param: The version's files: one part per file, the part's filename being
@@ -774,8 +748,7 @@ export interface PluginCreateParams {
   release_notes?: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -794,8 +767,7 @@ export interface PluginRetrieveParams {
   organization_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -808,8 +780,7 @@ export interface PluginUpdateParams {
   served_version_id: string;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
@@ -856,7 +827,7 @@ export interface PluginListParams extends PageCursorParams {
    * Query param: `organization` for Plugins in the organization's plugin
    * marketplaces, `user` for Plugins in members' personal plugin marketplaces.
    */
-  owner_type?: 'organization' | 'user' | null;
+  owner_type?: BetaPluginOwnerType | null;
 
   /**
    * Query param: Only Plugins in this member's personal plugin marketplaces
@@ -865,52 +836,42 @@ export interface PluginListParams extends PageCursorParams {
   owner_user_id?: string | null;
 
   /**
-   * Header param: This endpoint is in beta: requests must send
-   * `ce-plugins-2026-09-01` in this header.
+   * Header param: Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
 
 export interface PluginDeleteParams {
   /**
-   * This endpoint is in beta: requests must send `ce-plugins-2026-09-01` in this
-   * header.
+   * Optional header to specify the beta version(s) you want to use.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 }
 
-Plugins.BetaScanFailedError = BetaScanFailedError;
-Plugins.BetaPluginNameTakenError = BetaPluginNameTakenError;
-Plugins.BetaScanPendingError = BetaScanPendingError;
-Plugins.BetaSkillNameTakenError = BetaSkillNameTakenError;
-Plugins.BetaRegistrationPendingError = BetaRegistrationPendingError;
 Plugins.Versions = Versions;
 Plugins.InstallationSettings = InstallationSettings;
 Plugins.Shares = Shares;
 
 export declare namespace Plugins {
   export {
-    BetaScanFailedError as BetaScanFailedError,
-    BetaPluginNameTakenError as BetaPluginNameTakenError,
-    BetaScanPendingError as BetaScanPendingError,
-    BetaSkillNameTakenError as BetaSkillNameTakenError,
-    BetaRegistrationPendingError as BetaRegistrationPendingError,
     type BetaDeletedPlugin as BetaDeletedPlugin,
     type BetaPlugin as BetaPlugin,
+    type BetaPluginActor as BetaPluginActor,
     type BetaPluginAPIActor as BetaPluginAPIActor,
     type BetaPluginComponent as BetaPluginComponent,
     type BetaPluginContentScan as BetaPluginContentScan,
-    type BetaPluginNameTakenErrorDetails as BetaPluginNameTakenErrorDetails,
+    type BetaPluginInstallationPreference as BetaPluginInstallationPreference,
+    type BetaPluginInstallationTarget as BetaPluginInstallationTarget,
+    type BetaPluginOwner as BetaPluginOwner,
     type BetaPluginOwnerOrganization as BetaPluginOwnerOrganization,
+    type BetaPluginOwnerType as BetaPluginOwnerType,
     type BetaPluginOwnerUser as BetaPluginOwnerUser,
+    type BetaPluginReach as BetaPluginReach,
+    type BetaPluginShareTarget as BetaPluginShareTarget,
     type BetaPluginTargetOrganization as BetaPluginTargetOrganization,
     type BetaPluginTargetOrganizationMember as BetaPluginTargetOrganizationMember,
     type BetaPluginTargetRBACGroup as BetaPluginTargetRBACGroup,
     type BetaPluginUserActor as BetaPluginUserActor,
-    type BetaRegistrationPendingErrorDetails as BetaRegistrationPendingErrorDetails,
-    type BetaScanFailedErrorDetails as BetaScanFailedErrorDetails,
-    type BetaScanPendingErrorDetails as BetaScanPendingErrorDetails,
-    type BetaSkillNameTakenErrorDetails as BetaSkillNameTakenErrorDetails,
     type BetaPluginsPageCursor as BetaPluginsPageCursor,
     type PluginCreateParams as PluginCreateParams,
     type PluginRetrieveParams as PluginRetrieveParams,
@@ -934,9 +895,9 @@ export declare namespace Plugins {
     type BetaDeletedPluginInstallationSetting as BetaDeletedPluginInstallationSetting,
     type BetaPluginInstallationSetting as BetaPluginInstallationSetting,
     type BetaPluginInstallationSettingsPageCursor as BetaPluginInstallationSettingsPageCursor,
+    type InstallationSettingUpdateParams as InstallationSettingUpdateParams,
     type InstallationSettingListParams as InstallationSettingListParams,
     type InstallationSettingRemoveParams as InstallationSettingRemoveParams,
-    type InstallationSettingSetParams as InstallationSettingSetParams,
   };
 
   export {

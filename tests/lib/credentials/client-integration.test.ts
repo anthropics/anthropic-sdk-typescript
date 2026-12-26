@@ -43,6 +43,7 @@ function getHeader(init: RequestInit | undefined, name: string): string | null {
 
 describe('client credentials integration', () => {
   let testDir: string;
+  let originalUmask: number;
   const originalEnv: Record<string, string | undefined> = {};
 
   const envVars = [
@@ -58,6 +59,7 @@ describe('client credentials integration', () => {
   ];
 
   beforeEach(() => {
+    originalUmask = process.umask(0o022);
     for (const name of envVars) {
       originalEnv[name] = process.env[name];
       delete process.env[name];
@@ -66,6 +68,7 @@ describe('client credentials integration', () => {
   });
 
   afterEach(() => {
+    process.umask(originalUmask);
     for (const [key, value] of Object.entries(originalEnv)) {
       if (value !== undefined) {
         process.env[key] = value;

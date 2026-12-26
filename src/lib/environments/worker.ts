@@ -466,7 +466,10 @@ class WorkItemRun {
       memory = this.#memoryStoresFor(session, toolset);
       if (memory) {
         await memory.download(session, stopSignal);
-        ctx.allowedRoots = memory.roots;
+        const { path } = await import('../../internal/node');
+        const workdir = path.resolve(worker.workdir) + path.sep;
+        // The workdir already covers the ones inside it.
+        ctx.allowedRoots = memory.roots.filter((root) => !root.startsWith(workdir));
         ctx.readOnlyRoots = memory.readOnlyRoots;
       }
       try {

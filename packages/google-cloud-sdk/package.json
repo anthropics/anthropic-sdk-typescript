@@ -1,6 +1,6 @@
 {
   "name": "@anthropic-ai/google-cloud-sdk",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "description": "The official TypeScript library for Claude Models on Google Cloud (Anthropic managed)",
   "author": "Anthropic <support@anthropic.com>",
   "types": "dist/index.d.ts",
@@ -18,9 +18,7 @@
     "prepack": "echo 'to pack, run pnpm build && (cd dist; pnpm pack)' && exit 1",
     "prepublishOnly": "echo 'to publish, run pnpm build && (cd dist; pnpm publish)' && exit 1",
     "format": "prettier --write --cache --cache-strategy metadata . !dist",
-    "prepare": "if [ $(basename $(dirname $PWD)) = 'node_modules' ]; then npm run build; fi",
-    "lint": "eslint --ext ts,js .",
-    "fix": "eslint --fix --ext ts,js ."
+    "prepare": "if [ $(basename $(dirname $PWD)) = 'node_modules' ]; then npm run build; fi"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "workspace:*",
@@ -29,13 +27,6 @@
   },
   "devDependencies": {
     "@types/node": "^20.17.6",
-    "@typescript-eslint/eslint-plugin": "^6.7.0",
-    "@typescript-eslint/parser": "^6.7.0",
-    "eslint": "^8.49.0",
-    "eslint-plugin-prettier": "^5.0.1",
-    "eslint-plugin-unused-imports": "^4.1.4",
-    "prettier": "^3.0.0",
-    "ts-morph": "^19.0.0",
     "tsc-multi": "npm:@stainless-api/tsc-multi@1.1.12",
     "typescript": "6.0.3",
     "vitest": "^4.1.11"

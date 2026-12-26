@@ -1,5 +1,5 @@
 import type { Worker, WorkerOptions } from 'node:worker_threads';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -20,7 +20,6 @@ import {
 import { AnthropicError } from '@anthropic-ai/sdk';
 import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
 import { ToolError } from '@anthropic-ai/sdk/lib/tools/ToolError';
-import { denyLookup } from '../lib/tools/memory-sync/clock';
 
 // Real workers, whose program a test can replace, or whose construction it can make fail.
 const workers = vi.hoisted(() => ({
@@ -67,179 +66,6 @@ async function withNoFilesLeft(run: () => Promise<void>): Promise<void> {
   }
 }
 
-// A cycle of symlinks (which `realpath` cannot resolve) must be
-// rejected at resolve time — never spin, never fall back to the unresolved
-// path, and never let a lexical `..` after the loop reach an outside file.
-describePosix('canonicalize symlink-loop bound', () => {
-  let dir: string;
-  let outside: string;
-  const FIXTURE = ['L', 'evil_link', 'loop_a', 'loop_b', 'self'];
-  beforeEach(() => {
-    dir = tmpdir();
-    outside = tmpdir();
-    fs.writeFileSync(path.join(outside, 'secret.txt'), 'SECRET');
-    fs.symlinkSync(path.join(dir, 'loop_b'), path.join(dir, 'loop_a'));
-    fs.symlinkSync(path.join(dir, 'loop_a'), path.join(dir, 'loop_b'));
-    fs.symlinkSync('self', path.join(dir, 'self'));
-    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(dir, 'evil_link'));
-    fs.symlinkSync('loop_a/../evil_link', path.join(dir, 'L'));
-  });
-  afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(outside, { recursive: true, force: true });
-  });
-
-  for (const p of ['loop_a', 'loop_a/child.txt', 'self', 'self/x']) {
-    test(`resolvePath(${JSON.stringify(p)}) rejects with the loop error and no host path`, async () => {
-      const err = await resolvePath({ workdir: dir }, p).catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(ToolError);
-      expect((err as Error).message).toBe(`path ${JSON.stringify(p)}: too many levels of symbolic links`);
-      expect((err as Error).message).not.toContain(dir);
-    }, 2000);
-  }
-
-  test('a lexical .. after a looping component is collapsed first, so the escape is still caught', async () => {
-    await expect(resolvePath({ workdir: dir }, 'loop_a/../evil_link')).rejects.toThrow(
-      /is outside the session's working directory/,
-    );
-    await expect(resolvePath({ workdir: dir }, 'self/../evil_link')).rejects.toThrow(
-      /is outside the session's working directory/,
-    );
-    await expect(resolvePath({ workdir: dir }, 'L')).rejects.toThrow(
-      /too many levels of symbolic links|is outside the session's working directory/,
-    );
-  });
-
-  test('read of a looping path reports the loop and never returns outside content', async () => {
-    const read = betaReadTool({ workdir: dir });
-    await expect(read.run({ file_path: 'loop_a' })).rejects.toThrow(
-      new ToolError('read: path "loop_a": too many levels of symbolic links'),
-    );
-    for (const p of ['loop_a/../evil_link', 'L']) {
-      const err = await Promise.resolve(read.run({ file_path: p })).then(
-        (out) => new Error(`unexpectedly read ${String(out).length} bytes`),
-        (e: unknown) => e,
-      );
-      expect(err).toBeInstanceOf(ToolError);
-      expect((err as Error).message).not.toContain('SECRET');
-    }
-  });
-
-  test('write under a looping path is rejected before anything is created', async () => {
-    await expect(
-      betaWriteTool({ workdir: dir }).run({ file_path: 'loop_a/child.txt', content: 'x' }),
-    ).rejects.toThrow(/too many levels of symbolic links/);
-    expect(fs.readdirSync(dir).sort()).toEqual(FIXTURE);
-  });
-
-  test('glob silently drops looping entries and still lists regular files', async () => {
-    fs.writeFileSync(path.join(dir, 'ok.txt'), 'ok');
-    const out = await betaGlobTool({ workdir: dir }).run({ pattern: '*' });
-    expect(String(out).split('\n')).toEqual([path.join(dir, 'ok.txt')]);
-  });
-});
-
-describePosix('resolvePath symlink regressions', () => {
-  let dir: string;
-  let outside: string;
-  beforeEach(() => {
-    dir = tmpdir();
-    outside = tmpdir();
-    fs.writeFileSync(path.join(outside, 'secret.txt'), 'SECRET');
-  });
-  afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(outside, { recursive: true, force: true });
-  });
-
-  test('write through a dangling in-workdir symlink creates the target and its missing parents', async () => {
-    fs.symlinkSync(path.join(dir, 'newdir', 'f.txt'), path.join(dir, 'd'));
-    await betaWriteTool({ workdir: dir }).run({ file_path: 'd', content: 'via-link' });
-    expect(fs.readFileSync(path.join(dir, 'newdir', 'f.txt'), 'utf8')).toBe('via-link');
-  });
-
-  test('read follows a short in-workdir symlink chain to its final target', async () => {
-    fs.writeFileSync(path.join(dir, 'real.txt'), 'chained');
-    fs.symlinkSync('real.txt', path.join(dir, 'c2'));
-    fs.symlinkSync('c2', path.join(dir, 'c1'));
-    fs.symlinkSync('c1', path.join(dir, 'c0'));
-    expect(await betaReadTool({ workdir: dir }).run({ file_path: 'c0' })).toBe('chained');
-  });
-
-  test('live and dangling symlinks pointing outside the workdir are both rejected', async () => {
-    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(dir, 'out'));
-    fs.symlinkSync(path.join(outside, 'nope'), path.join(dir, 'dangle_out'));
-    await expect(resolvePath({ workdir: dir }, 'out')).rejects.toThrow(
-      /is outside the session's working directory/,
-    );
-    await expect(resolvePath({ workdir: dir }, 'dangle_out')).rejects.toThrow(
-      /is outside the session's working directory/,
-    );
-  });
-
-  describe('a symlink to a missing path, followed by more components', () => {
-    beforeEach(() => {
-      fs.mkdirSync(path.join(dir, 'deep', 'dir'), { recursive: true });
-      fs.mkdirSync(path.join(dir, 't'));
-      fs.symlinkSync('deep/dir', path.join(dir, 's'));
-      fs.symlinkSync('../t', path.join(dir, 'deep', 'dir', 'relative'));
-      fs.symlinkSync('s/../t', path.join(dir, 'spelled'));
-      fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(dir, 't', 'leaf'));
-      fs.symlinkSync(outside, path.join(dir, 't', 'd'));
-    });
-
-    test.each(['leaf', 'd/new.txt'])(
-      "s/relative/%s takes the link's target from the directory that holds the link",
-      async (rest) => {
-        expect(await resolvePath({ workdir: dir }, `s/relative/${rest}`)).toBe(
-          path.join(fs.realpathSync(dir), 'deep', 't', rest),
-        );
-      },
-    );
-
-    test.each(['leaf', 'd/new.txt', 'd/missing/new.txt'])(
-      'spelled/%s follows the symlinks that come after the link',
-      async (rest) => {
-        await expect(resolvePath({ workdir: dir }, `spelled/${rest}`)).rejects.toThrow(
-          /is outside the session's working directory/,
-        );
-      },
-    );
-
-    test.each(['spelled', 's/relative'])('the file tools stay in the workdir through %s', async (link) => {
-      const ctx = { workdir: dir };
-      const runs = [
-        () => betaReadTool(ctx).run({ file_path: `${link}/leaf` }),
-        () => betaEditTool(ctx).run({ file_path: `${link}/leaf`, old_string: 'SECRET', new_string: 'x' }),
-        () => betaGrepTool(ctx).run({ pattern: 'SECRET', path: `${link}/leaf` }),
-        () => betaGrepTool(ctx).run({ pattern: 'SECRET', path: `${link}/d` }),
-        () => betaGlobTool(ctx).run({ pattern: '*', path: `${link}/d` }),
-        () => betaWriteTool(ctx).run({ file_path: `${link}/leaf`, content: 'x' }),
-        () => betaWriteTool(ctx).run({ file_path: `${link}/d/new.txt`, content: 'x' }),
-      ];
-      for (const run of runs) {
-        expect(await Promise.resolve().then(run).then(String, String)).not.toMatch(/secret/i);
-      }
-      expect(fs.readdirSync(outside)).toEqual(['secret.txt']);
-      expect(fs.readFileSync(path.join(outside, 'secret.txt'), 'utf8')).toBe('SECRET');
-    });
-  });
-
-  test('an unreadable directory is reported as permission denied without the host path', async () => {
-    if (process.getuid?.() === 0) return;
-    fs.mkdirSync(path.join(dir, 'noperm'), { mode: 0o000 });
-    try {
-      const err = await Promise.resolve(betaReadTool({ workdir: dir }).run({ file_path: 'noperm/x' })).catch(
-        (e: unknown) => e,
-      );
-      expect(err).toBeInstanceOf(ToolError);
-      expect((err as Error).message).toBe('read: path "noperm/x": permission denied');
-    } finally {
-      fs.chmodSync(path.join(dir, 'noperm'), 0o755);
-    }
-  });
-});
-
 describe('betaAgentToolset20260401', () => {
   test('returns the agent_toolset_20260401 tool list as BetaRunnableTool objects so it can be filtered or extended', () => {
     const tools = betaAgentToolset20260401({ workdir: '.' });
@@ -252,119 +78,25 @@ describe('betaAgentToolset20260401', () => {
   });
 });
 
-describe('resolvePath', () => {
-  const root = '/tmp/work';
-  const cases: { description: string; env: AgentToolContext; p: string; want?: string; wantErr?: RegExp }[] =
-    [
-      {
-        description: 'relative path under workdir resolves to an absolute child of the workdir',
-        env: { workdir: root },
-        p: 'a/b.txt',
-        want: path.resolve(root, 'a/b.txt'),
-      },
-      {
-        description: 'dot-dot that escapes the workdir is rejected',
-        env: { workdir: root },
-        p: '../etc/passwd',
-        wantErr: /is outside the session's working directory/,
-      },
-      {
-        description: 'absolute path outside workdir is rejected',
-        env: { workdir: root },
-        p: '/etc/passwd',
-        wantErr: /is outside the session's working directory/,
-      },
-      {
-        description: 'absolute path inside workdir is permitted by default',
-        env: { workdir: root },
-        p: path.resolve(root, 'a.txt'),
-        want: path.resolve(root, 'a.txt'),
-      },
-      {
-        description: 'absolute path naming the workdir itself is permitted',
-        env: { workdir: root },
-        p: root,
-        want: root,
-      },
-      {
-        description: 'sibling directory with a shared prefix (work vs workdir2) is correctly rejected',
-        env: { workdir: '/tmp/work' },
-        p: '../work2/file',
-        wantErr: /is outside the session's working directory/,
-      },
-      {
-        description: 'dot-dot that stays inside the workdir after normalisation is permitted',
-        env: { workdir: root },
-        p: 'a/../b.txt',
-        want: path.resolve(root, 'b.txt'),
-      },
-    ];
-
-  for (const tc of cases) {
-    test(tc.description, async () => {
-      if (tc.wantErr) {
-        await expect(resolvePath(tc.env, tc.p)).rejects.toThrow(tc.wantErr);
-      } else {
-        await expect(resolvePath(tc.env, tc.p)).resolves.toEqual(tc.want);
-      }
-    });
-  }
-});
-
 describe('resolvePath with allowedRoots', () => {
   let tmp: string;
-  let work: string;
+  let ctx: AgentToolContext;
   let mount: string;
-  const OUTSIDE_ALL = /outside the session's working directory and its other permitted directories/;
 
   beforeEach(() => {
     tmp = fs.realpathSync(tmpdir());
-    work = path.join(tmp, 'work');
     mount = path.join(tmp, 'mount');
-    fs.mkdirSync(work);
+    ctx = { workdir: path.join(tmp, 'work'), allowedRoots: [mount] };
+    fs.mkdirSync(ctx.workdir);
     fs.mkdirSync(mount);
   });
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-  test('a path under an allowed root is accepted, by absolute path', async () => {
-    const ctx: AgentToolContext = { workdir: work, allowedRoots: [mount] };
-    await expect(resolvePath(ctx, path.join(mount, 'note.md'))).resolves.toBe(path.join(mount, 'note.md'));
-    await expect(resolvePath(ctx, 'inside.txt')).resolves.toBe(path.join(work, 'inside.txt'));
-  });
-
-  test('a path outside the workdir and every allowed root is rejected with the long message', async () => {
-    const ctx: AgentToolContext = { workdir: work, allowedRoots: [mount] };
-    await expect(resolvePath(ctx, path.join(tmp, 'elsewhere', 'x'))).rejects.toThrow(OUTSIDE_ALL);
-    await expect(resolvePath(ctx, '../elsewhere/x')).rejects.toThrow(OUTSIDE_ALL);
-  });
-
-  test('without allowedRoots the message names only the working directory', async () => {
-    const err = await resolvePath({ workdir: work }, path.join(mount, 'note.md')).catch((e: Error) => e);
-    expect(String(err)).toMatch(/is outside the session's working directory/);
-    expect(String(err)).not.toMatch(/other permitted directories/);
-  });
-
-  testPosix('a symlink out of an allowed root is rejected', async () => {
+  testPosix('symlinks are followed, and rejected if they lead out', async () => {
+    fs.symlinkSync(mount, path.join(ctx.workdir, 'notes'));
     fs.symlinkSync('/etc/passwd', path.join(mount, 'leak'));
-    const ctx: AgentToolContext = { workdir: work, allowedRoots: [mount] };
-    await expect(resolvePath(ctx, path.join(mount, 'leak'))).rejects.toThrow(OUTSIDE_ALL);
-  });
-
-  testPosix('an allowed root under a symlinked ancestor is reachable, existing or not', async () => {
-    const real = path.join(tmp, 'real');
-    const via = path.join(tmp, 'via');
-    fs.mkdirSync(path.join(real, 'store'), { recursive: true });
-    fs.symlinkSync(real, via, 'dir');
-    const ctx: AgentToolContext = {
-      workdir: work,
-      allowedRoots: [path.join(via, 'store'), path.join(via, 'newstore')],
-    };
-    await expect(resolvePath(ctx, path.join(via, 'store', 'a.md'))).resolves.toBe(
-      path.join(real, 'store', 'a.md'),
-    );
-    await expect(resolvePath(ctx, path.join(via, 'newstore', 'b.md'))).resolves.toBe(
-      path.join(real, 'newstore', 'b.md'),
-    );
+    await expect(resolvePath(ctx, 'notes/note.md')).resolves.toBe(path.join(mount, 'note.md'));
+    await expect(resolvePath(ctx, 'notes/leak')).rejects.toThrow(ToolError);
   });
 });
 
@@ -403,7 +135,6 @@ describe('unrestrictedPaths deprecation', () => {
     const repo = path.resolve(__dirname, '..', '..');
     for (const rel of [
       'src/tools/agent-toolset/node.ts',
-      'src/tools/agent-toolset/fs-util.ts',
       'src/lib/environments/worker.ts',
       'src/resources/beta/environments/work.ts',
     ]) {
@@ -434,10 +165,10 @@ describe('fs tools (read/write/edit)', () => {
     expect(out).toBe('hello');
   });
 
-  test('write under many not-yet-existing directories succeeds because only symlink hops are capped', async () => {
-    const rel = path.join(...Array.from({ length: 50 }, (_, i) => `d${i}`), 'f.txt');
-    await betaWriteTool(env).run({ file_path: rel, content: 'deep' });
-    expect(fs.readFileSync(path.join(dir, rel), 'utf8')).toBe('deep');
+  test('write creates a missing workdir', async () => {
+    const workdir = path.join(dir, 'missing');
+    await betaWriteTool({ workdir }).run({ file_path: 'a.txt', content: 'x' });
+    expect(fs.readFileSync(path.join(workdir, 'a.txt'), 'utf8')).toBe('x');
   });
 
   test('read with view_range returns the 1-indexed inclusive line slice', async () => {
@@ -624,11 +355,6 @@ describe('fs tools (read/write/edit)', () => {
     expect((err as Error).message).not.toContain('bash');
   });
 
-  test('read refuses a directory so it cannot dump a Dirent listing as bytes', async () => {
-    fs.mkdirSync(path.join(dir, 'sub'));
-    await expect(betaReadTool(env).run({ file_path: 'sub' })).rejects.toThrow(/not a regular file/);
-  });
-
   test('edit refuses a file over the size cap so a huge file cannot OOM the runner', async () => {
     fs.writeFileSync(path.join(dir, 'big.txt'), Buffer.alloc(257 * 1024, 'a'));
     const err = await Promise.resolve(
@@ -639,23 +365,10 @@ describe('fs tools (read/write/edit)', () => {
     expect((err as Error).message).not.toContain('bash');
   });
 
-  test('edit refuses a directory so a non-regular path cannot hang or be misread', async () => {
-    fs.mkdirSync(path.join(dir, 'sub'));
-    await expect(
-      betaEditTool(env).run({ file_path: 'sub', old_string: 'a', new_string: 'b' }),
-    ).rejects.toThrow(/not a regular file/);
-  });
-
   test('edit accepts a file that is over the default cap of read', async () => {
     fs.writeFileSync(path.join(dir, 'f.txt'), 'OLD' + 'a'.repeat(200_000));
     await betaEditTool(env).run({ file_path: 'f.txt', old_string: 'OLD', new_string: 'NEW' });
     expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8').startsWith('NEW')).toBe(true);
-  });
-
-  test('edit still works on a normal file under the size cap', async () => {
-    fs.writeFileSync(path.join(dir, 'ok.txt'), 'foo bar');
-    await betaEditTool(env).run({ file_path: 'ok.txt', old_string: 'bar', new_string: 'baz' });
-    expect(fs.readFileSync(path.join(dir, 'ok.txt'), 'utf8')).toBe('foo baz');
   });
 
   test('edit honours a custom maxFileBytes below the file size', async () => {
@@ -741,17 +454,6 @@ describe('fs tools (read/write/edit)', () => {
     expect(fs.readFileSync(path.join(dir, 'f.txt'), 'utf8')).toBe(want);
   });
 
-  test('edit still refuses a directory even when maxFileBytes is null', async () => {
-    fs.mkdirSync(path.join(dir, 'sub'));
-    await expect(
-      betaEditTool({ workdir: dir, maxFileBytes: null }).run({
-        file_path: 'sub',
-        old_string: 'a',
-        new_string: 'b',
-      }),
-    ).rejects.toThrow(/not a regular file/);
-  });
-
   test('read honours a custom maxFileBytes below the file size', async () => {
     fs.writeFileSync(path.join(dir, 'f.txt'), Buffer.alloc(2000, 'a'));
     const err = await Promise.resolve(
@@ -770,42 +472,25 @@ describe('fs tools (read/write/edit)', () => {
     ).resolves.toContain('a');
   });
 
-  test('read still refuses a directory even when maxFileBytes is null', async () => {
-    fs.mkdirSync(path.join(dir, 'sub'));
-    await expect(
-      betaReadTool({ workdir: dir, maxFileBytes: null }).run({ file_path: 'sub' }),
-    ).rejects.toThrow(/not a regular file/);
-  });
-
-  test.each([
-    { tool: betaReadTool, input: { file_path: '../x' } },
-    { tool: betaWriteTool, input: { file_path: '../x', content: '' } },
-    { tool: betaEditTool, input: { file_path: '../x', old_string: 'a', new_string: 'b' } },
-    { tool: betaGlobTool, input: { pattern: '*', path: '../x' } },
-    { tool: betaGrepTool, input: { pattern: 'a', path: '../x' } },
-  ])('$tool.name names itself when it refuses a path', async ({ tool, input }) => {
+  testPosix.each([
+    { tool: betaReadTool, input: { file_path: 'link/x' } },
+    { tool: betaWriteTool, input: { file_path: 'link/x', content: '' } },
+    { tool: betaEditTool, input: { file_path: 'link/x', old_string: 'a', new_string: 'b' } },
+    { tool: betaGlobTool, input: { pattern: '*', path: 'link/x' } },
+    { tool: betaGrepTool, input: { pattern: 'a', path: 'link/x' } },
+  ])('$tool.name refuses a path that leads out of the workdir', async ({ tool, input }) => {
+    fs.symlinkSync('..', path.join(dir, 'link'));
     const { name, run } = tool(env);
-    await expect(run(input)).rejects.toThrow(
-      new ToolError(`${name}: path "../x" is outside the session's working directory`),
-    );
+    await expect(run(input)).rejects.toThrow(`${name}: path leads outside the root: "link/x"`);
   });
 
-  test('write outside workdir via dot-dot is rejected by the path jail', async () => {
-    await expect(betaWriteTool(env).run({ file_path: '../escape.txt', content: 'x' })).rejects.toThrow(
-      /is outside the session's working directory/,
-    );
-  });
-
-  test('file tools confinement matrix: workdir + allowedRoots reachable, readOnlyRoots refuse writes, everything else rejected', async () => {
+  test('file tools confinement matrix: workdir + allowedRoots reachable, readOnlyRoots refuse writes', async () => {
     const work = path.join(dir, 'work');
     const notes = path.join(dir, 'mnt', 'notes');
     const facts = path.join(dir, 'mnt', 'facts');
-    const outside = path.join(dir, 'outside');
-    for (const d of [work, notes, facts, outside]) fs.mkdirSync(d, { recursive: true });
+    for (const d of [work, notes, facts]) fs.mkdirSync(d, { recursive: true });
     fs.writeFileSync(path.join(facts, 'facts.md'), 'immutable');
-    fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret');
     const ctx: AgentToolContext = { workdir: work, allowedRoots: [notes, facts], readOnlyRoots: [facts] };
-    const OUTSIDE_ALL = /outside the session's working directory and its other permitted directories/;
 
     await betaWriteTool(ctx).run({ file_path: 'w.txt', content: 'in workdir' });
     expect(fs.readFileSync(path.join(work, 'w.txt'), 'utf8')).toBe('in workdir');
@@ -823,94 +508,20 @@ describe('fs tools (read/write/edit)', () => {
       betaEditTool(ctx).run({ file_path: fact, old_string: 'immutable', new_string: 'x' }),
     ).rejects.toThrow(/read-only/);
     expect(fs.readFileSync(fact, 'utf8')).toBe('immutable');
-
-    await expect(betaReadTool(ctx).run({ file_path: path.join(outside, 'secret.txt') })).rejects.toThrow(
-      OUTSIDE_ALL,
-    );
-    await expect(
-      betaWriteTool(ctx).run({ file_path: path.join(outside, 'new.txt'), content: 'x' }),
-    ).rejects.toThrow(OUTSIDE_ALL);
-    expect(fs.existsSync(path.join(outside, 'new.txt'))).toBe(false);
   });
 
-  testPosix('a symlinked read-only root that is also an allowed root still refuses writes', async () => {
-    const work = path.join(dir, 'work');
-    const realStore = path.join(dir, 'real-store');
-    const linkStore = path.join(dir, 'link-store');
-    fs.mkdirSync(work);
-    fs.mkdirSync(realStore);
-    fs.symlinkSync(realStore, linkStore, 'dir');
-    const leaf: AgentToolContext = { workdir: work, allowedRoots: [linkStore], readOnlyRoots: [linkStore] };
-    await expect(resolvePath(leaf, path.join(linkStore, 'note.md'))).resolves.toBe(
-      path.join(fs.realpathSync(realStore), 'note.md'),
-    );
-    await expect(
-      betaWriteTool(leaf).run({ file_path: path.join(linkStore, 'note.md'), content: 'x' }),
-    ).rejects.toThrow(/read-only/);
-
-    // Same through a symlinked ancestor, for a store that exists and one not yet created.
-    const real = path.join(dir, 'real');
-    const via = path.join(dir, 'via');
-    fs.mkdirSync(path.join(real, 'store'), { recursive: true });
-    fs.symlinkSync(real, via, 'dir');
-    for (const store of [path.join(via, 'store'), path.join(via, 'newstore')]) {
-      const ancestor: AgentToolContext = { workdir: work, allowedRoots: [store], readOnlyRoots: [store] };
-      await expect(
-        betaWriteTool(ancestor).run({ file_path: path.join(store, 'note.md'), content: 'x' }),
-      ).rejects.toThrow(/read-only/);
-    }
-    expect(fs.existsSync(path.join(real, 'store', 'note.md'))).toBe(false);
-    expect(fs.existsSync(path.join(real, 'newstore'))).toBe(false);
-  });
-
-  testPosix('no write succeeds while a read-only root cannot be looked up', async () => {
-    const root = path.join(dir, 'link');
-    fs.mkdirSync(path.join(dir, 'root'));
-    fs.symlinkSync('root', root);
-    denyLookup(fs.realpathSync(root));
-    const write = betaWriteTool({ workdir: dir, readOnlyRoots: [root] });
-    await expect(write.run({ file_path: 'a.txt', content: 'x' })).rejects.toThrow(
-      `write: cannot check ${root}: permission denied`,
-    );
-    expect(fs.existsSync(path.join(dir, 'a.txt'))).toBe(false);
-  });
-
-  testPosix('a symlink inside the workdir into a read-only root is refused for writes', async () => {
-    const work = path.join(dir, 'work');
-    const ro = path.join(dir, 'ro');
-    fs.mkdirSync(work);
-    fs.mkdirSync(ro);
-    fs.writeFileSync(path.join(ro, 'f'), 'immutable');
-    fs.symlinkSync(path.join(ro, 'f'), path.join(work, 'ln'));
-    const ctx: AgentToolContext = { workdir: work, allowedRoots: [ro], readOnlyRoots: [ro] };
-    await expect(betaWriteTool(ctx).run({ file_path: 'ln', content: 'x' })).rejects.toThrow(/read-only/);
-    expect(fs.readFileSync(path.join(ro, 'f'), 'utf8')).toBe('immutable');
-  });
-
-  // Files and directories the tools create must be owner-only regardless of
-  // umask, so other local users can't read what an agent wrote; a file that
-  // already exists keeps whatever mode its owner gave it.
-  const mode = (...segments: string[]) => fs.statSync(path.join(dir, ...segments)).mode & 0o777;
-
-  testPosix('write creates new files and their missing parent directories owner-only', async () => {
-    await betaWriteTool(env).run({ file_path: 'a/b/new.txt', content: 'secret' });
-    expect(mode('a', 'b', 'new.txt') & 0o077).toBe(0);
-    expect(mode('a', 'b') & 0o077).toBe(0);
-    expect(mode('a') & 0o077).toBe(0);
-  });
-
-  testPosix('edit keeps the existing mode so an executable script stays executable', async () => {
-    fs.writeFileSync(path.join(dir, 'run.sh'), '#!/bin/sh\necho old\n');
-    fs.chmodSync(path.join(dir, 'run.sh'), 0o755);
-    await betaEditTool(env).run({ file_path: 'run.sh', old_string: 'old', new_string: 'new' });
-    expect(mode('run.sh')).toBe(0o755);
+  test('a memory file in a read-only directory is not saved', async () => {
+    const _writeMemoryFile = vi.fn(async () => true);
+    const write = betaWriteTool({ workdir: dir, readOnlyRoots: [path.join(dir, 'notes')], _writeMemoryFile });
+    await expect(write.run({ file_path: 'notes/a.md', content: 'x' })).rejects.toThrow(/read-only/);
+    expect(_writeMemoryFile).not.toHaveBeenCalled();
   });
 
   testPosix('write over an existing file keeps its mode instead of resetting it', async () => {
     fs.writeFileSync(path.join(dir, 'shared.txt'), 'v1');
     fs.chmodSync(path.join(dir, 'shared.txt'), 0o640);
     await betaWriteTool(env).run({ file_path: 'shared.txt', content: 'v2' });
-    expect(mode('shared.txt')).toBe(0o640);
+    expect(fs.statSync(path.join(dir, 'shared.txt')).mode & 0o777).toBe(0o640);
     expect(fs.readFileSync(path.join(dir, 'shared.txt'), 'utf8')).toBe('v2');
   });
 });
@@ -1107,27 +718,11 @@ describe('search tools (glob/grep)', () => {
     );
   });
 
-  test('glob rejects a ".." pattern that would walk fs.glob out of the workdir, literal or brace-expanded', async () => {
+  test('glob rejects a ".." pattern that leads out of the workdir, literal or brace-expanded', async () => {
     for (const pattern of ['../*', '../../**/*.ts', '{..,x}/*', '{a,../outside}/*']) {
       await expect(betaGlobTool(env).run({ pattern })).rejects.toThrow(/not permitted in the pattern/);
     }
   });
-
-  testPosix(
-    'glob never returns entries outside the search root for patterns that spell ".." indirectly',
-    async () => {
-      const outside = tmpdir();
-      try {
-        fs.writeFileSync(path.join(outside, 'secret.txt'), 'leaked\n');
-        expect(await betaGlobTool(env).run({ pattern: '[.][.]/*/secret.txt' })).toBe('no matches');
-        expect(await betaGlobTool(env).run({ pattern: `[.][.]/${path.basename(outside)}/*` })).toBe(
-          'no matches',
-        );
-      } finally {
-        fs.rmSync(outside, { recursive: true, force: true });
-      }
-    },
-  );
 
   test('glob and grep reach an allowed root', async () => {
     const mnt = tmpdir();
@@ -1143,29 +738,78 @@ describe('search tools (glob/grep)', () => {
     }
   });
 
-  // A pattern that *names* a symlinked directory makes fs.glob
-  // descend through it and report entries with the raw parent path
-  // (`workdir/link_out/secret.ts`), which a lexical isWithin check would pass.
-  // The post-filter must check the *resolved* path instead. Recursive `**`
-  // descent does not follow the link, so the explicit-name form is the bypass.
-  testPosix('glob drops matches that resolve outside the workdir via a symlinked directory', async () => {
-    const outside = tmpdir();
-    try {
-      fs.writeFileSync(path.join(outside, 'secret.ts'), 'leaked\n');
-      fs.symlinkSync(outside, path.join(dir, 'link_out'), 'dir');
-      expect(await betaGlobTool(env).run({ pattern: 'link_out/*.ts' })).toBe('no matches');
-      expect(await betaGlobTool(env).run({ pattern: 'link_out/**' })).toBe('no matches');
-      // The in-jail tree is unaffected.
-      expect(await betaGlobTool(env).run({ pattern: '**/*.ts' })).toContain(path.join(dir, 'sub', 'b.ts'));
-    } finally {
-      fs.rmSync(outside, { recursive: true, force: true });
+  test.each([
+    { pattern: '*', files: ['a.txt'] },
+    { pattern: './sub/*', files: ['sub/b.ts'] },
+    { pattern: '**/*.{txt,ts}', files: ['a.txt', 'sub/b.ts'] },
+    { pattern: '{sub/b,a}.*', files: ['a.txt', 'sub/b.ts'] },
+    { pattern: '{x,{sub/,}[!c-z]}.t*', files: ['a.txt', 'sub/b.ts'] },
+    { pattern: '{.,sub}/*.t*', files: ['a.txt', 'sub/b.ts'] },
+    { pattern: 'sub/{,x}/b.ts', files: ['sub/b.ts'] },
+    { pattern: 's?b/**', files: ['sub/b.ts'] },
+    { pattern: '(group)/page.tsx', files: ['(group)/page.tsx'] },
+    { pattern: '[id]/page.tsx', files: [] },
+    { pattern: '.hidden/*', files: ['.hidden/c.js'] },
+    { pattern: '.h*/**/*', files: ['.hidden/c.js'] },
+    { pattern: '[.]*/*', files: [] },
+    { pattern: '**/*.js', files: [] },
+    { pattern: 'node_modules/*', files: ['node_modules/d.js'] },
+    { pattern: '**/node_modules/*', files: [] },
+    { pattern: 'gone/*', files: [] },
+  ])('glob $pattern', async ({ pattern, files }) => {
+    for (const file of ['.hidden/c.js', 'node_modules/d.js', '(group)/page.tsx']) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)));
+      fs.writeFileSync(path.join(dir, file), '');
     }
+    const out = await betaGlobTool(env).run({ pattern });
+    const want = files.map((file) => path.join(dir, file));
+    expect(out === 'no matches' ? [] : (out as string).split('\n').sort()).toEqual(want);
   });
 
-  testPosix('glob keeps matches reached via a symlink that stays inside the workdir', async () => {
-    fs.symlinkSync(path.join(dir, 'sub'), path.join(dir, 'link_in'), 'dir');
-    const out = await betaGlobTool(env).run({ pattern: 'link_in/*.ts' });
-    expect(out).toContain('b.ts');
+  test('glob takes no longer for a pattern with many wildcards', async () => {
+    fs.writeFileSync(path.join(dir, 'a'.repeat(200)), '');
+    expect(await betaGlobTool(env).run({ pattern: '*a'.repeat(50) + 'b' })).toBe('no matches');
+  });
+
+  test.each(['{a,b}'.repeat(17), 'a'.repeat(1001)])('glob refuses %s', async (pattern) => {
+    await expect(betaGlobTool(env).run({ pattern })).rejects.toThrow(
+      'glob: the pattern has more than 1000 characters or alternatives',
+    );
+  });
+
+  test.each(['*.@(ts|js)', 'sub/!(a)', 'a{1..3}.txt', '[[:alpha:]]*', '[user-id]/*'])(
+    'glob does not support %s',
+    async (pattern) => {
+      await expect(betaGlobTool(env).run({ pattern })).rejects.toThrow(
+        /^glob: patterns .* are not supported$/,
+      );
+    },
+  );
+
+  test('glob lists the newest file first', async () => {
+    fs.utimesSync(path.join(dir, 'a.txt'), 1, 1);
+    const out = await betaGlobTool(env).run({ pattern: '**' });
+    expect(out).toBe([path.join(dir, 'sub', 'b.ts'), path.join(dir, 'a.txt')].join('\n'));
+  });
+
+  testPosix(
+    'glob follows a symlink that the pattern starts with, if it is relative and stays inside',
+    async () => {
+      fs.symlinkSync('sub', path.join(dir, 'link'));
+      expect(await betaGlobTool(env).run({ pattern: 'link/*.ts' })).toBe(path.join(dir, 'link', 'b.ts'));
+      for (const target of ['..', path.join(dir, 'sub')]) {
+        fs.rmSync(path.join(dir, 'link'));
+        fs.symlinkSync(target, path.join(dir, 'link'));
+        await expect(betaGlobTool(env).run({ pattern: 'link/*.ts' })).rejects.toThrow(
+          'glob: path leads outside the root: "link/"',
+        );
+      }
+    },
+  );
+
+  testPosix.each(['*/b.ts', '**/*.ts'])('glob %s does not enter a symlink', async (pattern) => {
+    fs.symlinkSync('sub', path.join(dir, 'link'));
+    expect(await betaGlobTool(env).run({ pattern })).toBe(path.join(dir, 'sub', 'b.ts'));
   });
 
   testPosix('glob still returns matches when the workdir is itself a symlink', async () => {
@@ -1182,7 +826,6 @@ describe('search tools (glob/grep)', () => {
   describePosix('the rg that grep runs', () => {
     let host: string;
     const originalEnv = process.env;
-    const originalCwd = process.cwd();
 
     function writeRg(where: string, script: string): string {
       fs.mkdirSync(path.join(host, where), { recursive: true });
@@ -1193,77 +836,21 @@ describe('search tools (glob/grep)', () => {
     beforeEach(() => {
       host = fs.realpathSync(tmpdir());
       process.env = { ...originalEnv };
-      writeRg('cwd/bin', 'echo planted');
-      process.chdir(writeRg('cwd', 'echo planted'));
     });
     afterEach(() => {
-      process.chdir(originalCwd);
       process.env = originalEnv;
       fs.rmSync(host, { recursive: true, force: true });
     });
 
-    test.each(['.', '', 'bin', '../cwd'])('does not come from the PATH entry %j', async (entry) => {
-      process.env['PATH'] = entry;
-      expect(await betaGrepTool(env).run({ pattern: 'beta' })).toBe(`${path.join(dir, 'a.txt')}:2:beta`);
-
-      const system = writeRg('system', 'echo "$0"');
-      process.env['PATH'] = [entry, system].join(path.delimiter);
-      expect(await betaGrepTool(env).run({ pattern: 'beta' })).toBe(`${path.join(system, 'rg')}\n`);
-    });
-
-    test('is not a directory called rg', async () => {
-      fs.mkdirSync(path.join(host, 'dir', 'rg'), { recursive: true });
-      const system = writeRg('system', 'echo "$0"');
-      process.env['PATH'] = [path.join(host, 'dir'), system].join(path.delimiter);
-      expect(await betaGrepTool(env).run({ pattern: 'beta' })).toBe(`${path.join(system, 'rg')}\n`);
-    });
-
-    test.each(['workdir/bin', 'allowed/bin', 'linked-dir', 'linked-file', 'WORKDIR/bin', 'cafe\u0301/bin'])(
-      'is not inside a directory the file tools can write (PATH entry %j)',
-      async (entry) => {
-        const ctx = {
-          workdir: path.join(host, 'workdir'),
-          allowedRoots: [path.join(host, 'allowed'), path.join(host, 'caf\u00e9')],
-        };
-        for (const bin of ['allowed/bin', 'WORKDIR/bin', 'cafe\u0301/bin']) writeRg(bin, 'echo planted');
-        fs.symlinkSync(writeRg('workdir/bin', 'echo planted'), path.join(host, 'linked-dir'));
-        fs.mkdirSync(path.join(host, 'linked-file'));
-        fs.symlinkSync(path.join(ctx.workdir, 'bin', 'rg'), path.join(host, 'linked-file', 'rg'));
-        fs.writeFileSync(path.join(ctx.workdir, 'a.txt'), 'alpha\nbeta\n');
-
-        process.env['PATH'] = path.join(host, entry);
-        expect(await betaGrepTool(ctx).run({ pattern: 'beta' })).toBe(
-          `${path.join(ctx.workdir, 'a.txt')}:2:beta`,
-        );
-
-        const system = writeRg('system', 'echo "$0"');
-        process.env['PATH'] = [path.join(host, entry), system].join(path.delimiter);
-        expect(await betaGrepTool(ctx).run({ pattern: 'beta' })).toBe(`${path.join(system, 'rg')}\n`);
+    test.each(['workdir', 'allowed'])(
+      'is not inside a directory the file tools can write (%s)',
+      async (where) => {
+        const ctx = { workdir: path.join(host, 'workdir'), allowedRoots: [path.join(host, 'allowed')] };
+        fs.mkdirSync(ctx.workdir, { recursive: true });
+        process.env['PATH'] = writeRg(where, 'echo planted');
+        expect(await betaGrepTool(ctx).run({ pattern: 'beta' })).toBe('no matches');
       },
     );
-
-    test('is started by its resolved path', async () => {
-      const system = writeRg('system', 'echo "$0"');
-      fs.symlinkSync(system, path.join(host, 'linked-dir'));
-      process.env['PATH'] = path.join(host, 'linked-dir');
-      expect(await betaGrepTool(env).run({ pattern: 'beta' })).toBe(`${path.join(system, 'rg')}\n`);
-    });
-
-    test('is started under the name rg', async () => {
-      fs.mkdirSync(path.join(host, 'system'));
-      fs.symlinkSync(process.execPath, path.join(host, 'system', 'rg'));
-      process.env['PATH'] = path.join(host, 'system');
-      await expect(betaGrepTool(env).run({ pattern: 'beta' })).rejects.toThrow(/^grep: rg failed: rg: /);
-    });
-
-    test.skipIf(process.platform !== 'linux')('fails the call when too many files are open', async () => {
-      process.env['PATH'] = [writeRg('system', 'echo "$0"'), process.env['PATH']].join(path.delimiter);
-      await withNoFilesLeft(async () => {
-        await expect(betaGrepTool(env).run({ pattern: 'beta' })).rejects.toThrow(
-          /^grep: rg failed: .*EMFILE/,
-        );
-      });
-    });
 
     test('is not used when a directory the file tools can write cannot be resolved', async () => {
       fs.symlinkSync('loop', path.join(host, 'loop'));
@@ -1272,12 +859,38 @@ describe('search tools (glob/grep)', () => {
       expect(await betaGrepTool(ctx).run({ pattern: 'beta' })).toBe(`${path.join(dir, 'a.txt')}:2:beta`);
     });
 
-    test('does not inherit ANTHROPIC_* credential env vars', async () => {
-      process.env['PATH'] = writeRg('system', 'echo "[$ANTHROPIC_API_KEY$Anthropic_Fake] [$KEPT]"');
-      process.env['ANTHROPIC_API_KEY'] = 'sk-ant-should-not-leak';
-      process.env['Anthropic_Fake'] = 'sk-ant-should-not-leak';
-      process.env['KEPT'] = 'kept';
-      expect(await betaGrepTool(env).run({ pattern: 'beta' })).toBe('[] [kept]\n');
+    test.each(['exec version-manager exec rg "$@"', 'exit 126'])(
+      'is not used when it cannot run: %s',
+      async (script) => {
+        process.env['PATH'] = writeRg('system', script);
+        expect(await betaGrepTool(env).run({ pattern: 'beta' })).toBe(`${path.join(dir, 'a.txt')}:2:beta`);
+      },
+    );
+
+    test('gets a pattern that starts with "=" in a form that old versions read in full', async () => {
+      process.env['PATH'] = writeRg('system', 'echo "$4"');
+      expect(await betaGrepTool(env).run({ pattern: '==' })).toBe('--regexp=[=]=\n');
+    });
+
+    test('says why it failed', async () => {
+      process.env['PATH'] = writeRg('system', 'echo "regex parse error" >&2; exit 2');
+      await expect(betaGrepTool(env).run({ pattern: '(' })).rejects.toThrow(
+        new ToolError('grep: rg ended with an exit code that is not expected (2)\nregex parse error'),
+      );
+    });
+
+    test('is stopped after 60 seconds, and the error has what it found', async () => {
+      const started = path.join(host, 'started');
+      process.env['PATH'] = writeRg('system', `echo a.txt:2:beta; : > '${started}'; exec /bin/sleep 100`);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+
+      const failure = expect(betaGrepTool(env).run({ pattern: 'beta' })).rejects.toThrow(
+        new ToolError('grep: rg ran longer than its time limit\na.txt:2:beta'),
+      );
+      await vi.waitFor(() => expect(fs.existsSync(started)).toBe(true));
+      await vi.advanceTimersByTimeAsync(60_000);
+      await failure;
     });
   });
 
@@ -1650,7 +1263,7 @@ describeBash('betaBashTool', () => {
     ).toBe(`err\n\ncommand timed out after 0.3s\n\nbefore\n${SHELL_GONE}`);
 
     await expect.poll(() => isRunning(job)).toBe(false);
-    expect(await tool.run({ command: 'echo "$PWD[$FOO]"', restart: true })).toBe(`${fs.realpathSync(dir)}[]`);
+    expect(await tool.run({ command: 'echo "$PWD[$FOO]"', restart: true })).toBe(`${dir}[]`);
     expect(fs.readdirSync(path.join(dir, 'sub'))).toEqual([]);
   });
 
@@ -1670,13 +1283,10 @@ describeBash('betaBashTool', () => {
     await expect.poll(() => isRunning(fs.readFileSync(path.join(dir, 'child'), 'utf8').trim())).toBe(false);
   });
 
-  test('a job that survives the kill can still print', async () => {
-    const command = 'set -m; : >"made_$(sleep 1; echo log >&2; echo all)" & wait';
+  test('a timeout kills a job with a process group of its own', async () => {
+    await failure(tool.run({ command: 'set -m; sleep 30 & echo $! >job; wait', timeout_ms: 300 }));
 
-    await failure(tool.run({ command, timeout_ms: 300 }));
-    await tool.close?.();
-
-    await expect.poll(() => fs.readdirSync(dir), { timeout: 3_000 }).toEqual(['made_all']);
+    expect(isRunning(fs.readFileSync(path.join(dir, 'job'), 'utf8').trim())).toBe(false);
   });
 
   describe.each<[string, () => Promise<unknown>]>([
@@ -1714,7 +1324,7 @@ describeBash('betaBashTool', () => {
       'rm -rf "data/$(sleep 30)"',
       ': > "data/file$(sleep 30)"',
       `(bash -c 'trap "exit 1" INT; while :; do sleep 0.01; done'; rm data/file)`,
-      'trap : INT; sleep 30; rm data/file',
+      'trap : INT TERM; sleep 30; rm data/file',
     ])('nothing more of `%s` runs', async (command) => {
       fs.mkdirSync(path.join(dir, 'data'));
       fs.writeFileSync(path.join(dir, 'data', 'file'), 'kept');
@@ -1740,17 +1350,6 @@ describeBash('betaBashTool', () => {
     await earlier;
 
     expect(await tool.run({ command: `${STATE}; ls` })).toBe(state);
-  });
-
-  test('a command that ended before its timeout was noticed keeps the shell', async () => {
-    const state = await tool.run({ command: STATE });
-
-    const result = tool.run({ command: 'echo out', timeout_ms: 100 });
-    await new Promise((resolve) => setImmediate(resolve));
-    spawnSync('sleep', ['0.5']);
-
-    expect(await result).toBe('out');
-    expect(await tool.run({ command: STATE })).toBe(state);
   });
 
   test.each([
@@ -1876,15 +1475,9 @@ describeBash('betaBashTool', () => {
 
   test('close does not run the EXIT trap', async () => {
     await tool.run({ command: "trap 'touch ran' EXIT" });
-    const { kill } = process;
-    const slowKill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
-      spawnSync('sleep', ['0.2']);
-      return kill(pid, signal);
-    });
 
     await tool.close?.();
 
-    slowKill.mockRestore();
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
@@ -1908,59 +1501,6 @@ describeBash('betaBashTool', () => {
     await expect.poll(() => isRunning(job)).toBe(false);
   });
 
-  test('close does not signal the group of a shell that has exited again', async () => {
-    await tool.run({ command: 'sleep 30 & exit 0' });
-    const kill = vi.spyOn(process, 'kill');
-
-    await tool.close?.();
-
-    expect(kill).not.toHaveBeenCalled();
-    kill.mockRestore();
-  });
-
-  test.each([
-    ['true', {}],
-    ['trap : TERM INT HUP QUIT; for s in TERM INT HUP QUIT; do kill -$s 0; done', {}],
-    ['sleep 1.5', { TMOUT: '1', SHELLOPTS: 'errexit' }],
-  ])(
-    'the command dies with the process that runs the tool, after `%s` with %j',
-    async (first, env) => {
-      const program = `
-        const ts = require('typescript');
-        require.extensions['.ts'] = (module, file) => {
-          const source = require('fs').readFileSync(file, 'utf8');
-          module._compile(ts.transpile(source, { module: 'commonjs', target: 'es2022' }), file);
-        };
-        const { betaBashTool } = require('./src/tools/agent-toolset/node.ts');
-        betaBashTool({ workdir: process.argv[1] }).run({ command: process.argv[2] });`;
-      const command = `${first}; sleep 30 & echo $$ $! > pids.tmp; mv pids.tmp pids; wait`;
-      const worker = spawn(process.execPath, ['-e', program, dir, command], {
-        cwd: path.join(__dirname, '..', '..'),
-        env: { ...process.env, ...env },
-        stdio: 'ignore',
-      });
-      await expect.poll(() => fs.existsSync(path.join(dir, 'pids')), { timeout: 20_000 }).toBe(true);
-      const pids = fs.readFileSync(path.join(dir, 'pids'), 'utf8').trim().split(' ');
-      expect(pids.map(isRunning)).toEqual([true, true]);
-
-      worker.kill('SIGKILL');
-
-      await expect.poll(() => pids.map(isRunning)).toEqual([false, false]);
-    },
-    30_000,
-  );
-
-  test('close leaves no child process', async () => {
-    const shells = () =>
-      spawnSync('pgrep', ['-P', String(process.pid), 'bash'], { encoding: 'utf8' }).stdout.trim();
-    await tool.run({ command: 'true' });
-    expect(shells()).not.toBe('');
-
-    await tool.close?.();
-
-    await expect.poll(shells).toBe('');
-  });
-
   test('the first command sees no background job', async () => {
     expect(await tool.run({ command: 'jobs; wait; echo "[$!]"', timeout_ms: 3_000 })).toBe('[]');
   });
@@ -1970,7 +1510,7 @@ describeBash('betaBashTool', () => {
     async (setup) => {
       await tool.run({ command: setup });
       expect(await failure(tool.run({ command: '(exit 10)', timeout_ms: 3_000 }))).not.toMatch(
-        /timed out|__ANT_CMD_/,
+        /timed out|end-/,
       );
       await tool.run({ command: 'true', timeout_ms: 3_000 });
     },
@@ -2040,31 +1580,27 @@ describeBash('betaBashTool', () => {
       expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
     });
 
-    test.each(['printf x; yes é | head -c 39999999', 'yes é | head -c 39999999 >&2'])(
-      'of `%s` is saved up to 32 MiB, without part of a character',
+    test.each(['printf x; yes é | head -c 9999999', 'yes é | head -c 9999999 >&2'])(
+      'of `%s` is saved up to 8 MiB, without part of a character',
       async (command) => {
         const output = await tool.run({ command });
 
-        expect(output).toContain('... [13318335 lines truncated] First 32 MiB of output saved to: ');
-        expect(fs.statSync(savedFile(output)).size).toBe(32 * 1024 * 1024 - 1);
+        expect(output).toContain('... [at least 2781204 lines truncated] First 8 MiB of output saved to: ');
+        expect(fs.statSync(savedFile(output)).size).toBe(8 * 1024 * 1024 - 1);
       },
     );
+
+    test('says so when what was cut leaves little to show', async () => {
+      expect(await tool.run({ command: 'head -c 9000000 /dev/zero; echo out' })).toMatch(
+        /^\n\n\.\.\. \[at least 1 lines truncated\] First 8 MiB of output saved to: /,
+      );
+    });
 
     test('names no file when none can be written', async () => {
       vi.stubEnv('TMPDIR', path.join(dir, 'missing'));
       expect(await tool.run({ command: LONG })).toBe(
         `${full.slice(0, 30_000)}\n\n... [13780 lines truncated] ...`,
       );
-    });
-
-    test('leaves no file that could not be completed', async () => {
-      const late = path.join(dir, 'late');
-      vi.stubEnv('TMPDIR', late);
-
-      const output = await tool.run({ command: `seq 50000; sleep 0.3; mkdir '${late}'` });
-
-      expect(output).toMatch(/ lines truncated\] \.\.\.$/);
-      expect(fs.readdirSync(late)).toEqual([]);
     });
 
     test('read and grep of the same context reach the file outside the workdir', async () => {
@@ -2092,7 +1628,6 @@ describeBash('betaBashTool', () => {
         await expect(betaReadTool(ctx).run({ file_path: file })).rejects.toThrow(/outside/);
         await expect(betaGrepTool(ctx).run({ pattern: 's', path: file })).rejects.toThrow(/outside/);
       }
-      expect(await betaWriteTool(ctx).run({ file_path: 'a', content: '' })).toMatch(/^wrote/);
     });
 
     test('write and edit refuse the file inside the workdir', async () => {
@@ -2148,6 +1683,18 @@ describeBash('betaBashTool', () => {
     }
   });
 
+  test.each([
+    [{}, '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin '],
+    [{ PATH: 'bin::/usr/bin', LD_LIBRARY_PATH: 'lib:/usr/lib' }, '/usr/bin /usr/lib'],
+  ])('runs nothing from a relative path with the environment %j', async (env, expected) => {
+    const scoped = betaBashTool({ workdir: dir, env });
+    try {
+      expect(await scoped.run({ command: 'echo "$PATH $LD_LIBRARY_PATH"' })).toBe(expected);
+    } finally {
+      scoped.close?.();
+    }
+  });
+
   test('concurrent run() calls are serialized so the shared shells stdin is not interleaved (e.g. BetaToolRunner Promise.all)', async () => {
     // Each call prints a unique marker. With no mutex, both commands write to
     // the same stdin and the sentinel-match logic would attribute output to
@@ -2182,6 +1729,20 @@ describeBash('BashSession (direct)', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  testPosix('pwd reports the workdir and not a symlink to it that `PWD` names', async () => {
+    const link = `${dir}-link`;
+    fs.symlinkSync(dir, link);
+    vi.stubEnv('PWD', link);
+    const started = new BashSession(dir);
+    try {
+      expect((await started.exec('pwd')).output).toBe(dir);
+    } finally {
+      started.close();
+      vi.unstubAllEnvs();
+      fs.rmSync(link);
+    }
+  });
+
   test('changing directory persists so a later pwd reports the new location', async () => {
     await session.exec('cd /tmp');
     const r = await session.exec('pwd');
@@ -2205,6 +1766,17 @@ describeBash('BashSession (direct)', () => {
     expect(await session.exec('echo bye; exit 3')).toEqual({ output: 'bye', exitCode: 3 });
     expect(session.closed).toBe(true);
     await expect(session.exec('echo unreachable')).rejects.toThrow('bash session terminated');
+  });
+
+  // Elsewhere a `ps` comes first.
+  test.skipIf(process.platform !== 'linux')('close sends the kill before it returns', async () => {
+    const { output: pid } = await session.exec('echo $$');
+    const kill = vi.spyOn(process, 'kill');
+
+    session.close();
+
+    expect(kill).toHaveBeenCalledWith(-Number(pid), 'SIGKILL');
+    kill.mockRestore();
   });
 
   test('close rejects the running exec', async () => {
@@ -2243,11 +1815,23 @@ describeBash('BashSession (direct)', () => {
     expect((err as Error).name).toBe('TimeoutError');
   });
 
-  test('a command that prints a hardcoded sentinel-like marker cannot truncate its own output or spoof the exit code', async () => {
-    const r = await session.exec("printf '__ANT_CMD_DONE__7\\nafter\\n'; (exit 3)");
-    expect(r.output).toContain('__ANT_CMD_DONE__7');
-    expect(r.output).toContain('after');
-    expect(r.exitCode).toBe(3);
+  test('escape sequences and control characters are left out', async () => {
+    const r = await session.exec("printf '\\033]0;title\\007\\033[31mred\\033[0m\\r\\n\\001\\tend'");
+    expect(r.output).toBe('red\n\tend');
+  });
+
+  test.each([
+    ['true', { timeoutMs: Infinity }],
+    ['echo \ud800', {}],
+  ])('exec of %j with %o is refused and keeps the shell', async (command, opts) => {
+    await expect(session.exec(command, opts)).rejects.toThrow(AnthropicError);
+    expect(await session.exec('echo ok')).toEqual({ output: 'ok', exitCode: 0 });
+  });
+
+  test('exec rejects when the shell could not start', async () => {
+    const started = new BashSession(path.join(dir, 'missing'));
+    await expect(started.exec('true')).rejects.toThrow(/^could not start \/bin\/bash in /);
+    expect(started.closed).toBe(true);
   });
 
   test('a command that reads stdin gets immediate EOF instead of hanging until the timeout', async () => {

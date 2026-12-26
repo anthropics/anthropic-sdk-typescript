@@ -20,8 +20,8 @@ import {
   SessionMemoryStores,
 } from '@anthropic-ai/sdk/tools/agent-toolset/node';
 import { DELETE_CORROBORATION_MS } from '@anthropic-ai/sdk/tools/agent-toolset/memories';
-import { FileStore, LocalFileStore } from '@anthropic-ai/sdk/internal/file-store';
-import { Clock, makeDiskLenient, runSync } from './clock';
+import { Root, SecureFSError } from '@anthropic-ai/sdk/internal/secure-fs/node';
+import { Clock, runSync } from './clock';
 import {
   MemoryServer,
   created,
@@ -47,8 +47,7 @@ const write = (local: string, rel: string, content: string) =>
   fs.writeFileSync(path.join(local, rel), content);
 const exists = (local: string, rel: string) => fs.existsSync(path.join(local, rel));
 
-/** An fs error the store's own guards catch, rather than an unexpected throw. */
-const ioError = () => Object.assign(new Error('I/O error'), { code: 'EIO' });
+const ioError = () => new SecureFSError('io', 'f.md', { errno: 'EIO' });
 
 /** A `SessionMemoryStores` with one store already downloaded to disk. */
 async function downloaded(
@@ -107,15 +106,15 @@ test('local deletions reach the server unless it changed', async () => {
   const clock = new Clock();
   // One memory's download write fails, so it is never on disk to begin with —
   // that absence is not a deletion.
-  const realPut = LocalFileStore.prototype.put;
-  const flakyPut = vi.spyOn(LocalFileStore.prototype, 'put').mockImplementation(async function (
-    this: FileStore,
+  const realWrite = Root.prototype.write;
+  const flakyWrite = vi.spyOn(Root.prototype, 'write').mockImplementation(async function (
+    this: Root,
     rel,
     data,
     opts,
   ) {
     if (rel === 'never.md') throw ioError();
-    return realPut.call(this, rel, data, opts);
+    return realWrite.call(this, rel, data, opts);
   });
   // keep.md survives on disk so the pass is not an all-files-gone wipe.
   const { local, server, stores } = await downloaded({
@@ -124,7 +123,7 @@ test('local deletions reach the server unless it changed', async () => {
     'never.md': 'v1',
     'keep.md': 'v1',
   });
-  flakyPut.mockRestore();
+  flakyWrite.mockRestore();
 
   fs.unlinkSync(path.join(local, 'drop.md'));
   fs.unlinkSync(path.join(local, 'raced.md'));
@@ -175,19 +174,15 @@ test('read-only stores are never written', async () => {
 });
 
 test('paths that escape the store are refused', async () => {
-  const lookup = vi.spyOn(fs.promises, 'lstat');
-  onTestFinished(() => lookup.mockRestore());
   const { local, server, stores, logs } = await downloaded({ '../evil.md': 'boom', 'ok.md': 'fine' });
 
   await runSync(stores);
-
-  expect(lookup.mock.calls.filter(([file]) => String(file).includes('evil'))).toEqual([]);
 
   expect(read(local, 'ok.md')).toBe('fine');
   expect(fs.existsSync(path.join(tmp, 'memory', 'evil.md'))).toBe(false);
   expect(fs.existsSync(path.join(tmp, 'evil.md'))).toBe(false);
   expect(server.received).toEqual([]);
-  expect(logs.join('\n')).toContain('escapes');
+  expect(logs.join('\n')).toContain('path leads outside the root');
 });
 
 test('worker lifecycle cadence and dispose', async () => {
@@ -238,69 +233,6 @@ test('a sync interval under the minimum is refused at construction', () => {
   expect(
     () => new SessionMemoryStores(client, { workdir: tmp, syncIntervalMs: MIN_MEMORY_SYNC_INTERVAL_MS }),
   ).not.toThrow();
-});
-
-test.each([
-  ['lists one spelling', undefined, /inside read-only directory/],
-  ['cannot be listed', 'EACCES', /cannot check/],
-])('a disk that makes up an ID for each spelling and %s protects read-only roots', async (_, code, error) => {
-  const { betaWriteTool } = await import('@anthropic-ai/sdk/tools/agent-toolset/node');
-  const ro = path.join(fs.realpathSync(tmp), 'memory', 'notes');
-  fs.mkdirSync(ro, { recursive: true });
-  makeDiskLenient(fs.realpathSync(tmp));
-  const lookup = vi.mocked(fs.promises.lstat);
-  const lstat = lookup.getMockImplementation()!;
-  const ids: unknown[] = [];
-  lookup.mockImplementation((async (file: string, opts?: fs.StatOptions) => {
-    const found = await lstat(file, opts);
-    if (!ids.includes(file)) ids.push(file);
-    return opts?.bigint ? Object.assign(found, { ino: BigInt(ids.indexOf(file) + 1) }) : found;
-  }) as typeof lstat);
-  if (code) vi.mocked(fs.promises.readdir).mockRejectedValue(Object.assign(new Error(), { code }));
-  const write = betaWriteTool({ workdir: tmp, readOnlyRoots: [ro] });
-
-  for (const folder of ['memory/NOTES', 'MEMORY/notes', 'MEMORY/NOTES']) {
-    await expect(write.run({ file_path: `${folder}/new.md`, content: 'new' })).rejects.toThrow(error);
-  }
-  await write.run({ file_path: 'scratch.txt', content: 'ok' });
-  expect(read(tmp, 'scratch.txt')).toBe('ok');
-});
-
-test('write and edit tools refuse read-only roots', async () => {
-  const { betaEditTool, betaWriteTool } = await import('@anthropic-ai/sdk/tools/agent-toolset/node');
-  const { ToolError } = await import('@anthropic-ai/sdk/lib/tools/ToolError');
-
-  makeDiskLenient(tmp);
-  const ro = path.join(tmp, 'memory', 'notes');
-  fs.mkdirSync(ro, { recursive: true });
-  write(ro, 'facts.md', 'immutable');
-
-  // The root is recorded un-canonicalized and through a symlink (the worker
-  // records whatever path the store was opened at); the guard must still hold
-  // against the tools' fully resolved write target.
-  fs.symlinkSync(path.join(tmp, 'memory'), path.join(tmp, 'memory-alias'));
-  const ctx = { workdir: tmp, readOnlyRoots: [path.join(tmp, 'memory-alias', 'notes')] };
-  const writeTool = betaWriteTool(ctx);
-  const editTool = betaEditTool(ctx);
-
-  await expect(
-    writeTool.run({ file_path: path.join(ro, 'facts.md'), content: 'overwritten' }),
-  ).rejects.toThrow(/read-only/);
-  await expect(writeTool.run({ file_path: path.join(ro, 'new.md'), content: 'new' })).rejects.toThrow(
-    ToolError,
-  );
-  await expect(writeTool.run({ file_path: 'MEMORY/notes/new.md', content: 'new' })).rejects.toThrow(
-    /read-only/,
-  );
-  await expect(
-    editTool.run({ file_path: path.join(ro, 'facts.md'), old_string: 'immutable', new_string: 'x' }),
-  ).rejects.toThrow(/read-only/);
-  expect(read(ro, 'facts.md')).toBe('immutable');
-  expect(fs.existsSync(path.join(ro, 'new.md'))).toBe(false);
-
-  // Paths outside the read-only root are unaffected.
-  await writeTool.run({ file_path: 'scratch.txt', content: 'ok' });
-  expect(read(tmp, 'scratch.txt')).toBe('ok');
 });
 
 test('a binary local file never blocks the other files', async () => {
@@ -390,41 +322,6 @@ test('a broken store fails the whole download', async () => {
   expect(fs.existsSync(path.join(tmp, 'memory', 'notes'))).toBe(false);
   expect(stores.readOnlyRoots).toEqual([]);
   expect(server.received).toEqual([]);
-});
-
-test('a store directory that already exists is refused', async () => {
-  // Nothing but a dead run leaves a folder at the store's path. Syncing into
-  // it would fold that run's debris into the customer's store, so refuse — and
-  // leave the folder exactly as it was found.
-  const stale = path.join(tmp, 'memory', 'notes');
-  fs.mkdirSync(stale, { recursive: true });
-  write(stale, 'debris.md', 'left by another session');
-
-  const { client, server } = fakeAnthropic({ 'note.md': 'v1' });
-  const stores = new SessionMemoryStores(client, { workdir: tmp });
-
-  await expect(stores.download(await retrieveSession(client))).rejects.toThrow(/already exists/);
-
-  // Refused, not adopted and not deleted.
-  expect(read(stale, 'debris.md')).toBe('left by another session');
-  expect(exists(stale, 'note.md')).toBe(false);
-  expect(server.received).toEqual([]);
-  expect(stores.readOnlyRoots).toEqual([]);
-});
-
-test("a sibling directory beside the store's root is none of our business", async () => {
-  // Only the store's own root must not pre-exist. Its parent, and whatever
-  // else lives there, is somebody else's business.
-  const wd = path.join(tmp, 'wd');
-  fs.mkdirSync(path.join(wd, 'memory', 'sibling'), { recursive: true });
-  fs.writeFileSync(path.join(wd, 'memory', 'sibling', 'other.md'), 'not ours');
-
-  const { client } = fakeAnthropic({ 'note.md': 'v1' });
-  const stores = new SessionMemoryStores(client, { workdir: wd });
-  await stores.download(await retrieveSession(client));
-
-  expect(read(path.join(wd, 'memory', 'notes'), 'note.md')).toBe('v1');
-  expect(read(path.join(wd, 'memory', 'sibling'), 'other.md')).toBe('not ours');
 });
 
 test('an upload that loses the race pulls the winner next sync', async () => {
@@ -673,11 +570,11 @@ test('a failed pull leaves the old file and retries', async () => {
   const { local, server, stores } = await downloaded({ 'f.md': 'v1' });
   server.write('f.md', 'v2 from server');
 
-  const flakyPut = vi.spyOn(LocalFileStore.prototype, 'put').mockImplementation(async () => {
+  const flakyWrite = vi.spyOn(Root.prototype, 'write').mockImplementation(async () => {
     throw ioError();
   });
   await runSync(stores);
-  flakyPut.mockRestore();
+  flakyWrite.mockRestore();
 
   // The stale file is still there and the baseline never advanced...
   expect(read(local, 'f.md')).toBe('v1');
@@ -697,7 +594,7 @@ test('a failed local removal never re-uploads the deleted memory', async () => {
   const { local, server, stores, logs } = await downloaded({ 'f.md': 'v1' });
   server.delete('f.md');
 
-  const flakyRemove = vi.spyOn(LocalFileStore.prototype, 'remove').mockImplementation(async () => {
+  const flakyRemove = vi.spyOn(Root.prototype, 'remove').mockImplementation(async () => {
     throw ioError();
   });
   await runSync(stores);

@@ -8,10 +8,6 @@
  * `node:child_process`, `node:fs`, etc., so it is kept separate from the rest of
  * the SDK — depending on it is an opt-in.
  *
- * **Node 22+ is required** for this module: the `glob` tool uses the native
- * `fs.glob`, added in Node 22. The rest of the SDK still supports Node 18+; only
- * the agent toolset has this requirement.
- *
  * The result of {@link betaAgentToolset20260401} is a plain `BetaRunnableTool[]`;
  * hand it to any tool runner — `client.beta.messages.toolRunner({ …, tools })`
  * for the Messages API, or `client.beta.sessions.events.toolRunner({ …, tools })`
@@ -29,8 +25,7 @@
  * should run inside one. See {@link AgentToolContext}.
  */
 
-import type { FileHandle } from 'node:fs/promises';
-import type { Socket } from 'node:net';
+import type { Readable } from 'node:stream';
 import type { Worker } from 'node:worker_threads';
 import type { Anthropic } from '../../client';
 import type {
@@ -43,34 +38,26 @@ import { AnthropicError } from '../../core/error';
 import type { BetaRunnableTool, BetaToolRunContext } from '../../lib/tools/BetaRunnableTool';
 import { ToolError } from '../../lib/tools/ToolError';
 import { betaTool } from '../../helpers/beta/json-schema';
+import { buffer, crypto, events, os, path, readline, stream, worker_threads } from '../../internal/node';
 import {
-  buffer,
-  child_process as cp,
-  crypto,
-  events,
-  fs as fssync,
-  os,
-  path,
-  readline,
-  worker_threads,
-} from '../../internal/node';
+  insideAny,
+  resolveTrusted,
+  Root,
+  SecureFSError,
+  TrustedPath,
+  type OwnedRoot,
+} from '../../internal/secure-fs/node';
+import {
+  Programs,
+  SecureProcessError,
+  Session,
+  args,
+  run,
+  type Program,
+} from '../../internal/secure-process/node';
 import { linkAbort } from '../../internal/utils/abort';
 import { AsyncQueue } from '../../internal/utils/async-queue';
 import { promiseWithResolvers } from '../../internal/utils/promise';
-import { sleep } from '../../internal/utils/sleep';
-import {
-  atomicWriteFile,
-  canonicalize,
-  confineToRoot,
-  containingRoot,
-  DIR_CREATE_MODE,
-  FILE_CREATE_MODE,
-  findExecutable,
-  fsErrorMessage,
-  isWithin,
-  isInside,
-  scrubbedShellEnv,
-} from './fs-util';
 
 export { setupSkills, extractSkillArchive } from './skills';
 export {
@@ -84,12 +71,13 @@ export {
   type SessionMemoryStoresOptions,
 } from './memories';
 
-const fs = fssync.promises;
-
 const BASH_OUTPUT_LIMIT = 30_000;
-const BASH_SAVED_OUTPUT_BYTES = 32 * 1024 * 1024;
+// All of it is in memory until the command ends.
+const BASH_SAVED_OUTPUT_BYTES = 8 * 1024 * 1024;
+// Where bash looks for programs without a `PATH`.
+const BASH_DEFAULT_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
 const BASH_TIMEOUT_MS = 295_000;
-const BASH_EXIT_DRAIN_MS = 200;
+const BASH_START_TIMEOUT_MS = 30_000;
 // Default size cap for the edit tool (it loads the whole file into
 // memory) when AgentToolContext.maxFileBytes is unset.
 const DEFAULT_MAX_FILE_BYTES = 256 * 1024;
@@ -98,7 +86,6 @@ const DEFAULT_MAX_READ_BYTES = 110_000;
 const DEFAULT_MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
 const DEFAULT_MAX_PDF_BYTES = 20 * 1024 * 1024;
 const MEDIA_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf'];
-const READ_STREAM_CHUNK_BYTES = 64 * 1024;
 const NEWLINE = Buffer.from('\n');
 const GREP_OUTPUT_LIMIT = 100 * 1024;
 const GREP_TIMEOUT_MS = 60_000;
@@ -106,6 +93,13 @@ const GREP_MAX_LINE_LENGTH = 2000;
 const GREP_BATCH_LINES = 1000;
 const GREP_MAX_SEARCHES = 4;
 const GLOB_RESULT_LIMIT = 200;
+const GLOB_PATTERN_LIMIT = 1000;
+const GLOB_UNSUPPORTED =
+  'glob: patterns with forms such as @(a|b), {1..3}, [[:alpha:]] or [z-a] are not supported';
+const WALK_MAX_DEPTH = 40;
+const WALK_MAX_ENTRIES = 50_000;
+const SKIPPED_WHEN_SEARCHING = /(^|\/)(\.git|node_modules)$/;
+const ROOT_OPTIONS = { replacedFiles: 'keep-permissions' } as const;
 
 /**
  * A bash command exceeded its `timeoutMs`. Carries the timeout so a caller can
@@ -122,21 +116,6 @@ export class BashTimeoutError extends AnthropicError {
   /** @internal */
   static override readonly _errorName: string = 'BashTimeoutError';
 }
-
-const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
-
-// `fs.glob` is Node 22+. `@types/node` may still target an older line, so the
-// surface this module uses is typed locally rather than relying on the ambient
-// declaration. At runtime this module requires Node 22 (see the file header).
-type GlobFn = (
-  pattern: string,
-  options: {
-    cwd?: string;
-    withFileTypes?: boolean;
-    exclude?: (entry: fssync.Dirent) => boolean;
-  },
-) => AsyncIterable<fssync.Dirent>;
-const fsGlob = (fs as unknown as { glob: GlobFn }).glob;
 
 /**
  * Throw when the deprecated {@link AgentToolContext.unrestrictedPaths} was
@@ -159,14 +138,10 @@ function rejectUnrestrictedPaths(value: boolean | undefined): void {
  *
  * - The file tools ({@link betaReadTool}, {@link betaWriteTool},
  *   {@link betaEditTool}, {@link betaGlobTool}, {@link betaGrepTool}) confine to
- *   `workdir` plus any `allowedRoots`. {@link resolvePath} canonicalizes the
- *   target (resolving every symlink, including the leaf) before the check
- *   *and* returns that canonical path for the operation, so a symlink inside
- *   the workdir that points outside it neither passes the check nor gets
- *   followed afterwards — this is a real boundary, not a lexical hint (modulo
- *   the residual TOCTOU noted on {@link resolvePath}). `read` and `grep` also
- *   reach the temporary files where the `bash` tool of the same context object
- *   saves long output.
+ *   `workdir` plus any `allowedRoots`. They follow a relative symlink that stays
+ *   inside its directory, and refuse any other. `read` and `grep` also reach the
+ *   temporary files where the `bash` tool of the same context object saves long
+ *   output.
  * - {@link betaBashTool} runs an unrestricted `/bin/bash` and cannot be
  *   confined. Run it — and, for defense in depth, the whole toolset — inside a
  *   sandbox the host controls (e.g. a self-hosted environment runner).
@@ -185,7 +160,7 @@ export interface AgentToolContext {
   /**
    * Absolute directories outside `workdir` the file tools may also reach,
    * resolved at check time. The environment worker sets this to the session's
-   * memory-store folders. Does **not** constrain {@link betaBashTool}.
+   * memory-store folders there. Does **not** constrain {@link betaBashTool}.
    */
   allowedRoots?: string[];
   /**
@@ -223,7 +198,9 @@ export interface AgentToolContext {
    * credentials scrubbed. When provided, it FULLY REPLACES that default
    * environment — the mapping is used verbatim and is NOT merged with or added
    * to the scrubbed process environment. To keep the defaults plus extra vars,
-   * build the combined mapping yourself before passing it.
+   * build the combined mapping yourself before passing it. Either way, `PATH`
+   * and the loader's variables, such as `LD_LIBRARY_PATH`, lose their empty and
+   * relative entries.
    */
   env?: Record<string, string | undefined>;
   /**
@@ -299,48 +276,54 @@ export function betaAgentToolset20260401(ctx: AgentToolContext): BetaRunnableToo
 }
 
 /**
- * Resolve `p` against `ctx.workdir`; reject results outside `ctx.workdir` and
- * `ctx.allowedRoots`. Absolute and relative inputs go through the same
- * canonicalise-then-contain check — an absolute path that lands inside a
- * permitted root is accepted, only paths that resolve *outside* all of them
- * are rejected. Every symlink in `p` (including the leaf, even a dangling one)
- * is resolved before the check, and the resolved path is what the tool then
- * operates on, so a symlink inside the workdir that points outside it can
- * neither pass the check nor be followed afterwards. See the trust model on
- * {@link AgentToolContext}.
- *
- * Residual TOCTOU: a component could still be swapped for a symlink between this
- * call and the eventual `fs` operation. Closing that fully needs per-component
- * `O_NOFOLLOW`/`openat`, which Node does not expose ergonomically; the same
- * residual exposure exists in `tools/memory/node` and is why a sandbox is still
- * recommended for the toolset as a whole.
+ * Resolves `p` against `ctx.workdir`, follows every symlink, and rejects a result outside `ctx.workdir` and
+ * `ctx.allowedRoots`. Whoever opens the result looks it up again, and a symlink can have changed by then.
  */
-export async function resolvePath(ctx: AgentToolContext, p: string): Promise<string> {
+export const resolvePath = refusedBy(
+  'resolvePath',
+  async (ctx: AgentToolContext, p: string): Promise<string> => {
+    const real = await realPath(ctx, p);
+    await locate(ctx, real);
+    return real;
+  },
+);
+
+async function realPath(ctx: AgentToolContext, p: string): Promise<string> {
+  const [real] = await resolveTrusted(path.resolve(ctx.workdir, p));
+  return real!;
+}
+
+/** The permitted directory that `p` is in, and the way from there. */
+function locate(ctx: AgentToolContext, p: string): Promise<{ root: Root; path: string }> {
   rejectUnrestrictedPaths(ctx.unrestrictedPaths);
-  return confineToRoot(ctx.workdir, p, { allowedRoots: ctx.allowedRoots ?? [] });
+  return Root.locate(trusted([ctx.workdir, ...(ctx.allowedRoots ?? [])]), p, ROOT_OPTIONS);
 }
 
-/**
- * The read-only root `target` falls under, or `undefined`. `target` arrives
- * fully canonicalized (from {@link resolvePath}), so each root is
- * canonicalized too — a root recorded through a symlinked workdir must still
- * match the resolved write target.
- */
-async function readOnlyRootFor(ctx: AgentToolContext, target: string): Promise<string | undefined> {
-  for (const dir of savedOutputDirs(ctx)) if (await isInside(dir, target)) return dir;
-  return containingRoot(ctx.readOnlyRoots ?? [], target, isInside);
+async function locateReadable(ctx: AgentToolContext, p: string): Promise<{ root: Root; path: string }> {
+  for (const dir of savedOutputDirs(ctx)) {
+    const real = await realPath(ctx, p);
+    if (`${real}${path.sep}`.startsWith(dir + path.sep)) return locate({ workdir: dir }, real);
+  }
+  return locate(ctx, p);
 }
 
-async function resolveReadablePath(ctx: AgentToolContext, p: string): Promise<string> {
-  const real = await canonicalize(path.resolve(ctx.workdir, p)).catch(() => undefined);
-  if (real !== undefined && [...savedOutputDirs(ctx)].some((dir) => isWithin(dir, real))) return real;
-  return resolvePath(ctx, p);
+function trusted(dirs: string[]): TrustedPath[] {
+  return dirs.map((dir) => TrustedPath.trust(dir));
 }
 
-function refusedBy<T>(tool: string, resolved: Promise<T>): Promise<T> {
-  return resolved.catch((e: unknown) => {
-    throw e instanceof ToolError ? new ToolError(`${tool}: ${e.message}`) : e;
-  });
+/** Where the file system module refuses something, `tool` fails with its own name and the module's message. */
+function refusedBy<Args extends unknown[], Result>(
+  tool: string,
+  run: (...args: Args) => Promise<Result>,
+): (...args: Args) => Promise<Result> {
+  return async (...args) => {
+    try {
+      return await run(...args);
+    } catch (e) {
+      if (!(e instanceof SecureFSError)) throw e;
+      throw Object.assign(new ToolError(`${tool}: ${e.message}`), { cause: e });
+    }
+  };
 }
 
 const savedOutputDirsByContext = new WeakMap<AgentToolContext, Set<string>>();
@@ -373,8 +356,9 @@ export class BashSession {
   }
 
   /**
-   * Runs `command`, for at most 295 seconds by default. A timeout or an abort kills the shell and its
-   * background jobs. Output over 30,000 characters is cut, and ends with the path of a file that has the rest.
+   * Runs `command`, for at most 295 seconds by default. A timeout or an abort kills the shell and its background jobs.
+   * The output has no escape sequences or control characters. Over 30,000 characters it is cut, and ends with the path
+   * of a file that has the rest. Rejects if the shell could not start.
    */
   async exec(
     command: string,
@@ -392,276 +376,149 @@ export class BashSession {
 
   /** Kills the shell and its background jobs. */
   close(): void {
-    this.#process.close();
+    void this.#process.close();
     void this.#savedOutput.remove();
   }
 }
 
 // Commands get the pipes from 30 and 31, numbers that scripts rarely use. They are copies of 10 and 11, where the shell
 // saves 1 and 2 inside the braces, so the programs that it runs do not get them. The shell's own output drops what
-// traps and `set -xv` print around a command, and the NUL ends what it printed at its start, such as a locale warning.
-const BASH_SETUP =
-  "exec 10>&- 11>&-; { exec 30>&10 31>&11; } >/dev/null 2>&1; exec >/dev/null 2>&1; command printf '\\0' >&31\n";
+// traps and `set -xv` print around a command.
+const BASH_SETUP = 'exec 10>&- 11>&-; { exec 30>&10 31>&11; } >/dev/null 2>&1; exec >/dev/null 2>&1';
 
 class BashProcess {
-  readonly #proc: cp.ChildProcessWithoutNullStreams;
-  /** `undefined` once it is killed, because the number can then be reused. */
-  #group: number | undefined;
-  /** Kills the group if this process dies. A child of the shell would become a zombie if this process is PID 1. */
-  readonly #watchdog: cp.ChildProcess;
-  #state: 'live' | 'exited' | 'closed' = 'live';
-  #running: RunningCommand | undefined;
+  /** Rejects if the shell could not start. */
+  readonly started: Promise<Session>;
+  #session: Session | undefined;
+  #closed = false;
 
-  constructor(dir: string, env: Record<string, string | undefined> = scrubbedShellEnv()) {
-    this.#proc = cp.spawn('/bin/bash', ['--noprofile', '--norc'], {
-      cwd: dir,
-      // `env` is the full base environment (the scrubbed process env by
-      // default, or the verbatim replacement from `AgentToolContext.env`).
-      // PS1/PS2/TERM are shell-control settings that are always applied so
-      // the pipe-based sentinel exec parsing works — not part of the
-      // user-facing environment. HISTFILE keeps a nested shell off the user's history.
-      env: { ...env, PS1: '', PS2: '', TERM: 'dumb', HISTFILE: '' },
-      stdio: 'pipe',
-      detached: true,
-    });
-    // If it could not start, the event comes later and crashes this process unless something listens.
-    this.#proc.on('error', () => {});
-    this.#group = this.#proc.pid;
-    if (this.#group === undefined) throw new AnthropicError(`could not start /bin/bash in ${dir}`);
-    this.#watchdog = cp
-      .spawn('/bin/bash', ['--noprofile', '--norc', '-c', `read; kill -KILL -- -${this.#group}`], {
-        cwd: '/',
-        env: {},
-        stdio: ['pipe', 'ignore', 'ignore'],
-        detached: true,
-      })
-      .on('error', () => {});
-    this.#proc.stdout.setEncoding('utf8').on('data', (d: string) => this.#running?.append('stdout', d));
-    let isSetUp = false;
-    this.#proc.stderr.setEncoding('utf8').on('data', (d: string) => {
-      const start = isSetUp ? 0 : d.indexOf('\0') + 1;
-      isSetUp ||= start > 0;
-      if (isSetUp) this.#running?.append('stderr', d.slice(start));
-    });
-    // The shell can die before a write.
-    this.#proc.stdin.on('error', () => {});
-    this.#proc.stdin.write(BASH_SETUP);
-    this.#proc.once('exit', () => void this.#onExit());
+  constructor(dir: string, env?: Record<string, string | undefined>) {
+    this.started = startBash(dir, env);
+    this.started.then((session) => (this.#session = session)).catch(() => (this.#closed = true));
   }
 
   get closed(): boolean {
-    return this.#state !== 'live';
-  }
-
-  async #onExit(): Promise<void> {
-    if (this.closed) return;
-    this.#state = 'exited';
-    // A background job can hold the pipe open.
-    await Promise.race([events.once(this.#proc, 'close').catch(() => {}), sleep(BASH_EXIT_DRAIN_MS)]);
-    this.#killGroup();
-    this.#running?.done.abort();
+    return this.#closed || this.#session?.closed === true;
   }
 
   async run(
     command: string,
     opts: { timeoutMs: number; signal: AbortSignal | null | undefined; savedOutput: SavedOutput },
   ): Promise<{ output: string; exitCode: number; timedOut: boolean }> {
-    const { timeoutMs, signal } = opts;
-    if (this.closed) throw new AnthropicError('bash session terminated');
-    // Reject with the signal's own reason, so a caller telling a user cancel
-    // apart from an `AbortSignal.timeout()` sees the platform's name intact.
-    signal?.throwIfAborted();
-
-    const running = (this.#running = new RunningCommand());
-    this.#proc.stdin.write(running.script(command));
-    const wake = new AbortController();
-    const unlink = [linkAbort(signal, wake), linkAbort(running.done.signal, wake)];
-    await sleep(timeoutMs, wake.signal);
-    for (const cleanup of unlink) cleanup();
-    // After a busy event loop, the timer runs before the pipes are read.
-    await new Promise((resolve) => setImmediate(resolve));
-
-    const interrupted = !running.done.signal.aborted;
-    const aborted = interrupted && wake.signal.aborted;
-    if (interrupted) {
-      // After SIGINT in `$(...)`, bash 5.1 and later still run the outer command, with that part empty.
-      this.#killGroup();
-      await sleep(BASH_EXIT_DRAIN_MS, running.done.signal);
-    }
-    this.#running = undefined;
+    const { timeoutMs, signal, savedOutput } = opts;
+    const session = await this.started;
     try {
-      if (this.#state === 'closed') throw new AnthropicError('bash session terminated');
-      if (interrupted) this.close();
-      if (aborted) throw signal!.reason;
-      const exitCode = interrupted ? -1 : running.exitCode ?? this.#proc.exitCode ?? -1;
-      const stderrEnd = interrupted ? `\ncommand timed out after ${timeoutMs / 1000}s\n` : '';
-      const output = await running.output(exitCode, stderrEnd, opts.savedOutput);
-      return { output, exitCode, timedOut: interrupted };
-    } finally {
-      await running.close();
+      const answer = await session.exchange((marker) => bashScript(command, marker), {
+        maxBytes: BASH_SAVED_OUTPUT_BYTES,
+        timeoutMs,
+        signal: signal ?? undefined,
+      });
+      const { stdout, stderr } =
+        answer.truncated ? { stdout: answer.stdoutHead, stderr: answer.stderrHead } : answer;
+      const exitCode = Number(answer.rest);
+      const output = await bashOutput({ stdout, stderr, exitCode, cut: answer.truncated, savedOutput });
+      return { output, exitCode, timedOut: false };
+    } catch (e) {
+      if (!(e instanceof SecureProcessError)) throw e;
+      if (this.#closed || e.code === 'closed')
+        throw new AnthropicError('bash session terminated', { cause: e });
+      // The signal's own reason, so that a caller can tell a cancel from an `AbortSignal.timeout()`.
+      if (e.code === 'aborted') throw e.cause;
+      if (e.code === 'invalid-argument') throw new AnthropicError(e.message, { cause: e });
+      const timedOut = e.code === 'timed-out';
+      const exitCode = e.exitCode ?? -1;
+      const stderr = e.stderr + (timedOut ? `\ncommand timed out after ${timeoutMs / 1000}s\n` : '');
+      const output = await bashOutput({ stdout: e.output, stderr, exitCode, cut: false, savedOutput });
+      return { output, exitCode, timedOut };
     }
   }
 
-  close(): void {
-    if (this.#state === 'closed') return;
-    this.#state = 'closed';
-    this.#running?.done.abort();
-    // First, because a shell that reads the end of its input runs its EXIT trap.
-    this.#killGroup();
-    // A closed pipe ends only the writer, so a script that survived the kill would go on as if that part had failed.
-    for (const output of [this.#proc.stdout, this.#proc.stderr] as Socket[]) output.unref();
-    this.#proc.stdin.destroy();
-    this.#proc.unref();
-  }
-
-  #killGroup(): void {
-    try {
-      // Negative PID targets the process group so the shell's jobs die with it.
-      if (this.#group !== undefined) process.kill(-this.#group, 'SIGKILL');
-    } catch {
-      // Nothing was left of it.
-    }
-    this.#group = undefined;
-    if (this.#watchdog.pid !== undefined) this.#watchdog.kill('SIGKILL');
-  }
-}
-
-class RunningCommand {
-  readonly done = new AbortController();
-
-  // Per-call nonce so a command that prints a fixed marker can't spoof the exit-code framing.
-  readonly #sentinel = `__ANT_CMD_${crypto.randomUUID()}_DONE__`;
-  readonly #streams = {
-    stdout: new CommandStream(this.#sentinel),
-    stderr: new CommandStream(this.#sentinel),
-  };
-
-  get exitCode(): number | undefined {
-    return this.#streams.stdout.status === undefined ? undefined : this.#streams.stderr.status;
-  }
-
-  script(command: string): string {
-    // `eval` survives a syntax error. The braces make it parse the whole command before it runs any of it,
-    // and the newlines end a trailing backslash.
-    // The assignment keeps `set -e` from taking the status of `false && x` for a failure of `eval`.
-    const quoted = command.replace(/'/g, `'\\''`);
-    const evaluate = `\\builtin unset __ant_status; { \\builtin eval '{ :\n${quoted}\n\n}\n__ant_status=$?'; }`;
-    // </dev/null gives a command that reads stdin EOF. Redirecting both outputs restores them after an `exec >file`.
-    // On a group, they also reach an EXIT trap after `set -e`.
-    // The status is 1 for a shell that ends here because it could not get its input back.
-    const run = `${evaluate} </dev/null >&30 2>&31; ! \\builtin : "\${__ant_status=$?}"`;
-    // After `set -m`, an interrupt drops the rest of the line. After the syntax error in `a=(1`, bash 5.3 takes
-    // every assignment for a command, so the shell has to end.
-    const status = '__ant_status=${__ant_status-$?}';
-    // The split keeps a DEBUG trap from printing the sentinel. `\builtin` skips functions and aliases.
-    const report = `\\builtin printf '\\n%s%s%d\\n' ${this.#sentinel.slice(0, 8)} ${this.#sentinel.slice(8)}`;
-    return `${run}\n${status} && ${report} "$__ant_status" >&31 && ${report} 0 >&30 || \\builtin exit\n`;
-  }
-
-  append(stream: 'stdout' | 'stderr', chunk: string): void {
-    this.#streams[stream].append(chunk);
-    if (this.exitCode !== undefined) this.done.abort();
-  }
-
-  async output(exitCode: number, stderrEnd: string, savedOutput: SavedOutput): Promise<string> {
-    const { stdout, stderr } = this.#streams;
-    stdout.end();
-    stderr.end(stderrEnd);
-    // A long text loses its end, and the reason for a failure is usually in stderr.
-    const [first, second] = exitCode === 0 ? [stdout, stderr] : [stderr, stdout];
-    const separator = stderr.start ? '\n' : '';
-
-    const start = first.start + separator + second.start;
-    if (start.length <= BASH_OUTPUT_LIMIT) return start.replace(ANSI_RE, '').replace(/\n+$/, '');
-
-    const kept = startOf(start, BASH_OUTPUT_LIMIT);
-    const cutLines = 1 + first.lineBreaks + separator.length + second.lineBreaks - countLineBreaks(kept);
-    const saved = await savedOutput.replace([first.texts(), [separator], second.texts()]);
-    return `${kept.replace(ANSI_RE, '')}\n\n... [${cutLines} lines truncated] ${saved}...`;
-  }
-
+  /** Never rejects. */
   async close(): Promise<void> {
-    await Promise.all([this.#streams.stdout.close(), this.#streams.stderr.close()]);
+    this.#closed = true;
+    // Without a wait if there is a session, so that the kill comes before this returns.
+    const session = this.#session ?? (await this.started.catch(() => undefined));
+    await session?.close();
   }
 }
 
-class CommandStream {
-  status: number | undefined;
-  /** All of the text, or more than `BASH_OUTPUT_LIMIT` characters of it. */
-  start = '';
-  lineBreaks = 0;
-
-  readonly #sentinel: string;
-  /** The end of the text so far, which can be the start of the sentinel. */
-  #held = '';
-  #rest: { file: Promise<FileHandle>; written: Promise<void>; bytes: number } | undefined;
-
-  constructor(sentinel: string) {
-    this.#sentinel = sentinel;
-  }
-
-  append(chunk: string): void {
-    if (this.status !== undefined) return;
-    const text = this.#held + chunk;
-    // A background job can print between the newline and the sentinel.
-    const match = new RegExp(`\n?${this.#sentinel}(\\d+)\n`).exec(text);
-    const output = startOf(text, match?.index ?? text.length - `\n${this.#sentinel}255`.length);
-    this.#keep(output);
-    this.#held = match ? '' : text.slice(output.length);
-    if (match) this.status = Number(match[1]);
-  }
-
-  end(last = ''): void {
-    this.#keep(this.#held + last);
-  }
-
-  #keep(text: string): void {
-    this.lineBreaks += countLineBreaks(text);
-    if (this.start.length <= BASH_OUTPUT_LIMIT) {
-      this.start += text;
-      return;
-    }
-    const rest = (this.#rest ??= { file: openNamelessFile(), written: Promise.resolve(), bytes: 0 });
-    if (rest.bytes >= BASH_SAVED_OUTPUT_BYTES) return;
-    rest.bytes += Buffer.byteLength(text);
-    rest.written = rest.written.then(async () => (await rest.file).appendFile(text));
-    // `texts` reports the failure.
-    rest.written.catch(() => this.close());
-  }
-
-  async *texts(): AsyncGenerator<string> {
-    yield this.start;
-    if (!this.#rest) return;
-    await this.#rest.written;
-    yield* (await this.#rest.file).createReadStream({ start: 0, encoding: 'utf8' });
-  }
-
-  async close(): Promise<void> {
-    const rest = this.#rest;
-    await rest?.written.finally(async () => (await rest.file).close()).catch(() => {});
+/** `env` replaces the environment of this process, which is otherwise passed on without its credentials. */
+async function startBash(dir: string, env?: Record<string, string | undefined>): Promise<Session> {
+  try {
+    const bash = await Programs.notInside([]).at('/bin/bash');
+    // PS1, PS2 and TERM are always applied, so that the shell prints nothing of its own between commands.
+    // HISTFILE keeps a nested shell off the user's history.
+    // With another spelling in PWD, `pwd` would print a path that the file tools refuse.
+    const add = { PS1: '', PS2: '', TERM: 'dumb', HISTFILE: '', PWD: path.resolve(dir) };
+    const given = Object.entries(env ?? {}).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    );
+    const credentials = Object.keys(process.env).filter((name) => /^ANTHROPIC_/i.test(name));
+    const session = await Session.start(bash, args`--noprofile --norc`, {
+      cwd: TrustedPath.trust(dir),
+      env:
+        env ?
+          { kind: 'exactly', vars: { PATH: BASH_DEFAULT_PATH, ...Object.fromEntries(given), ...add } }
+        : { kind: 'host-without', names: credentials, add },
+    });
+    // The answer has what the shell printed at its start, such as a locale warning.
+    await session.exchange((marker) => `${BASH_SETUP}; ${bashReport(marker, '0')}\n`, {
+      maxBytes: 0,
+      timeoutMs: BASH_START_TIMEOUT_MS,
+    });
+    return session;
+  } catch (e) {
+    throw new AnthropicError(`could not start /bin/bash in ${dir}`, { cause: e });
   }
 }
 
-async function openNamelessFile(): Promise<FileHandle> {
-  const name = path.join(os.tmpdir(), `bash-output-${crypto.randomUUID()}`);
-  const file = await fs.open(name, 'wx+', FILE_CREATE_MODE);
-  await fs.rm(name, { force: true }).catch(() => {});
-  return file;
+function bashScript(command: string, marker: string): string {
+  // `eval` survives a syntax error. The braces make it parse the whole command before it runs any of it,
+  // and the newlines end a trailing backslash.
+  // The assignment keeps `set -e` from taking the status of `false && x` for a failure of `eval`.
+  const quoted = command.replace(/'/g, `'\\''`);
+  const evaluate = `\\builtin unset __ant_status; { \\builtin eval '{ :\n${quoted}\n\n}\n__ant_status=$?'; }`;
+  // </dev/null gives a command that reads stdin EOF. Redirecting both outputs restores them after an `exec >file`.
+  // On a group, they also reach an EXIT trap after `set -e`.
+  // The status is 1 for a shell that ends here because it could not get its input back.
+  const run = `${evaluate} </dev/null >&30 2>&31; ! \\builtin : "\${__ant_status=$?}"`;
+  // After `set -m`, an interrupt drops the rest of the line. After the syntax error in `a=(1`, bash 5.3 takes
+  // every assignment for a command, so the shell has to end.
+  const status = '__ant_status=${__ant_status-$?}';
+  return `${run}\n${status} && ${bashReport(marker, '"$__ant_status"')} || \\builtin exit\n`;
 }
 
-function countLineBreaks(text: string): number {
-  let count = 0;
-  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) count++;
-  return count;
+function bashReport(marker: string, status: string): string {
+  // The split keeps a DEBUG trap from printing the marker. `\builtin` skips functions and aliases.
+  const report = `\\builtin printf '%s%s%d\\n' ${marker.slice(0, 8)} ${marker.slice(8)} ${status}`;
+  return `${report} >&31 && ${report} >&30`;
 }
 
-function startOf(text: string, length: number): string {
-  return text.slice(0, Math.max(0, length)).replace(/[\ud800-\udbff]$/, '');
+async function bashOutput(opts: {
+  stdout: string;
+  stderr: string;
+  cut: boolean;
+  exitCode: number;
+  savedOutput: SavedOutput;
+}): Promise<string> {
+  const { stdout, stderr, exitCode, savedOutput } = opts;
+  // A long text loses its end, and the reason for a failure is usually in stderr.
+  const [first, second] = exitCode === 0 ? [stdout, stderr] : [stderr, stdout];
+  const whole = first + (stderr && '\n') + second;
+  const cut = opts.cut || Buffer.byteLength(whole) >= BASH_SAVED_OUTPUT_BYTES;
+  if (!cut && whole.length <= BASH_OUTPUT_LIMIT) return whole.replace(/\n+$/, '');
+
+  const kept = whole.slice(0, BASH_OUTPUT_LIMIT).replace(/[\ud800-\udbff]$/, '');
+  let cutLines = 1;
+  for (let at = whole.indexOf('\n', kept.length); at >= 0; at = whole.indexOf('\n', at + 1)) cutLines++;
+  const saved = await savedOutput.replace(whole, cut);
+  return `${kept}\n\n... [${cut ? 'at least ' : ''}${cutLines} lines truncated] ${saved}...`;
 }
 
 class SavedOutput {
   readonly #liveDirs: Set<string>;
-  #dir: string | undefined;
+  #root: OwnedRoot | undefined;
+  #dir = '';
   #pending: Promise<unknown> = Promise.resolve();
 
   constructor(liveDirs: Set<string>) {
@@ -669,26 +526,19 @@ class SavedOutput {
   }
 
   /** Resolves with the sentence that names the file, which is empty if it could not be written. */
-  replace(parts: (Iterable<string> | AsyncIterable<string>)[]): Promise<string> {
-    let bytesLeft = BASH_SAVED_OUTPUT_BYTES;
-    async function* bytesThatFit(): AsyncGenerator<Buffer> {
-      for (const part of parts) {
-        for await (const text of part) {
-          const size = Buffer.byteLength(text);
-          const room = Buffer.alloc(Math.min(size, bytesLeft));
-          // `write` leaves out a character that does not fit whole.
-          yield room.subarray(0, room.write(text));
-          if ((bytesLeft -= size) < 0) return;
-        }
-      }
-    }
+  replace(text: string, cut: boolean): Promise<string> {
     const saved = this.remove().then(async () => {
-      this.#dir = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'bash-output-'));
+      const tmp = Root.at(TrustedPath.trust(os.tmpdir()), ROOT_OPTIONS);
+      this.#root = await tmp.createRoot(`bash-output-${crypto.randomUUID()}`);
+      this.#dir = (await this.#root.pathForSubprocess('')).value;
       this.#liveDirs.add(this.#dir);
-      const file = path.join(this.#dir, `${crypto.randomUUID()}.txt`);
-      await fs.writeFile(file, bytesThatFit(), { flag: 'wx', mode: FILE_CREATE_MODE });
-      const what = bytesLeft < 0 ? `First ${BASH_SAVED_OUTPUT_BYTES >> 20} MiB of output` : 'Full output';
-      return `${what} saved to: ${file} — use read with view_range to read specific portions. `;
+      const file = `${crypto.randomUUID()}.txt`;
+      const bytes = Buffer.alloc(Math.min(Buffer.byteLength(text), BASH_SAVED_OUTPUT_BYTES));
+      // `write` leaves out a character that does not fit whole.
+      await this.#root.write(file, bytes.subarray(0, bytes.write(text)), { ifExists: 'refuse' });
+      const what = cut ? `First ${BASH_SAVED_OUTPUT_BYTES >> 20} MiB of output` : 'Full output';
+      const where = path.join(this.#dir, file);
+      return `${what} saved to: ${where} — use read with view_range to read specific portions. `;
     });
     this.#pending = saved.catch(() => {});
     return saved.catch(() => this.remove().then(() => ''));
@@ -696,10 +546,9 @@ class SavedOutput {
 
   remove(): Promise<void> {
     const removed = this.#pending.then(async () => {
-      if (this.#dir === undefined) return;
       this.#liveDirs.delete(this.#dir);
-      await fs.rm(this.#dir, { recursive: true, force: true }).catch(() => {});
-      this.#dir = undefined;
+      await this.#root?.destroy().catch(() => {});
+      this.#root = undefined;
     });
     return (this.#pending = removed);
   }
@@ -773,7 +622,7 @@ const BASH_SHELL_GONE = `[The shell is gone. ${BASH_HOW_TO_RESTART}]`;
 const BASH_COMMAND_NOT_RUN = `[This command did not run, because the shell is gone. ${BASH_HOW_TO_RESTART}]`;
 
 class Shell {
-  /** Each call waits for it, so that writes to stdin can't interleave. */
+  /** Each call waits for it, so that a restart can't end another call's command. */
   tail: Promise<unknown> = Promise.resolve();
   readonly #ctx: AgentToolContext;
   readonly #savedOutput: SavedOutput;
@@ -786,6 +635,10 @@ class Shell {
 
   async run(command: string, timeoutMs: number, signal: AbortSignal | null | undefined): Promise<string> {
     const bash = (this.#process ??= new BashProcess(this.#ctx.workdir, this.#ctx.env));
+    await bash.started.catch((e) => {
+      this.#process = undefined;
+      throw e;
+    });
     if (bash.closed) throw new ToolError(BASH_COMMAND_NOT_RUN);
     const savedOutput = this.#savedOutput;
     const { output, exitCode } = await bash.run(command, { timeoutMs, signal, savedOutput });
@@ -796,9 +649,8 @@ class Shell {
     return text;
   }
 
-  readonly kill = (): Promise<void> => {
-    this.#process?.close();
-    return this.#savedOutput.remove();
+  readonly kill = async (): Promise<void> => {
+    await Promise.all([this.#process?.close(), this.#savedOutput.remove()]);
   };
 
   async restart(): Promise<void> {
@@ -826,58 +678,53 @@ export function betaReadTool(ctx: AgentToolContext): BetaRunnableTool {
       },
       required: ['file_path'],
     },
-    run: async ({ file_path, view_range }) => {
+    run: refusedBy('read', async ({ file_path, view_range }) => {
       if (!file_path) throw new ToolError('read: file_path is required');
-      const abs = await refusedBy('read', resolveReadablePath(ctx, file_path));
+      const { root, path: rel } = await locateReadable(ctx, file_path);
       if (view_range?.length && view_range.length !== 2) {
         throw new ToolError('read: view_range must be [start_line, end_line]');
       }
-      let data: string;
-      try {
-        // stat() before any open(): the size cap stops a multi-GB file from
-        // OOM'ing the runner, and isFile() rejects FIFOs/devices/dirs without
-        // opening them (open() on an unconnected FIFO blocks indefinitely).
-        const st = await fs.stat(abs);
-        if (!st.isFile()) {
-          throw new ToolError(`read: ${file_path} is not a regular file`);
+      const mediaType = await sniffMediaType(root, rel, file_path);
+      const size = (await root.stat(rel))?.size ?? 0;
+      if (mediaType) {
+        if (view_range?.length) {
+          throw new ToolError('read: view_range is not supported for image/PDF files');
         }
-        const mediaType = await sniffMediaType(abs, file_path);
-        if (mediaType) {
-          if (view_range?.length) {
-            throw new ToolError('read: view_range is not supported for image/PDF files');
-          }
-          return await readMedia(abs, file_path, st.size, mediaType, ctx);
-        }
-        const { maxFileBytes: limit = DEFAULT_MAX_READ_BYTES } = ctx;
-        if (limit !== null && st.size > limit) {
-          if (!view_range?.length) {
-            throw new ToolError(
-              `read: ${file_path} is ${st.size} bytes, exceeds ${limit}-byte limit. ` +
-                'Use the view_range parameter to read specific line ranges, e.g. view_range: [1, 500].',
-            );
-          }
-          const [startLine, endLine] = view_range as [number, number];
-          return await readRangeStreaming(abs, file_path, startLine, endLine, limit);
-        }
-        data = decodeUtf8(await fs.readFile(abs), file_path);
-      } catch (e) {
-        if (e instanceof ToolError) throw e;
-        throw new ToolError(`read: ${fsErrorMessage(e, file_path)}`);
+        return await readMedia(root, rel, file_path, size, mediaType, ctx);
       }
+      const { maxFileBytes: limit = DEFAULT_MAX_READ_BYTES } = ctx;
+      if (limit !== null && size > limit) {
+        if (!view_range?.length) {
+          throw new ToolError(
+            `read: ${file_path} is ${size} bytes, exceeds ${limit}-byte limit. ` +
+              'Use the view_range parameter to read specific line ranges, e.g. view_range: [1, 500].',
+          );
+        }
+        const [startLine, endLine] = view_range as [number, number];
+        return await readRangeStreaming(root, rel, file_path, startLine, endLine, limit);
+      }
+      const data = decodeUtf8(await readBytes(root, rel, limit), file_path);
       if (!view_range?.length) return data;
       const [startLine, endLine] = view_range as [number, number];
       const lines = data.split('\n');
       const start = Math.max(0, startLine - 1);
       const end = endLine > 0 ? endLine : lines.length;
       return lines.slice(start, end).join('\n');
-    },
+    }),
   });
+}
+
+async function readBytes(root: Root, rel: string, maxBytes: number | null): Promise<Buffer> {
+  const bytes = await root.read(rel, { maxBytes });
+  if (!bytes) throw new SecureFSError('not-found', rel);
+  return Buffer.from(bytes);
 }
 
 type MediaType = BetaBase64ImageSource['media_type'] | BetaBase64PDFSource['media_type'];
 
 async function readMedia(
-  abs: string,
+  root: Root,
+  rel: string,
   filePath: string,
   size: number,
   mediaType: MediaType,
@@ -899,28 +746,27 @@ async function readMedia(
       `read: ${filePath} is ${size} bytes, exceeds ${limit}-byte limit for image/PDF files.`,
     );
   }
-  const data = await fs.readFile(abs, 'base64');
+  const data = (await readBytes(root, rel, limit)).toString('base64');
   return mediaType === 'application/pdf' ?
       [{ type: 'document', source: { type: 'base64', media_type: mediaType, data } }]
     : [{ type: 'image', source: { type: 'base64', media_type: mediaType, data } }];
 }
 
-async function sniffMediaType(abs: string, filePath: string): Promise<MediaType | undefined> {
-  const extensions = [filePath, abs].map((name) => path.extname(name).toLowerCase());
+async function sniffMediaType(root: Root, rel: string, filePath: string): Promise<MediaType | undefined> {
+  const { value: real } = await root.pathForSubprocess(rel);
+  const extensions = [filePath, real].map((name) => path.extname(name).toLowerCase());
   if (!extensions.some((extension) => MEDIA_EXTENSIONS.includes(extension))) return undefined;
-  const file = await fs.open(abs);
-  try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(12), 0, 12, 0);
-    const head = buffer.toString('latin1', 0, bytesRead);
-    if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
-    if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
-    if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
-    if (head.startsWith('RIFF') && head.startsWith('WEBP', 8)) return 'image/webp';
-    if (head.startsWith('%PDF-')) return 'application/pdf';
-    return undefined;
-  } finally {
-    await file.close();
-  }
+  const start = await root.readStream(rel, async ({ chunks }) => {
+    for await (const chunk of chunks) return Buffer.from(chunk).toString('latin1', 0, 12);
+    return '';
+  });
+  const head = start ?? '';
+  if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
+  if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+  if (head.startsWith('GIF87a') || head.startsWith('GIF89a')) return 'image/gif';
+  if (head.startsWith('RIFF') && head.startsWith('WEBP', 8)) return 'image/webp';
+  if (head.startsWith('%PDF-')) return 'application/pdf';
+  return undefined;
 }
 
 function decodeUtf8(bytes: Buffer, filePath: string): string {
@@ -932,9 +778,10 @@ function decodeUtf8(bytes: Buffer, filePath: string): string {
   return bytes.toString('utf8');
 }
 
-/** Returns lines `[startLine, endLine]` of the file at `abs`, capping the selected bytes at `limit`. */
+/** Returns lines `[startLine, endLine]` of the file at `rel`, capping the selected bytes at `limit`. */
 async function readRangeStreaming(
-  abs: string,
+  root: Root,
+  rel: string,
   filePath: string,
   startLine: number,
   endLine: number,
@@ -944,16 +791,14 @@ async function readRangeStreaming(
   if (lines.rangeIsEmpty()) return '';
   // Byte chunks rather than readline: a single huge line must never be buffered
   // whole, so memory stays bounded by `limit` plus one chunk.
-  const stream = fssync.createReadStream(abs, { highWaterMark: READ_STREAM_CHUNK_BYTES });
-  try {
-    for await (const chunk of stream as AsyncIterable<Buffer>) {
+  const text = await root.readStream(rel, async ({ chunks }) => {
+    for await (const chunk of chunks) {
       lines.collectFrom(chunk);
       if (lines.rangeIsCollected()) break;
     }
-  } finally {
-    stream.destroy();
-  }
-  return lines.text();
+    return lines.text();
+  });
+  return text ?? '';
 }
 
 /** Collects the bytes of lines `[startLine, endLine]` from consecutive file chunks, capped at `limit`. */
@@ -965,7 +810,7 @@ class LineRangeCollector {
   readonly #end: number;
   readonly #limit: number;
   #line = 0;
-  #collected: Buffer[] = [];
+  #collected: Uint8Array[] = [];
   #collectedBytes = 0;
 
   constructor(filePath: string, startLine: number, endLine: number, limit: number) {
@@ -985,7 +830,7 @@ class LineRangeCollector {
     return this.#line >= this.#end;
   }
 
-  collectFrom(chunk: Buffer): void {
+  collectFrom(chunk: Uint8Array): void {
     let lineStart = 0;
     while (lineStart < chunk.length && !this.rangeIsCollected()) {
       const newline = chunk.indexOf(0x0a, lineStart);
@@ -999,7 +844,7 @@ class LineRangeCollector {
     }
   }
 
-  #collect(lineBytes: Buffer, newlineTerminated: boolean): void {
+  #collect(lineBytes: Uint8Array, newlineTerminated: boolean): void {
     this.#collected.push(lineBytes);
     this.#collectedBytes += lineBytes.length;
     if (newlineTerminated && this.#line + 1 < this.#end) {
@@ -1037,25 +882,34 @@ export function betaWriteTool(ctx: AgentToolContext): BetaRunnableTool {
       properties: { file_path: { type: 'string' }, content: { type: 'string' } },
       required: ['file_path', 'content'],
     },
-    run: async ({ file_path, content }, context) => {
+    run: refusedBy('write', async ({ file_path, content }, context) => {
       if (!file_path) throw new ToolError('write: file_path is required');
-      const abs = await refusedBy('write', resolvePath(ctx, file_path));
-      const ro = await refusedBy('write', readOnlyRootFor(ctx, abs));
-      if (ro !== undefined) {
-        throw new ToolError(`write: ${file_path} is inside read-only directory ${ro}`);
-      }
-      try {
-        if (!(await ctx._writeMemoryFile?.(abs, content ?? '', { signal: context?.signal }))) {
-          await fs.mkdir(path.dirname(abs), { recursive: true, mode: DIR_CREATE_MODE });
-          await atomicWriteFile(abs, content ?? '');
-        }
-      } catch (e) {
-        if (e instanceof ToolError) throw new ToolError(`write: ${file_path}: ${e.message}`);
-        throw new ToolError(`write: ${fsErrorMessage(e, file_path)}`);
-      }
+      await Root.ensure(TrustedPath.trust(ctx.workdir), ROOT_OPTIONS);
+      await writeText('write', ctx, file_path, content ?? '', { signal: context?.signal });
       return `wrote ${Buffer.byteLength(content ?? '')} bytes to ${file_path}`;
-    },
+    }),
   });
+}
+
+async function writeText(
+  tool: string,
+  ctx: AgentToolContext,
+  filePath: string,
+  content: string,
+  opts: { replacing?: string; signal: AbortSignal | null | undefined },
+): Promise<void> {
+  const { root, path: rel } = await locate(ctx, filePath);
+  const readOnly = trusted([...(ctx.readOnlyRoots ?? []), ...savedOutputDirs(ctx)]);
+  if (ctx._writeMemoryFile) {
+    const real = await realPath(ctx, filePath);
+    const isReadOnly = await insideAny(readOnly);
+    try {
+      if (!isReadOnly(real) && (await ctx._writeMemoryFile(real, content, opts))) return;
+    } catch (e) {
+      throw e instanceof ToolError ? new ToolError(`${tool}: ${filePath}: ${e.message}`) : e;
+    }
+  }
+  await root.withReadOnly(readOnly).write(rel, content, { ifExists: 'replace' });
 }
 
 export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
@@ -1074,41 +928,22 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
       },
       required: ['file_path', 'old_string', 'new_string'],
     },
-    run: async ({ file_path, old_string, new_string, replace_all }, context) => {
+    run: refusedBy('edit', async ({ file_path, old_string, new_string, replace_all }, context) => {
       if (!file_path) throw new ToolError('edit: file_path is required');
       if (!old_string) throw new ToolError('edit: old_string is required');
-      const abs = await refusedBy('edit', resolvePath(ctx, file_path));
-      const ro = await refusedBy('edit', readOnlyRootFor(ctx, abs));
-      if (ro !== undefined) {
-        throw new ToolError(`edit: ${file_path} is inside read-only directory ${ro}`);
-      }
+      const { root, path: rel } = await locate(ctx, file_path);
       const { maxFileBytes: limit = DEFAULT_MAX_FILE_BYTES } = ctx;
-      let data: string;
-      try {
-        // stat() before any open() — same guard as `read`: the size cap stops a
-        // multi-GB file from OOM'ing the runner, and isFile() rejects
-        // FIFOs/devices/dirs without opening them (open() on an unconnected FIFO
-        // blocks indefinitely). The edit path is model-controlled, so it needs
-        // the same bound `read` already has.
-        const st = await fs.stat(abs);
-        if (!st.isFile()) {
-          throw new ToolError(`edit: ${file_path} is not a regular file`);
-        }
-        if (limit !== null && st.size > limit) {
-          throw new ToolError(
-            `edit: ${file_path} is ${st.size} bytes, exceeds ${limit}-byte limit. ` +
-              'The edit tool loads the whole file and cannot modify a file this large.',
-          );
-        }
-        const bytes = await fs.readFile(abs);
-        if (!buffer.isUtf8(bytes)) {
-          throw new ToolError(`edit: ${file_path}: not valid UTF-8 text (cannot edit binary files)`);
-        }
-        data = bytes.toString('utf8');
-      } catch (e) {
-        if (e instanceof ToolError) throw e;
-        throw new ToolError(`edit: ${fsErrorMessage(e, file_path)}`);
+      const bytes = await readBytes(root, rel, limit).catch((e) => {
+        if (e.code !== 'too-large') throw e;
+        throw new ToolError(
+          `edit: ${file_path} exceeds ${limit}-byte limit. ` +
+            'The edit tool loads the whole file and cannot modify a file this large.',
+        );
+      });
+      if (!buffer.isUtf8(bytes)) {
+        throw new ToolError(`edit: ${file_path}: not valid UTF-8 text (cannot edit binary files)`);
       }
+      const data = bytes.toString('utf8');
       const count = data.split(old_string).length - 1;
       if (count === 0) throw new ToolError(`edit: old_string not found in ${file_path}`);
       if (replace_all && count > 1 && limit !== null) {
@@ -1130,29 +965,13 @@ export function betaEditTool(ctx: AgentToolContext): BetaRunnableTool {
         // literally instead of expanded as replacement patterns.
         updated = data.replace(old_string, () => new_string);
       }
-      try {
-        if (!(await ctx._writeMemoryFile?.(abs, updated, { replacing: data, signal: context?.signal }))) {
-          await atomicWriteFile(abs, updated);
-        }
-      } catch (e) {
-        if (e instanceof ToolError) throw new ToolError(`edit: ${file_path}: ${e.message}`);
-        throw new ToolError(`edit: write: ${fsErrorMessage(e, file_path)}`);
-      }
+      await writeText('edit', ctx, file_path, updated, { replacing: data, signal: context?.signal });
       return `edited ${file_path} (${replace_all ? count : 1} replacement(s))`;
-    },
+    }),
   });
 }
 
 // ---- search --------------------------------------------------------------
-
-/**
- * Best-effort: stops `fs.glob` from walking out of the root via a literal or
- * brace-expanded `..`. The realpath post-filter in {@link betaGlobTool} is the
- * boundary; this only avoids the walk.
- */
-function patternCanAscend(pattern: string): boolean {
-  return pattern.split(/[\\/{},]/).includes('..');
-}
 
 export function betaGlobTool(ctx: AgentToolContext): BetaRunnableTool {
   rejectUnrestrictedPaths(ctx.unrestrictedPaths);
@@ -1168,74 +987,117 @@ export function betaGlobTool(ctx: AgentToolContext): BetaRunnableTool {
       },
       required: ['pattern'],
     },
-    run: async ({ pattern, path: searchPath }) => {
+    run: refusedBy('glob', async ({ pattern, path: searchPath }) => {
       if (!pattern) throw new ToolError('glob: pattern is required');
       if (path.isAbsolute(pattern)) {
         throw new ToolError(
           'glob: absolute pattern not permitted; pass a relative pattern (and optionally path)',
         );
       }
-      if (patternCanAscend(pattern)) {
+      if (pattern.split(/[\\/{},]/).includes('..')) {
         throw new ToolError('glob: ".." is not permitted in the pattern');
       }
-      const root =
-        searchPath ? await refusedBy('glob', resolvePath(ctx, searchPath)) : path.resolve(ctx.workdir);
-      // Compare canonical against canonical: a workdir that is itself a
-      // symlink would otherwise falsely reject every realpath'd match below.
-      const realRoot = searchPath ? root : await canonicalize(root);
-      const matches: { path: string; mtime: number }[] = [];
-      // Bounds the walk for patterns that match, or brace-expand into,
-      // enormous trees.
-      let remaining = WALK_MAX_ENTRIES;
-      try {
-        // Native `fs.glob` (Node 22+). `exclude` prunes the noisy dirs the
-        // legacy walker skipped; only regular files are collected.
-        for await (const entry of fsGlob(pattern, {
-          cwd: root,
-          withFileTypes: true,
-          exclude: (d) => d.name === '.git' || d.name === 'node_modules',
-        })) {
-          if (remaining-- <= 0) break;
-          if (!entry.isFile()) continue;
-          const full = path.join(entry.parentPath, entry.name);
-          // Drop any match that resolves outside the search root. A pattern
-          // that *names* a symlinked directory (the model controls the
-          // pattern, and the bash tool in the same session can plant the
-          // link) makes `fs.glob` descend through it and report entries with
-          // the raw parent path, so a lexical check on `full` alone would
-          // pass `root/link_out/secret` even though it lives outside the
-          // jail. Resolve-failure (ELOOP, EACCES, a racing unlink) is a deny.
-          let real: string;
-          try {
-            real = await fs.realpath(full);
-          } catch {
-            continue;
-          }
-          if (!isWithin(realRoot, real)) continue;
-          let mtime = 0;
-          try {
-            mtime = (await fs.stat(full)).mtimeMs;
-          } catch {
-            // unreadable — keep it in the list with mtime 0
-          }
-          matches.push({ path: full, mtime });
+      const { root, path: rel } = await locate(ctx, searchPath || '.');
+      const { value: real } = await root.pathForSubprocess(rel);
+      const top = searchPath ? real : path.resolve(ctx.workdir);
+
+      // The directories that the pattern starts with are not matched, so one can be a symlink or `node_modules`.
+      const normalized = path.posix.normalize(pattern.replaceAll('\\', '/'));
+      const [named] = normalized.match(/^([^*?[{(/]+\/)*/)!;
+      const patterns = parseGlob(normalized.slice(named.length));
+      const dir = path.posix.join(rel, named);
+      if ((await root.stat(dir))?.kind !== 'dir') return 'no matches';
+
+      const matches: { path: string; mtimeNs: bigint }[] = [];
+      const limits = { ifUnlistable: 'skip', maxEntries: null, maxDepth: WALK_MAX_DEPTH } as const;
+      await root.walk(dir, limits, (entry) => {
+        if (SKIPPED_WHEN_SEARCHING.test(entry.path)) return 'skip';
+        const file = path.posix.relative(dir, entry.path);
+        const partsLeft = patterns.flatMap((parts) => unmatchedParts(parts, file.split('/')));
+        if (entry.kind === 'file' && partsLeft.includes(0)) {
+          matches.push({ path: path.join(top, named, file), mtimeNs: entry.mtimeNs });
         }
-      } catch (e) {
-        throw new ToolError(`glob: ${e instanceof Error ? e.message : String(e)}`);
-      }
+        if (matches.length === WALK_MAX_ENTRIES) return 'stop';
+        return partsLeft.some((count) => count > 0) ? undefined : 'skip';
+      });
       if (matches.length === 0) return 'no matches';
-      matches.sort((a, b) => b.mtime - a.mtime);
+      matches.sort((a, b) => Number(b.mtimeNs - a.mtimeNs));
       return matches
         .slice(0, GLOB_RESULT_LIMIT)
         .map((m) => m.path)
         .join('\n');
-    },
+    }),
   });
 }
 
+/** One for each name of a path, but `**` for any number of names. */
+type GlobPart = RegExp | '**';
+
+/** More than one if the pattern has braces. */
+function parseGlob(pattern: string): GlobPart[][] {
+  if (/[@+?!]\(|\{[^{},.]+\.\.[^{},]+\}|\[:\w+:\]/.test(pattern)) throw new ToolError(GLOB_UNSUPPORTED);
+  const patterns = new Set([pattern]);
+  for (const p of patterns) {
+    if (p.length > GLOB_PATTERN_LIMIT || patterns.size > GLOB_PATTERN_LIMIT) {
+      throw new ToolError(`glob: the pattern has more than ${GLOB_PATTERN_LIMIT} characters or alternatives`);
+    }
+    const [braces] = p.match(/\{[^{},]*,[^{}]*\}/) ?? [];
+    if (!braces) continue;
+    patterns.delete(p);
+    for (const item of braces.slice(1, -1).split(',')) patterns.add(p.replace(braces, () => item));
+  }
+  return [...patterns].map((p) =>
+    path.posix
+      .normalize(`./${p}`)
+      .replace(/(^|\/)\*\*$/, '$&/*')
+      .split('/')
+      .map((part) => (part === '**' ? part : nameRegExp(part))),
+  );
+}
+
+function nameRegExp(glob: string): RegExp {
+  const escape = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+  const [first, ...rest] = glob.split(/\*+/).map((text) =>
+    text.replace(/\[([!^]?)([^\]]+)\]|./gsu, (char, not, set) =>
+      set ? `[${not && '^'}${escape(set)}]`
+      : char === '?' ? '.'
+      : escape(char),
+    ),
+  );
+  // Only the last `*` backtracks, or a pattern with many of them could take forever.
+  const stars = rest.map((text, i) => (i < rest.length - 1 ? `(?=(.*?${text}))\\${i + 1}` : `.*${text}`));
+  const start = /^[*?[]/.test(glob) ? '^(?!\\.)' : '^';
+  const flags = ['darwin', 'win32'].includes(process.platform) ? 'isu' : 'su';
+  try {
+    return new RegExp(start + first + stars.join('') + '$', flags);
+  } catch {
+    throw new ToolError(GLOB_UNSUPPORTED);
+  }
+}
+
+/** For each prefix of the pattern that matches the names, how many of its parts are left. */
+function unmatchedParts(parts: GlobPart[], names: string[]): number[] {
+  let lengths = new Set([0]);
+  for (const name of names) {
+    const next = new Set<number>();
+    for (const length of lengths) {
+      const part = parts[length];
+      if (part === '**') {
+        lengths.add(length + 1);
+        if (!name.startsWith('.')) next.add(length);
+      } else if (part?.test(name)) {
+        next.add(length + 1);
+      }
+    }
+    lengths = next;
+  }
+  return [...lengths].map((length) => parts.length - length);
+}
+
 /**
- * Searches with the first `rg` on `PATH` whose real path is outside `workdir` and `allowedRoots`, or with
- * a built-in search when there is none. `rg` does not get the `ANTHROPIC_*` variables of the process.
+ * Searches with the first `rg` on `PATH` that neither is in `workdir` or `allowedRoots` nor is reached through a
+ * symlink there, or with a built-in search when there is none. `rg` runs for at most 60 seconds, and of the variables
+ * of the process it gets only the locale, `TZ` and `TMPDIR`.
  */
 export function betaGrepTool(ctx: AgentToolContext): BetaRunnableTool {
   rejectUnrestrictedPaths(ctx.unrestrictedPaths);
@@ -1247,58 +1109,49 @@ export function betaGrepTool(ctx: AgentToolContext): BetaRunnableTool {
       properties: { pattern: { type: 'string' }, path: { type: 'string' } },
       required: ['pattern'],
     },
-    run: async ({ pattern, path: p }, context) => {
+    run: refusedBy('grep', async ({ pattern, path: p }, context) => {
       if (!pattern) throw new ToolError('grep: pattern is required');
-      let searchPath = path.resolve(ctx.workdir);
-      if (p) searchPath = await refusedBy('grep', resolveReadablePath(ctx, p));
-      const rg = await findExecutable('rg', [ctx.workdir, ...(ctx.allowedRoots ?? [])]);
-      return rg ?
-          runRipgrep(rg, pattern, searchPath, context?.signal)
-        : runWalkGrep(pattern, searchPath, context?.signal);
-    },
+      const { root, path: rel } = await locateReadable(ctx, p || '.');
+      const searchPath = p ? (await root.pathForSubprocess(rel)).value : path.resolve(ctx.workdir);
+      const writable = trusted([ctx.workdir, ...(ctx.allowedRoots ?? [])]);
+      const rg = await Programs.notInside(writable)
+        .find('rg')
+        .catch(() => undefined);
+      return (
+        (rg && (await runRipgrep(rg, pattern, searchPath, context?.signal))) ??
+        runWalkGrep(pattern, root, rel, searchPath, context?.signal)
+      );
+    }),
   });
 }
 
-function runRipgrep(
-  rg: string,
+/** Nothing if `rg` is a script that cannot find its program, such as a version manager's. */
+async function runRipgrep(
+  rg: Program,
   pattern: string,
   searchPath: string,
   signal?: AbortSignal | null | undefined,
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const proc = cp.spawn(rg, ['--no-config', '-n', '--no-heading', '-e', pattern, '--', searchPath], {
-      // A link called `rg` may lead to a program that goes by the name it was started under.
-      argv0: 'rg',
-      env: scrubbedShellEnv(),
-      ...(signal ? { signal } : {}),
+): Promise<string | undefined> {
+  // `rg` 13 and older drop every leading `=` of the pattern.
+  pattern = pattern.replace(/^=/, '[=]');
+  try {
+    const result = await run(rg, args`--no-config -n --no-heading --regexp=${pattern} -- ${searchPath}`, {
+      cwd: TrustedPath.trust('/'),
+      timeoutMs: GREP_TIMEOUT_MS,
+      maxBytes: GREP_OUTPUT_LIMIT,
+      exits: { 0: 'matches', 1: 'no matches', 126: 'not found', 127: 'not found' },
+      signal: signal ?? undefined,
     });
-    proc.on('error', (e) => {
-      if (signal?.aborted) return reject(new ToolError('grep: aborted'));
-      reject(new ToolError(`grep: rg failed: ${e.message}`));
-    });
-    // It could not start, and may have no pipes.
-    if (proc.pid === undefined) return;
-    let out = '';
-    let errOut = '';
-    let truncated = false;
-    proc.stdout.on('data', (d) => {
-      if (truncated) return;
-      out += d;
-      if (out.length > GREP_OUTPUT_LIMIT) {
-        truncated = true;
-        out = out.slice(0, GREP_OUTPUT_LIMIT);
-        proc.kill('SIGKILL');
-      }
-    });
-    proc.stderr.on('data', (d) => (errOut += d));
-    proc.on('close', (code) => {
-      if (signal?.aborted) return reject(new ToolError('grep: aborted'));
-      if (truncated) return resolve(out + `\n[output truncated at ${GREP_OUTPUT_LIMIT} bytes]`);
-      if (code === 0) return resolve(out);
-      if (code === 1) return resolve('no matches');
-      reject(new ToolError(`grep: rg failed: ${errOut || `exit ${code}`}`));
-    });
-  });
+    if (result.exit === 'not found') return undefined;
+    if (result.exit === 'truncated') {
+      return result.head + `\n[output truncated at ${GREP_OUTPUT_LIMIT} bytes]`;
+    }
+    return result.exit === 'matches' ? result.stdout : result.exit;
+  } catch (e) {
+    throw e instanceof SecureProcessError ?
+        new ToolError(`grep: ${e.message}\n${e.stderr}${e.output}`.trimEnd())
+      : e;
+  }
 }
 
 // Each search has its own worker, and enough of them at once would use up this process's memory, threads or files.
@@ -1307,7 +1160,9 @@ for (let i = 0; i < GREP_MAX_SEARCHES; i++) grepSlots.push();
 
 async function runWalkGrep(
   pattern: string,
-  root: string,
+  root: Root,
+  rel: string,
+  searchPath: string,
   signal?: AbortSignal | null | undefined,
 ): Promise<string> {
   let re: RegExp;
@@ -1336,10 +1191,26 @@ async function runWalkGrep(
   const unlink = linkAbort(signal, stop);
   const timer = setTimeout(() => stop.abort(), GREP_TIMEOUT_MS);
   const match = lineMatcher(re, stop.signal);
-  const grepPath = (rel: string) => grepFile(path.join(root, rel), match, push, stop.signal);
+  const grepPath = async (file: string): Promise<boolean> => {
+    const shown = path.join(searchPath, path.posix.relative(rel, file));
+    const goOn = await root
+      .readStream(file, ({ chunks }) =>
+        grepFile(stream.Readable.from(chunks), shown, match, push, stop.signal),
+      )
+      .catch((e) => {
+        if (!(e instanceof SecureFSError)) throw e;
+      });
+    return goOn ?? true;
+  };
   const search = async (): Promise<unknown> => {
-    const stat = await fs.stat(root).catch(() => null);
-    return stat?.isFile() ? grepPath('') : walk(root, '', grepPath, stop.signal);
+    if ((await root.stat(rel))?.kind === 'file') return grepPath(rel);
+    let remaining = WALK_MAX_ENTRIES;
+    const limits = { ifUnlistable: 'skip', maxEntries: null, maxDepth: WALK_MAX_DEPTH } as const;
+    return root.walk(rel, limits, async (entry) => {
+      if (SKIPPED_WHEN_SEARCHING.test(entry.path)) return 'skip';
+      if (remaining-- <= 0 || stop.signal.aborted) return 'stop';
+      return entry.kind === 'file' && !(await grepPath(entry.path)) ? 'stop' : undefined;
+    });
   };
   try {
     await Promise.race([search(), events.once(stop.signal, 'abort')]);
@@ -1359,13 +1230,13 @@ async function runWalkGrep(
 }
 
 async function grepFile(
+  stream: Readable,
   file: string,
   match: LineMatcher,
   push: (line: string) => boolean,
   signal: AbortSignal,
 ): Promise<boolean> {
-  const stream = fssync.createReadStream(file, { encoding: 'utf8' });
-  // An abort closes `rl`, which stops listening for errors while the file may still be opening.
+  // An abort closes `rl`, which stops listening for errors while the file may still be read.
   stream.on('error', () => {});
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity, signal });
   // `rl` buffers a line until it ends, and one too long for a string throws outside this `try`.
@@ -1489,47 +1360,3 @@ parentPort.on('message', (lines) => {
 });
 parentPort.postMessage([]);
 `;
-
-// ---- utils ---------------------------------------------------------------
-
-const WALK_MAX_DEPTH = 40;
-const WALK_MAX_ENTRIES = 50_000;
-
-/**
- * Bounded recursive walk. `fn` may return `false` to abort. Only real
- * directories are descended into and only real files are handed to `fn` —
- * symlinks (and devices/fifos/sockets) are skipped entirely so a symlink inside
- * the root cannot be followed out of it.
- */
-async function walk(
-  root: string,
-  rel: string,
-  fn: (rel: string) => boolean | void | Promise<boolean | void>,
-  signal?: AbortSignal | null | undefined,
-): Promise<void> {
-  let remaining = WALK_MAX_ENTRIES;
-  async function inner(rel: string, depth: number): Promise<boolean> {
-    if (depth > WALK_MAX_DEPTH) return true;
-    if (signal?.aborted) return false;
-    let entries: fssync.Dirent[];
-    try {
-      entries = await fs.readdir(path.join(root, rel), { withFileTypes: true });
-    } catch {
-      return true;
-    }
-    for (const e of entries) {
-      if (e.name === '.git' || e.name === 'node_modules') continue;
-      if (remaining-- <= 0) return false;
-      if (signal?.aborted) return false;
-      const childRel = rel ? path.join(rel, e.name) : e.name;
-      if (e.isDirectory()) {
-        if (!(await inner(childRel, depth + 1))) return false;
-      } else if (e.isFile()) {
-        if ((await fn(childRel)) === false) return false;
-      }
-      // Symlinks, devices, fifos and sockets are intentionally skipped.
-    }
-    return true;
-  }
-  await inner(rel, 0);
-}

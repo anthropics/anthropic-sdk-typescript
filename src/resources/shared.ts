@@ -11,18 +11,19 @@ import * as SkillsAPI from './skills/skills';
 import * as UserProfilesAPI from './user-profiles/user-profiles';
 import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
+import * as BetaMessagesAPI from './beta/messages/messages';
 import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
 import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
 import * as BetaOrganizationAPI from './beta/organization/organization';
 import * as OrganizationUsersAPI from './beta/organization/users';
 import * as EligibilityListsAPI from './beta/user-profiles/eligibility-lists';
+import * as PluginsAPI from './organization/plugins/plugins';
 import * as RBACGroupsAPI from './organization/rbac-groups/rbac-groups';
 import * as WorkspacesAPI from './organization/workspaces/workspaces';
 import * as ClaudeTagAPI from './beta/organization/claude-tag/claude-tag';
 import * as ConnectorRequestsAPI from './beta/organization/connector-requests/connector-requests';
 import * as ConnectorsAPI from './beta/organization/connectors/connectors';
-import * as PluginsAPI from './beta/organization/plugins/plugins';
 import * as OrganizationRBACGroupsAPI from './beta/organization/rbac-groups/rbac-groups';
 import * as SpendLimitsAPI from './beta/organization/spend-limits/spend-limits';
 import * as OrganizationWorkspacesAPI from './beta/organization/workspaces/workspaces';
@@ -30,6 +31,7 @@ import * as ProjectTagKeysAPI from './beta/organization/apps/project-tag-keys/pr
 import * as ManagedSettingsAPI from './beta/organization/claude-code/managed-settings/managed-settings';
 import {
   BadRequestError,
+  ConflictError,
   ContentTooLargeError,
   PaymentRequiredError,
   PermissionDeniedError,
@@ -83,6 +85,19 @@ export class CMEKKeyNetworkBlockedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'CMEKKeyNetworkBlockedError';
+}
+
+/**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export class CMEKNotApprovedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_approved';
+  declare readonly details: CMEKNotApprovedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'CMEKNotApprovedError';
 }
 
 /**
@@ -183,6 +198,18 @@ export class RequestJSONValuesLimitExceededError extends BadRequestError {
 }
 
 /**
+ * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
+ * or US-ASCII. Send the request with no charset, or with one of these.
+ */
+export class UnsupportedCharsetError extends BadRequestError {
+  declare readonly errorCode: 'unsupported_charset';
+  declare readonly details: UnsupportedCharsetErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'UnsupportedCharsetError';
+}
+
+/**
  * The request's Workspace has Human Review turned off, and this operation is not
  * available there. Use a Workspace with Human Review on.
  */
@@ -236,6 +263,18 @@ export class LinkedBillingRequiredError extends PermissionDeniedError {
 }
 
 /**
+ * An admin of the organization has turned off URL sources in the Console, so the
+ * request cannot give an image or document by URL.
+ */
+export class OrganizationMediaURLsDisabledError extends PermissionDeniedError {
+  declare readonly errorCode: 'organization_media_urls_disabled';
+  declare readonly details: OrganizationMediaURLsDisabledErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'OrganizationMediaURLsDisabledError';
+}
+
+/**
  * The request came from a Claude sandbox with restricted network access, which is
  * not allowed to make this request. Send it from outside the sandbox, or from a
  * sandbox with unrestricted network access.
@@ -246,6 +285,18 @@ export class SandboxEgressRestrictedError extends PermissionDeniedError {
 
   /** @internal */
   static override readonly _errorName: string = 'SandboxEgressRestrictedError';
+}
+
+/**
+ * One of the Plugin's skills has the name of an organization skill that this API
+ * does not list. `skill_name` is that name.
+ */
+export class SkillNameTakenError extends ConflictError {
+  declare readonly errorCode: 'skill_name_taken';
+  declare readonly details: SkillNameTakenErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'SkillNameTakenError';
 }
 
 /**
@@ -420,6 +471,15 @@ export interface CMEKKeyUnreachableErrorDetails {
 }
 
 /**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export interface CMEKNotApprovedErrorDetails {
+  error_code: 'cmek_not_approved';
+}
+
+/**
  * The organization has reached the spend limit of its contract.
  */
 export interface ContractSpendLimitReachedErrorDetails {
@@ -439,6 +499,7 @@ export type ErrorDetails =
   | ClaudeCodeVersionTooOldErrorDetails
   | CMEKKeyDisabledErrorDetails
   | CMEKKeyNetworkBlockedErrorDetails
+  | CMEKNotApprovedErrorDetails
   | MessagesAPI.CompactionBlockAmbiguousErrorDetails
   | MessagesAPI.CompactionBlockMisplacedErrorDetails
   | MessagesAPI.CompactionContentMismatchErrorDetails
@@ -466,6 +527,7 @@ export type ErrorDetails =
   | LinkedOrganizationBillingUnavailableErrorDetails
   | LinkedOrganizationSpendLimitReachedErrorDetails
   | LinkedBillingRequiredErrorDetails
+  | OrganizationMediaURLsDisabledErrorDetails
   | UserProfilesAPI.UserProfileBillingNotAuthorizedErrorDetails
   | UserProfilesAPI.UserProfileNotBillableErrorDetails
   | MessagesAPI.ThreadNotFoundErrorDetails
@@ -474,6 +536,7 @@ export type ErrorDetails =
   | ContractSpendLimitReachedErrorDetails
   | EnforcedSpendLimitReachedErrorDetails
   | RampLimitExceededErrorDetails
+  | MessagesAPI.SchemaCompilationRateLimitExceededErrorDetails
   | CMEKKeyUnreachableErrorDetails
   | StorageNotReadyErrorDetails
   | MessagesAPI.CompactionUnavailableErrorDetails
@@ -514,6 +577,19 @@ export type ErrorDetails =
   | OrganizationTypeNotSupportedErrorDetails
   | ParentOrganizationRequiredErrorDetails
   | OrganizationAPI.RBACRoleNotFoundErrorDetails
+  | UnsupportedCharsetErrorDetails
+  | PluginsAPI.PluginNameTakenErrorDetails
+  | SkillNameTakenErrorDetails
+  | PluginsAPI.RegistrationPendingErrorDetails
+  | PluginsAPI.ScanFailedErrorDetails
+  | PluginsAPI.ScanPendingErrorDetails
+  | BetaAPI.BetaMCPServerNameInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionRequestChangedErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenRequiredErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenUnusableErrorDetails
+  | BetaAPI.BetaOrganizationMCPServersDisabledErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenCheckUnavailableErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails
@@ -532,7 +608,6 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaExternalStorageInUseErrorDetails
   | ExternalStorageAPI.BetaExternalStorageInWorkspacePolicyErrorDetails
   | ExternalStorageAPI.BetaStorageVerificationFailedErrorDetails
-  | BetaAPI.BetaCMEKNotApprovedErrorDetails
   | BetaAPI.BetaExternalKeyNotFoundErrorDetails
   | BetaAPI.BetaExternalKeyProviderMismatchErrorDetails
   | BetaAPI.BetaGCPProjectNotVerifiedErrorDetails
@@ -571,12 +646,6 @@ export type ErrorDetails =
   | BetaOrganizationAPI.BetaReportPageTooLargeErrorDetails
   | BetaOrganizationAPI.BetaTooManyReportGroupsErrorDetails
   | SpendLimitsAPI.BetaSpendLimitsAdminAPIWritesNotEnabledErrorDetails
-  | BetaAPI.BetaUnsupportedCharsetErrorDetails
-  | PluginsAPI.BetaPluginNameTakenErrorDetails
-  | PluginsAPI.BetaSkillNameTakenErrorDetails
-  | PluginsAPI.BetaRegistrationPendingErrorDetails
-  | PluginsAPI.BetaScanFailedErrorDetails
-  | PluginsAPI.BetaScanPendingErrorDetails
   | ConnectorsAPI.BetaTooManyConnectorsErrorDetails
   | ConnectorRequestsAPI.BetaTooManyConnectorRequestsErrorDetails
   | ConnectorsAPI.BetaConnectorPreviouslyRemovedErrorDetails
@@ -610,17 +679,30 @@ export type ErrorDetails =
   | EnvironmentsAPI.BetaEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpSettingsConflictErrorDetails
-  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
-  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
+  | ClaudeTagAPI.BetaBundleLimitExceededErrorDetails
   | BetaAPI.BetaCMEKNotRuledOutErrorDetails
   | BetaAPI.BetaCMEKOperationUnsupportedErrorDetails
+  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
+  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
   | ClaudeTagAPI.BetaPluginLimitExceededErrorDetails
   | ClaudeTagAPI.BetaPluginNotAvailableErrorDetails
-  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
   | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
-  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails;
+  | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails
+  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails
+  | BetaAPI.BetaCredentialAuthRequiredErrorDetails
+  | BetaAPI.BetaCredentialHostNotAllowedErrorDetails
+  | BetaAPI.BetaCredentialHostRestrictedErrorDetails
+  | BetaAPI.BetaCredentialLimitExceededErrorDetails
+  | BetaAPI.BetaCredentialAlreadyExistsErrorDetails
+  | BetaAPI.BetaCredentialHostInUseErrorDetails
+  | BetaAPI.BetaCredentialReadOnlyErrorDetails
+  | ClaudeTagAPI.BetaClaudeTagCredentialsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaDomainLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaDomainAlreadyExistsErrorDetails
+  | ClaudeTagAPI.BetaDomainReadOnlyErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject
@@ -730,6 +812,14 @@ export interface NotFoundErrorObject {
    * The broad category of the error.
    */
   type: 'not_found_error';
+}
+
+/**
+ * An admin of the organization has turned off URL sources in the Console, so the
+ * request cannot give an image or document by URL.
+ */
+export interface OrganizationMediaURLsDisabledErrorDetails {
+  error_code: 'organization_media_urls_disabled';
 }
 
 /**
@@ -854,12 +944,30 @@ export interface SandboxEgressRestrictedErrorDetails {
 }
 
 /**
+ * One of the Plugin's skills has the name of an organization skill that this API
+ * does not list. `skill_name` is that name.
+ */
+export interface SkillNameTakenErrorDetails {
+  error_code: 'skill_name_taken';
+
+  skill_name: string;
+}
+
+/**
  * This workspace's storage isn't ready. Try again in a minute. If it still isn't
  * ready after 10 minutes, check its status under Storage destinations in the
  * Claude Console, then contact your Anthropic account team.
  */
 export interface StorageNotReadyErrorDetails {
   error_code: 'storage_not_ready';
+}
+
+/**
+ * The request's `Content-Type` header names a charset other than UTF-8, ISO-8859-1
+ * or US-ASCII. Send the request with no charset, or with one of these.
+ */
+export interface UnsupportedCharsetErrorDetails {
+  error_code: 'unsupported_charset';
 }
 
 /**

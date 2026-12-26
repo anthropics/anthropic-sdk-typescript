@@ -3,7 +3,7 @@ import * as AnalyticsAPI from './analytics';
 import { BetaAnalyticsSessionProjectActivitiesPageCursor } from './analytics';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../internal/tracing';
 
 export class Projects extends APIResource {
   /**
@@ -38,7 +38,7 @@ export class Projects extends APIResource {
         query,
         ...options,
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(this._client, 'anthropic.organization.analytics.projects.list', options, {
+        __span: startAPICallSpan(this._client, 'anthropic.organization.analytics.projects.list', options, {
           route: '/v1/organizations/analytics/projects',
           queryParams: [
             'date',

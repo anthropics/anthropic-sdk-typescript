@@ -2,7 +2,7 @@ import { APIResource } from '../../../core/resource';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
-import { startApiCallSpan } from '../../../internal/tracing';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class ExternalKeys extends APIResource {
@@ -29,7 +29,7 @@ export class ExternalKeys extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.create', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.create', options, {
         route: '/v1/organizations/external_keys',
         createdIDAttribute: 'anthropic.organization.external_key.id',
       }),
@@ -51,7 +51,7 @@ export class ExternalKeys extends APIResource {
     return this._client.get(path`/v1/organizations/external_keys/${externalKeyID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.retrieve', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.retrieve', options, {
         route: '/v1/organizations/external_keys/{external_key_id}',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -86,7 +86,7 @@ export class ExternalKeys extends APIResource {
       body,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.update', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.update', options, {
         route: '/v1/organizations/external_keys/{external_key_id}',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -115,7 +115,7 @@ export class ExternalKeys extends APIResource {
       query,
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.list', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.list', options, {
         route: '/v1/organizations/external_keys',
         queryParams: ['limit', 'page'],
       }),
@@ -142,7 +142,7 @@ export class ExternalKeys extends APIResource {
     return this._client.delete(path`/v1/organizations/external_keys/${externalKeyID}`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.delete', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.delete', options, {
         route: '/v1/organizations/external_keys/{external_key_id}',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -171,7 +171,7 @@ export class ExternalKeys extends APIResource {
     return this._client.post(path`/v1/organizations/external_keys/${externalKeyID}/validate`, {
       ...options,
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(this._client, 'anthropic.organization.external_keys.validate', options, {
+      __span: startAPICallSpan(this._client, 'anthropic.organization.external_keys.validate', options, {
         route: '/v1/organizations/external_keys/{external_key_id}/validate',
         attributes: { 'anthropic.organization.external_key.id': externalKeyID },
       }),
@@ -329,9 +329,14 @@ export interface BetaGCPExternalKeyConfig {
 
 export interface ExternalKeyDeleteResponse {
   /**
-   * ID of the deleted External Key.
+   * @deprecated Use `external_key_id` instead; `id` always has the same value.
    */
   id: string;
+
+  /**
+   * ID of the deleted External Key.
+   */
+  external_key_id: string;
 
   type: 'external_key_deleted';
 }

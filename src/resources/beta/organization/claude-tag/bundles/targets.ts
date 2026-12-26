@@ -4,7 +4,7 @@ import { APIPromise } from '../../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../../core/pagination';
 import { buildHeaders } from '../../../../../internal/headers';
 import { RequestOptions } from '../../../../../internal/request-options';
-import { startApiCallSpan } from '../../../../../internal/tracing';
+import { startAPICallSpan } from '../../../../../internal/tracing';
 import { path } from '../../../../../internal/utils/path';
 
 export class Targets extends APIResource {
@@ -48,7 +48,7 @@ export class Targets extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.bundles.targets.create',
         options,
@@ -92,7 +92,7 @@ export class Targets extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.bundles.targets.retrieve',
         options,
@@ -144,7 +144,7 @@ export class Targets extends APIResource {
           options?.headers,
         ]),
         __qualifiers: { beta: 'true' },
-        __span: startApiCallSpan(
+        __span: startAPICallSpan(
           this._client,
           'anthropic.organization.claude_tag.bundles.targets.list',
           options,
@@ -189,7 +189,7 @@ export class Targets extends APIResource {
         options?.headers,
       ]),
       __qualifiers: { beta: 'true' },
-      __span: startApiCallSpan(
+      __span: startAPICallSpan(
         this._client,
         'anthropic.organization.claude_tag.bundles.targets.delete',
         options,
@@ -224,9 +224,15 @@ export type BetaClaudeTagBundleTargetCreate =
  */
 export interface BetaClaudeTagDeletedBundleTarget {
   /**
-   * The identifier the Bundle Target had.
+   * @deprecated Use `bundle_target_id` instead. It always has the same value as
+   * `id`.
    */
   id: string;
+
+  /**
+   * The identifier the Bundle Target had.
+   */
+  bundle_target_id: string;
 
   type: 'bundle_target_deleted';
 }

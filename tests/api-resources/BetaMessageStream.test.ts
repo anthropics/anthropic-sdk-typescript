@@ -4,6 +4,7 @@ import { BetaMessageStream } from '@anthropic-ai/sdk/lib/BetaMessageStream';
 import {
   BetaCompactionBlock,
   BetaCompactionContentBlockDelta,
+  BetaIncompleteContentBlock,
   BetaMessage,
   BetaMessageDeltaUsage,
   BetaRawMessageDeltaEvent,
@@ -11,7 +12,7 @@ import {
 } from '@anthropic-ai/sdk/resources/beta/messages';
 import * as partialJsonParser from '@anthropic-ai/sdk/_vendor/partial-json-parser/parser';
 import { mockFetch } from '../lib/mock-fetch';
-import { loadFixture, parseSSEFixture } from '../lib/sse-helpers';
+import { loadFixture, parseSSEFixture, sseResponse } from '../lib/sse-helpers';
 
 // Wrap the real `partialParse` in a `vi.fn` so tests can count calls.
 vi.mock('@anthropic-ai/sdk/_vendor/partial-json-parser/parser', async () => {
@@ -172,6 +173,8 @@ const EXPECTED_INCOMPLETE_EVENT_TYPES = [
 
 const UNKNOWN_EVENT = { type: 'future_event', usage: { output_tokens: 1 } };
 
+const OVERLOADED_EVENT = { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } };
+
 function assertBasicResponse(events: BetaRawMessageStreamEvent[], message: BetaMessage) {
   expect(events.map((e) => e.type)).toEqual(EXPECTED_BASIC_EVENT_TYPES);
   expect(message).toMatchObject(EXPECTED_BASIC_MESSAGE);
@@ -180,6 +183,20 @@ function assertBasicResponse(events: BetaRawMessageStreamEvent[], message: BetaM
 function assertToolUseResponse(events: BetaRawMessageStreamEvent[], message: BetaMessage) {
   expect(events.map((e) => e.type)).toEqual(EXPECTED_TOOL_USE_EVENT_TYPES);
   expect(message).toMatchObject(EXPECTED_TOOL_USE_MESSAGE);
+}
+
+/** Reads `stream` with a loop body that takes until the stream has ended, so the rest of the stream is buffered. */
+async function readWithBusyLoop(stream: BetaMessageStream) {
+  const eventTypes: string[] = [];
+  try {
+    for await (const event of stream) {
+      eventTypes.push(event.type);
+      await stream.done().catch(() => {});
+    }
+  } catch (thrown) {
+    return { eventTypes, thrown };
+  }
+  return { eventTypes, thrown: undefined };
 }
 
 describe('BetaMessageStream class', () => {
@@ -489,6 +506,112 @@ describe('BetaMessageStream class', () => {
     await expect(async () => stream.done()).rejects.toThrow(APIUserAbortError);
 
     expect(stream.aborted).toBe(true);
+  });
+
+  it.each<[string, (stream: BetaMessageStream) => void, object]>([
+    [
+      'ends normally, after the buffered events, if its body is busy',
+      (stream) => stream.once('streamEvent', () => stream.abort()),
+      { eventTypes: EXPECTED_BASIC_EVENT_TYPES, thrown: undefined },
+    ],
+    [
+      'throws an APIUserAbortError if it is waiting for an event',
+      (stream) => stream.abort(),
+      { eventTypes: [], thrown: expect.any(APIUserAbortError) },
+    ],
+  ])('a `for await` loop over a stream that is aborted %s', async (_, abort, outcome) => {
+    const { fetch, handleStreamEvents } = mockFetch();
+    const anthropic = new Anthropic({ apiKey: 'test-key', fetch });
+    handleStreamEvents(await parseSSEFixture(loadFixture('basic_response.txt')));
+
+    const stream = anthropic.beta.messages.stream({
+      max_tokens: 1024,
+      model: 'claude-opus-4-8',
+      messages: [{ role: 'user', content: 'Say hello there!' }],
+    });
+    const read = readWithBusyLoop(stream);
+    abort(stream);
+
+    expect(await read).toEqual(outcome);
+    expect(stream.aborted).toBe(true);
+  });
+
+  describe('a `for await` loop whose body is busy when the stream ends', () => {
+    it.each([
+      ['an error event', (events: unknown[]) => sseResponse([...events, OVERLOADED_EVENT])],
+      ['a dropped connection', (events: unknown[]) => sseResponse(events, new TypeError('terminated'))],
+    ])('gets the buffered events, then the error of %s', async (_, respond) => {
+      const { fetch, handleRequest } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: 'test-key', fetch });
+      const streamEvents = await parseSSEFixture(loadFixture('basic_response.txt'));
+      handleRequest(async () => respond(streamEvents.slice(0, 4)));
+
+      const stream = anthropic.beta.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const { eventTypes, thrown } = await readWithBusyLoop(stream);
+
+      expect(eventTypes).toEqual(EXPECTED_BASIC_EVENT_TYPES.slice(0, 4));
+      expect(thrown).toBeInstanceOf(AnthropicError);
+      await expect(stream.finalMessage()).rejects.toBe(thrown);
+    });
+
+    it('gets the error of a stream that is passed on with toReadableStream()', async () => {
+      const { fetch, handleRequest } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: 'test-key', fetch });
+      const streamEvents = await parseSSEFixture(loadFixture('basic_response.txt'));
+      handleRequest(async () => sseResponse([...streamEvents.slice(0, 4), OVERLOADED_EVENT]));
+
+      const sender = anthropic.beta.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const readable = sender.toReadableStream();
+      const error = await sender.emitted('error');
+      const { eventTypes, thrown } = await readWithBusyLoop(BetaMessageStream.fromReadableStream(readable));
+
+      expect(eventTypes).toEqual(EXPECTED_BASIC_EVENT_TYPES.slice(0, 4));
+      expect(thrown).toBe(error);
+    });
+
+    it('ends normally when an aborted stream is passed on with toReadableStream()', async () => {
+      const { fetch, handleStreamEvents } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: 'test-key', fetch });
+      handleStreamEvents(await parseSSEFixture(loadFixture('basic_response.txt')));
+
+      const sender = anthropic.beta.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const readable = sender.toReadableStream();
+      sender.once('streamEvent', () => sender.abort());
+      await sender.emitted('abort');
+      const { eventTypes, thrown } = await readWithBusyLoop(BetaMessageStream.fromReadableStream(readable));
+
+      expect(eventTypes).toEqual(EXPECTED_BASIC_EVENT_TYPES);
+      expect(thrown).toBeUndefined();
+    });
+
+    it('is done after the error', async () => {
+      const { fetch, handleRequest } = mockFetch();
+      const anthropic = new Anthropic({ apiKey: 'test-key', fetch });
+      handleRequest(async () => sseResponse([OVERLOADED_EVENT]));
+
+      const stream = anthropic.beta.messages.stream({
+        max_tokens: 1024,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'Say hello there!' }],
+      });
+      const iterator = stream[Symbol.asyncIterator]();
+      const error = await stream.emitted('error');
+
+      await expect(iterator.next()).rejects.toBe(error);
+      await expect(iterator.next()).resolves.toEqual({ value: undefined, done: true });
+    });
   });
 
   it('handles network errors', async () => {
@@ -1103,6 +1226,184 @@ describe('BetaMessageStream class', () => {
         { type: 'compaction', content: 'Summary v2', encrypted_content: null },
       ]);
       expect(compactions).toEqual(['Summary v1', 'Summary v2']);
+    });
+  });
+
+  describe('resumption', () => {
+    type Block = { start: object; replayed?: object[]; deltas?: object[]; incomplete?: boolean };
+
+    const CITATION = { type: 'char_location', cited_text: 'a', document_index: 0 };
+    const FALLBACK = {
+      type: 'fallback',
+      from: { model: 'claude-opus-4-8' },
+      to: { model: 'claude-sonnet-4-5' },
+      trigger: { type: 'refusal', category: null },
+    };
+    const json = (partial_json: string) => ({ type: 'input_json_delta', partial_json });
+    const text = (value: string): Block => ({
+      start: { type: 'text', text: '' },
+      deltas: [{ type: 'text_delta', text: value }],
+    });
+    const thinking = (value: string): Block => ({
+      start: { type: 'thinking', thinking: '', signature: '' },
+      deltas: [{ type: 'thinking_delta', thinking: value }],
+    });
+    const call = (id: string, ...parts: string[]): Block => ({
+      start: { type: 'tool_use', id, name: 'get_weather', input: {} },
+      deltas: parts.map(json),
+    });
+    const cut = (block: Block): Block => ({ ...block, incomplete: true });
+
+    function streamBlocks(blocks: Block[]) {
+      const { fetch, handleStreamEvents } = mockFetch();
+      let nextIndex = 0;
+      handleStreamEvents([
+        {
+          type: 'message_start',
+          message: {
+            id: 'msg_resumption_01',
+            type: 'message',
+            role: 'assistant',
+            content: [],
+            incomplete_content: [],
+            model: 'claude-opus-4-8',
+            stop_reason: null,
+            stop_sequence: null,
+            usage: { input_tokens: 10, output_tokens: 1 },
+          },
+        },
+        ...blocks.flatMap(({ start, replayed = [], deltas = [], incomplete = false }) => {
+          const index = incomplete ? nextIndex : nextIndex++;
+          return [
+            { type: 'content_block_start', index, content_block: start },
+            ...replayed.map((delta) => ({ type: 'content_block_delta', index, replayed: true, delta })),
+            ...deltas.map((delta) => ({ type: 'content_block_delta', index, replayed: false, delta })),
+            { type: 'content_block_stop', index, incomplete },
+          ];
+        }),
+        {
+          type: 'message_delta',
+          delta: { stop_reason: blocks.at(-1)?.incomplete ? 'max_tokens' : 'end_turn', stop_sequence: null },
+          usage: { output_tokens: 5 },
+        },
+        { type: 'message_stop' },
+      ]);
+      return new Anthropic({ apiKey: 'test-key', fetch }).beta.messages.stream({
+        max_tokens: 8192,
+        model: 'claude-opus-4-8',
+        messages: [{ role: 'user', content: 'test' }],
+        betas: ['resumption-2026-10-08'],
+        resumption: { type: 'enabled' },
+      });
+    }
+
+    // tripwire: a new type must be handled in `toIncompleteContent` in src/lib/internal/incomplete-content.ts, then listed here
+    const incompleteForms: Record<BetaIncompleteContentBlock['type'], Array<[Block, object]>> = {
+      incomplete_text: [
+        [text('Hel'), { text: 'Hel', citations: null }],
+        [{ start: { type: 'text', text: '', citations: [] } }, { text: '', citations: null }],
+        [
+          { ...text(''), deltas: [{ type: 'citations_delta', citation: CITATION }] },
+          { text: '', citations: [CITATION] },
+        ],
+      ],
+      incomplete_thinking: [[thinking('hm'), { thinking: 'hm' }]],
+      incomplete_tool_use: [
+        [
+          call('toolu_cut', '{"city": ', '"Ber'),
+          {
+            tool_use_id: 'toolu_cut',
+            name: 'get_weather',
+            toolset_name: null,
+            partial_json: '{"city": "Ber',
+          },
+        ],
+        [
+          { start: { ...call('toolu_cut').start, toolset_name: 'browser', caller: { type: 'direct' } } },
+          {
+            tool_use_id: 'toolu_cut',
+            name: 'get_weather',
+            toolset_name: 'browser',
+            caller: { type: 'direct' },
+            partial_json: '',
+          },
+        ],
+      ],
+      incomplete_server_tool_use: [
+        [
+          {
+            start: { type: 'server_tool_use', id: 'srv', name: 'web_search', input: {} },
+            deltas: [json('{')],
+          },
+          { tool_use_id: 'srv', name: 'web_search', partial_json: '{' },
+        ],
+      ],
+      incomplete_mcp_tool_use: [
+        [
+          {
+            start: { type: 'mcp_tool_use', id: 'mcp', name: 'echo', server_name: 's', input: {} },
+            deltas: [json('{')],
+          },
+          { tool_use_id: 'mcp', name: 'echo', server_name: 's', partial_json: '{' },
+        ],
+      ],
+    };
+
+    it.each<[string, Block, object[]]>([
+      ...Object.entries(incompleteForms).flatMap(([type, cases]) =>
+        cases.map(([block, fields]): [string, Block, object[]] => [type, block, [{ type, ...fields }]]),
+      ),
+      ['nothing for redacted_thinking', { start: { type: 'redacted_thinking', data: 'abc' } }, []],
+    ])('moves a block that was cut off to incomplete_content: %s', async (_, block, expected) => {
+      const stream = streamBlocks([text('Hi.'), cut(block)]);
+      const complete: unknown[] = [];
+      const incomplete: unknown[] = [];
+      stream.on('contentBlock', (content) => complete.push(content));
+      stream.on('incompleteContentBlock', (content) => incomplete.push(content));
+
+      const message = await stream.finalMessage();
+
+      expect(message.content).toEqual([{ type: 'text', text: 'Hi.' }]);
+      expect(message.incomplete_content).toStrictEqual(expected);
+      expect(complete).toEqual(message.content);
+      expect(incomplete).toEqual(expected);
+    });
+
+    it('drops a tool call that a fallback cut off', async () => {
+      const message = await streamBlocks([
+        text('Hi.'),
+        cut(call('toolu_cut', '{"city": "Ber')),
+        { start: FALLBACK },
+        call('toolu_a', '{"city": ', '"Paris"}'),
+        call('toolu_b', '{"city": ', '"Rome"}'),
+      ]).finalMessage();
+
+      expect(message.content).toEqual([
+        { type: 'text', text: 'Hi.' },
+        FALLBACK,
+        { type: 'tool_use', id: 'toolu_a', name: 'get_weather', input: { city: 'Paris' } },
+        { type: 'tool_use', id: 'toolu_b', name: 'get_weather', input: { city: 'Rome' } },
+      ]);
+      expect(message.incomplete_content).toEqual([]);
+    });
+
+    it.each([
+      ['text', text('Hel'), text('lo'), ['lo', 'Hello']],
+      ['thinking', thinking('h'), thinking('m'), ['m', 'hm']],
+      ['inputJson', call('toolu_a', '{"a": '), call('toolu_a', '1}'), ['1}', { a: 1 }]],
+      [
+        'citation',
+        { ...text(''), deltas: [{ type: 'citations_delta', citation: CITATION }] },
+        { ...text(''), deltas: [{ type: 'citations_delta', citation: CITATION }] },
+        [CITATION, [CITATION, CITATION]],
+      ],
+    ] as const)('fires %s for new output only, with the whole snapshot', async (event, shown, rest, args) => {
+      const listener = vi.fn();
+      await streamBlocks([{ ...rest, replayed: [...shown.deltas!], deltas: [...rest.deltas!] }])
+        .on(event, listener)
+        .done();
+
+      expect(listener.mock.calls).toEqual([args]);
     });
   });
 });
