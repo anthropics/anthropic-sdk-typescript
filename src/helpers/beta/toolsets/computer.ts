@@ -240,7 +240,7 @@ export abstract class BetaAbstractComputerToolset20260801 implements BetaRunnabl
       type: this.type,
       ...(wireConfigs != null ? { configs: wireConfigs } : {}),
     };
-    return JSON.parse(JSON.stringify(entry));
+    return structuredClone(entry);
   }
 
   /**
