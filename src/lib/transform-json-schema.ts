@@ -29,7 +29,8 @@ export function transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
   return _transformJSONSchema(workingCopy);
 }
 
-function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
+function _transformJSONSchema(inputSchema: JSONSchema): JSONSchema {
+  const jsonSchema: JSONSchema = { ...inputSchema };
   const strictSchema: JSONSchema = {};
 
   // `$defs` must be handled before the `$ref` early-return so that a root-level
@@ -54,7 +55,7 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
 
   const enumValues = jsonSchema['enum'];
   if (Array.isArray(enumValues) && enumValues.length > 0 && enumValues.every(isPrimitive)) {
-    strictSchema['enum'] = pop(jsonSchema, 'enum');
+    strictSchema['enum'] = [...pop(jsonSchema, 'enum')];
   }
 
   if (jsonSchema['const'] !== undefined && isPrimitive(jsonSchema['const'])) {
@@ -80,7 +81,7 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
     if (type === undefined) {
       throw new Error('JSON schema must have a type defined if anyOf/oneOf/allOf/enum/const are not used');
     }
-    strictSchema['type'] = type;
+    strictSchema['type'] = Array.isArray(type) ? [...type] : type;
   }
 
   // A list beside anyOf, oneOf or allOf isn't sent, so its keywords go into the description.
@@ -114,7 +115,7 @@ function _transformJSONSchema(jsonSchema: JSONSchema): JSONSchema {
 
     const required = pop(jsonSchema, 'required');
     if (required !== undefined) {
-      strictSchema['required'] = required;
+      strictSchema['required'] = Array.isArray(required) ? [...required] : required;
     }
   }
 

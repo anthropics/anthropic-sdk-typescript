@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { describe, expect, test, vi } from 'vitest';
+import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import { transformJSONSchema } from '@anthropic-ai/sdk/lib/transform-json-schema';
 import {
   BetaAbstractBrowserToolset20260801,
@@ -8,10 +9,7 @@ import {
   type BetaBrowserState,
   type BetaToolsetCallContext,
 } from '@anthropic-ai/sdk/helpers/beta/toolsets';
-import type {
-  BetaBrowserNavigateInput,
-  BetaComputerLeftClickInput,
-} from '@anthropic-ai/sdk/resources/beta';
+import type { BetaBrowserNavigateInput, BetaComputerLeftClickInput } from '@anthropic-ai/sdk/resources/beta';
 
 const emptyState = (): BetaBrowserState => ({ tabs: [] });
 
@@ -140,5 +138,45 @@ describe('structuredClone deep-copy optimization (JSTS-CLONE-001)', () => {
     // Baseline JSON.parse(JSON.stringify(...)) takes ~150-250ms due to string escaping/unescaping;
     // structuredClone completes in ~5-20ms.
     expect(elapsedMs).toBeLessThan(60);
+  });
+
+  test('jsonSchemaOutputFormat handles hand-written schemas with shared object references', () => {
+    const date = { type: 'string', format: 'date' } as const;
+    const status = { type: 'string', enum: ['open', 'closed'] };
+    const input = {
+      type: 'object',
+      properties: {
+        start: date,
+        end: date,
+        primaryStatus: status,
+        secondaryStatus: status,
+      },
+      required: ['start', 'end'],
+    } as const;
+    const inputSnapshot = structuredClone(input);
+
+    const output = jsonSchemaOutputFormat(input);
+
+    expect(output.schema).toEqual({
+      type: 'object',
+      properties: {
+        start: { type: 'string', format: 'date' },
+        end: { type: 'string', format: 'date' },
+        primaryStatus: { enum: ['open', 'closed'] },
+        secondaryStatus: { enum: ['open', 'closed'] },
+      },
+      required: ['start', 'end'],
+      additionalProperties: false,
+    });
+
+    // Original hand-written schema and shared sub-objects must remain untouched
+    expect(input).toEqual(inputSnapshot);
+    expect(date).toEqual({ type: 'string', format: 'date' });
+
+    // Transformed sibling properties must be independent objects/arrays
+    const props = output.schema['properties'] as Record<string, any>;
+    expect(props['start']).not.toBe(props['end']);
+    expect(props['primaryStatus']).not.toBe(props['secondaryStatus']);
+    expect(props['primaryStatus']['enum']).not.toBe(props['secondaryStatus']['enum']);
   });
 });
