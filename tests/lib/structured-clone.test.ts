@@ -142,7 +142,7 @@ describe('structuredClone deep-copy optimization (JSTS-CLONE-001)', () => {
 
   test('jsonSchemaOutputFormat handles hand-written schemas with shared object references', () => {
     const date = { type: 'string', format: 'date' } as const;
-    const status = { type: 'string', enum: ['open', 'closed'] };
+    const status = { type: 'string', enum: ['open', 'closed'] } as const;
     const input = {
       type: 'object',
       properties: {
@@ -178,5 +178,43 @@ describe('structuredClone deep-copy optimization (JSTS-CLONE-001)', () => {
     expect(props['start']).not.toBe(props['end']);
     expect(props['primaryStatus']).not.toBe(props['secondaryStatus']);
     expect(props['primaryStatus']['enum']).not.toBe(props['secondaryStatus']['enum']);
+  });
+
+  test('transformJSONSchema ignores undefined properties and falls back for Proxy/toJSON inputs', () => {
+    // Explicit undefined properties must not leak "{minLength: undefined}" into description
+    const withUndefined = transformJSONSchema({
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: undefined },
+      },
+      required: ['name'],
+    });
+    expect(withUndefined).toEqual({
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    });
+
+    // Proxy-wrapped and custom toJSON() schemas fall back to JSON round-trip instead of throwing DataCloneError
+    const proxied = new Proxy({ type: 'object', properties: { a: { type: 'string' } } }, {});
+    expect(transformJSONSchema(proxied)).toEqual({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      additionalProperties: false,
+    });
+
+    const withToJson = {
+      toJSON() {
+        return { type: 'object', properties: { a: { type: 'string' } } };
+      },
+    };
+    expect(transformJSONSchema(withToJson)).toEqual({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      additionalProperties: false,
+    });
   });
 });

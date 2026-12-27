@@ -17,7 +17,11 @@ const SUPPORTED_STRING_FORMATS = new Set([
 export type JSONSchema = Record<string, any>;
 
 function deepClone<T>(obj: T): T {
-  return structuredClone(obj);
+  try {
+    return structuredClone(obj);
+  } catch {
+    return JSON.parse(JSON.stringify(obj));
+  }
 }
 
 function isPrimitive(value: unknown): boolean {
@@ -143,14 +147,13 @@ function _transformJSONSchema(inputSchema: JSONSchema): JSONSchema {
     }
   }
 
-  if (Object.keys(jsonSchema).length > 0) {
+  const remainingEntries = Object.entries(jsonSchema).filter(([, value]) => value !== undefined);
+  if (remainingEntries.length > 0) {
     const existingDescription = strictSchema['description'];
     strictSchema['description'] =
       (existingDescription ? existingDescription + '\n\n' : '') +
       '{' +
-      Object.entries(jsonSchema)
-        .map(([key, value]) => `${key}: ${JSON.stringify(value)}`)
-        .join(', ') +
+      remainingEntries.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(', ') +
       '}';
   }
 
