@@ -42,7 +42,8 @@ export class LineDecoder {
     // `\r` is looked for once per chunk: per line, it would rescan the rest of the chunk every time.
     const chunkHasCarriage = binaryChunk.includes(0x0d);
     if (!chunkHasCarriage && !binaryChunk.includes(0x0a)) {
-      this.#chunks.push(binaryChunk);
+      // Copy caller-owned Uint8Array so buffer reuse (e.g. BYOB streams / fs.read) cannot corrupt queued bytes.
+      this.#chunks.push(binaryChunk.slice());
       this.#chunksLength += binaryChunk.length;
       return [];
     }
@@ -90,7 +91,8 @@ export class LineDecoder {
     }
 
     if (buffer.length > 0) {
-      this.#chunks.push(buffer);
+      // Copy trailing slice so caller buffer reuse cannot mutate pending bytes.
+      this.#chunks.push(buffer.slice());
       this.#chunksLength = buffer.length;
     }
 
