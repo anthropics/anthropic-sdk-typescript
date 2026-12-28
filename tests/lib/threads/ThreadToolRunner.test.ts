@@ -1,4 +1,5 @@
 import { APIUserAbortError, BadRequestError, InternalServerError } from '@anthropic-ai/sdk';
+import { promiseWithResolvers } from '@anthropic-ai/sdk/internal/utils/promise';
 import type { BetaMessageThread } from '@anthropic-ai/sdk/lib/threads/BetaMessageThread';
 import type { BetaRunnableTool } from '@anthropic-ai/sdk/lib/tools/BetaRunnableTool';
 import type { BetaToolRunner, BetaToolRunnerParams } from '@anthropic-ai/sdk/lib/tools/BetaToolRunner';
@@ -77,6 +78,68 @@ describe('BetaToolRunner over a thread', () => {
       'BetaToolRunner, message-thread',
       'message-thread',
     ]);
+  });
+
+  describe.each([
+    ['after the reply', message, {}, false],
+    ['during the stream', streamed, { stream: true, runToolsEagerly: true }, false],
+    ['from generateToolResponse()', message, {}, true],
+  ] as const)('the signal passed to tools %s', (_mode, respond, settings, manual) => {
+    test.each(['inherited', 'overridden', 'cleared'] as const)('%s', async (source) => {
+      const threadSignal = new AbortController().signal;
+      const override = source === 'cleared' ? null : new AbortController().signal;
+      const observed: Array<AbortSignal | null | undefined> = [];
+      const tool: typeof weatherTool = {
+        ...weatherTool,
+        run: async (_input, context) => {
+          observed.push(context?.signal);
+          return 'Sunny.';
+        },
+      };
+      api.queue(respond('msg_a', '', { toolUseId: 'toolu_a' }));
+      const thread = makeThread(api, { tools: [tool], messages: [WEATHER_QUESTION] });
+      const runner = thread.toolRunner(
+        { ...settings, max_iterations: 1 },
+        { signal: source === 'inherited' ? undefined : override },
+      );
+      thread.update({}, { signal: threadSignal });
+
+      for await (const _reply of runner) {
+        if (manual) await runner.generateToolResponse();
+      }
+
+      expect(observed).toHaveLength(1);
+      expect(observed[0]).toBe(source === 'inherited' ? threadSignal : override);
+    });
+  });
+
+  test('aborting the thread interrupts a tool that is already running', async () => {
+    const controller = new AbortController();
+    const started = promiseWithResolvers<void>();
+    const result = promiseWithResolvers<string>();
+    const onAbort = vi.fn(() => result.resolve('Stopped.'));
+    const tool: typeof weatherTool = {
+      ...weatherTool,
+      run: async (_input, context) => {
+        context?.signal?.addEventListener('abort', onAbort, { once: true });
+        started.resolve();
+        return result.promise;
+      },
+    };
+    api.queue(message('msg_a', '', { toolUseId: 'toolu_a' }));
+    const thread = makeThread(
+      api,
+      { tools: [tool], messages: [WEATHER_QUESTION] },
+      { signal: controller.signal },
+    );
+    const finished = thread.toolRunner({ max_iterations: 1 }).runUntilDone();
+    await started.promise;
+
+    controller.abort();
+    result.resolve('Still running.');
+    await finished;
+
+    expect(onAbort).toHaveBeenCalledTimes(1);
   });
 
   test.each(RESPONSE_KINDS)(
