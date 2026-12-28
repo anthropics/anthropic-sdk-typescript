@@ -261,7 +261,7 @@ export class BetaToolRunner<Stream extends boolean> {
             if (toolUses.length) this.#thread._state.checkNextTurn(turnParams(this.#thread));
             const toolMessage = await this.#generateToolResponse(
               toolUses,
-              this.#options.signal,
+              this.#toolSignal,
               this.#toolRunnerOtelContext,
             );
             if (toolMessage) {
@@ -392,6 +392,12 @@ export class BetaToolRunner<Stream extends boolean> {
     };
   }
 
+  /** The runner can override or clear the thread's signal for its tool calls. */
+  get #toolSignal(): AbortSignal | null | undefined {
+    const { signal = this.#thread._state.options.signal } = this.#options;
+    return signal;
+  }
+
   /** Sends the turn as a stream that starts each tool call while the reply streams. See `runToolsEagerly`. */
   #streamThatStartsTools(thread: BetaMessageThread<any>): BetaToolRunnerStream {
     // A toolset runs its calls one at a time, in the model's order. So a toolset's call starts here only while the
@@ -413,7 +419,7 @@ export class BetaToolRunner<Stream extends boolean> {
           this.#toolsetParams(),
           family,
           toolUse,
-          this.#options,
+          { ...this.#options, signal: this.#toolSignal },
           this.#thread._client,
           this.#toolRunnerOtelContext,
         );
@@ -435,7 +441,7 @@ export class BetaToolRunner<Stream extends boolean> {
         this.#runnableTools(),
         this.#availableToolNames(),
         toolUse,
-        this.#options,
+        { ...this.#options, signal: this.#toolSignal },
         this.#thread._client,
         this.#toolRunnerOtelContext,
       );
@@ -698,7 +704,7 @@ export class BetaToolRunner<Stream extends boolean> {
    *   console.log('Tool results:', toolResponse.content);
    * }
    */
-  async generateToolResponse(signal: AbortSignal | null | undefined = this.#options.signal) {
+  async generateToolResponse(signal: AbortSignal | null | undefined = this.#toolSignal) {
     // Read before the first `await`: a context manager that does not follow promises has lost the
     // caller's context after it. Only a tool span has a use for it.
     const callerOtelContext = this.#thread._client._tracer ? contextManager().active() : undefined;
