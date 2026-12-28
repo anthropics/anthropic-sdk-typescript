@@ -1804,7 +1804,7 @@ describe('retries', () => {
     expect(count).toEqual(3);
   });
 
-  test.concurrent.each(['junk', '0', '-1', 'Thu, 01 Jan 1970 00:00:00 GMT', '2147484'])(
+  test.concurrent.each(['junk', '-1', 'Thu, 01 Jan 1970 00:00:00 GMT', '2147484'])(
     'retry-after of %j falls back to the default backoff',
     async (retryAfter) => {
       const attempts: number[] = [];
@@ -1825,6 +1825,27 @@ describe('retries', () => {
       expect(attempts[1]! - attempts[0]!).toBeGreaterThanOrEqual(0.5 * 1000 * 0.75 - 20);
     },
   );
+
+  test.concurrent.each([
+    ['Retry-After', '0'],
+    ['Retry-After-Ms', '0'],
+  ])('%s: 0 retries immediately without default jitter', async (header, value) => {
+    const attempts: number[] = [];
+    const testFetch = async (): Promise<Response> => {
+      attempts.push(Date.now());
+      if (attempts.length === 1) {
+        return new Response(undefined, { status: 429, headers: { [header]: value } });
+      }
+      return new Response(JSON.stringify({ a: 1 }), { headers: { 'Content-Type': 'application/json' } });
+    };
+
+    const client = new Anthropic({ apiKey: 'my-anthropic-api-key', fetch: testFetch });
+
+    expect(await client.request({ path: '/foo', method: 'get' })).toEqual({ a: 1 });
+    expect(attempts.length).toEqual(2);
+    // zero means retry immediately — well under the ~375ms minimum default jitter
+    expect(attempts[1]! - attempts[0]!).toBeLessThan(300);
+  });
 
   test.concurrent('aborting the request interrupts the retry backoff', async () => {
     const controller = new AbortController();

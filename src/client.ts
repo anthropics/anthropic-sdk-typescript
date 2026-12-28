@@ -2186,7 +2186,7 @@ export class BaseAnthropic {
 
     // About the Retry-After header: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After
     const retryAfterHeader = responseHeaders?.get('retry-after');
-    if (retryAfterHeader && !timeoutMillis) {
+    if (retryAfterHeader && timeoutMillis === undefined) {
       const timeoutSeconds = parseFloat(retryAfterHeader);
       if (!Number.isNaN(timeoutSeconds)) {
         timeoutMillis = timeoutSeconds * 1000;
@@ -2195,10 +2195,10 @@ export class BaseAnthropic {
       }
     }
 
-    // If the API asks us to wait a certain amount of time, do what it says, as long as it's a positive delay that
-    // one timer can represent (setTimeout fires after 1ms for anything above 2^31 - 1). Otherwise (no header, an
-    // unparseable value, zero/negative, a date in the past) calculate a default.
-    if (timeoutMillis === undefined || !(timeoutMillis > 0 && timeoutMillis <= 2 ** 31 - 1)) {
+    // If the API asks us to wait a certain amount of time, do what it says, as long as it fits in a timer
+    // (setTimeout fires after 1ms for anything above 2^31 - 1). Zero means retry immediately.
+    // Otherwise (no header, an unparseable value, a negative value, a date in the past) calculate a default.
+    if (timeoutMillis === undefined || !(timeoutMillis >= 0 && timeoutMillis <= 2 ** 31 - 1)) {
       const maxRetries = options.maxRetries ?? this.maxRetries;
       timeoutMillis = this.calculateDefaultRetryTimeoutMillis(retriesRemaining, maxRetries);
     }
