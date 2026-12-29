@@ -132,7 +132,7 @@ export function oidcFederationProvider(config: OIDCFederationConfig): AccessToke
 
     const data = await parseTokenResponse(resp, requestId);
     const expiresIn = Number(data.expires_in);
-    if (!Number.isFinite(expiresIn)) {
+    if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
       throw new WorkloadIdentityError(
         `Token endpoint response missing required fields: ${JSON.stringify(redactSensitive(data))}`,
         resp.status,

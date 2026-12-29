@@ -206,6 +206,13 @@ describe('oidcFederationProvider', () => {
     await expect(provider()).rejects.toThrow('missing access_token');
   });
 
+  it('throws WorkloadIdentityError when expires_in is 0 (would cause immediate expiry loop)', async () => {
+    const mockFetch: Fetch = vi.fn().mockResolvedValue(jsonResponse({ access_token: 'tok', expires_in: 0 }));
+
+    const provider = oidcFederationProvider({ ...baseConfig, fetch: mockFetch });
+    await expect(provider()).rejects.toThrow('missing required fields');
+  });
+
   it('rejects non-Bearer token_type', async () => {
     const mockFetch: Fetch = vi
       .fn()
