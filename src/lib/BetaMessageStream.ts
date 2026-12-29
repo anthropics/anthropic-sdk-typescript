@@ -246,7 +246,11 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
 
   protected _run(executor: () => Promise<any>) {
     executor().then(() => {
-      this._emitFinal();
+      try {
+        this._emitFinal();
+      } catch (error) {
+        return this.#handleError(error);
+      }
       this._emit('end');
     }, this.#handleError);
   }
