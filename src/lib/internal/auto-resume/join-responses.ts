@@ -72,7 +72,7 @@ class StreamPart {
   #message: BetaMessage | undefined;
   #content: any[] = [];
   #incomplete: BetaIncompleteContentBlock[] = [];
-  #block: any;
+  #blocks: ((BetaRawContentBlockStartEvent['content_block'] & { _partial_json?: string }) | undefined)[] = [];
   #tail: BetaRawMessageStreamEvent[] = [];
 
   constructor(turn: ResumedTurn, held: BetaRawContentBlockStopEvent | undefined) {
@@ -107,7 +107,7 @@ class StreamPart {
       case 'content_block_start':
         return this.#startBlock(event);
       case 'content_block_delta':
-        applyDelta(this.#block, event.delta);
+        applyDelta(this.#blocks[event.index], event.delta);
         return this.held && event.replayed ? [] : [this.#shift(event)];
       case 'content_block_stop':
         return this.#stopBlock(event);
@@ -117,8 +117,8 @@ class StreamPart {
   }
 
   #startBlock(event: BetaRawContentBlockStartEvent): BetaRawMessageStreamEvent[] {
-    const isFirst = !this.#block;
-    this.#block = { ...event.content_block };
+    const isFirst = !this.#blocks.length;
+    this.#blocks[event.index] = { ...event.content_block };
     this.#incomplete = [];
     if (event.content_block.type === 'fallback') {
       this.#message!.model = event.content_block.to.model;
@@ -130,13 +130,15 @@ class StreamPart {
 
   #stopBlock(event: BetaRawContentBlockStopEvent): BetaRawMessageStreamEvent[] {
     const stop = this.#shift(event);
+    const current = this.#blocks[event.index]!;
+    this.#blocks[event.index] = undefined;
     if (!event.incomplete) {
       this.held = undefined;
-      this.#content.push(...toPrefillBlocks([this.#block]));
+      this.#content[event.index] = toPrefillBlocks([current])[0];
       return [stop];
     }
     this.held = stop;
-    const { _partial_json, ...block } = this.#block;
+    const { _partial_json, ...block } = current;
     this.#incomplete = toIncompleteContent(
       'input' in block ? withLazyInput(block, _partial_json ?? '') : block,
     );
@@ -155,7 +157,11 @@ class StreamPart {
 
   async startResume(response: Response): Promise<boolean> {
     if (!this.#lastDelta) return false;
-    this.#turn.join({ ...this.#message!, content: this.#content, incomplete_content: this.#incomplete });
+    this.#turn.join({
+      ...this.#message!,
+      content: this.#content.filter(Boolean),
+      incomplete_content: this.#incomplete,
+    });
     return this.#turn.startResume(response);
   }
 

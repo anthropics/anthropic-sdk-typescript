@@ -122,6 +122,29 @@ test.each([
   expect(server.bodies[0]!['resumption']?.type).toBe(expected);
 });
 
+test('resumes with interleaved blocks in their original order', async () => {
+  const envelope = timeout('T', []).events(1, 'm');
+  const events = [
+    envelope[0]!,
+    { type: 'content_block_start', index: 0, content_block: text('') },
+    { type: 'content_block_start', index: 1, content_block: { ...A, input: {} } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'first' } },
+    {
+      type: 'content_block_delta',
+      index: 1,
+      delta: { type: 'input_json_delta', partial_json: '{"path":"one"}' },
+    },
+    { type: 'content_block_stop', index: 1 },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: ' block' } },
+    { type: 'content_block_stop', index: 0 },
+    ...envelope.slice(1),
+  ];
+  const server = new Server(new Response(toSSE(events)), done([text('end')]));
+  const message = await stream(server);
+  expect(message.content).toEqual([text('first block'), A, text('end')]);
+  expect(server.resumes).toEqual([['T', assistant(text('first block'), A)]]);
+});
+
 test('a block that follows a cut block in the same response replaces it', async () => {
   const cutThinking = done([THINKING], { cut: 2 }).events(1, 'm').slice(0, -2);
   const server = new Server(new Response(toSSE([...cutThinking, ...done([LONG]).events(1, 'm').slice(1)])));
