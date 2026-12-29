@@ -266,15 +266,53 @@ test('aborting during a resumed response fails the raw body', async () => {
   await expect(response.text()).rejects.toMatchObject({ name: 'AbortError' });
 });
 
+const resumedMetadata = {
+  context_management: { applied_edits: [] },
+  input_transformations: [
+    { type: 'thinking_dropped', reason: 'model_binding_mismatch', path: 'messages.0.content.0' },
+  ],
+};
+
+test('keeps omitted and null raw delta metadata when the resumed reply has none to supply', async () => {
+  const events = done().events(2, 'm');
+  const last = events.at(-2)!;
+  events.splice(-2, 0, { ...last, delta: { stop_reason: null } });
+  last['context_management'] = null;
+  const client = new Server(timeout('T'), new Response(toSSE(events))).client(autoResume);
+  const deltas = [];
+  for await (const event of await client.beta.messages.create({ ...PARAMS, stream: true })) {
+    if (event.type === 'message_delta') deltas.push(event);
+  }
+  expect(deltas).toHaveLength(2);
+  expect(deltas[0]).not.toHaveProperty('context_management');
+  expect(deltas[1]).toHaveProperty('context_management', null);
+  for (const delta of deltas) expect(delta).not.toHaveProperty('input_transformations');
+});
+
+test.each([{ changes: undefined }, { changes: null }, { changes: [] }])(
+  'keeps metadata from an incremental resumed reply with final input_transformations=$changes',
+  async ({ changes }) => {
+    const events = done().events(2, 'm');
+    Object.assign(events[0]!['message'], resumedMetadata);
+    Object.assign(events.at(-2)!, { context_management: null, input_transformations: changes });
+    const server = new Server(timeout('T'), new Response(toSSE(events)));
+    expect(await stream(server)).toMatchObject({
+      ...resumedMetadata,
+      input_transformations: changes ?? resumedMetadata.input_transformations,
+    });
+  },
+);
+
 test.each([
   ['without', -1],
   ['with', -2],
 ])('joins a resumed reply that is whole in message_start, %s a message_delta', async (_name, tail) => {
   const reply = new Reply('tool_use', [A]);
-  const message = { ...reply.message(2, 'm'), container: { id: 'c' } };
+  const message = { ...reply.message(2, 'm'), ...resumedMetadata, container: { id: 'c' } };
   const events = [{ type: 'message_start', message }, ...reply.events(2, 'm').slice(tail)];
   const server = new Server(new Reply('pause_turn', [SEARCH], { token: 'T' }), new Response(toSSE(events)));
   expect(await stream(server)).toMatchObject({
+    ...resumedMetadata,
     content: [SEARCH, A],
     stop_reason: 'tool_use',
     container: { id: 'c' },

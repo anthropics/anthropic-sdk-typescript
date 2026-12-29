@@ -184,8 +184,18 @@ class StreamPart {
     const tail = this.#tail.splice(0);
     if (!this.#turn.resumes || !delta) return [...this.release(), ...tail];
 
-    const { container, usage } = this.#turn.message;
-    const last = { ...delta, delta: { ...delta.delta, container }, usage };
+    // The resumed message_start is hidden. Forward its metadata with any updates from later deltas.
+    const { container, usage, context_management, input_transformations } = this.#turn.message;
+    const metadata = { context_management, input_transformations } satisfies Record<
+      Exclude<keyof BetaRawMessageDeltaEvent, 'type' | 'delta' | 'usage'>,
+      unknown
+    >;
+    const last = {
+      ...delta,
+      ...Object.fromEntries(Object.entries(metadata).filter(([, value]) => value != null)),
+      delta: { ...delta.delta, container },
+      usage,
+    };
     return [...this.release(), ...tail.slice(0, -2), last, tail.at(-1)!];
   }
 }
