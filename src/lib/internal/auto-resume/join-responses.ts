@@ -86,11 +86,15 @@ class StreamPart {
       case 'message_start':
         this.#message = { ...event.message };
         if (!this.#turn.resumes) return [event];
-        if (!event.message.stop_reason) return [];
-        return event.message.content.flatMap((content_block, index) => [
-          ...this.#startBlock({ type: 'content_block_start', index, content_block }),
-          ...this.#stopBlock({ type: 'content_block_stop', index, incomplete: false }),
-        ]);
+        if (!event.message.stop_reason || !event.message.content.length) return [];
+        // A whole block replaces the partial one at the same index. There are no deltas to extend it.
+        return [
+          ...this.release(),
+          ...event.message.content.flatMap((content_block, index) => [
+            ...this.#startBlock({ type: 'content_block_start', index, content_block }),
+            ...this.#stopBlock({ type: 'content_block_stop', index, incomplete: false }),
+          ]),
+        ];
       case 'message_delta':
         this.#applyMessageDelta(event);
         this.#tail.push(event);
@@ -180,8 +184,18 @@ class StreamPart {
     const tail = this.#tail.splice(0);
     if (!this.#turn.resumes || !delta) return [...this.release(), ...tail];
 
-    const { container, usage } = this.#turn.message;
-    const last = { ...delta, delta: { ...delta.delta, container }, usage };
+    // The resumed message_start is hidden. Forward its metadata with any updates from later deltas.
+    const { container, usage, context_management, input_transformations } = this.#turn.message;
+    const metadata = { context_management, input_transformations } satisfies Record<
+      Exclude<keyof BetaRawMessageDeltaEvent, 'type' | 'delta' | 'usage'>,
+      unknown
+    >;
+    const last = {
+      ...delta,
+      ...Object.fromEntries(Object.entries(metadata).filter(([, value]) => value != null)),
+      delta: { ...delta.delta, container },
+      usage,
+    };
     return [...this.release(), ...tail.slice(0, -2), last, tail.at(-1)!];
   }
 }
