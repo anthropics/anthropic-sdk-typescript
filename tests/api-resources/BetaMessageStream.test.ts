@@ -368,6 +368,25 @@ describe('BetaMessageStream class', () => {
     expect(finalText).toBe('Hello there!');
   });
 
+  it('rejects completion when a finalMessage listener throws', async () => {
+    const events = await parseSSEFixture(loadFixture('basic_response.txt'));
+    const lines = events.map((event) => JSON.stringify(event)).join('\n');
+    const stream = BetaMessageStream.fromReadableStream(new Response(lines).body!);
+    const thrown = new Error('could not save the final message');
+    const onError = vi.fn();
+    const onEnd = vi.fn();
+    stream.on('error', onError);
+    stream.on('end', onEnd);
+    stream.on('finalMessage', () => {
+      throw thrown;
+    });
+
+    await expect(stream.done()).rejects.toMatchObject({ cause: thrown });
+    expect(onError).toHaveBeenCalledTimes(1);
+    await expect(stream.finalMessage()).rejects.toBe(onError.mock.calls[0]![0]);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
   it('passes unknown events through with the current snapshot', async () => {
     const [messageStart, ...rest] = await parseSSEFixture(loadFixture('basic_response.txt'));
     const early = [UNKNOWN_EVENT, { type: 'content_block_stop', index: 0 }];
