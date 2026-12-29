@@ -1,5 +1,7 @@
+import { APIUserAbortError } from '../../../core/error';
 import type { FinalRequestOptions } from '../../../internal/request-options';
 import { continuedCalls } from '../../../internal/request-state';
+import { settledOrAborted } from '../../../internal/utils/abort';
 import { isObj } from '../../../internal/utils/values';
 import type {
   BetaContentBlock,
@@ -104,7 +106,15 @@ export class ResumedTurn {
       resumesTaken: { ...this.#resumesTaken },
     };
     continuedCalls.add(this.#request);
-    if (shouldResume && !(await shouldResume(context))) return false;
+    if (shouldResume) {
+      const { signal } = this.#request;
+      const decision = Promise.resolve(shouldResume(context));
+      if (signal) {
+        await settledOrAborted(decision, signal);
+        if (signal.aborted) throw new APIUserAbortError();
+      }
+      if (!(await decision)) return false;
+    }
 
     this.#resumesTaken[stopReason] = taken + 1;
     return true;
