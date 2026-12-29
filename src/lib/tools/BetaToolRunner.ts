@@ -6,7 +6,7 @@ import { runToolsetMember, notExecutedText, toolsetResultBlock } from '../intern
 import { quotedName } from '../internal/toolsets/sanitize';
 import { ToolsetContractError } from '../internal/toolsets/errors';
 import { Anthropic } from '../..';
-import { AnthropicError } from '../../core/error';
+import { AnthropicError, APIUserAbortError } from '../../core/error';
 import {
   BetaCompactionConfig,
   BetaContentBlockParam,
@@ -236,6 +236,10 @@ export class BetaToolRunner<Stream extends boolean> {
               this.#lastStopReason = message.stop_reason;
               if (nextStep === 'stop') {
                 return 'stop';
+              }
+              // A slow reader can break out of the stream after the reply has already resolved.
+              if (this.#stream?.controller.signal.aborted) {
+                throw new APIUserAbortError();
               }
               // On "resume" there is nothing to push: the thread already holds the unfinished reply.
               if (nextStep === 'resume') {
