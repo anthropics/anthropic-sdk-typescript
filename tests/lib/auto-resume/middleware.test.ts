@@ -282,6 +282,18 @@ test.each([
   });
 });
 
+test.each([LONG, B])(
+  'keeps the complete $type when the resumed block arrives whole in message_start',
+  async (block) => {
+    const reply = done([block]);
+    const whole = [{ type: 'message_start', message: reply.message(2, 'm') }, { type: 'message_stop' }];
+    const server = new Server(timeout('T', [A, block], { cut: 5 }), new Response(toSSE(whole)));
+    const message = await stream(server);
+    expect(message.content).toEqual([A, block]);
+    expect(server.resumes).toEqual([['T', assistant(A)]]);
+  },
+);
+
 test('aborting the stream aborts a resume', async () => {
   const server = new Server(timeout('T1'));
   let stream: ReturnType<Anthropic['beta']['messages']['stream']>;

@@ -86,11 +86,15 @@ class StreamPart {
       case 'message_start':
         this.#message = { ...event.message };
         if (!this.#turn.resumes) return [event];
-        if (!event.message.stop_reason) return [];
-        return event.message.content.flatMap((content_block, index) => [
-          ...this.#startBlock({ type: 'content_block_start', index, content_block }),
-          ...this.#stopBlock({ type: 'content_block_stop', index, incomplete: false }),
-        ]);
+        if (!event.message.stop_reason || !event.message.content.length) return [];
+        // A whole block replaces the partial one at the same index. There are no deltas to extend it.
+        return [
+          ...this.release(),
+          ...event.message.content.flatMap((content_block, index) => [
+            ...this.#startBlock({ type: 'content_block_start', index, content_block }),
+            ...this.#stopBlock({ type: 'content_block_stop', index, incomplete: false }),
+          ]),
+        ];
       case 'message_delta':
         this.#applyMessageDelta(event);
         this.#tail.push(event);
