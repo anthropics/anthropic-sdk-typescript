@@ -1007,6 +1007,29 @@ describe('a reply that is cut off', () => {
     expect(timeline).toEqual(['lookup(a) STARTS']);
   });
 
+  it.each<[string, typeof setup, Reply]>([
+    ['an eager tool call', setup, reply(call('a'))],
+    ['a tool call', setupWithoutOption, reply(call('a'))],
+    ['a paused turn', setupWithoutOption, replyEnding('pause_turn', text('Looking.'))],
+  ])('does not continue with %s after the caller leaves a buffered stream', async (_, setupRunner, first) => {
+    const { runner, timeline, requests } = setupRunner([first, done()]);
+
+    const run = (async () => {
+      for await (const stream of runner) {
+        for await (const _event of stream) {
+          // The reply finishes while the caller is still handling the first event.
+          await stream.done();
+          break;
+        }
+      }
+    })();
+
+    const outcome = await run.catch((error: unknown) => error);
+    expect(timeline).toEqual([]);
+    expect(requests).toHaveLength(1);
+    expect(outcome).toBeInstanceOf(APIUserAbortError);
+  });
+
   it('passes the abort signal to a call that has started, and starts no later call once it aborts', async () => {
     const controller = new AbortController();
     const { runner, timeline, signals } = setup([reply(call('a'), call('b'), call('c'))], {

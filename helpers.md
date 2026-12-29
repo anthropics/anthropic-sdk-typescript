@@ -368,6 +368,8 @@ in-depth example.
 
 ##### Running tools while the reply streams
 
+If you break out of the inner `for await` over a reply's stream and let the runner continue with that reply, it throws `APIUserAbortError` instead of automatically starting the remaining tools or resuming a paused turn, even if the whole reply has already arrived. Tools that started earlier can still finish.
+
 By default, the runner runs a reply's tools after your loop body for that reply ends. With `runToolsEagerly: true` and `stream: true`, each tool starts as soon as the model finishes writing its call. A toolset's call starts early too when the toolset's earlier calls have ended, and otherwise waits for the reply. Its `confirm` is still asked before each call runs. To hold a call until your loop body ends, pass it to `runner.deferToolCall()` when you see it. It won't have started yet. `runner.deferredToolCalls` lists the held calls without waiting, so read it after the stream ends.
 
 ```ts
