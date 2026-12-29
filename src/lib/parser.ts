@@ -74,16 +74,10 @@ export function parseMessage<Params extends ParseableMessageCreateParams>(
   params: Params,
   opts: { logger: Logger },
 ): ParsedMessage<ExtractParsedContentFromParams<Params>> {
-  let firstParsedOutput: ReturnType<typeof parseOutputFormat<Params>> | null = null;
-
   const content: Array<ParsedContentBlock<ExtractParsedContentFromParams<Params>>> = message.content.map(
     (block) => {
       if (block.type === 'text') {
         const parsedOutput = parseOutputFormat(params, block.text);
-
-        if (firstParsedOutput === null) {
-          firstParsedOutput = parsedOutput;
-        }
 
         const parsedBlock = Object.defineProperty({ ...block }, 'parsed_output', {
           value: parsedOutput,
@@ -95,10 +89,11 @@ export function parseMessage<Params extends ParseableMessageCreateParams>(
     },
   );
 
+  const firstText = content.find((block) => block.type === 'text');
   return {
     ...message,
     content,
-    parsed_output: firstParsedOutput,
+    parsed_output: firstText ? firstText.parsed_output : null,
   } as ParsedMessage<ExtractParsedContentFromParams<Params>>;
 }
 

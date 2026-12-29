@@ -94,16 +94,10 @@ export function parseBetaMessage<Params extends BetaParseableMessageCreateParams
   params: Params,
   opts: { logger: Logger },
 ): ParsedBetaMessage<ExtractParsedContentFromBetaParams<Params>> {
-  let firstParsedOutput: ReturnType<typeof parseBetaOutputFormat<Params>> | null = null;
-
   const content: Array<ParsedBetaContentBlock<ExtractParsedContentFromBetaParams<Params>>> =
     message.content.map((block) => {
       if (block.type === 'text') {
         const parsedOutput = parseBetaOutputFormat(params, block.text);
-
-        if (firstParsedOutput === null) {
-          firstParsedOutput = parsedOutput;
-        }
 
         const parsedBlock = Object.defineProperty({ ...block }, 'parsed_output', {
           value: parsedOutput,
@@ -122,10 +116,11 @@ export function parseBetaMessage<Params extends BetaParseableMessageCreateParams
       return block;
     });
 
+  const firstText = content.find((block) => block.type === 'text');
   return {
     ...message,
     content,
-    parsed_output: firstParsedOutput,
+    parsed_output: firstText ? firstText.parsed_output : null,
   } as ParsedBetaMessage<ExtractParsedContentFromBetaParams<Params>>;
 }
 
