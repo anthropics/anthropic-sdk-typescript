@@ -128,7 +128,7 @@ export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider 
 
     const data = await parseTokenResponse(resp, requestId);
     const expiresIn = Number(data.expires_in);
-    if (!Number.isFinite(expiresIn)) {
+    if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
       throw new WorkloadIdentityError(
         `User OAuth refresh response missing or invalid expires_in: ${JSON.stringify(redactSensitive(data))}`,
         resp.status,
@@ -137,7 +137,7 @@ export function userOAuthProvider(config: UserOAuthConfig): AccessTokenProvider 
       );
     }
     const newExpiresAt = nowAsSeconds() + expiresIn;
-    const newRefreshToken = data.refresh_token || refreshToken;
+    const newRefreshToken = data.refresh_token ?? refreshToken;
 
     await writeCredentialsFileAtomic(config.credentialsPath, {
       ...creds,

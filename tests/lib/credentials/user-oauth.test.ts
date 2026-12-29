@@ -207,6 +207,29 @@ describe('userOAuthProvider', () => {
     await expect(provider()).rejects.toThrow('missing or invalid expires_in');
   });
 
+  it('throws when refresh response has expires_in: 0 (would cause immediate expiry loop)', async () => {
+    writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
+
+    const mockFetch: Fetch = vi.fn().mockResolvedValue(jsonResponse({ access_token: 'tok', expires_in: 0 }));
+
+    const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: mockFetch });
+    await expect(provider()).rejects.toThrow('missing or invalid expires_in');
+  });
+
+  it('preserves empty string refresh_token from server instead of falling back to old token', async () => {
+    writeCreds({ access_token: 'old', refresh_token: 'old-refresh', expires_at: NOW_IN_SECONDS - 10 });
+
+    const mockFetch: Fetch = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ access_token: 'new-tok', expires_in: 3600, refresh_token: '' }));
+
+    const provider = userOAuthProvider({ ...baseConfig, credentialsPath: credPath, fetch: mockFetch });
+    await provider();
+
+    const written = JSON.parse(fs.readFileSync(credPath, 'utf-8'));
+    expect(written.refresh_token).toBe('');
+  });
+
   it('throws on refresh failure', async () => {
     writeCreds({ access_token: 'x', refresh_token: 'y', expires_at: 0 });
 
