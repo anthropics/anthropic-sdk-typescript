@@ -326,6 +326,8 @@ export class BetaMessageThread<ParsedT = null> {
         if (!stream) await request;
         return { request, props };
       } catch (error) {
+        // abort() releases the thread synchronously. A late rejection no longer belongs to the active turn.
+        if (stream && turnOptions.signal?.aborted) throw new APIUserAbortError();
         if (!this._state.recoversFrom(turn, error)) throw error;
       }
     }

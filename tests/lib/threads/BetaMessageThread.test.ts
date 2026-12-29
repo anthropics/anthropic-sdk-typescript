@@ -1,5 +1,6 @@
 import { SpanStatusCode } from '@opentelemetry/api';
 import { AnthropicError, APIUserAbortError, BadRequestError, InternalServerError } from '@anthropic-ai/sdk';
+import { promiseWithResolvers } from '@anthropic-ai/sdk/internal/utils/promise';
 import type { BetaMessage, BetaMessageParam } from '@anthropic-ai/sdk/resources/beta';
 import { BetaMessageThread } from '@anthropic-ai/sdk/resources/beta/messages';
 import {
@@ -2187,6 +2188,40 @@ describe('BetaMessageThread', () => {
       expect(thread.previousMessageId).toBe('msg_c');
     },
   );
+
+  test.each([
+    ['thread_not_found', THREAD_NOT_FOUND],
+    ['thread_unsupported_request', unsupported('tools')],
+  ] as const)('a late %s from an aborted stream leaves the next turn intact', async (_, reject) => {
+    const observed = promiseWithResolvers<void>();
+    const resume = promiseWithResolvers<void>();
+    api.client.middleware = [
+      async (request, next, ctx) => {
+        const response = await next(request);
+        if (!response.ok) {
+          await ctx.parse(response);
+          observed.resolve();
+          await resume.promise;
+        }
+        return response;
+      },
+    ];
+    api.queue(message('msg_a'), reject, message('msg_c'), message('msg_d'));
+    const thread = makeThread(api, { unsupportedRequestBehavior: 'continue_unthreaded' });
+    await thread.send(user('Hello'));
+
+    const stream = thread.stream(user('Count'));
+    await observed.promise;
+    stream.abort();
+    await thread.send(user('Never mind'));
+    resume.resolve();
+    await expect(stream.done()).rejects.toThrow(APIUserAbortError);
+
+    expect(thread.previousMessageId).toBe('msg_c');
+    await thread.send(user('Again'));
+    expect(api.bodies().at(-1)!['thread']).toEqual(continueFrom('msg_c'));
+    expect(api.bodies().at(-1)!['messages']).toEqual([user('Again')]);
+  });
 
   test('thread-level signal aborts a stream, which takes its message back', async () => {
     const inFlight = neverResponds();
