@@ -14,6 +14,21 @@ import { Logger } from '@anthropic-ai/sdk/client';
 
 const opts: { logger: Logger } = { logger: console };
 
+// A valid object on the wire can produce null after a custom parser runs.
+const cityFormat = zodOutputFormat(z.object({ city: z.string().nullable() }));
+const cityParams = {
+  model: 'claude-3-5-sonnet-20241022',
+  max_tokens: 1024,
+  messages: [{ role: 'user' as const, content: 'test' }],
+  output_config: {
+    format: { ...cityFormat, parse: (text: string) => cityFormat.parse(text).city },
+  },
+};
+const cityBlocks = [
+  { type: 'text' as const, text: '{"city":null}', citations: null },
+  { type: 'text' as const, text: '{"city":"Paris"}', citations: null },
+];
+
 describe('Beta Parser', () => {
   describe('zodOutputFormat', () => {
     it('creates a parseable output format', () => {
@@ -199,6 +214,14 @@ describe('Beta Parser', () => {
 
       expect(parsed.parsed_output).toBe(null);
       expect(parsed.content).toEqual([]);
+    });
+
+    it('keeps a null result from the first text block', () => {
+      const parsed = parseBetaMessage({ ...mockMessage, content: cityBlocks }, cityParams, opts);
+
+      expect(parsed.content[0]).toMatchObject({ parsed_output: null });
+      expect(parsed.content[1]).toMatchObject({ parsed_output: 'Paris' });
+      expect(parsed.parsed_output).toBeNull();
     });
 
     it('handles multiple content blocks', () => {
@@ -603,6 +626,14 @@ describe('GA Parser', () => {
 
       expect(parsed.parsed_output).toBe(null);
       expect(parsed.content).toEqual([]);
+    });
+
+    it('keeps a null result from the first text block', () => {
+      const parsed = parseMessage({ ...mockMessage, content: cityBlocks }, cityParams, opts);
+
+      expect(parsed.content[0]).toMatchObject({ parsed_output: null });
+      expect(parsed.content[1]).toMatchObject({ parsed_output: 'Paris' });
+      expect(parsed.parsed_output).toBeNull();
     });
 
     it('handles multiple content blocks', () => {
