@@ -5,6 +5,7 @@ import * as WorkspacesAPI from './workspaces';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class ServiceAccounts extends APIResource {
@@ -39,7 +40,21 @@ export class ServiceAccounts extends APIResource {
     const { workspace_id } = params;
     return this._client.get(
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
-      options,
+      {
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.workspaces.service_accounts.retrieve',
+          options,
+          {
+            route: '/v1/organizations/workspaces/{workspace_id}/service_accounts/{service_account_id}',
+            attributes: {
+              'anthropic.organization.workspace.id': workspace_id,
+              'anthropic.organization.workspace.service_account.id': serviceAccountID,
+            },
+          },
+        ),
+      },
     );
   }
 
@@ -56,6 +71,8 @@ export class ServiceAccounts extends APIResource {
    * service account explicitly with
    * `POST /workspaces/{workspace_id}/service_accounts`. Archived workspaces
    * return 400. Archived service accounts cannot be updated and are rejected.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -77,7 +94,22 @@ export class ServiceAccounts extends APIResource {
     const { workspace_id, ...body } = params;
     return this._client.post(
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
-      { body, ...options },
+      {
+        body,
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.workspaces.service_accounts.update',
+          options,
+          {
+            route: '/v1/organizations/workspaces/{workspace_id}/service_accounts/{service_account_id}',
+            attributes: {
+              'anthropic.organization.workspace.id': workspace_id,
+              'anthropic.organization.workspace.service_account.id': serviceAccountID,
+            },
+          },
+        ),
+      },
     );
   }
 
@@ -113,7 +145,20 @@ export class ServiceAccounts extends APIResource {
     return this._client.getAPIList(
       path`/v1/organizations/workspaces/${workspaceID}/service_accounts`,
       PageCursor<ServiceAccountsAPI.ServiceAccountWorkspaceMember>,
-      { query, ...options },
+      {
+        query,
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.workspaces.service_accounts.list',
+          options,
+          {
+            route: '/v1/organizations/workspaces/{workspace_id}/service_accounts',
+            queryParams: ['limit', 'page'],
+            attributes: { 'anthropic.organization.workspace.id': workspaceID },
+          },
+        ),
+      },
     );
   }
 
@@ -133,13 +178,15 @@ export class ServiceAccounts extends APIResource {
    * `workspace_role` is replaced with the value supplied here. Archived workspaces
    * return 400. Archived service accounts cannot be added and are rejected.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const serviceAccountWorkspaceMember =
    *   await client.organization.workspaces.serviceAccounts.add(
    *     'workspace_id',
    *     {
-   *       service_account_id: 'service_account_id',
+   *       service_account_id: 'svac_01SDCCSbTxrXDpWc1phhtcfK',
    *       workspace_role: 'workspace_admin',
    *     },
    *   );
@@ -153,6 +200,17 @@ export class ServiceAccounts extends APIResource {
     return this._client.post(path`/v1/organizations/workspaces/${workspaceID}/service_accounts`, {
       body,
       ...options,
+      __span: startAPICallSpan(
+        this._client,
+        'anthropic.organization.workspaces.service_accounts.add',
+        options,
+        {
+          route: '/v1/organizations/workspaces/{workspace_id}/service_accounts',
+          attributes: { 'anthropic.organization.workspace.id': workspaceID },
+          createdIDAttribute: 'anthropic.organization.workspace.service_account.id',
+          createdIDField: 'service_account_id',
+        },
+      ),
     });
   }
 
@@ -169,6 +227,8 @@ export class ServiceAccounts extends APIResource {
    * no-op and the membership persists; deleting an explicit default-workspace row
    * reverts to the implicit `workspace_user` membership. Archived workspaces
    * return 400.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -187,7 +247,21 @@ export class ServiceAccounts extends APIResource {
     const { workspace_id } = params;
     return this._client.delete(
       path`/v1/organizations/workspaces/${workspace_id}/service_accounts/${serviceAccountID}`,
-      options,
+      {
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.workspaces.service_accounts.remove',
+          options,
+          {
+            route: '/v1/organizations/workspaces/{workspace_id}/service_accounts/{service_account_id}',
+            attributes: {
+              'anthropic.organization.workspace.id': workspace_id,
+              'anthropic.organization.workspace.service_account.id': serviceAccountID,
+            },
+          },
+        ),
+      },
     );
   }
 }

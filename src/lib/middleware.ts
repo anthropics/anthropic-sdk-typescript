@@ -1,18 +1,17 @@
 import type { APIRequest } from '../core/api';
 import { AnthropicError } from '../core/error';
 import type { Middleware, MiddlewareContext, MiddlewareNext } from '../core/middleware';
-import { Stream, type ServerSentEvent } from '../core/streaming';
+import { Stream } from '../core/streaming';
 import { isAbortError } from '../internal/errors';
-import { appendHeaderValue } from '../internal/headers';
-import { STAINLESS_HELPER_HEADER } from '../internal/stainless-helper-header';
+import { CancelReadableStream } from '../internal/shims';
 import { safeJSON } from '../internal/utils/values';
 import type { AnthropicBeta } from '../resources/beta/beta';
 import type {
   BetaContentBlockParam,
   BetaFallbackBlock,
   BetaFallbackCreditTokenParam,
-  BetaFallbackMessageIterationUsage,
   BetaFallbackParam,
+  BetaIterationsUsage,
   BetaMessage,
   BetaMessageDeltaUsage,
   BetaMessageIterationUsage,
@@ -26,10 +25,21 @@ import type {
   BetaUsage,
   MessageCreateParams,
 } from '../resources/beta/messages/messages';
+import { isAutoResumed } from './internal/auto-resume/middleware';
+import {
+  applyDelta,
+  backfill,
+  emit,
+  passthroughSSE,
+  resumptionWithFallbackError,
+  toIterationUsage,
+  toPrefillBlocks,
+  withMiddlewareHeaders,
+} from './internal/middleware-utils';
 
 export { BetaFallbackState } from '../internal/request-options';
-
-const encoder = new TextEncoder();
+export { betaAutoResumeMiddleware } from './internal/auto-resume/middleware';
+export type { BetaAutoResumeOptions, BetaAutoResumeContext } from './internal/auto-resume/ResumedTurn';
 
 /** Betas sent by default; override with {@link BetaRefusalFallbackOptions.betas}. */
 const DEFAULT_BETAS: readonly AnthropicBeta[] = ['fallback-credit-2026-07-01'];
@@ -39,12 +49,12 @@ const DEFAULT_BETAS: readonly AnthropicBeta[] = ['fallback-credit-2026-07-01'];
  * server-side fallback beta, which belongs to the caller-owned server-side
  * `fallbacks` feature — this middleware never sends it, so a request
  * replaying them would 400. A turn the strip leaves empty is dropped whole;
- * a turn that was already empty is kept — it may carry other payload (e.g. a
- * directive-only system message's `output_config`).
+ * a turn that was already empty is kept. System messages can't hold `fallback`
+ * blocks, so they go through unchanged.
  */
 function stripFallbackBlocks(body: MessageCreateParams): MessageCreateParams {
   const messages = body.messages.flatMap((message) => {
-    if (!Array.isArray(message.content)) return [message];
+    if (message.role === 'system' || !Array.isArray(message.content)) return [message];
     const content = message.content.filter((block) => block.type !== 'fallback');
     if (content.length === message.content.length) return [message];
     return content.length > 0 ? [{ ...message, content }] : [];
@@ -161,10 +171,10 @@ export interface BetaRefusalFallbackOptions {
  * still-open stream, so the client sees one continuous message in the
  * server-side `fallbacks` wire shape: a `fallback` content block at each model
  * boundary, monotonic block indices, and per-hop `usage.iterations` on the
- * final `message_delta`. Only `model` is honored from each entry on this path:
- * the credit token is redeemable only against the refused request's body, so
- * the other per-entry overrides (`max_tokens`, `thinking`, ...) would be
- * rejected.
+ * final `message_delta`. Only `model` and `speed` are honored from each entry
+ * on this path. The other per-entry overrides are ignored, because the credit
+ * token is tied to the refused request's body. A `speed` value replaces the
+ * request's, and `speed: null` omits it.
  *
  * A `between_tools` thinking config is sent to a fallback as `disabled`, since
  * the fallback model may not accept it; when not streaming, an entry that sets
@@ -178,6 +188,13 @@ export interface BetaRefusalFallbackOptions {
  * rejects (HTTP 400) is retried once without it; a fallback whose request
  * fails outright is skipped — its token was never redeemed, so it carries to
  * the next entry.
+ *
+ * A `speed: 'fast'` request that falls back to an entry with no `speed`, and
+ * is rejected with a 429 or 529, is retried once on that entry without
+ * `speed`. Set `speed: 'fast'` on the entry to keep it fast-only.
+ *
+ * This middleware does not support `resumption` or `betaAutoResumeMiddleware`. A request that enables `resumption`
+ * throws an error.
  *
  * To keep later requests on the model that accepted, pass a
  * {@link BetaFallbackState} via the `fallbackState` request option; requests
@@ -201,15 +218,14 @@ export function betaRefusalFallbackMiddleware(
   let warnedMissingState = false;
 
   return async (request, next, ctx) => {
-    // This middleware only applies to the beta messages API
-    // (`client.beta.messages`, which posts to `/v1/messages?beta=true`).
+    // This middleware only applies to the beta messages API (`client.beta.messages`).
     // An empty chain also disables this middleware.
-    const [path, query] = (ctx.options?.path ?? '').split('?');
+    const [path] = (ctx.options?.path ?? '').split('?');
     if (
       fallbacks.length === 0 ||
       ctx.options?.method !== 'post' ||
       path !== '/v1/messages' ||
-      new URLSearchParams(query).get('beta') !== 'true' ||
+      ctx.options.__qualifiers?.['beta'] !== 'true' ||
       typeof ctx.options.body !== 'object' ||
       ctx.options.body == null
     ) {
@@ -224,6 +240,10 @@ export function betaRefusalFallbackMiddleware(
       );
     }
 
+    if ((ctx.options.body as MessageCreateParams).resumption?.type === 'enabled' || isAutoResumed(ctx)) {
+      throw resumptionWithFallbackError();
+    }
+
     const onError =
       options.onError ??
       ((error: BetaRefusalFallbackError) =>
@@ -231,7 +251,10 @@ export function betaRefusalFallbackMiddleware(
 
     // Send the configured betas on this and every hop request derived from it,
     // and tag this and every hop with the middleware's helper telemetry.
-    request = withMiddlewareHeaders(request, options.betas ?? DEFAULT_BETAS);
+    request = withMiddlewareHeaders(request, {
+      betas: options.betas ?? DEFAULT_BETAS,
+      helper: 'fallback-refusal-middleware',
+    });
 
     const body = stripFallbackBlocks(ctx.options.body as MessageCreateParams);
     const state = ctx.options.fallbackState;
@@ -263,7 +286,10 @@ export function betaRefusalFallbackMiddleware(
     const initialRequest =
       typeof request.body !== 'string' ? request : { ...request, body: JSON.stringify(initialBody) };
 
-    const response = await next(initialRequest);
+    const response =
+      startIndex === -1 ?
+        await next(initialRequest)
+      : (await sendHop(next, ctx, fallbacks[startIndex]!, initialRequest)).response;
     if (!response.ok) {
       return response;
     }
@@ -304,6 +330,7 @@ export function betaRefusalFallbackMiddleware(
       index += 1;
       pin(index);
       const entry = fallbacks[index]!;
+      const details = message.stop_details?.type === 'refusal' ? message.stop_details : null;
       // One `fallback` seam block per model boundary, prepended to the serving
       // hop's content below — the same block shape the server places in
       // `content`, not a claim of full envelope parity.
@@ -313,18 +340,18 @@ export function betaRefusalFallbackMiddleware(
         // against an untyped body that carried no `model` field.
         from: { model: requestedModel ?? message.model },
         to: { model: entry.model },
-        trigger: { type: 'refusal', category: message.stop_details?.category ?? null },
+        trigger: { type: 'refusal', category: details?.category ?? null },
       });
       requestedModel = entry.model;
-      res = await next({
+      ({ response: res } = await sendHop(next, ctx, entry, {
         ...request,
         body: JSON.stringify({
           ...applyFallbackPatch(body, entry),
-          ...(message.stop_details?.fallback_credit_token ?
-            { fallback_credit_token: creditTokenParam(message.stop_details.fallback_credit_token) }
+          ...(details?.fallback_credit_token ?
+            { fallback_credit_token: creditTokenParam(details.fallback_credit_token) }
           : undefined),
         }),
-      });
+      }));
     }
 
     if (fallbackBlocks.length === 0) {
@@ -466,15 +493,15 @@ async function* splicedEvents(
   // ride on the surfaced refusal delta (none for A: its start reached the client).
   let refusalInputTransformations = a.refused.inputTransformations;
 
-  // One `message` entry per refused hop, in order — A first. Failed hops are
-  // skipped (no usage came back); the serving hop is appended as
-  // `fallback_message` when its message_delta arrives.
-  const iterations: BetaMessageIterationUsage[] = [
-    toIterationUsage('message', a.model ?? '', a.refused.usage),
-  ];
+  // The entries of each refused hop, in order — A first. Failed hops are
+  // skipped (no usage came back); the serving hop's are appended when its
+  // message_delta arrives.
+  const iterations = hopIterations('message', a.model ?? '', a.refused.usage);
 
   for (let hop = firstHop; hop < fallbacks.length; hop++) {
-    const model = fallbacks[hop]!.model;
+    const entry = fallbacks[hop]!;
+    const { model } = entry;
+    let { speed } = entry;
     const hasNext = hop + 1 < fallbacks.length;
     pin(hop);
 
@@ -507,13 +534,15 @@ async function* splicedEvents(
     let resB: Response | null = null;
     let failure: BetaRefusalFallbackError | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const reqB = buildFallbackRequest(request, { model, creditToken: token, continuation });
+      const reqB = buildFallbackRequest(request, { model, speed, creditToken: token, continuation });
       // controller mirrors the original signal and additionally fires when the
       // spliced body is cancelled — either must abort an in-flight hop request.
       reqB.signal = controller.signal;
 
       try {
-        resB = await next(reqB);
+        const sent = await sendHop(next, ctx, entry, reqB);
+        resB = sent.response;
+        if (sent.droppedSpeed) speed = null;
       } catch (err) {
         // the consumer cancelled (or the original request was aborted): unwind
         if (isAbortError(err)) throw err;
@@ -570,7 +599,7 @@ async function* splicedEvents(
           container: null,
           stop_details: stopDetails,
         },
-        usage: (lastUsage ?? {}) as BetaMessageDeltaUsage,
+        usage: { ...lastUsage, iterations },
         ...(refusalInputTransformations !== undefined && {
           input_transformations: refusalInputTransformations,
         }),
@@ -598,11 +627,34 @@ async function* splicedEvents(
     refusalInputTransformations = b.refused.inputTransformations;
     base = continuation;
     partial = b.refused.hasPrefillClaim ? toPrefillBlocks(b.blocks) : [];
-    iterations.push(toIterationUsage('message', model, b.refused.usage));
+    iterations.push(...hopIterations('message', model, b.refused.usage));
     lastUsage = b.refused.usage;
     fromModel = model;
     nextIndex = b.nextIndex;
   }
+}
+
+/** A hop's `usage.iterations`. Its last message gets `type`, and is built from `usage` if it reports none. */
+function hopIterations(
+  type: 'message' | 'fallback_message',
+  model: string,
+  usage: BetaMessageDeltaUsage,
+): BetaIterationsUsage {
+  const entries: BetaIterationsUsage = (usage.iterations ?? []).map((entry) =>
+    entry.type === 'message' || entry.type === 'fallback_message' ?
+      { ...entry, type: 'message', model: entry.model ?? model }
+    : entry,
+  );
+  const last = entries.filter((entry): entry is BetaMessageIterationUsage => entry.type === 'message').pop();
+  if (last) {
+    return entries.map((entry) => (entry === last ? { ...last, type, model: last.model ?? model } : entry));
+  }
+  // If the hop only compacted, the counts from its message_start are the compaction's.
+  const own = entries.length > 0 ? null : usage;
+  if (type === 'message') {
+    return [...entries, toIterationUsage('message', model, own)];
+  }
+  return [...entries, toIterationUsage('fallback_message', model, own)];
 }
 
 /** The outcome of consuming one hop's stream. */
@@ -655,7 +707,7 @@ async function* consumeHop(args: {
   hasNext: boolean;
   onError: (error: BetaRefusalFallbackError) => void;
   /** Splice context for fallback hops; null for stream A. */
-  splice: { iterations: BetaMessageIterationUsage[]; model: string } | null;
+  splice: { iterations: BetaIterationsUsage; model: string } | null;
 }): AsyncGenerator<Uint8Array, HopOutcome> {
   const { response, controller, indexBase, hasNext, onError, splice } = args;
   const tracker = new BlockTracker(indexBase);
@@ -737,17 +789,12 @@ async function* consumeHop(args: {
           }
         }
         if (splice) {
-          // Terminal hop. Replace iterations, don't append: this hop's own
-          // message_delta self-reports a single `{type:"message",
-          // model:undefined}` iteration (a fresh non-fallback request counts
-          // itself as one message hop). Server-side `fallbacks` relabels the
-          // whole chain instead — refused hops as `message`, the serving hop
-          // as `fallback_message` — so spreading the self-report would
-          // prepend a spurious `message:undefined` entry.
+          // Terminal hop. Its request doesn't know that it served a chain, so it reports neither the
+          // refused hops nor the `fallback_message` that server-side `fallbacks` would.
           const usage = backfill(p.usage, startUsage);
           usage.iterations = [
             ...splice.iterations,
-            toIterationUsage('fallback_message', splice.model, usage),
+            ...hopIterations('fallback_message', splice.model, usage),
           ];
           p.usage = usage;
           if (!('input_transformations' in p) && startInputTransformations !== undefined) {
@@ -800,7 +847,8 @@ class BlockTracker {
 
   /** Apply a content_block_delta to its accumulating block, shifting `event.index`. */
   delta(event: BetaRawContentBlockDeltaEvent): void {
-    applyDelta(this.blocks, event.index, event.delta);
+    const block = this.blocks.find((x) => x.index === event.index)?.block;
+    if (block) applyDelta(block, event.delta);
     event.index += this.indexBase;
   }
 
@@ -840,10 +888,12 @@ function buildFallbackRequest(
   orig: APIRequest,
   {
     model,
+    speed,
     creditToken,
     continuation,
   }: {
     model: string;
+    speed: BetaFallbackParam['speed'];
     creditToken: string;
     continuation: BetaContentBlockParam[];
   },
@@ -852,6 +902,7 @@ function buildFallbackRequest(
   const body = JSON.parse(orig.body as string);
 
   body.model = model;
+  patchField(body, 'speed', speed);
   body.fallback_credit_token = creditTokenParam(creditToken);
   if (body.thinking?.type === 'between_tools') {
     body.thinking = { type: 'disabled' };
@@ -865,170 +916,41 @@ function buildFallbackRequest(
     body.messages = [...body.messages, { role: 'assistant', content: continuation }];
   }
 
-  // Do NOT touch max_tokens (or any other render-shaping field): the token is
-  // only redeemable against the same request body as the refused request —
-  // model, fallback_credit_token, and the one appended assistant turn are the
-  // only permitted deltas; anything else is a 400 ("request body ... does not
-  // match the original refused request"). This is also why the per-entry
-  // BetaFallbackParam overrides are ignored on the streaming path. The one
-  // exception is a carried `between_tools` thinking config, which the fallback
-  // model may not accept: it becomes `disabled`, served without the credit.
+  // The other per-entry overrides are not applied, because the credit token is
+  // tied to the refused request's body. `speed` and a carried `between_tools`
+  // thinking config are the exceptions: the fallback model may not accept them.
 
   return { ...orig, headers: new Headers(orig.headers), body: JSON.stringify(body) };
 }
 
-// --- block accumulation & prefill conversion -------------------------------
-
-/** Apply a content_block_delta to the accumulating block at `index`. */
-function applyDelta(
-  blocks: AccumulatedBlock[],
-  index: number,
-  delta: BetaRawContentBlockDeltaEvent['delta'],
-): void {
-  const block = blocks.find((x) => x.index === index)?.block;
-  if (!block) return;
-  switch (delta.type) {
-    case 'text_delta': {
-      block.text = (block.text ?? '') + delta.text;
-      break;
-    }
-    case 'input_json_delta': {
-      block._partial_json = (block._partial_json ?? '') + delta.partial_json;
-      break;
-    }
-    case 'citations_delta':
-      (block.citations ??= []).push(delta.citation);
-      break;
-    case 'thinking_delta': {
-      block.thinking = (block.thinking ?? '') + delta.thinking;
-      break;
-    }
-    case 'signature_delta': {
-      block.signature = delta.signature;
-      break;
-    }
-    case 'compaction_delta': {
-      // The delta carries the block's final value; the start event is only a null-content shell.
-      block.content = delta.content;
-      if ('encrypted_content' in delta) {
-        block.encrypted_content = delta.encrypted_content;
-      }
-      break;
-    }
-    default:
-      ((_: never) => {})(delta);
+/**
+ * Send a request built from `entry`. One that is `fast` only because the
+ * original request was, and is rejected with a 429 or 529, is resent once
+ * without `speed`, and that response stands in for the first. `droppedSpeed`
+ * tells the caller, so a later request for the same hop can leave it out too.
+ */
+async function sendHop(
+  next: MiddlewareNext,
+  ctx: MiddlewareContext,
+  entry: BetaFallbackParam,
+  request: APIRequest,
+): Promise<{ response: Response; droppedSpeed: boolean }> {
+  const response = await next(request);
+  if (
+    (response.status !== 429 && response.status !== 529) ||
+    entry.speed !== undefined ||
+    typeof request.body !== 'string'
+  ) {
+    return { response, droppedSpeed: false };
   }
-}
+  const { speed, ...body } = JSON.parse(request.body) as MessageCreateParams;
+  if (speed !== 'fast') return { response, droppedSpeed: false };
 
-/**
- * Convert a hop's accumulated response blocks to the appended assistant turn,
- * as-is: a `fallback_has_prefill_claim` refusal guarantees the partial output
- * is resendable verbatim, so no client-side filtering is applied. The only
- * rewrite is reassembling tool inputs from their accumulated
- * `input_json_delta` JSON (content_block_start carries `input: {}`).
- */
-function toPrefillBlocks(responseBlocks: any[]): BetaContentBlockParam[] {
-  return responseBlocks.map((b) => {
-    if (typeof b?._partial_json !== 'string') return b;
-    const { _partial_json, ...block } = b;
-    return { ...block, input: safeJSON(_partial_json) ?? block.input };
-  });
-}
-
-// --- helpers --------------------------------------------------------------
-
-/**
- * A copy of `request` with `betas` appended to its `anthropic-beta` header,
- * skipping values already present (set by the caller or another middleware).
- */
-function withMiddlewareHeaders(request: APIRequest, betas: readonly AnthropicBeta[]): APIRequest {
-  const headers = new Headers(request.headers);
-  const existing = new Set(
-    headers
-      .get('anthropic-beta')
-      ?.split(',')
-      .map((s) => s.trim()),
+  ctx.logger.info(
+    `anthropic-sdk: betaRefusalFallbackMiddleware: fast fallback request to ${entry.model} was rejected (HTTP ${response.status}); retrying without \`speed\``,
   );
-  for (const beta of betas) {
-    if (!existing.has(beta)) {
-      existing.add(beta);
-      headers.set('anthropic-beta', [...existing].join(','));
-    }
-  }
-  headers.set(
-    STAINLESS_HELPER_HEADER,
-    appendHeaderValue(headers.get(STAINLESS_HELPER_HEADER), 'fallback-refusal-middleware'),
-  );
-  return { ...request, headers };
-}
-
-function emit<T extends { type: string }>(event: T['type'], payload: T): Uint8Array {
-  const sse: ServerSentEvent = { event, data: JSON.stringify(payload), raw: [] };
-  return encoder.encode(serializeSSE(sse));
-}
-
-/**
- * Forward a decoded event in its original wire bytes, preserving SSE fields
- * the decoder doesn't model (`id:`, `retry:`, comment lines). Falls back to
- * re-serializing for events with no raw lines.
- */
-function passthroughSSE(sse: ServerSentEvent): Uint8Array {
-  return encoder.encode(sse.raw.length ? sse.raw.join('\n') + '\n\n' : serializeSSE(sse));
-}
-
-// Field-wise union of BetaUsage and BetaMessageDeltaUsage, all nullable —
-// a plain Partial<A & B> intersects `number` with `number | null` down to
-// `number`, which rejects delta usage objects.
-type UsageLike =
-  | { [K in keyof (BetaUsage & BetaMessageDeltaUsage)]?: (BetaUsage & BetaMessageDeltaUsage)[K] | null }
-  | null
-  | undefined;
-
-function toIterationUsage(type: 'message', model: string, u: UsageLike): BetaMessageIterationUsage;
-function toIterationUsage(
-  type: 'fallback_message',
-  model: string,
-  u: UsageLike,
-): BetaFallbackMessageIterationUsage;
-function toIterationUsage(
-  type: 'message' | 'fallback_message',
-  model: string,
-  u: UsageLike,
-): BetaMessageIterationUsage | BetaFallbackMessageIterationUsage {
-  return {
-    type,
-    model,
-    input_tokens: u?.input_tokens ?? 0,
-    output_tokens: u?.output_tokens ?? 0,
-    cache_read_input_tokens: u?.cache_read_input_tokens ?? 0,
-    cache_creation_input_tokens: u?.cache_creation_input_tokens ?? 0,
-    cache_creation: u?.cache_creation ?? null,
-  };
-}
-
-/** Fill null/undefined fields on `primary` from `fallback`. */
-function backfill(
-  primary: BetaMessageDeltaUsage | null | undefined,
-  fallback: BetaUsage | null | undefined,
-): BetaMessageDeltaUsage {
-  const out: any = { ...(fallback ?? {}), ...(primary ?? {}) };
-  for (const k of Object.keys(out)) {
-    if (out[k] == null && (fallback as any)?.[k] != null) out[k] = (fallback as any)[k];
-  }
-  return out;
-}
-
-/**
- * Serialize a {@link ServerSentEvent} back to its SSE wire form
- * (`event: ...\ndata: ...\n\n`). Multi-line `data` is emitted as one
- * `data:` line per line, matching the spec. The inverse of the decoder
- * behind {@link Stream.rawEvents}.
- */
-function serializeSSE(sse: ServerSentEvent): string {
-  let out = '';
-  if (sse.event !== null) out += `event: ${sse.event}\n`;
-  for (const line of sse.data.split('\n')) out += `data: ${line}\n`;
-  return out + '\n';
+  await CancelReadableStream(response.body);
+  return { response: await next({ ...request, body: JSON.stringify(body) }), droppedSpeed: true };
 }
 
 function makeAbort(controller: AbortController, signal: AbortSignal) {

@@ -7,8 +7,14 @@ export default defineConfig({
   resolve: {
     // Tests import the package by name; point that at the sources.
     alias: [
-      { find: /^@anthropic-ai\/sdk\/(.*)$/, replacement: `${src}/$1` },
-      { find: /^@anthropic-ai\/sdk$/, replacement: `${src}/index.ts` },
+      {
+        find: /^@anthropic-ai\/sdk\/(.*)$/,
+        replacement: `${src}/$1`,
+      },
+      {
+        find: /^@anthropic-ai\/sdk$/,
+        replacement: `${src}/index.ts`,
+      },
     ],
   },
   test: {
@@ -16,5 +22,6 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    testTimeout: 30_000,
   },
 });

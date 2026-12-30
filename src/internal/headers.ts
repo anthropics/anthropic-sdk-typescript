@@ -14,7 +14,6 @@ const brand_privateNullableHeaders = Symbol.for('brand.privateNullableHeaders') 
 };
 
 /**
- * @internal
  * Users can pass explicit nulls to unset default headers. When we parse them
  * into a standard headers type we need to preserve that information.
  */
@@ -126,7 +125,14 @@ export const buildHeaders = (newHeaders: HeadersLike[]): NullableHeaders => {
         targetHeaders.delete(name);
         nullHeaders.add(lowerName);
       } else {
-        targetHeaders.append(name, value);
+        try {
+          targetHeaders.append(name, value);
+        } catch {
+          // The runtime's error can quote the value, which may be a secret.
+          throw new TypeError(
+            `The value of the \`${name}\` header contains a line break or another invalid character`,
+          );
+        }
         nullHeaders.delete(lowerName);
       }
     }

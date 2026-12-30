@@ -11,6 +11,7 @@ import * as OrganizationWorkspacesAPI from '../workspaces/workspaces';
 import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class ServiceAccounts extends APIResource {
@@ -25,11 +26,13 @@ export class ServiceAccounts extends APIResource {
    * Create a service account.
    *
    * A service account is a named workload identity that federation rules target.
-   * `organization_role` is `developer` (default) or `admin`; a rule may only be
-   * created or retargeted to grant `org:admin` scope when the target's
-   * `organization_role` is `admin`. Creating an `admin`-role service account
-   * requires an interactive credential (a user OAuth token or a Console session) — a
-   * workload may only create `developer`-role service accounts.
+   * `organization_role` is `developer` (default) or `admin`. A token with
+   * `org:admin` scope can do only what the service account's roles allow. Creating
+   * an `admin`-role service account requires an interactive credential (a user OAuth
+   * token or a Console session) — a workload may only create `developer`-role
+   * service accounts.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -40,7 +43,14 @@ export class ServiceAccounts extends APIResource {
    * ```
    */
   create(body: ServiceAccountCreateParams, options?: RequestOptions): APIPromise<ServiceAccount> {
-    return this._client.post('/v1/organizations/service_accounts', { body, ...options });
+    return this._client.post('/v1/organizations/service_accounts', {
+      body,
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.service_accounts.create', options, {
+        route: '/v1/organizations/service_accounts',
+        createdIDAttribute: 'anthropic.organization.service_account.id',
+      }),
+    });
   }
 
   /**
@@ -60,7 +70,13 @@ export class ServiceAccounts extends APIResource {
    * ```
    */
   retrieve(serviceAccountID: string, options?: RequestOptions): APIPromise<ServiceAccount> {
-    return this._client.get(path`/v1/organizations/service_accounts/${serviceAccountID}`, options);
+    return this._client.get(path`/v1/organizations/service_accounts/${serviceAccountID}`, {
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.service_accounts.retrieve', options, {
+        route: '/v1/organizations/service_accounts/{service_account_id}',
+        attributes: { 'anthropic.organization.service_account.id': serviceAccountID },
+      }),
+    });
   }
 
   /**
@@ -76,11 +92,14 @@ export class ServiceAccounts extends APIResource {
    * `organization_role` to `admin` (even when unchanged) requires an interactive
    * credential (a user OAuth token or a Console session).
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const serviceAccount =
    *   await client.organization.serviceAccounts.update(
    *     'service_account_id',
+   *     {},
    *   );
    * ```
    */
@@ -92,6 +111,10 @@ export class ServiceAccounts extends APIResource {
     return this._client.post(path`/v1/organizations/service_accounts/${serviceAccountID}`, {
       body,
       ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.service_accounts.update', options, {
+        route: '/v1/organizations/service_accounts/{service_account_id}',
+        attributes: { 'anthropic.organization.service_account.id': serviceAccountID },
+      }),
     });
   }
 
@@ -122,6 +145,10 @@ export class ServiceAccounts extends APIResource {
     return this._client.getAPIList('/v1/organizations/service_accounts', PageCursor<ServiceAccount>, {
       query,
       ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.service_accounts.list', options, {
+        route: '/v1/organizations/service_accounts',
+        queryParams: ['include_archived', 'limit', 'page'],
+      }),
     });
   }
 
@@ -138,6 +165,9 @@ export class ServiceAccounts extends APIResource {
    * still targets this service account, same as issuer archival; archive those rules
    * first or change their target to another service account.
    *
+   * @throws {APIKeyRequesterUnconfirmedError}
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const serviceAccount =
@@ -147,7 +177,13 @@ export class ServiceAccounts extends APIResource {
    * ```
    */
   archive(serviceAccountID: string, options?: RequestOptions): APIPromise<ServiceAccount> {
-    return this._client.post(path`/v1/organizations/service_accounts/${serviceAccountID}/archive`, options);
+    return this._client.post(path`/v1/organizations/service_accounts/${serviceAccountID}/archive`, {
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.service_accounts.archive', options, {
+        route: '/v1/organizations/service_accounts/{service_account_id}/archive',
+        attributes: { 'anthropic.organization.service_account.id': serviceAccountID },
+      }),
+    });
   }
 }
 
@@ -198,10 +234,8 @@ export interface ServiceAccount {
   name: string;
 
   /**
-   * Org-level role. A federation rule may only be created or retargeted to grant
-   * `org:admin` scope when this is `admin`. A rule granting `org:admin` whose target
-   * is later demoted to `developer` is rejected at token exchange. Rules granting
-   * `org:admin` are managed in the Console.
+   * Org-level role. A token with `org:admin` scope can do only what the service
+   * account's roles allow. Rules granting `org:admin` are managed in the Console.
    */
   organization_role: 'admin' | 'developer';
 

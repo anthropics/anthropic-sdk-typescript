@@ -8,6 +8,7 @@ import { APIPromise } from '../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../core/pagination';
 import { buildHeaders } from '../../internal/headers';
 import { RequestOptions } from '../../internal/request-options';
+import { startAPICallSpan } from '../../internal/tracing';
 import { path } from '../../internal/utils/path';
 
 export class Deployments extends APIResource {
@@ -18,26 +19,29 @@ export class Deployments extends APIResource {
    * ```ts
    * const betaManagedAgentsDeployment =
    *   await client.beta.deployments.create({
-   *     agent: 'string',
-   *     environment_id: 'x',
+   *     agent: {
+   *       id: 'agent_011CZkYpogX7uDKUyvBTophP',
+   *       type: 'agent',
+   *     },
+   *     environment_id: 'env_011CZkZ9X2dpNyB7HsEFoRfW',
    *     initial_events: [
    *       {
    *         content: [
    *           {
-   *             text: 'Where is my order #1234?',
+   *             text: "Compile yesterday's orders into report.md.",
    *             type: 'text',
    *           },
    *         ],
    *         type: 'user.message',
    *       },
    *     ],
-   *     name: 'x',
+   *     name: 'Daily order report',
    *   });
    * ```
    */
   create(params: DeploymentCreateParams, options?: RequestOptions): APIPromise<BetaManagedAgentsDeployment> {
     const { betas, workspace_id, ...body } = params;
-    return this._client.post('/v1/deployments?beta=true', {
+    return this._client.post('/v1/deployments', {
       body,
       ...options,
       headers: buildHeaders([
@@ -47,6 +51,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.create', options, {
+        route: '/v1/deployments',
+        createdIDAttribute: 'anthropic.deployment.id',
+      }),
     });
   }
 
@@ -67,7 +76,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaManagedAgentsDeployment> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.get(path`/v1/deployments/${deploymentID}?beta=true`, {
+    return this._client.get(path`/v1/deployments/${deploymentID}`, {
       ...options,
       headers: buildHeaders([
         {
@@ -76,6 +85,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.retrieve', options, {
+        route: '/v1/deployments/{deployment_id}',
+        attributes: { 'anthropic.deployment.id': deploymentID },
+      }),
     });
   }
 
@@ -87,6 +101,7 @@ export class Deployments extends APIResource {
    * const betaManagedAgentsDeployment =
    *   await client.beta.deployments.update(
    *     'depl_011CZkZcDH3vPqd7xnEfwTai',
+   *     {},
    *   );
    * ```
    */
@@ -96,7 +111,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaManagedAgentsDeployment> {
     const { betas, workspace_id, ...body } = params;
-    return this._client.post(path`/v1/deployments/${deploymentID}?beta=true`, {
+    return this._client.post(path`/v1/deployments/${deploymentID}`, {
       body,
       ...options,
       headers: buildHeaders([
@@ -106,6 +121,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.update', options, {
+        route: '/v1/deployments/{deployment_id}',
+        attributes: { 'anthropic.deployment.id': deploymentID },
+      }),
     });
   }
 
@@ -125,7 +145,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): PagePromise<BetaManagedAgentsDeploymentsPageCursor, BetaManagedAgentsDeployment> {
     const { betas, workspace_id, ...query } = params ?? {};
-    return this._client.getAPIList('/v1/deployments?beta=true', PageCursor<BetaManagedAgentsDeployment>, {
+    return this._client.getAPIList('/v1/deployments', PageCursor<BetaManagedAgentsDeployment>, {
       query,
       ...options,
       headers: buildHeaders([
@@ -135,6 +155,19 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.list', options, {
+        route: '/v1/deployments',
+        queryParams: [
+          'agent_id',
+          'created_at[gte]',
+          'created_at[lte]',
+          'include_archived',
+          'limit',
+          'page',
+          'status',
+        ],
+      }),
     });
   }
 
@@ -155,7 +188,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaManagedAgentsDeployment> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.post(path`/v1/deployments/${deploymentID}/archive?beta=true`, {
+    return this._client.post(path`/v1/deployments/${deploymentID}/archive`, {
       ...options,
       headers: buildHeaders([
         {
@@ -164,6 +197,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.archive', options, {
+        route: '/v1/deployments/{deployment_id}/archive',
+        attributes: { 'anthropic.deployment.id': deploymentID },
+      }),
     });
   }
 
@@ -184,7 +222,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaManagedAgentsDeployment> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.post(path`/v1/deployments/${deploymentID}/pause?beta=true`, {
+    return this._client.post(path`/v1/deployments/${deploymentID}/pause`, {
       ...options,
       headers: buildHeaders([
         {
@@ -193,6 +231,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.pause', options, {
+        route: '/v1/deployments/{deployment_id}/pause',
+        attributes: { 'anthropic.deployment.id': deploymentID },
+      }),
     });
   }
 
@@ -213,7 +256,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): APIPromise<DeploymentRunsAPI.BetaManagedAgentsDeploymentRun> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.post(path`/v1/deployments/${deploymentID}/run?beta=true`, {
+    return this._client.post(path`/v1/deployments/${deploymentID}/run`, {
       ...options,
       headers: buildHeaders([
         {
@@ -222,6 +265,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.run', options, {
+        route: '/v1/deployments/{deployment_id}/run',
+        attributes: { 'anthropic.deployment.id': deploymentID },
+      }),
     });
   }
 
@@ -242,7 +290,7 @@ export class Deployments extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaManagedAgentsDeployment> {
     const { betas, workspace_id } = params ?? {};
-    return this._client.post(path`/v1/deployments/${deploymentID}/unpause?beta=true`, {
+    return this._client.post(path`/v1/deployments/${deploymentID}/unpause`, {
       ...options,
       headers: buildHeaders([
         {
@@ -251,6 +299,11 @@ export class Deployments extends APIResource {
         },
         options?.headers,
       ]),
+      __qualifiers: { beta: 'true' },
+      __span: startAPICallSpan(this._client, 'anthropic.deployments.unpause', options, {
+        route: '/v1/deployments/{deployment_id}/unpause',
+        attributes: { 'anthropic.deployment.id': deploymentID },
+      }),
     });
   }
 }
@@ -260,7 +313,7 @@ export type BetaManagedAgentsDeploymentsPageCursor = PageCursor<BetaManagedAgent
 /**
  * The deployment's agent was archived.
  */
-export interface BetaManagedAgentsAgentArchivedDeploymentPausedReasonError {
+export interface BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject {
   type: 'agent_archived_error';
 }
 
@@ -270,7 +323,7 @@ export interface BetaManagedAgentsAgentArchivedDeploymentPausedReasonError {
 export interface BetaManagedAgentsCronSchedule {
   /**
    * 5-field POSIX cron expression: minute hour day-of-month month day-of-week (e.g.,
-   * "0 9 \* \* 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
+   * "0 9 * * 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
    * Sunday. Extended cron syntax - seconds or year fields, and the special
    * characters L, W, #, and ? - is not supported, nor are predefined shortcuts
    * (@daily).
@@ -307,7 +360,7 @@ export interface BetaManagedAgentsCronSchedule {
 export interface BetaManagedAgentsCronScheduleParams {
   /**
    * 5-field POSIX cron expression: minute hour day-of-month month day-of-week (e.g.,
-   * "0 9 \* \* 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
+   * "0 9 * * 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
    * Sunday. Extended cron syntax - seconds or year fields, and the special
    * characters L, W, #, and ? - is not supported, nor are predefined shortcuts
    * (@daily).
@@ -343,6 +396,12 @@ export interface BetaManagedAgentsDeployment {
    * Time the deployment was archived. Null if not archived.
    */
   archived_at: string | null;
+
+  /**
+   * Whether the agent can keep working and respond to messages while its tool calls
+   * run. Applies to each session created from this deployment.
+   */
+  async_tools: SessionsAPI.BetaManagedAgentsSessionAsyncTools;
 
   /**
    * Time the deployment was created.
@@ -447,21 +506,21 @@ export type BetaManagedAgentsDeploymentPausedReason =
 /**
  * The error that triggered an auto-pause. Matches the failed run's `error.type`.
  */
-export type BetaManagedAgentsDeploymentPausedReasonError =
-  | BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError
-  | BetaManagedAgentsAgentArchivedDeploymentPausedReasonError
-  | BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError
-  | BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError
-  | BetaManagedAgentsFileNotFoundDeploymentPausedReasonError
-  | BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError
-  | BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError
-  | BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError
-  | BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError
-  | BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError
-  | BetaManagedAgentsVaultArchivedDeploymentPausedReasonError
-  | BetaManagedAgentsUnknownDeploymentPausedReasonError
-  | BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError
-  | BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError;
+export type BetaManagedAgentsDeploymentPausedReasonErrorObject =
+  | BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject
+  | BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject;
 
 /**
  * Lifecycle status of a deployment.
@@ -529,14 +588,14 @@ export interface BetaManagedAgentsDeploymentUserMessageEvent {
 /**
  * The deployment's environment was archived.
  */
-export interface BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError {
+export interface BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject {
   type: 'environment_archived_error';
 }
 
 /**
  * The deployment's environment no longer exists.
  */
-export interface BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError {
+export interface BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject {
   type: 'environment_not_found_error';
 }
 
@@ -547,7 +606,7 @@ export interface BetaManagedAgentsErrorDeploymentPausedReason {
   /**
    * The failed run's error.
    */
-  error: BetaManagedAgentsDeploymentPausedReasonError;
+  error: BetaManagedAgentsDeploymentPausedReasonErrorObject;
 
   type: 'error';
 }
@@ -555,7 +614,7 @@ export interface BetaManagedAgentsErrorDeploymentPausedReason {
 /**
  * A file resource referenced by the deployment no longer exists.
  */
-export interface BetaManagedAgentsFileNotFoundDeploymentPausedReasonError {
+export interface BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject {
   type: 'file_not_found_error';
 }
 
@@ -610,14 +669,14 @@ export interface BetaManagedAgentsManualDeploymentPausedReason {
  * An MCP server host used by the deployment's agent is blocked by the
  * environment's network policy.
  */
-export interface BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError {
+export interface BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject {
   type: 'mcp_egress_blocked_error';
 }
 
 /**
  * A memory store referenced by the deployment is archived.
  */
-export interface BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError {
+export interface BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject {
   type: 'memory_store_archived_error';
 }
 
@@ -626,8 +685,8 @@ export interface BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError
  */
 export interface BetaManagedAgentsMemoryStoreResourceConfig {
   /**
-   * The memory store ID (memstore\_...). Must belong to the caller's organization
-   * and workspace.
+   * The memory store ID (memstore_...). Must belong to the caller's organization and
+   * workspace.
    */
   memory_store_id: string;
 
@@ -649,7 +708,7 @@ export interface BetaManagedAgentsMemoryStoreResourceConfig {
 /**
  * The deployment's organization is disabled.
  */
-export interface BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError {
+export interface BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject {
   type: 'organization_disabled_error';
 }
 
@@ -660,7 +719,7 @@ export interface BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErro
 export interface BetaManagedAgentsSchedule {
   /**
    * 5-field POSIX cron expression: minute hour day-of-month month day-of-week (e.g.,
-   * "0 9 \* \* 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
+   * "0 9 * * 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
    * Sunday. Extended cron syntax - seconds or year fields, and the special
    * characters L, W, #, and ? - is not supported, nor are predefined shortcuts
    * (@daily).
@@ -696,7 +755,7 @@ export interface BetaManagedAgentsSchedule {
 export interface BetaManagedAgentsScheduleParams {
   /**
    * 5-field POSIX cron expression: minute hour day-of-month month day-of-week (e.g.,
-   * "0 9 \* \* 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
+   * "0 9 * * 1-5" for weekdays at 9am). Day-of-week is 0-7 where 0 and 7 both mean
    * Sunday. Extended cron syntax - seconds or year fields, and the special
    * characters L, W, #, and ? - is not supported, nor are predefined shortcuts
    * (@daily).
@@ -716,7 +775,7 @@ export interface BetaManagedAgentsScheduleParams {
  * The deployment configures resources, but its environment is self-hosted and
  * cannot mount them.
  */
-export interface BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError {
+export interface BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject {
   type: 'self_hosted_resources_unsupported_error';
 }
 
@@ -731,14 +790,14 @@ export type BetaManagedAgentsSessionResourceConfig =
 /**
  * A referenced resource no longer exists and its kind was not reported.
  */
-export interface BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError {
+export interface BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject {
   type: 'session_resource_not_found_error';
 }
 
 /**
  * A skill referenced by the deployment's agent no longer exists.
  */
-export interface BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError {
+export interface BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject {
   type: 'skill_not_found_error';
 }
 
@@ -746,30 +805,119 @@ export interface BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError {
  * An unrecognized error auto-paused the deployment. A fallback variant; matches a
  * run whose `error.type` is `unknown_error`.
  */
-export interface BetaManagedAgentsUnknownDeploymentPausedReasonError {
+export interface BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject {
   type: 'unknown_error';
 }
 
 /**
  * A vault referenced by the deployment is archived.
  */
-export interface BetaManagedAgentsVaultArchivedDeploymentPausedReasonError {
+export interface BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject {
   type: 'vault_archived_error';
 }
 
 /**
  * A vault referenced by the deployment no longer exists.
  */
-export interface BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError {
+export interface BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject {
   type: 'vault_not_found_error';
 }
 
 /**
  * The deployment's workspace was archived.
  */
-export interface BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError {
+export interface BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject {
   type: 'workspace_archived_error';
 }
+
+/**
+ * @deprecated BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError has been renamed to BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError =
+  BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsAgentArchivedDeploymentPausedReasonError has been renamed to BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsAgentArchivedDeploymentPausedReasonError =
+  BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError has been renamed to BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError =
+  BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError has been renamed to BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError =
+  BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError has been renamed to BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError =
+  BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError has been renamed to BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError =
+  BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsFileNotFoundDeploymentPausedReasonError has been renamed to BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsFileNotFoundDeploymentPausedReasonError =
+  BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError has been renamed to BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError =
+  BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError has been renamed to BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError =
+  BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError has been renamed to BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError =
+  BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError has been renamed to BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError =
+  BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError has been renamed to BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError =
+  BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsVaultArchivedDeploymentPausedReasonError has been renamed to BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsVaultArchivedDeploymentPausedReasonError =
+  BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsUnknownDeploymentPausedReasonError has been renamed to BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsUnknownDeploymentPausedReasonError =
+  BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject;
+
+/**
+ * @deprecated BetaManagedAgentsDeploymentPausedReasonError has been renamed to BetaManagedAgentsDeploymentPausedReasonErrorObject
+ */
+export type BetaManagedAgentsDeploymentPausedReasonError = BetaManagedAgentsDeploymentPausedReasonErrorObject;
 
 export interface DeploymentCreateParams {
   /**
@@ -795,6 +943,14 @@ export interface DeploymentCreateParams {
    * Body param: Human-readable name for the deployment.
    */
   name: string;
+
+  /**
+   * Body param: Whether the agent can keep working and respond to messages while its
+   * tool calls run. Applies to each session created from this deployment. With
+   * `enabled`, the request gets a 400 if a model that the agent can use does not
+   * support async tools. Defaults to `{"type": "disabled"}`.
+   */
+  async_tools?: SessionsAPI.BetaManagedAgentsSessionAsyncToolsParams;
 
   /**
    * Body param: Enforced spend ceiling stamped onto each session created from this
@@ -839,7 +995,8 @@ export interface DeploymentCreateParams {
   vault_ids?: Array<string>;
 
   /**
-   * Header param: Optional header to specify the beta version(s) you want to use.
+   * Header param: This endpoint is in beta: requests must send
+   * `managed-agents-2026-04-01` in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -856,7 +1013,8 @@ export interface DeploymentCreateParams {
 
 export interface DeploymentRetrieveParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `managed-agents-2026-04-01` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -878,6 +1036,14 @@ export interface DeploymentUpdateParams {
    * preserve. Cannot be cleared.
    */
   agent?: string | SessionsAPI.BetaManagedAgentsAgentParams;
+
+  /**
+   * Body param: Whether the agent in future sessions can keep working and respond to
+   * messages while its tool calls run. With `enabled`, the request gets a 400 if a
+   * model that the agent can use does not support async tools. Omit to preserve;
+   * cannot be null. Applies from the next run.
+   */
+  async_tools?: SessionsAPI.BetaManagedAgentsSessionAsyncToolsParams;
 
   /**
    * Body param: Spend ceiling for future sessions. Full replacement. Omit to
@@ -941,7 +1107,8 @@ export interface DeploymentUpdateParams {
   vault_ids?: Array<string> | null;
 
   /**
-   * Header param: Optional header to specify the beta version(s) you want to use.
+   * Header param: This endpoint is in beta: requests must send
+   * `managed-agents-2026-04-01` in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -986,7 +1153,8 @@ export interface DeploymentListParams extends PageCursorParams {
   status?: BetaManagedAgentsDeploymentStatus;
 
   /**
-   * Header param: Optional header to specify the beta version(s) you want to use.
+   * Header param: This endpoint is in beta: requests must send
+   * `managed-agents-2026-04-01` in this header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -1003,7 +1171,8 @@ export interface DeploymentListParams extends PageCursorParams {
 
 export interface DeploymentArchiveParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `managed-agents-2026-04-01` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -1020,7 +1189,8 @@ export interface DeploymentArchiveParams {
 
 export interface DeploymentPauseParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `managed-agents-2026-04-01` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -1037,7 +1207,8 @@ export interface DeploymentPauseParams {
 
 export interface DeploymentRunParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `managed-agents-2026-04-01` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -1054,7 +1225,8 @@ export interface DeploymentRunParams {
 
 export interface DeploymentUnpauseParams {
   /**
-   * Optional header to specify the beta version(s) you want to use.
+   * This endpoint is in beta: requests must send `managed-agents-2026-04-01` in this
+   * header.
    */
   betas?: Array<BetaAPI.AnthropicBeta>;
 
@@ -1071,39 +1243,54 @@ export interface DeploymentUnpauseParams {
 
 export declare namespace Deployments {
   export {
-    type BetaManagedAgentsAgentArchivedDeploymentPausedReasonError as BetaManagedAgentsAgentArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsAgentArchivedDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsCronSchedule as BetaManagedAgentsCronSchedule,
     type BetaManagedAgentsCronScheduleParams as BetaManagedAgentsCronScheduleParams,
     type BetaManagedAgentsDeployment as BetaManagedAgentsDeployment,
     type BetaManagedAgentsDeploymentInitialEvent as BetaManagedAgentsDeploymentInitialEvent,
     type BetaManagedAgentsDeploymentInitialEventParams as BetaManagedAgentsDeploymentInitialEventParams,
     type BetaManagedAgentsDeploymentPausedReason as BetaManagedAgentsDeploymentPausedReason,
-    type BetaManagedAgentsDeploymentPausedReasonError as BetaManagedAgentsDeploymentPausedReasonError,
+    type BetaManagedAgentsDeploymentPausedReasonErrorObject as BetaManagedAgentsDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsDeploymentStatus as BetaManagedAgentsDeploymentStatus,
     type BetaManagedAgentsDeploymentSystemMessageEvent as BetaManagedAgentsDeploymentSystemMessageEvent,
     type BetaManagedAgentsDeploymentUserDefineOutcomeEvent as BetaManagedAgentsDeploymentUserDefineOutcomeEvent,
     type BetaManagedAgentsDeploymentUserMessageEvent as BetaManagedAgentsDeploymentUserMessageEvent,
-    type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError as BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError,
-    type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError as BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsErrorDeploymentPausedReason as BetaManagedAgentsErrorDeploymentPausedReason,
-    type BetaManagedAgentsFileNotFoundDeploymentPausedReasonError as BetaManagedAgentsFileNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsFileNotFoundDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsFileResourceConfig as BetaManagedAgentsFileResourceConfig,
     type BetaManagedAgentsGitHubRepositoryResourceConfig as BetaManagedAgentsGitHubRepositoryResourceConfig,
     type BetaManagedAgentsManualDeploymentPausedReason as BetaManagedAgentsManualDeploymentPausedReason,
-    type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError as BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError,
-    type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError as BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject as BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsMemoryStoreResourceConfig as BetaManagedAgentsMemoryStoreResourceConfig,
-    type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError as BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError,
+    type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject as BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsSchedule as BetaManagedAgentsSchedule,
     type BetaManagedAgentsScheduleParams as BetaManagedAgentsScheduleParams,
-    type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError as BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject as BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonErrorObject,
     type BetaManagedAgentsSessionResourceConfig as BetaManagedAgentsSessionResourceConfig,
-    type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError as BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError,
-    type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError as BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError,
-    type BetaManagedAgentsUnknownDeploymentPausedReasonError as BetaManagedAgentsUnknownDeploymentPausedReasonError,
-    type BetaManagedAgentsVaultArchivedDeploymentPausedReasonError as BetaManagedAgentsVaultArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsSkillNotFoundDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject as BetaManagedAgentsUnknownDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsVaultArchivedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject as BetaManagedAgentsVaultNotFoundDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject as BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonErrorObject,
+    type BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError as BetaManagedAgentsEnvironmentArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsAgentArchivedDeploymentPausedReasonError as BetaManagedAgentsAgentArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError as BetaManagedAgentsEnvironmentNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError as BetaManagedAgentsSelfHostedResourcesUnsupportedDeploymentPausedReasonError,
+    type BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError as BetaManagedAgentsMCPEgressBlockedDeploymentPausedReasonError,
     type BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError as BetaManagedAgentsVaultNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsFileNotFoundDeploymentPausedReasonError as BetaManagedAgentsFileNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError as BetaManagedAgentsSessionResourceNotFoundDeploymentPausedReasonError,
     type BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError as BetaManagedAgentsWorkspaceArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError as BetaManagedAgentsOrganizationDisabledDeploymentPausedReasonError,
+    type BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError as BetaManagedAgentsMemoryStoreArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError as BetaManagedAgentsSkillNotFoundDeploymentPausedReasonError,
+    type BetaManagedAgentsVaultArchivedDeploymentPausedReasonError as BetaManagedAgentsVaultArchivedDeploymentPausedReasonError,
+    type BetaManagedAgentsUnknownDeploymentPausedReasonError as BetaManagedAgentsUnknownDeploymentPausedReasonError,
+    type BetaManagedAgentsDeploymentPausedReasonError as BetaManagedAgentsDeploymentPausedReasonError,
     type BetaManagedAgentsDeploymentsPageCursor as BetaManagedAgentsDeploymentsPageCursor,
     type DeploymentCreateParams as DeploymentCreateParams,
     type DeploymentRetrieveParams as DeploymentRetrieveParams,

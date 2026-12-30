@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource memoryVersions', () => {
@@ -23,13 +24,12 @@ describe('resource memoryVersions', () => {
     const response = await client.beta.memoryStores.memoryVersions.retrieve('memory_version_id', {
       memory_store_id: 'memory_store_id',
       view: 'basic',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });
 
-  // buildURL drops path-level query params
-  test.skip('list', async () => {
+  test('list', async () => {
     const responsePromise = client.beta.memoryStores.memoryVersions.list('memory_store_id');
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -40,8 +40,7 @@ describe('resource memoryVersions', () => {
     expect(dataAndResponse.response).toBe(rawResponse);
   });
 
-  // buildURL drops path-level query params
-  test.skip('list: request options and params are passed correctly', async () => {
+  test('list: request options and params are passed correctly', async () => {
     // ensure the request options are being passed correctly by passing an invalid HTTP method in order to cause an error
     await expect(
       client.beta.memoryStores.memoryVersions.list(
@@ -57,7 +56,7 @@ describe('resource memoryVersions', () => {
           service_account_id: 'service_account_id',
           session_id: 'session_id',
           view: 'basic',
-          betas: ['message-batches-2024-09-24'],
+          betas: ['computer-use-2024-10-22'],
           workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
         },
         { path: '/_stainless_unknown_path' },
@@ -81,7 +80,7 @@ describe('resource memoryVersions', () => {
   test('redact: required and optional params', async () => {
     const response = await client.beta.memoryStores.memoryVersions.redact('memory_version_id', {
       memory_store_id: 'memory_store_id',
-      betas: ['message-batches-2024-09-24'],
+      betas: ['computer-use-2024-10-22'],
       workspace_id: 'wrkspc_011CZkZaBF1tNoB5wlCeusgy',
     });
   });

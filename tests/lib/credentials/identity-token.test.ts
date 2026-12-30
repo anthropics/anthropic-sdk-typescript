@@ -37,8 +37,8 @@ describe('identityTokenFromFile', () => {
     expect(await provider()).toBe('token-v2');
   });
 
-  it('throws if the file does not exist', async () => {
-    const provider = identityTokenFromFile(path.join(testDir, 'missing'));
+  it.each(['missing', '.'])('throws if %j is not a file', async (name) => {
+    const provider = identityTokenFromFile(path.join(testDir, name));
     await expect(provider()).rejects.toThrow('Failed to read identity token file');
   });
 

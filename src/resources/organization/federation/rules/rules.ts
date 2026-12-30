@@ -10,6 +10,7 @@ import {
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Rules extends APIResource {
@@ -36,14 +37,16 @@ export class Rules extends APIResource {
    * only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const federationRule =
    *   await client.organization.federation.rules.create({
-   *     issuer_id: 'issuer_id',
+   *     issuer_id: 'fdis_01SDCCSbTxrXDpWc1phhtcfK',
    *     match: {},
-   *     name: 'x',
-   *     oauth_scope: 'x',
+   *     name: 'prod-deploy-pipeline',
+   *     oauth_scope: 'workspace:developer',
    *     target: {
    *       service_account_id: 'svac_01SDCCSbTxrXDpWc1phhtcfK',
    *       type: 'service_account',
@@ -52,7 +55,14 @@ export class Rules extends APIResource {
    * ```
    */
   create(body: RuleCreateParams, options?: RequestOptions): APIPromise<FederationRule> {
-    return this._client.post('/v1/organizations/federation_rules', { body, ...options });
+    return this._client.post('/v1/organizations/federation_rules', {
+      body,
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.create', options, {
+        route: '/v1/organizations/federation_rules',
+        createdIDAttribute: 'anthropic.organization.federation_rule.id',
+      }),
+    });
   }
 
   /**
@@ -72,7 +82,13 @@ export class Rules extends APIResource {
    * ```
    */
   retrieve(federationRuleID: string, options?: RequestOptions): APIPromise<FederationRule> {
-    return this._client.get(path`/v1/organizations/federation_rules/${federationRuleID}`, options);
+    return this._client.get(path`/v1/organizations/federation_rules/${federationRuleID}`, {
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.retrieve', options, {
+        route: '/v1/organizations/federation_rules/{federation_rule_id}',
+        attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+      }),
+    });
   }
 
   /**
@@ -98,11 +114,14 @@ export class Rules extends APIResource {
    * `workspace:developer` or `workspace:inference`; other scopes require a Console
    * session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const federationRule =
    *   await client.organization.federation.rules.update(
    *     'federation_rule_id',
+   *     {},
    *   );
    * ```
    */
@@ -114,6 +133,10 @@ export class Rules extends APIResource {
     return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}`, {
       body,
       ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.update', options, {
+        route: '/v1/organizations/federation_rules/{federation_rule_id}',
+        attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+      }),
     });
   }
 
@@ -143,6 +166,10 @@ export class Rules extends APIResource {
     return this._client.getAPIList('/v1/organizations/federation_rules', PageCursor<FederationRule>, {
       query,
       ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.list', options, {
+        route: '/v1/organizations/federation_rules',
+        queryParams: ['include_archived', 'issuer_id', 'limit', 'page'],
+      }),
     });
   }
 
@@ -161,6 +188,8 @@ export class Rules extends APIResource {
    * only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const federationRule =
@@ -170,7 +199,13 @@ export class Rules extends APIResource {
    * ```
    */
   archive(federationRuleID: string, options?: RequestOptions): APIPromise<FederationRule> {
-    return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}/archive`, options);
+    return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}/archive`, {
+      ...options,
+      __span: startAPICallSpan(this._client, 'anthropic.organization.federation.rules.archive', options, {
+        route: '/v1/organizations/federation_rules/{federation_rule_id}/archive',
+        attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+      }),
+    });
   }
 }
 
@@ -253,8 +288,9 @@ export interface FederationRule {
   oauth_scope: string;
 
   /**
-   * Identity that tokens minted via this rule act as. Currently always a
-   * `service_account` target.
+   * What this rule targets. Check `type` before reading the other fields. Tokens
+   * minted via a rule whose target `type` is `service_account` act as that service
+   * account.
    */
   target: ServiceAccountTarget;
 
@@ -289,7 +325,9 @@ export interface FederationRule {
  *
  * All populated fields must pass; omitted fields are skipped. At least one of
  * `subject_prefix` (other than a wildcard-only value like `*`), `claims`, or
- * `condition` is required; `audience` alone is not sufficient.
+ * `condition` is required; `audience` alone is not sufficient, and neither is an
+ * `iss` entry in `claims` that equals the issuer's own `issuer_url`, which narrows
+ * nothing.
  */
 export interface FederationRuleMatch {
   /**
@@ -376,7 +414,8 @@ export interface RuleCreateParams {
   /**
    * Conditions the verified JWT must satisfy for this rule to apply. At least one of
    * `subject_prefix` (other than a wildcard-only value like `*`), `claims`, or
-   * `condition` is required; `audience` alone is not sufficient.
+   * `condition` is required; `audience` alone is not sufficient, and neither is an
+   * `iss` entry in `claims` that equals the issuer's own `issuer_url`.
    */
   match: FederationRuleMatch;
 

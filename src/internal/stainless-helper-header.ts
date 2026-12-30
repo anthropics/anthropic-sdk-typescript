@@ -24,8 +24,11 @@ export const STAINLESS_HELPER_METHOD_HEADER = 'x-stainless-helper-method';
  */
 export type StainlessHelperHeaderValue =
   | 'BetaToolRunner'
+  | 'auto-resume-middleware'
   | 'betaZodTool'
+  | 'browser-toolset'
   | 'compaction'
+  | 'computer-toolset'
   | 'environments-work-poller'
   | 'environments-worker'
   | 'fallback-refusal-middleware'
@@ -34,6 +37,7 @@ export type StainlessHelperHeaderValue =
   | 'mcpResourceToContent'
   | 'mcpResourceToFile'
   | 'mcpTool'
+  | 'message-thread'
   | 'session-tool-runner';
 
 /**
@@ -43,6 +47,11 @@ export type StainlessHelperHeaderValue =
  */
 export function helperHeader(value: StainlessHelperHeaderValue): { [STAINLESS_HELPER_HEADER]: string } {
   return { [STAINLESS_HELPER_HEADER]: value };
+}
+
+export function hasHelper(headers: Headers, value: StainlessHelperHeaderValue): boolean {
+  const helpers = headers.get(STAINLESS_HELPER_HEADER)?.split(',') ?? [];
+  return helpers.some((helper) => helper.trim() === value);
 }
 
 /**

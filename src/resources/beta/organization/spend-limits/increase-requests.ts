@@ -3,6 +3,7 @@ import * as SpendLimitsAPI from './spend-limits';
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class IncreaseRequests extends APIResource {
@@ -25,8 +26,22 @@ export class IncreaseRequests extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaSpendLimitIncreaseRequest> {
     return this._client.get(
-      path`/v1/organizations/spend_limit_increase_requests/${spendLimitIncreaseRequestID}?beta=true`,
-      options,
+      path`/v1/organizations/spend_limit_increase_requests/${spendLimitIncreaseRequestID}`,
+      {
+        ...options,
+        __qualifiers: { beta: 'true' },
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.spend_limits.increase_requests.retrieve',
+          options,
+          {
+            route: '/v1/organizations/spend_limit_increase_requests/{spend_limit_increase_request_id}',
+            attributes: {
+              'anthropic.organization.spend_limit_increase_request.id': spendLimitIncreaseRequestID,
+            },
+          },
+        ),
+      },
     );
   }
 
@@ -49,9 +64,22 @@ export class IncreaseRequests extends APIResource {
     options?: RequestOptions,
   ): PagePromise<BetaSpendLimitIncreaseRequestsPageCursor, BetaSpendLimitIncreaseRequest> {
     return this._client.getAPIList(
-      '/v1/organizations/spend_limit_increase_requests?beta=true',
+      '/v1/organizations/spend_limit_increase_requests',
       PageCursor<BetaSpendLimitIncreaseRequest>,
-      { query, ...options },
+      {
+        query,
+        ...options,
+        __qualifiers: { beta: 'true' },
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.spend_limits.increase_requests.list',
+          options,
+          {
+            route: '/v1/organizations/spend_limit_increase_requests',
+            queryParams: ['actor_ids', 'limit', 'page', 'status'],
+          },
+        ),
+      },
     );
   }
 
@@ -61,6 +89,8 @@ export class IncreaseRequests extends APIResource {
    * Writes a per-user spend limit at `amount` for the requester and transitions the
    * request to `approved`. `period` defaults to the period the member was blocked
    * on. Anthropic emails the requester unless `suppress_notification` is set.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -77,8 +107,24 @@ export class IncreaseRequests extends APIResource {
     options?: RequestOptions,
   ): APIPromise<IncreaseRequestApproveResponse> {
     return this._client.post(
-      path`/v1/organizations/spend_limit_increase_requests/${spendLimitIncreaseRequestID}/approve?beta=true`,
-      { body, ...options },
+      path`/v1/organizations/spend_limit_increase_requests/${spendLimitIncreaseRequestID}/approve`,
+      {
+        body,
+        ...options,
+        __qualifiers: { beta: 'true' },
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.spend_limits.increase_requests.approve',
+          options,
+          {
+            route:
+              '/v1/organizations/spend_limit_increase_requests/{spend_limit_increase_request_id}/approve',
+            attributes: {
+              'anthropic.organization.spend_limit_increase_request.id': spendLimitIncreaseRequestID,
+            },
+          },
+        ),
+      },
     );
   }
 
@@ -88,11 +134,14 @@ export class IncreaseRequests extends APIResource {
    * Idempotent on `denied`; denying an already-`approved` request returns 400.
    * Anthropic emails the requester unless `suppress_notification` is set.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const betaSpendLimitIncreaseRequest =
    *   await client.beta.organization.spendLimits.increaseRequests.deny(
    *     'spend_limit_increase_request_id',
+   *     {},
    *   );
    * ```
    */
@@ -102,8 +151,23 @@ export class IncreaseRequests extends APIResource {
     options?: RequestOptions,
   ): APIPromise<BetaSpendLimitIncreaseRequest> {
     return this._client.post(
-      path`/v1/organizations/spend_limit_increase_requests/${spendLimitIncreaseRequestID}/deny?beta=true`,
-      { body, ...options },
+      path`/v1/organizations/spend_limit_increase_requests/${spendLimitIncreaseRequestID}/deny`,
+      {
+        body,
+        ...options,
+        __qualifiers: { beta: 'true' },
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.spend_limits.increase_requests.deny',
+          options,
+          {
+            route: '/v1/organizations/spend_limit_increase_requests/{spend_limit_increase_request_id}/deny',
+            attributes: {
+              'anthropic.organization.spend_limit_increase_request.id': spendLimitIncreaseRequestID,
+            },
+          },
+        ),
+      },
     );
   }
 }
@@ -113,15 +177,26 @@ export type BetaSpendLimitIncreaseRequestsPageCursor = PageCursor<BetaSpendLimit
 export interface BetaSpendLimitIncreaseRequest {
   id: string;
 
-  actor: SpendLimitsAPI.BetaSpendLimitUserActor | SpendLimitsAPI.BetaSpendLimitScopedAPIKeyActor;
+  /**
+   * Who submitted the increase request.
+   */
+  actor: BetaSpendLimitIncreaseRequestActor;
 
   created_at: string;
 
   period: SpendLimitsAPI.BetaSpendLimitPeriod;
 
+  /**
+   * How the request was resolved, or `null` while it is pending.
+   */
+  resolution: BetaSpendLimitIncreaseRequestResolution | null;
+
   resolved_at: string | null;
 
-  resolved_by: SpendLimitsAPI.BetaSpendLimitUserActor | SpendLimitsAPI.BetaSpendLimitScopedAPIKeyActor | null;
+  /**
+   * Who approved or denied the increase request.
+   */
+  resolved_by: BetaSpendLimitIncreaseRequestResolvedBy | null;
 
   /**
    * Per-member effective-limit report row (`GET /spend_limits/effective`).
@@ -133,25 +208,102 @@ export interface BetaSpendLimitIncreaseRequest {
   type: 'spend_limit_increase_request';
 }
 
+/**
+ * Who submitted the increase request.
+ */
+export type BetaSpendLimitIncreaseRequestActor =
+  | SpendLimitsAPI.BetaSpendLimitUserActor
+  | SpendLimitsAPI.BetaSpendLimitScopedAPIKeyActor;
+
+/**
+ * The request was approved automatically under the organization's auto-approval
+ * setting. The member's per-user limit for the request's `period` was raised by a
+ * fixed amount for the rest of that period. While the raise is in place, that
+ * limit's `auto_raise` field says when it expires.
+ */
+export interface BetaSpendLimitIncreaseRequestAutoApprovalResolution {
+  /**
+   * The per-user limit the approval set, as a non-negative integer decimal string in
+   * the minor unit of `currency`.
+   */
+  amount: string;
+
+  /**
+   * ISO 4217 code of the currency of `amount` and `increase_amount`.
+   */
+  currency: string;
+
+  /**
+   * What the approval added to the limit that stopped the member, as a non-negative
+   * integer decimal string in the minor unit of `currency`.
+   */
+  increase_amount: string;
+
+  /**
+   * Always `auto_approval` for this variant.
+   */
+  type: 'auto_approval';
+}
+
+/**
+ * The request was resolved in some way other than automatic approval: an approve
+ * or deny call to this API, an admin's action in claude.ai, or an action by
+ * Anthropic.
+ */
+export interface BetaSpendLimitIncreaseRequestDecisionResolution {
+  /**
+   * Always `decision` for this variant.
+   */
+  type: 'decision';
+}
+
+/**
+ * How the request was resolved: `auto_approval` when it was approved automatically
+ * under the organization's auto-approval setting, and `decision` for every other
+ * resolution (an approve or deny call to this API, an admin's action in claude.ai,
+ * or an action by Anthropic).
+ */
+export type BetaSpendLimitIncreaseRequestResolution =
+  | BetaSpendLimitIncreaseRequestDecisionResolution
+  | BetaSpendLimitIncreaseRequestAutoApprovalResolution;
+
+/**
+ * Who approved or denied the increase request.
+ */
+export type BetaSpendLimitIncreaseRequestResolvedBy =
+  | SpendLimitsAPI.BetaSpendLimitUserActor
+  | SpendLimitsAPI.BetaSpendLimitScopedAPIKeyActor;
+
 export type BetaSpendLimitIncreaseRequestStatus = 'approved' | 'denied' | 'pending';
 
 export interface IncreaseRequestApproveResponse {
   id: string;
 
-  actor: SpendLimitsAPI.BetaSpendLimitUserActor | SpendLimitsAPI.BetaSpendLimitScopedAPIKeyActor;
+  /**
+   * Who submitted the increase request.
+   */
+  actor: BetaSpendLimitIncreaseRequestActor;
 
   created_at: string;
 
   period: SpendLimitsAPI.BetaSpendLimitPeriod;
 
+  /**
+   * How the request was resolved, or `null` while it is pending.
+   */
+  resolution: BetaSpendLimitIncreaseRequestResolution | null;
+
   resolved_at: string | null;
 
-  resolved_by: SpendLimitsAPI.BetaSpendLimitUserActor | SpendLimitsAPI.BetaSpendLimitScopedAPIKeyActor | null;
+  /**
+   * Who approved or denied the increase request.
+   */
+  resolved_by: BetaSpendLimitIncreaseRequestResolvedBy | null;
 
   /**
    * A configured spend limit: a cap on metered spend for one scope and period.
    */
-  spend_limit: SpendLimitsAPI.BetaSpendLimit;
+  spend_limit: SpendLimitsAPI.BetaSpendLimit | null;
 
   /**
    * Per-member effective-limit report row (`GET /spend_limits/effective`).
@@ -193,6 +345,11 @@ export interface IncreaseRequestDenyParams {
 export declare namespace IncreaseRequests {
   export {
     type BetaSpendLimitIncreaseRequest as BetaSpendLimitIncreaseRequest,
+    type BetaSpendLimitIncreaseRequestActor as BetaSpendLimitIncreaseRequestActor,
+    type BetaSpendLimitIncreaseRequestAutoApprovalResolution as BetaSpendLimitIncreaseRequestAutoApprovalResolution,
+    type BetaSpendLimitIncreaseRequestDecisionResolution as BetaSpendLimitIncreaseRequestDecisionResolution,
+    type BetaSpendLimitIncreaseRequestResolution as BetaSpendLimitIncreaseRequestResolution,
+    type BetaSpendLimitIncreaseRequestResolvedBy as BetaSpendLimitIncreaseRequestResolvedBy,
     type BetaSpendLimitIncreaseRequestStatus as BetaSpendLimitIncreaseRequestStatus,
     type IncreaseRequestApproveResponse as IncreaseRequestApproveResponse,
     type BetaSpendLimitIncreaseRequestsPageCursor as BetaSpendLimitIncreaseRequestsPageCursor,

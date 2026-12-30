@@ -1,4 +1,5 @@
 import { AnthropicError } from '../../core/error';
+import type { BetaManagedAgentsStreamBedrockSessionEvents } from '../../resources/beta/bedrock/sessions/events';
 import type {
   BetaManagedAgentsAgentMessageEvent,
   BetaManagedAgentsStreamSessionEvents,
@@ -8,7 +9,8 @@ export type AccumulatedEvent = BetaManagedAgentsAgentMessageEvent;
 
 /**
  * Fold one preview event into an `agent.message` snapshot. Returns a fresh
- * snapshot — the `msg` argument is never mutated.
+ * snapshot — the `msg` argument is never mutated. Takes the events of a session
+ * or thread stream, from the Claude API or from Amazon Bedrock.
  *
  * - `event_start` opens the preview: a new snapshot with empty content is
  *   returned (so `msg` may be `undefined`). Returns `undefined` when the
@@ -30,11 +32,11 @@ export function accumulateManagedAgentsEvent<T extends AccumulatedEvent>(
 ): T;
 export function accumulateManagedAgentsEvent(
   accumulated: AccumulatedEvent | undefined,
-  event: BetaManagedAgentsStreamSessionEvents,
+  event: BetaManagedAgentsStreamSessionEvents | BetaManagedAgentsStreamBedrockSessionEvents,
 ): AccumulatedEvent | undefined;
 export function accumulateManagedAgentsEvent(
   accumulated: AccumulatedEvent | undefined,
-  event: BetaManagedAgentsStreamSessionEvents,
+  event: BetaManagedAgentsStreamSessionEvents | BetaManagedAgentsStreamBedrockSessionEvents,
 ): AccumulatedEvent | undefined {
   switch (event.type) {
     case 'event_start': {

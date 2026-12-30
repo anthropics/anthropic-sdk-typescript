@@ -30,12 +30,3 @@ export function backoff(attempt: number, baseMs: number, capMs: number): number 
 export function jitter(lowMs: number, highMs: number): number {
   return lowMs + Math.random() * (highMs - lowMs);
 }
-
-/**
- * Trim up to 25% off `ms` at random so a fleet of clients backing off after a
- * shared outage does not retry in lockstep — mirrors the jitter the core client
- * applies to its own retry timeout.
- */
-export function applyJitter(ms: number): number {
-  return ms * (1 - Math.random() * 0.25);
-}

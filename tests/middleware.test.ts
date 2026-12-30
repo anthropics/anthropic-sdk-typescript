@@ -11,8 +11,10 @@ import {
 } from '@anthropic-ai/sdk';
 import type { Middleware } from '@anthropic-ai/sdk';
 import { BetaFallbackState, betaRefusalFallbackMiddleware } from '@anthropic-ai/sdk/lib/middleware';
+import type { BetaFallbackParam } from '@anthropic-ai/sdk/resources/beta';
 import { wrapFetchWithMiddleware } from '@anthropic-ai/sdk/core/middleware';
 import { Stream as SSEStream } from '@anthropic-ai/sdk/core/streaming';
+import { continuedCalls } from '@anthropic-ai/sdk/internal/request-state';
 import { WorkloadIdentityError } from '@anthropic-ai/sdk/lib/credentials/types';
 
 const jsonResponse = (body: unknown = { a: 1 }, init: ResponseInit = {}) =>
@@ -47,7 +49,7 @@ describe('middleware', () => {
     expect(seenUrl).toEqual('https://api.anthropic.com/foo');
     expect(seenMethod).toEqual('POST');
     expect(seenHeaders).toBeInstanceOf(Headers);
-    expect(seenHeaders!.get('x-api-key')).toEqual('my-anthropic-api-key');
+    expect(seenHeaders!.get('authorization')).toEqual('Bearer my-anthropic-api-key');
     expect(seenOptions).toMatchObject({ path: '/foo', method: 'post', body: { hello: 'world' } });
   });
 
@@ -2055,18 +2057,61 @@ describe('betaRefusalFallbackMiddleware', () => {
     expect(bodies).toHaveLength(0);
   });
 
+  test('throws when the request enables resumption', async () => {
+    const { client, bodies } = makeClient(
+      [message('primary-model')],
+      betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+    );
+
+    await expect(client.beta.messages.create({ ...params, resumption: { type: 'enabled' } })).rejects.toThrow(
+      '`betaRefusalFallbackMiddleware` does not support `resumption`',
+    );
+    expect(bodies).toHaveLength(0);
+  });
+
+  test('sends a request that disables resumption', async () => {
+    const { client, bodies } = makeClient(
+      [message('primary-model')],
+      betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+    );
+
+    await client.beta.messages.create({ ...params, resumption: { type: 'disabled' } });
+
+    expect(bodies[0]!['resumption']).toEqual({ type: 'disabled' });
+  });
+
   test('ignores the non-beta client.messages endpoint', async () => {
     const { client, bodies } = makeClient(
       [refusal('primary-model', 'credit-token'), message('fallback-model')],
       betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
     );
 
-    // client.messages posts to /v1/messages (no ?beta=true); the refusal must
-    // pass through untouched rather than walk the fallback chain.
+    // client.messages sets no beta qualifier; the refusal must pass through
+    // untouched rather than walk the fallback chain.
     const result = await client.messages.create(params);
     expect(result.stop_reason).toEqual('refusal');
     expect(bodies).toHaveLength(1);
     expect(bodies[0]!['fallback_credit_token']).toBeUndefined();
+  });
+
+  test('handles a request that has the beta qualifier', async () => {
+    const { client, bodies } = makeClient(
+      [refusal('primary-model', 'credit-token'), message('fallback-model')],
+      betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+    );
+
+    await client.post('/v1/messages', { body: params, __qualifiers: { beta: 'true' } });
+    expect(bodies.map((b) => b['model'])).toEqual(['primary-model', 'fallback-model']);
+  });
+
+  test('ignores a request that has beta=true in its path and no qualifier', async () => {
+    const { client, bodies } = makeClient(
+      [refusal('primary-model', 'credit-token'), message('fallback-model')],
+      betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+    );
+
+    await client.post('/v1/messages?beta=true', { body: params });
+    expect(bodies).toEqual([params]);
   });
 
   test('walks each hop through the chain until a model accepts', async () => {
@@ -2275,6 +2320,98 @@ describe('betaRefusalFallbackMiddleware', () => {
     expect(bodies).toHaveLength(2);
   });
 
+  describe('a fast hop rejected with a 429 or 529', () => {
+    const rejected = (status: number) =>
+      jsonResponse({ type: 'error', error: { type: 'api_error', message: 'rejected' } }, { status });
+    const fastParams = { ...params, speed: 'fast' as const };
+    const hopWithoutSpeed = {
+      ...params,
+      model: 'fallback-model',
+      fallback_credit_token: { token: 'credit-token', mode: 'best_effort' },
+    };
+
+    test.each([429, 529])('a %i is resent once without speed', async (status) => {
+      const cancel = vi.fn();
+      const { client, bodies } = makeClient(
+        [
+          refusal('primary-model', 'credit-token'),
+          new Response(new ReadableStream({ cancel }), { status }),
+          message('fallback-model'),
+        ],
+        betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+      );
+
+      const result = await client.beta.messages.create(fastParams, { maxRetries: 0 });
+      expect(result.model).toEqual('fallback-model');
+      expect(result.stop_reason).toEqual('end_turn');
+      expect(bodies).toEqual([fastParams, { ...hopWithoutSpeed, speed: 'fast' }, hopWithoutSpeed]);
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    test.each<[string, Partial<BetaFallbackParam>, { speed?: 'fast' | 'standard' }, number]>([
+      ["the entry sets speed: 'fast'", { speed: 'fast' }, { speed: 'fast' }, 429],
+      ['the request has no speed', {}, {}, 429],
+      ['the request is standard speed', {}, { speed: 'standard' }, 529],
+      ['the status is 400', {}, { speed: 'fast' }, 400],
+      ['the status is 500', {}, { speed: 'fast' }, 500],
+    ])('is not resent when %s', async (_name, entrySpeed, requestSpeed, status) => {
+      const { client, bodies } = makeClient(
+        [refusal('primary-model', 'credit-token'), rejected(status)],
+        betaRefusalFallbackMiddleware([{ model: 'fallback-model', ...entrySpeed }]),
+      );
+
+      await expect(
+        client.beta.messages.create({ ...params, ...requestSpeed }, { maxRetries: 0 }),
+      ).rejects.toMatchObject({ status });
+      expect(bodies).toEqual([
+        { ...params, ...requestSpeed },
+        { ...hopWithoutSpeed, ...requestSpeed },
+      ]);
+    });
+
+    test('a resend that is rejected too is returned, not resent again', async () => {
+      const { client, bodies } = makeClient(
+        [refusal('primary-model', 'credit-token'), rejected(429), rejected(429)],
+        betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+      );
+
+      const fallbackState = new BetaFallbackState();
+      await expect(
+        client.beta.messages.create(fastParams, { maxRetries: 0, fallbackState }),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(bodies).toEqual([fastParams, { ...hopWithoutSpeed, speed: 'fast' }, hopWithoutSpeed]);
+      expect(fallbackState.index).toEqual(0);
+    });
+
+    test('a request that starts on the pinned entry is resent without speed', async () => {
+      const { client, bodies } = makeClient(
+        [rejected(429), message('fallback-model')],
+        betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+      );
+
+      const fallbackState = new BetaFallbackState();
+      fallbackState.index = 0;
+      const result = await client.beta.messages.create(fastParams, { maxRetries: 0, fallbackState });
+      expect(result.model).toEqual('fallback-model');
+      expect(bodies).toEqual([
+        { ...fastParams, model: 'fallback-model' },
+        { ...params, model: 'fallback-model' },
+      ]);
+    });
+
+    test('the original request is not resent', async () => {
+      const { client, bodies } = makeClient(
+        [rejected(429)],
+        betaRefusalFallbackMiddleware([{ model: 'fallback-model' }]),
+      );
+
+      await expect(client.beta.messages.create(fastParams, { maxRetries: 0 })).rejects.toMatchObject({
+        status: 429,
+      });
+      expect(bodies).toEqual([fastParams]);
+    });
+  });
+
   describe('beta header', () => {
     const makeHeaderClient = (responses: Response[], middleware: Middleware) => {
       const betaHeaders: (string | null)[] = [];
@@ -2340,5 +2477,83 @@ describe('betaRefusalFallbackMiddleware', () => {
       await client.beta.messages.create({ ...params, betas: ['interleaved-thinking-2025-05-14'] });
       expect(betaHeaders).toEqual(['interleaved-thinking-2025-05-14,fallback-credit-2026-07-01']);
     });
+  });
+});
+
+describe('a request that middleware sends as a call of its own', () => {
+  test('has the timeout, the retries and the current credentials of the client', async () => {
+    const sent: unknown[] = [];
+    let keys = 0;
+    const client = new Anthropic({
+      apiKey: async () => `key-${++keys}`,
+      timeout: 20,
+      middleware: [
+        async (request, next, ctx) => {
+          await next(request);
+          return jsonResponse(await ctx._request!({ ...request, body: 'second' }, next));
+        },
+      ],
+      fetch: async (_url, init) => {
+        sent.push([init!.body, new Headers(init!.headers).get('authorization')]);
+        if (sent.length !== 2) return jsonResponse({ sent: sent.length });
+        return new Promise((_resolve, reject) =>
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)),
+        );
+      },
+    });
+
+    expect(await client.request({ path: '/foo', method: 'post', body: 'first' })).toEqual({ sent: 3 });
+    expect(sent).toEqual([
+      ['"first"', 'Bearer key-1'],
+      ['second', 'Bearer key-2'],
+      ['second', 'Bearer key-3'],
+    ]);
+  });
+
+  test.each([
+    ['an error', () => Promise.reject(new RetryableError('failed'))],
+    ['an error response', async () => new Response('failed', { status: 503 })],
+  ])('can continue a call, which is then not started over after %s', async (_name, fail) => {
+    const middleware = vi.fn<Middleware>(async (_request, _next, ctx) => {
+      continuedCalls.add(ctx.options!);
+      return fail();
+    });
+    const client = new Anthropic({ apiKey: 'k', middleware: [middleware] });
+
+    await expect(client.request({ path: '/foo', method: 'get' })).rejects.toThrow('failed');
+    expect(middleware).toHaveBeenCalledOnce();
+  });
+
+  test('leaves the retries of a later call with the same options alone', async () => {
+    const middleware = vi
+      .fn<Middleware>()
+      .mockImplementationOnce(async (_request, _next, ctx) => {
+        continuedCalls.add(ctx.options!);
+        return jsonResponse();
+      })
+      .mockResolvedValueOnce(jsonResponse({}, { status: 503, headers: { 'retry-after-ms': '1' } }))
+      .mockResolvedValueOnce(jsonResponse({ retried: true }));
+    const client = new Anthropic({ apiKey: 'k', middleware: [middleware] });
+    const options = { path: '/foo', method: 'get' } as const;
+
+    await client.request(options);
+
+    expect(await client.request(options)).toEqual({ retried: true });
+  });
+
+  test('is not started over after another call with the same options', async () => {
+    const backup = new Anthropic({
+      apiKey: 'k',
+      maxRetries: 0,
+      fetch: () => Promise.reject(new TypeError('fetch failed')),
+    });
+    const middleware = vi.fn<Middleware>(async (_request, _next, ctx) => {
+      continuedCalls.add(ctx.options!);
+      return backup.request(ctx.options!).asResponse();
+    });
+    const client = new Anthropic({ apiKey: 'k', middleware: [middleware] });
+
+    await expect(client.request({ path: '/foo', method: 'get' })).rejects.toThrow(APIConnectionError);
+    expect(middleware).toHaveBeenCalledOnce();
   });
 });

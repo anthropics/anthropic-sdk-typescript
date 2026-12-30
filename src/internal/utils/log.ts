@@ -103,11 +103,9 @@ export function defaultLogger(): Logger {
   const envLevel = readEnv('ANTHROPIC_LOG');
   if (!cachedDefaultLogger || envLevel !== lastEnvLevel) {
     lastEnvLevel = envLevel;
-    cachedDefaultLogger = filterLogger(
-      console,
-      parseLogLevel(envLevel, "process.env['ANTHROPIC_LOG']", filterLogger(console, defaultLogLevel)) ??
-        defaultLogLevel,
-    );
+    const logger = filterLogger(console, defaultLogLevel);
+    const level = parseLogLevel(envLevel, "process.env['ANTHROPIC_LOG']", logger);
+    cachedDefaultLogger = filterLogger(console, level ?? defaultLogLevel);
   }
   return cachedDefaultLogger;
 }
@@ -141,6 +139,7 @@ export const formatRequestDetails = (details: RequestDetails) => {
   if (details.options) {
     details.options = { ...details.options };
     delete details.options['headers']; // redundant + leaks internals
+    delete details.options['__span']; // internal + circular, which fails a logger that writes JSON
   }
   if (details.headers) {
     details.headers = Object.fromEntries(
@@ -149,8 +148,10 @@ export const formatRequestDetails = (details: RequestDetails) => {
           name,
           (
             name.toLowerCase() === 'authorization' ||
+            name.toLowerCase() === 'proxy-authorization' ||
             name.toLowerCase() === 'api-key' ||
             name.toLowerCase() === 'x-api-key' ||
+            name.toLowerCase() === 'x-amz-security-token' ||
             name.toLowerCase() === 'cookie' ||
             name.toLowerCase() === 'set-cookie'
           ) ?

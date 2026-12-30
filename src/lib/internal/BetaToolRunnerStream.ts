@@ -1,12 +1,11 @@
-import { STAINLESS_HELPER_METHOD_HEADER } from '../../internal/stainless-helper-header';
-import { type RequestOptions } from '../../internal/request-options';
+import type { Anthropic } from '../../client';
 import type {
+  BetaMessage,
   BetaRawMessageStreamEvent,
   BetaToolUseBlock,
   MessageCreateParamsBase,
-  Messages,
 } from '../../resources/beta/messages/messages';
-import { BetaMessageStream, type MessageStreamEvents } from '../BetaMessageStream';
+import { BetaMessageStream } from '../BetaMessageStream';
 
 /**
  * The stream a tool runner yields. It hands each `tool_use` call to `onToolCall` once the model has moved on
@@ -24,11 +23,15 @@ export class BetaToolRunnerStream extends BetaMessageStream {
   #closed: BetaToolUseBlock | undefined;
   /** The calls the model has moved on from, in its order, until every reader has caught up with them */
   #ready: ReadyCall[] = [];
-  /** Whether a refusal has handed the reply to a fallback model */
-  #fallback = false;
+  /** Whether calls still start early. They stop once a refusal has handed the reply to a fallback model. */
+  #startsCalls = true;
 
-  constructor(params: MessageCreateParamsBase, onToolCall: (toolUse: BetaToolUseBlock) => void) {
-    super(params);
+  constructor(
+    params: MessageCreateParamsBase,
+    onToolCall: (toolUse: BetaToolUseBlock) => void,
+    client: Anthropic,
+  ) {
+    super(params, { client });
     this.#onToolCall = onToolCall;
   }
 
@@ -37,45 +40,22 @@ export class BetaToolRunnerStream extends BetaMessageStream {
     return this.#toolCalls;
   }
 
-  /** Sends the request as `client.beta.messages.stream()` does. */
-  static start(
-    messages: Messages,
-    params: MessageCreateParamsBase,
-    options: RequestOptions | undefined,
-    onToolCall: (toolUse: BetaToolUseBlock) => void,
-  ): BetaToolRunnerStream {
-    const stream = new BetaToolRunnerStream({ ...params, stream: true }, onToolCall);
-    for (const message of params.messages) {
-      stream._addMessageParam(message);
-    }
-    stream._run(() =>
-      stream._createMessage(
-        messages,
-        { ...params, stream: true },
-        { ...options, headers: { ...options?.headers, [STAINLESS_HELPER_METHOD_HEADER]: 'stream' } },
-      ),
-    );
-    return stream;
+  /** Adds the calls of the turn that the reply resumes. The reply's own calls wait with them. */
+  addWaitingCalls(toolUses: readonly BetaToolUseBlock[]): void {
+    this.#toolCalls.push(...toolUses);
+    if (toolUses.length) this.#startsCalls = false;
   }
 
-  protected override _emit<Event extends keyof MessageStreamEvents>(
-    event: Event,
-    ...args: Parameters<MessageStreamEvents[Event]>
-  ) {
-    if (event !== 'streamEvent' || this.ended) {
-      super._emit(event, ...args);
-      return;
-    }
+  protected override _deliverEvent(event: BetaRawMessageStreamEvent, snapshot: BetaMessage | undefined) {
     // Counted first, so that a reader created by a listener of this event starts after it.
     this.#emitted++;
-    const [streamEvent, snapshot] = args as Parameters<MessageStreamEvents['streamEvent']>;
-    const block = streamEvent.type === 'content_block_stop' ? snapshot.content[streamEvent.index] : undefined;
+    const block = event.type === 'content_block_stop' ? snapshot?.content[event.index] : undefined;
     const closed = block?.type === 'tool_use' ? block : undefined;
     if (closed) {
       this.#toolCalls.push(closed);
     }
-    super._emit(event, ...args);
-    this.#track(streamEvent, closed);
+    super._deliverEvent(event, snapshot);
+    this.#track(event, closed);
     this.#release();
   }
 
@@ -115,12 +95,12 @@ export class BetaToolRunnerStream extends BetaMessageStream {
   }
 
   #track(event: BetaRawMessageStreamEvent, closed: BetaToolUseBlock | undefined): void {
-    if (this.#fallback) {
+    if (!this.#startsCalls) {
       return;
     }
     if (event.type === 'content_block_start' && event.content_block.type === 'fallback') {
       // The refusal that led to the fallback may have cut the call before it off.
-      this.#fallback = true;
+      this.#startsCalls = false;
       this.#closed = undefined;
       return;
     }

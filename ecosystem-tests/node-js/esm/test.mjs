@@ -57,9 +57,9 @@ test('models.list auto-pagination', async () => {
 });
 
 test('beta.files.upload from a read stream, a Buffer and a File', async () => {
-  fs.writeFileSync('upload.txt', 'hello world');
+  fs.writeFileSync('esm/upload.txt', 'hello world');
   for (const file of [
-    fs.createReadStream('upload.txt'),
+    fs.createReadStream('esm/upload.txt'),
     await toFile(Buffer.from('hello world'), 'upload.txt'),
     new File(['hello world'], 'upload.txt', { type: 'text/plain' }),
   ]) {

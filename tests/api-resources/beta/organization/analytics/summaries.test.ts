@@ -3,12 +3,13 @@ import Anthropic from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource summaries', () => {
   test('list: only required params', async () => {
     const responsePromise = client.beta.organization.analytics.summaries.list({
-      starting_date: '2019-12-27',
+      starting_date: '2026-09-01',
     });
     const rawResponse = await responsePromise.asResponse();
     expect(rawResponse).toBeInstanceOf(Response);
@@ -21,7 +22,7 @@ describe('resource summaries', () => {
 
   test('list: required and optional params', async () => {
     const response = await client.beta.organization.analytics.summaries.list({
-      starting_date: '2019-12-27',
+      starting_date: '2026-09-01',
       ending_date: '2019-12-27',
       filter: ['string'],
       limit: 1,

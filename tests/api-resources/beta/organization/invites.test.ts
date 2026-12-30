@@ -3,12 +3,13 @@ import Anthropic from '@anthropic-ai/sdk';
 const client = new Anthropic({
   apiKey: 'my-anthropic-api-key',
   baseURL: process.env['TEST_API_BASE_URL'] ?? 'http://127.0.0.1:4010',
+  defaultQuery: { beta: 'true' },
 });
 
 describe('resource invites', () => {
   test('create: only required params', async () => {
     const responsePromise = client.beta.organization.invites.create({
-      email: 'user@emaildomain.com',
+      email: 'user@example.com',
       role: 'user',
     });
     const rawResponse = await responsePromise.asResponse();
@@ -22,7 +23,7 @@ describe('resource invites', () => {
 
   test('create: required and optional params', async () => {
     const response = await client.beta.organization.invites.create({
-      email: 'user@emaildomain.com',
+      email: 'user@example.com',
       role: 'user',
       rbac_group_ids: ['string'],
     });

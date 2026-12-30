@@ -1,10 +1,62 @@
 import { APIResource } from '../../../core/resource';
 import * as RateLimitsAPI from '../rate-limits';
+import { APIPromise } from '../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../core/pagination';
 import { RequestOptions } from '../../../internal/request-options';
+import { startAPICallSpan } from '../../../internal/tracing';
 import { path } from '../../../internal/utils/path';
 
 export class RateLimits extends APIResource {
+  /**
+   * Set or clear rate-limit overrides for one rate-limit group in a workspace.
+   *
+   * Only the limiter types named in `limits` change: an integer `value` sets that
+   * type's override and `null` clears it. Types not named keep their current value.
+   * A value above the organization's own limit is stored, but the organization limit
+   * still applies, so the lower of the two is enforced.
+   *
+   * Returns the targeted group's entry with this request applied, in the shape
+   * `GET /v1/organizations/workspaces/{workspace_id}/rate_limits` returns. Changes
+   * take effect within about an hour.
+   *
+   * @throws {SandboxEgressRestrictedError}
+   *
+   * @example
+   * ```ts
+   * const workspaceRateLimit =
+   *   await client.organization.workspaces.rateLimits.update(
+   *     'rate_limit_id',
+   *     {
+   *       workspace_id: 'workspace_id',
+   *       limits: [{ type: 'fast_itpmca', value: 0 }],
+   *     },
+   *   );
+   * ```
+   */
+  update(
+    rateLimitID: string,
+    params: RateLimitUpdateParams,
+    options?: RequestOptions,
+  ): APIPromise<WorkspaceRateLimit> {
+    const { workspace_id, ...body } = params;
+    return this._client.post(path`/v1/organizations/workspaces/${workspace_id}/rate_limits/${rateLimitID}`, {
+      body,
+      ...options,
+      __span: startAPICallSpan(
+        this._client,
+        'anthropic.organization.workspaces.rate_limits.update',
+        options,
+        {
+          route: '/v1/organizations/workspaces/{workspace_id}/rate_limits/{rate_limit_id}',
+          attributes: {
+            'anthropic.organization.workspace.id': workspace_id,
+            'anthropic.organization.workspace.rate_limit.id': rateLimitID,
+          },
+        },
+      ),
+    });
+  }
+
   /**
    * List a workspace's rate limits.
    *
@@ -35,7 +87,20 @@ export class RateLimits extends APIResource {
     return this._client.getAPIList(
       path`/v1/organizations/workspaces/${workspaceID}/rate_limits`,
       PageCursor<WorkspaceRateLimit>,
-      { query, ...options },
+      {
+        query,
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.workspaces.rate_limits.list',
+          options,
+          {
+            route: '/v1/organizations/workspaces/{workspace_id}/rate_limits',
+            queryParams: ['group_type', 'include_inherited', 'limit', 'page'],
+            attributes: { 'anthropic.organization.workspace.id': workspaceID },
+          },
+        ),
+      },
     );
   }
 }
@@ -44,8 +109,7 @@ export type WorkspaceRateLimitsPageCursor = PageCursor<WorkspaceRateLimit>;
 
 export interface WorkspaceRateLimit {
   /**
-   * The rate-limit group this entry's limits apply to. Its `type` equals
-   * `group_type`.
+   * The rate-limit group this entry's limits apply to.
    */
   group:
     | RateLimitsAPI.OrganizationRateLimitModelGroup
@@ -65,7 +129,8 @@ export interface WorkspaceRateLimit {
 
   /**
    * Model names this entry's limits apply to, including aliases. `null` when
-   * `group_type` is not `"model_group"`.
+   * `group.type` is not `"model_group"`. The list covers the models this workspace
+   * has access to, so it can differ between workspaces.
    */
   models: Array<string> | null;
 
@@ -93,6 +158,45 @@ export interface WorkspaceRateLimitOrganizationSource {
   type: 'organization';
 }
 
+/**
+ * Rate limiter type. `input_tokens_per_minute` counts every input token, cache
+ * reads included. `input_tokens_per_minute_cache_aware` does not count cache
+ * reads, and on current models the organization's input-token limit usually has
+ * this type. A workspace limit of either type applies alongside the organization's
+ * limit, not in place of it. Because cache reads count toward an
+ * `input_tokens_per_minute` limit, it can reject requests that read mostly from
+ * the cache while the organization's limit still has room.
+ */
+export type WorkspaceRateLimitType =
+  | 'fast_itpmca'
+  | 'fast_otpm'
+  | 'input_tokens_per_minute'
+  | 'input_tokens_per_minute_cache_aware'
+  | 'output_tokens_per_minute'
+  | 'requests_per_minute'
+  | 'tokens_per_day'
+  | 'tokens_per_minute'
+  | 'tool_uses_per_second';
+
+export interface WorkspaceRateLimitUpdateValue {
+  /**
+   * Rate limiter type. `input_tokens_per_minute` counts every input token, cache
+   * reads included. `input_tokens_per_minute_cache_aware` does not count cache
+   * reads, and on current models the organization's input-token limit usually has
+   * this type. A workspace limit of either type applies alongside the organization's
+   * limit, not in place of it. Because cache reads count toward an
+   * `input_tokens_per_minute` limit, it can reject requests that read mostly from
+   * the cache while the organization's limit still has room.
+   */
+  type: WorkspaceRateLimitType;
+
+  /**
+   * New limit value. Set to null to clear the workspace override and fall back to
+   * the organization limit.
+   */
+  value: number | null;
+}
+
 export interface WorkspaceRateLimitValue {
   /**
    * The organization-level value for the same limiter type, for reference. `null`
@@ -108,7 +212,7 @@ export interface WorkspaceRateLimitValue {
 
   /**
    * The limiter type (for example, `requests_per_minute` or
-   * `input_tokens_per_minute`).
+   * `input_tokens_per_minute_cache_aware`).
    */
   type: string;
 
@@ -124,6 +228,18 @@ export interface WorkspaceRateLimitWorkspaceSource {
    * Always `workspace`: a workspace-level override is stored.
    */
   type: 'workspace';
+}
+
+export interface RateLimitUpdateParams {
+  /**
+   * Path param: The ID of the workspace.
+   */
+  workspace_id: string;
+
+  /**
+   * Body param: Limits to set or clear. Unspecified limit types are unchanged.
+   */
+  limits: Array<WorkspaceRateLimitUpdateValue>;
 }
 
 export interface RateLimitListParams extends PageCursorParams {
@@ -143,9 +259,12 @@ export declare namespace RateLimits {
   export {
     type WorkspaceRateLimit as WorkspaceRateLimit,
     type WorkspaceRateLimitOrganizationSource as WorkspaceRateLimitOrganizationSource,
+    type WorkspaceRateLimitType as WorkspaceRateLimitType,
+    type WorkspaceRateLimitUpdateValue as WorkspaceRateLimitUpdateValue,
     type WorkspaceRateLimitValue as WorkspaceRateLimitValue,
     type WorkspaceRateLimitWorkspaceSource as WorkspaceRateLimitWorkspaceSource,
     type WorkspaceRateLimitsPageCursor as WorkspaceRateLimitsPageCursor,
+    type RateLimitUpdateParams as RateLimitUpdateParams,
     type RateLimitListParams as RateLimitListParams,
   };
 }

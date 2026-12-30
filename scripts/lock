@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+echo "==> Updating pnpm-lock.yaml"
+# Without --no-prefer-frozen-lockfile, pnpm checks only the direct dependencies.
+pnpm install --lockfile-only --no-frozen-lockfile --no-prefer-frozen-lockfile --ignore-scripts
+
+# Deprecation notices differ between registries and change over time.
+node -e '
+  const text = fs.readFileSync("pnpm-lock.yaml", "utf8");
+  fs.writeFileSync("pnpm-lock.yaml", text.replace(/^ {4}deprecated:.*\n(\n* {6}.*\n)*/gm, ""));
+'

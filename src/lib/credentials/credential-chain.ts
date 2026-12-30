@@ -1,4 +1,5 @@
 import type { Fetch } from '../../internal/builtin-types';
+import { castToError } from '../../internal/errors';
 import { readEnv } from '../../internal/utils/env';
 import {
   CREDENTIALS_FILE_VERSION,
@@ -10,9 +11,10 @@ import type { AccessTokenProvider, CredentialResult, IdentityTokenProvider } fro
 import {
   MANDATORY_REFRESH_THRESHOLD_IN_SECONDS,
   WorkloadIdentityError,
-  checkCredentialsFileSafety,
   writeCredentialsFileAtomic,
 } from './types';
+import type { SecureFSError } from '../../internal/secure-fs/node';
+import { decodeUTF8 } from '../../internal/utils/bytes';
 import { nowAsSeconds } from '../../internal/utils/time';
 import { identityTokenFromFile, identityTokenFromValue } from './identity-token';
 import { oidcFederationProvider } from './oidc-federation';
@@ -34,7 +36,6 @@ export type ResolverOptions = {
   fetch: Fetch;
   userAgent?: string | undefined;
   onCacheWriteError?: ((err: unknown) => void) | undefined;
-  onSafetyWarning?: ((msg: string) => void) | undefined;
 };
 
 export function resolveCredentialsFromConfig(
@@ -66,14 +67,17 @@ export function resolveCredentialsFromConfig(
  *
  * Resolution order:
  *
- *   1. Config file for the active profile (or the explicit `profile` argument)
- *      → dispatch on `authentication.type` (`oidc_federation`, `user_oauth`)
+ *   1. Config file for the profile `ANTHROPIC_PROFILE` names
+ *      → dispatch on `authentication.type` (`oidc_federation`, `user_oauth`).
+ *      A missing file throws
  *   2. Environment variables `ANTHROPIC_FEDERATION_RULE_ID` +
  *      `ANTHROPIC_ORGANIZATION_ID` (+ identity token) → OIDC federation
- *   3. Nothing matches → `null`
+ *   3. Config file for the active profile (the one `active_config` names,
+ *      otherwise `default`) → dispatch on `authentication.type`
+ *   4. Nothing matches → `null`
  *
  * Passing `profile` selects `<config_dir>/configs/<profile>.json` directly,
- * skipping `ANTHROPIC_PROFILE` / `active_config` resolution.
+ * skipping steps 1 to 3.
  */
 export async function defaultCredentials(
   options: ResolverOptions,
@@ -90,11 +94,11 @@ export async function defaultCredentials(
   // so callers that retain a reference to the loaded config don't observe the
   // patched-in default.
   //
-  // Env-only credentials (no profile file on disk) skip the disk cache —
-  // matching the other SDKs. A disk cache keyed by profile path would
-  // re-serve a stale token after a change to ANTHROPIC_WORKSPACE_ID (or
-  // ANTHROPIC_ORGANIZATION_ID / ANTHROPIC_FEDERATION_RULE_ID) until the
-  // cached token expired, so the env-only chain stays in-memory only.
+  // Env-only credentials (no profile file was read) skip the disk cache. A
+  // disk cache keyed by profile path would re-serve a stale token after a
+  // change to ANTHROPIC_WORKSPACE_ID (or ANTHROPIC_ORGANIZATION_ID /
+  // ANTHROPIC_FEDERATION_RULE_ID) until the cached token expired, so the
+  // env-only chain stays in-memory only.
   const withPath: AnthropicConfig =
     config.authentication.credentials_path || !fromFile ?
       config
@@ -150,12 +154,7 @@ function buildProvider(
       // If there's a credentials file path, wrap the exchange with file caching
       // (check file for fresh token before exchanging, write back after).
       if (credentialsPath) {
-        return cachedExchangeProvider(
-          exchange,
-          credentialsPath,
-          options.onCacheWriteError,
-          options.onSafetyWarning,
-        );
+        return cachedExchangeProvider(exchange, credentialsPath, options.onCacheWriteError);
       }
       return exchange;
     }
@@ -173,7 +172,6 @@ function buildProvider(
         baseURL,
         fetch: options.fetch,
         userAgent: options.userAgent,
-        onSafetyWarning: options.onSafetyWarning,
       });
     }
 
@@ -237,18 +235,15 @@ function cachedExchangeProvider(
   exchange: AccessTokenProvider,
   credentialsPath: string,
   onCacheWriteError: ((err: unknown) => void) | undefined,
-  onSafetyWarning: ((msg: string) => void) | undefined,
 ): AccessTokenProvider {
   return async (opts) => {
-    const { fs } = await import('../../internal/node');
-
-    await checkCredentialsFileSafety(credentialsPath, onSafetyWarning);
+    const { readSecretFile, TrustedPath } = await import('../../internal/secure-fs/node');
 
     // Try cached credentials file
     let existing: Record<string, unknown> | undefined;
     try {
-      const raw = await fs.promises.readFile(credentialsPath, 'utf-8');
-      existing = JSON.parse(raw);
+      const raw = await readSecretFile(TrustedPath.trust(credentialsPath));
+      existing = raw && JSON.parse(decodeUTF8(raw));
       const token = existing?.['access_token'] as string | undefined;
       if (token && !opts?.forceRefresh) {
         const expiresAt = existing?.['expires_at'] as number | undefined;
@@ -257,11 +252,13 @@ function cachedExchangeProvider(
         }
       }
     } catch (err) {
-      // ENOENT or invalid-JSON → no usable cache, exchange fresh. Other
-      // errors (EACCES, EISDIR, …) indicate a broken cache path; surface to
-      // the optional hook so they're at least debuggable, then proceed.
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== 'ENOENT' && !(err instanceof SyntaxError)) {
+      if ((err as SecureFSError).code === 'insecure-permissions') {
+        throw new WorkloadIdentityError(`Failed to read credentials file: ${castToError(err).message}`);
+      }
+      // Invalid JSON → no usable cache, exchange fresh. Other errors (EACCES,
+      // EISDIR, …) indicate a broken cache path; surface to the optional hook
+      // so they're at least debuggable, then proceed.
+      if (!(err instanceof SyntaxError)) {
         onCacheWriteError?.(err);
       }
     }

@@ -209,7 +209,7 @@ export class UnsupportedMCPValueError extends Error {
  *
  * const tools = await mcpClient.listTools();
  * const runner = await anthropic.beta.messages.toolRunner({
- *   model: "claude-sonnet-4-20250514",
+ *   model: "claude-sonnet-5-6",
  *   max_tokens: 1024,
  *   tools: tools.tools.map(tool => mcpTool(tool, mcpClient)),
  *   messages: [{ role: "user", content: "Use the available tools" }],
@@ -282,7 +282,7 @@ export function mcpTool(
  * ```ts
  * const { tools } = await mcpClient.listTools();
  * const runner = await anthropic.beta.messages.toolRunner({
- *   model: "claude-sonnet-4-20250514",
+ *   model: "claude-sonnet-5-6",
  *   max_tokens: 1024,
  *   tools: mcpTools(tools, mcpClient),
  *   messages: [{ role: "user", content: "Use the available tools" }],
@@ -322,7 +322,7 @@ export function mcpTools(
  * });
  *
  * await anthropic.beta.messages.create({
- *   model: "claude-sonnet-4-20250514",
+ *   model: "claude-sonnet-5-6",
  *   max_tokens: 1024,
  *   messages: prompt.messages.map(msg => mcpMessage(msg)),
  * });
@@ -358,7 +358,7 @@ export function mcpMessage(
  * ```ts
  * const { messages } = await mcpClient.getPrompt({ name: "example-prompt" });
  * await anthropic.beta.messages.create({
- *   model: "claude-sonnet-4-20250514",
+ *   model: "claude-sonnet-5-6",
  *   max_tokens: 1024,
  *   messages: mcpMessages(messages),
  * });
@@ -390,7 +390,7 @@ export function mcpMessages(
  * const { messages } = await mcpClient.getPrompt({ name: "my-prompt" });
  * // If you need to mix MCP content with other content:
  * await anthropic.beta.messages.create({
- *   model: "claude-sonnet-4-20250514",
+ *   model: "claude-sonnet-5-6",
  *   max_tokens: 1024,
  *   messages: [{
  *     role: "user",
@@ -543,7 +543,7 @@ function mcpResourceContentToContentBlock(
  *
  * const resource = await mcpClient.readResource({ uri: "file:///example.txt" });
  * await anthropic.beta.messages.create({
- *   model: "claude-sonnet-4-20250514",
+ *   model: "claude-sonnet-5-6",
  *   max_tokens: 1024,
  *   messages: [{
  *     role: "user",

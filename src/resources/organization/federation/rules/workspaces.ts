@@ -4,6 +4,7 @@ import { FederationRuleWorkspacesPageCursor } from './rules';
 import { APIPromise } from '../../../../core/api-promise';
 import { PageCursor, type PageCursorParams, PagePromise } from '../../../../core/pagination';
 import { RequestOptions } from '../../../../internal/request-options';
+import { startAPICallSpan } from '../../../../internal/tracing';
 import { path } from '../../../../internal/utils/path';
 
 export class Workspaces extends APIResource {
@@ -39,7 +40,20 @@ export class Workspaces extends APIResource {
     return this._client.getAPIList(
       path`/v1/organizations/federation_rules/${federationRuleID}/workspaces`,
       PageCursor<RulesAPI.FederationRuleWorkspace>,
-      { query, ...options },
+      {
+        query,
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.federation.rules.workspaces.list',
+          options,
+          {
+            route: '/v1/organizations/federation_rules/{federation_rule_id}/workspaces',
+            queryParams: ['limit', 'page'],
+            attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+          },
+        ),
+      },
     );
   }
 
@@ -59,12 +73,14 @@ export class Workspaces extends APIResource {
    * may only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
    *
+   * @throws {SandboxEgressRestrictedError}
+   *
    * @example
    * ```ts
    * const federationRuleWorkspace =
    *   await client.organization.federation.rules.workspaces.add(
    *     'federation_rule_id',
-   *     { workspace_id: 'workspace_id' },
+   *     { workspace_id: 'wrkspc_01AbCdEfGhJkLmNpQrStUvWx' },
    *   );
    * ```
    */
@@ -76,6 +92,17 @@ export class Workspaces extends APIResource {
     return this._client.post(path`/v1/organizations/federation_rules/${federationRuleID}/workspaces`, {
       body,
       ...options,
+      __span: startAPICallSpan(
+        this._client,
+        'anthropic.organization.federation.rules.workspaces.add',
+        options,
+        {
+          route: '/v1/organizations/federation_rules/{federation_rule_id}/workspaces',
+          attributes: { 'anthropic.organization.federation_rule.id': federationRuleID },
+          createdIDAttribute: 'anthropic.organization.federation_rule.workspace.id',
+          createdIDField: 'workspace_id',
+        },
+      ),
     });
   }
 
@@ -90,6 +117,8 @@ export class Workspaces extends APIResource {
    * Idempotent; succeeds even if the enablement was already removed. OAuth callers
    * may only manage rules whose `oauth_scope` is `workspace:developer` or
    * `workspace:inference`; other scopes require a Console session.
+   *
+   * @throws {SandboxEgressRestrictedError}
    *
    * @example
    * ```ts
@@ -108,7 +137,21 @@ export class Workspaces extends APIResource {
     const { federation_rule_id } = params;
     return this._client.delete(
       path`/v1/organizations/federation_rules/${federation_rule_id}/workspaces/${workspaceID}`,
-      options,
+      {
+        ...options,
+        __span: startAPICallSpan(
+          this._client,
+          'anthropic.organization.federation.rules.workspaces.remove',
+          options,
+          {
+            route: '/v1/organizations/federation_rules/{federation_rule_id}/workspaces/{workspace_id}',
+            attributes: {
+              'anthropic.organization.federation_rule.id': federation_rule_id,
+              'anthropic.organization.federation_rule.workspace.id': workspaceID,
+            },
+          },
+        ),
+      },
     );
   }
 }

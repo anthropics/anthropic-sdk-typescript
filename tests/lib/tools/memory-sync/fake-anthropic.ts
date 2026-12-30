@@ -155,6 +155,7 @@ class MemoriesResource {
     await this.server.uploadHook?.(bare);
     this.server.received.push(created(bare, params.content));
     this.checkSize(params.content);
+    if (bare in this.server.files) throw statusError(409);
     this.server.files[bare] = params.content;
     return this.item(bare);
   }
@@ -246,10 +247,23 @@ export function fakeAnthropic(
           return { agent: { skills: [] }, resources };
         },
       },
-      memoryStores: { memories },
+      memoryStores: {
+        memories: Object.assign(Object.create(memories), {
+          list: (...args: Parameters<MemoriesResource['list']>) => paged(memories.list(...args)),
+        }),
+      },
     },
   };
   return { client: client as never, server, logs, memories };
+}
+
+/** The first page of a listing that has one item per page. */
+export async function paged(items: AsyncIterable<unknown>) {
+  return {
+    async *iterPages() {
+      for await (const item of items) yield { data: [item] };
+    },
+  };
 }
 
 /**

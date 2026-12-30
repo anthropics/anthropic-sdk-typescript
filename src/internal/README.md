@@ -1,3 +1,3 @@
 # `internal`
 
-The modules in this directory are not importable outside this package and will change between releases.
+The modules in this directory are not part of this package's public API and will change between releases.

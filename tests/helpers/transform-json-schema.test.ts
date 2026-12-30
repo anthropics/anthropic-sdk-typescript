@@ -110,6 +110,30 @@ describe('transformJsonSchema', () => {
 `);
   });
 
+  it('should drop $schema without adding it to description', () => {
+    const input = {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+      },
+    };
+
+    const result = transformJSONSchema(input);
+    const diff = detailedDiff(input, result);
+    expect(diff).toMatchInlineSnapshot(`
+{
+  "added": {
+    "additionalProperties": false,
+  },
+  "deleted": {
+    "$schema": undefined,
+  },
+  "updated": {},
+}
+`);
+  });
+
   it('should preserve supported minItems values (0 and 1)', () => {
     const input = {
       type: 'array',
@@ -258,6 +282,16 @@ describe('transformJsonSchema', () => {
 `);
   });
 
+  it.each([
+    ['a nested $ref', { $ref: '#/$defs/Item', description: 'The first item' }],
+    [
+      'a root $ref with $defs',
+      { $ref: '#/$defs/Item', description: 'The first item', $defs: { Item: { type: 'string' } } },
+    ],
+  ])('should keep a description beside %s', (_, input) => {
+    expect(transformJSONSchema(input)).toEqual(input);
+  });
+
   it('should keep $defs when the root schema is a $ref', () => {
     const input = {
       $ref: '#/$defs/Item',
@@ -386,6 +420,169 @@ describe('transformJsonSchema', () => {
   "updated": {},
 }
 `);
+  });
+
+  it.each([
+    [
+      'object',
+      {
+        type: ['object', 'null'],
+        properties: { city: { type: ['string', 'null'], minLength: 1 } },
+        required: ['city'],
+        additionalProperties: true,
+      },
+      {
+        type: ['object', 'null'],
+        properties: { city: { type: ['string', 'null'], description: '{minLength: 1}' } },
+        required: ['city'],
+        additionalProperties: false,
+      },
+    ],
+    ['string', { type: ['string', 'null'], format: 'email' }, { type: ['string', 'null'], format: 'email' }],
+    ['array', { type: ['array', 'null'], minItems: 1 }, { type: ['array', 'null'], minItems: 1 }],
+    [
+      'string and array',
+      { type: ['string', 'array'], format: 'date', minItems: 0 },
+      { type: ['string', 'array'], format: 'date', minItems: 0 },
+    ],
+  ])('should keep the keywords of %s in a list of types', (_, input, expected) => {
+    expect(transformJSONSchema(input)).toEqual(expected);
+  });
+
+  it.each([
+    ['anyOf', 'anyOf'],
+    ['oneOf', 'anyOf'],
+    ['allOf', 'allOf'],
+  ])('should move the keywords of a list of types beside %s into the description', (union, expectedUnion) => {
+    const input = { type: ['object', 'string', 'null'], [union]: [{ type: 'string' }], format: 'email' };
+
+    expect(transformJSONSchema(input)).toEqual({
+      [expectedUnion]: [{ type: 'string' }],
+      description: '{format: "email"}',
+    });
+  });
+
+  it.each([
+    ['a type', { type: 'string' }],
+    ['no type', {}],
+    ['no properties', { type: 'object' }],
+    ['additional properties', { type: 'object', additionalProperties: { type: 'string' } }],
+    ['a $ref', { $ref: '#/definitions/Item' }],
+    ['a type beside anyOf', { type: 'object', properties: {}, anyOf: [{ type: 'object', properties: {} }] }],
+  ])('should move items with %s under a list of types into the description', (_, items) => {
+    expect(transformJSONSchema({ type: ['array', 'null'], items })).toEqual({
+      type: ['array', 'null'],
+      description: `{items: ${JSON.stringify(items)}}`,
+    });
+  });
+
+  it('should preserve const and enum', () => {
+    const input = {
+      anyOf: [
+        {
+          type: 'object',
+          properties: {
+            action: { type: 'string', const: 'set_title' },
+            title: { type: 'string' },
+          },
+          required: ['action', 'title'],
+        },
+        {
+          type: 'object',
+          properties: {
+            action: { type: 'string', enum: ['add_members', 'remove_members'] },
+            emails: { type: 'array', items: { type: 'string' } },
+          },
+          required: ['action', 'emails'],
+        },
+      ],
+    };
+
+    const result = transformJSONSchema(input);
+    const diff = detailedDiff(input, result);
+    expect(diff).toMatchInlineSnapshot(`
+{
+  "added": {
+    "anyOf": {
+      "0": {
+        "additionalProperties": false,
+      },
+      "1": {
+        "additionalProperties": false,
+      },
+    },
+  },
+  "deleted": {
+    "anyOf": {
+      "0": {
+        "properties": {
+          "action": {
+            "type": undefined,
+          },
+        },
+      },
+      "1": {
+        "properties": {
+          "action": {
+            "type": undefined,
+          },
+        },
+      },
+    },
+  },
+  "updated": {},
+}
+`);
+  });
+
+  it.each([
+    ['a string const', { type: 'string', const: 'a' }, { const: 'a' }],
+    ['a null const', { type: 'null', const: null }, { const: null }],
+    ['an integer enum', { type: 'integer', enum: [1, 2] }, { enum: [1, 2] }],
+    ['a const with no type', { const: 'a' }, { const: 'a' }],
+    ['an enum with no type', { enum: ['a', 1, null] }, { enum: ['a', 1, null] }],
+    ['an enum with a list of types', { type: ['string', 'null'], enum: ['a', null] }, { enum: ['a', null] }],
+    [
+      'an enum beside a format',
+      { type: 'string', format: 'date', enum: ['2020-01-01'] },
+      { enum: ['2020-01-01'], description: '{format: "date"}' },
+    ],
+    [
+      'an enum beside anyOf',
+      { anyOf: [{ type: 'string' }, { type: 'number' }], enum: ['a', 1] },
+      { enum: ['a', 1], anyOf: [{ type: 'string' }, { type: 'number' }] },
+    ],
+  ])('should keep %s and drop the type', (_, input, expected) => {
+    expect(transformJSONSchema(input)).toEqual(expected);
+  });
+
+  it.each([
+    ['an array const', { type: 'array', const: [1] }, { type: 'array', description: '{const: [1]}' }],
+    [
+      'an enum with an object value',
+      { type: ['string', 'object'], enum: ['a', { x: 1 }] },
+      {
+        type: ['string', 'object'],
+        properties: {},
+        additionalProperties: false,
+        description: '{enum: ["a",{"x":1}]}',
+      },
+    ],
+    ['an empty enum', { type: 'string', enum: [] }, { type: 'string', description: '{enum: []}' }],
+    [
+      'the keywords of a type that is not in the list',
+      { type: ['integer', 'null'], format: 'email', minItems: 1, required: ['city'] },
+      { type: ['integer', 'null'], description: '{format: "email", minItems: 1, required: ["city"]}' },
+    ],
+  ])('should move %s into the description', (_, input, expected) => {
+    expect(transformJSONSchema(input)).toEqual(expected);
+  });
+
+  it.each([
+    ['a boolean subschema', { type: 'array', items: true }],
+    ['a property of a list of types', { type: ['object', 'null'], properties: { a: {} } }],
+  ])('should report %s as a schema with no type', (_, input) => {
+    expect(() => transformJSONSchema(input)).toThrow('must have a type defined');
   });
 
   it('should remove unsupported string formats', () => {

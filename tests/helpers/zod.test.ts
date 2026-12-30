@@ -1,5 +1,6 @@
+import { z as z3 } from 'zod/v3';
 import { z } from 'zod/v4';
-import { betaZodOutputFormat } from '../../src/helpers/beta/zod';
+import { betaZodOutputFormat, betaZodTool } from '../../src/helpers/beta/zod';
 import { zodOutputFormat } from '../../src/helpers/zod';
 
 describe('beta zod helpers', () => {
@@ -207,6 +208,22 @@ describe('beta zod helpers', () => {
       if (errorParsed.result.type === 'error') {
         expect(errorParsed.result.message).toBe('Something went wrong');
       }
+    });
+
+    it('keeps z.enum and z.literal as enum and const', () => {
+      const format = betaZodOutputFormat(
+        z.object({
+          priority: z.enum(['low', 'high']),
+          kind: z.literal('task'),
+          level: z.literal([1, 2]),
+        }),
+      );
+
+      expect(format.schema['properties']).toEqual({
+        priority: { enum: ['low', 'high'] },
+        kind: { const: 'task' },
+        level: { enum: [1, 2] },
+      });
     });
 
     it('handles recursive schemas', () => {
@@ -461,6 +478,22 @@ describe('GA zod helpers', () => {
       }
     });
 
+    it('keeps z.enum and z.literal as enum and const', () => {
+      const format = zodOutputFormat(
+        z.object({
+          priority: z.enum(['low', 'high']),
+          kind: z.literal('task'),
+          level: z.literal([1, 2]),
+        }),
+      );
+
+      expect(format.schema['properties']).toEqual({
+        priority: { enum: ['low', 'high'] },
+        kind: { const: 'task' },
+        level: { enum: [1, 2] },
+      });
+    });
+
     it('handles recursive schemas', () => {
       const CategorySchema: any = z.lazy(() =>
         z.object({
@@ -503,5 +536,46 @@ describe('GA zod helpers', () => {
       expect(() => format.parse('invalid json')).toThrow();
       expect(() => format.parse('{"incomplete": ')).toThrow();
     });
+  });
+});
+
+describe('a description that zod writes beside a $ref', () => {
+  const Color = z.enum(['red', 'green']);
+  const schema = z.object({
+    first: Color.describe('The first color'),
+    second: Color.describe('The second color'),
+    note: z.string().optional().describe('An optional note'),
+    size: z.number().default(1).describe('A size with a default'),
+  });
+
+  it.each([
+    ['zodOutputFormat', zodOutputFormat(schema)],
+    ['betaZodOutputFormat', betaZodOutputFormat(schema)],
+  ])('is kept by %s', (_, format) => {
+    expect(format.schema['properties']).toEqual({
+      first: { $ref: '#/$defs/__schema0', description: 'The first color' },
+      second: { $ref: '#/$defs/__schema0', description: 'The second color' },
+      note: { $ref: '#/$defs/__schema1', description: 'An optional note' },
+      size: { $ref: '#/$defs/__schema2', description: 'A size with a default' },
+    });
+  });
+});
+
+describe('a Zod 3 schema', () => {
+  const schema = z3.object({ name: z3.string() });
+
+  it.each([
+    // @ts-expect-error Zod 3 schemas are rejected by the types too
+    ['zodOutputFormat', () => zodOutputFormat(schema)],
+    // @ts-expect-error Zod 3 schemas are rejected by the types too
+    ['betaZodOutputFormat', () => betaZodOutputFormat(schema)],
+    [
+      'betaZodTool',
+      // @ts-expect-error Zod 3 schemas are rejected by the types too
+      () => betaZodTool({ name: 'tool', description: 'A tool', inputSchema: schema, run: () => '' }),
+    ],
+  ])('is rejected by %s with an error that names the fix', (_, call) => {
+    expect(call).toThrow(TypeError);
+    expect(call).toThrow("import `z` from 'zod/v4'");
   });
 });

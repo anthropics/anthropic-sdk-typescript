@@ -258,3 +258,57 @@ describe('streaming through the Bedrock client', () => {
     expect(events.map((event) => event.type)).toEqual(['message_start', 'message_stop']);
   });
 });
+
+describe('an API error from the Bedrock client', () => {
+  test.each([
+    {
+      name: 'a failed response',
+      stream: false,
+      respond: () =>
+        new Response(JSON.stringify({ message: 'Malformed input request' }), {
+          status: 400,
+          headers: { 'content-type': 'application/json' },
+        }),
+      path: '/model/claude-sonnet-5-5/invoke',
+    },
+    {
+      name: "a stream's error event",
+      stream: true,
+      respond: () =>
+        eventStreamResponse([
+          {
+            eventType: 'chunk',
+            payload: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } },
+          },
+        ]),
+      path: '/model/claude-sonnet-5-5/invoke-with-response-stream',
+    },
+  ])('$name names the URL that was requested', async ({ stream, respond, path }) => {
+    const client = new AnthropicBedrock({
+      awsRegion: 'us-east-1',
+      baseURL: 'http://localhost:4010',
+      skipAuth: true,
+      // `fetch` records the URL it requested in `Response.url`, which `new Response()` leaves empty.
+      fetch: async (url) => Object.defineProperty(respond(), 'url', { value: String(url) }),
+    });
+
+    const send = async () => {
+      const result = await client.messages.create({
+        model: 'claude-sonnet-5-5',
+        max_tokens: 1024,
+        messages: [{ content: 'Hello', role: 'user' }],
+        stream,
+      });
+      if (result instanceof Stream) {
+        for await (const _ of result) {
+          // consume
+        }
+      }
+    };
+
+    await expect(send()).rejects.toMatchObject({
+      message: expect.stringContaining(`path: ${path}`),
+      request: { method: 'post', url: `http://localhost:4010${path}` },
+    });
+  });
+});

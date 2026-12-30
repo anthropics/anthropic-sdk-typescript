@@ -80,10 +80,6 @@ function main() {
   const publishScriptPath = path.join(rootDir, 'bin', 'publish-npm');
   console.log('Using publish script at', publishScriptPath);
 
-  console.log('Ensuring root package is built');
-  console.log(`$ pnpm build`);
-  execSync(`pnpm build`, { cwd: rootDir, encoding: 'utf8', stdio: 'inherit' });
-
   for (const relPackagePath of paths) {
     console.log('\n');
 
