@@ -63,6 +63,72 @@ describe('MCP helpers', () => {
   });
 
   describe('mcpTool', () => {
+    const tool: Tool = { name: 'lookup', inputSchema: { type: 'object' } };
+    const toolUse = { type: 'tool_use' as const, id: 'tool_1', name: 'lookup', input: { city: 'Paris' } };
+
+    it('cancels an MCP request when the tool runner signal aborts', async () => {
+      const controller = new AbortController();
+      const cancelled = vi.fn();
+      const client: MCPClientLike = {
+        async callTool(_params, _schema, options) {
+          options?.signal.addEventListener('abort', cancelled);
+          controller.abort();
+          options?.signal.throwIfAborted();
+          return { content: [] };
+        },
+      };
+      const anthropic = new Anthropic({ apiKey: 'test-key', fetch: mockFetch().fetch });
+      const runner = anthropic.beta.messages.toolRunner({
+        model: 'claude-opus-4-8',
+        max_tokens: 1024,
+        messages: [{ role: 'assistant', content: [toolUse] }],
+        tools: mcpTools([tool], client),
+      });
+
+      expect(await runner.generateToolResponse(controller.signal)).toMatchObject({
+        content: [{ type: 'tool_result', tool_use_id: toolUse.id, is_error: true }],
+      });
+      expect(cancelled).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not dispatch an MCP request if the signal has already aborted', async () => {
+      const callTool = vi.fn(async () => ({ content: [] }));
+      const signal = AbortSignal.abort(new Error('cancelled'));
+
+      await expect(
+        mcpTool(tool, { callTool }).run(toolUse.input, { toolUse, toolUseBlock: toolUse, signal }),
+      ).rejects.toBe(signal.reason);
+      expect(callTool).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('detaches the MCP request when it settles (fails: %s)', async (fails) => {
+      const controller = new AbortController();
+      let requestSignal: AbortSignal | undefined;
+      const runnable = mcpTool(tool, {
+        async callTool(_params, _schema, options) {
+          requestSignal = options?.signal;
+          if (fails) throw new Error('failed');
+          return { content: [] };
+        },
+      });
+
+      const result = runnable.run(toolUse.input, {
+        toolUse,
+        toolUseBlock: toolUse,
+        signal: controller.signal,
+      });
+      if (fails) await expect(result).rejects.toThrow('failed');
+      else await expect(result).resolves.toEqual([]);
+      controller.abort();
+      expect(requestSignal?.aborted).toBe(false);
+    });
+
+    it('keeps the one-argument MCP call when there is no signal', async () => {
+      const callTool = vi.fn(async () => ({ content: [] }));
+      await mcpTool(tool, { callTool }).run(toolUse.input);
+      expect(callTool).toHaveBeenCalledWith({ name: tool.name, arguments: toolUse.input });
+    });
+
     it('sends correct tool definition to API', async () => {
       const { fetch, handleRequest } = mockFetch();
       const anthropic = new Anthropic({ apiKey: 'test-key', fetch });
