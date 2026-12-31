@@ -309,6 +309,88 @@ describe('client.beta.messages.toolRunner() threading', () => {
     expect(continued!['container']).toEqual({ skills, id: 'container_a' });
   });
 
+  test.each(RESPONSE_KINDS)(
+    'runner replays a message edited in place by setMessagesParams (%s)',
+    async (_kind, respond, stream) => {
+      api.queue(respond('msg_a', '', { toolUseId: 'toolu_a' }), respond('msg_b', 'Sunny.'));
+      const question = (unit: string): BetaMessageParam => ({
+        role: 'user',
+        content: [{ type: 'text', text: `Give the SF forecast in ${unit}.` }],
+      });
+      const original = question('Fahrenheit');
+      const thread = makeThread(api, { tools: [weatherTool] });
+      thread.append(original);
+      const runner = thread.toolRunner({ stream });
+      const iterator = runner[Symbol.asyncIterator]();
+      const { value } = await iterator.next();
+      const reply = stream ? await value.finalMessage() : value;
+
+      runner.setMessagesParams((params) => {
+        const content = params.messages[0]!.content;
+        if (!Array.isArray(content) || content[0]?.type !== 'text') throw new Error('Expected a text block');
+        content[0].text = 'Give the SF forecast in Celsius.';
+        return { ...params, messages: [...params.messages, reply] };
+      });
+      await drain(iterator);
+
+      expect(api.threads()).toEqual([CREATE, CREATE]);
+      expect(api.requests[1]).toMatchObject({ method: 'POST', path: '/v1/messages' });
+      expect(api.betas()[1]).toContain(THREADS_BETA);
+      expect(api.bodies()[1]!['messages']).toEqual([
+        question('Celsius'),
+        toolUse('toolu_a'),
+        toolResult('toolu_a'),
+      ]);
+      expect(original).toEqual(question('Fahrenheit'));
+    },
+  );
+
+  test('runner does not serialize untouched message content again after a mutator', async () => {
+    api.queue(message('msg_a', '', { toolUseId: 'toolu_a' }), message('msg_b'));
+    const block = { type: 'text' as const, text: 'Weather in SF?' };
+    const content = [block];
+    Object.assign(block, { metadata: { source: block } });
+    const serialize = vi.fn(() => [{ type: block.type, text: block.text }]);
+    Object.defineProperty(content, 'toJSON', { value: serialize });
+    const thread = makeThread(api, { tools: [weatherTool] });
+    thread.append({ role: 'user', content });
+    const runner = thread.toolRunner();
+    const iterator = runner[Symbol.asyncIterator]();
+    const { value: reply } = await iterator.next();
+
+    runner.setMessagesParams((params) => ({
+      ...params,
+      messages: [...params.messages, reply],
+    }));
+    await drain(iterator);
+
+    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(api.threads()).toEqual([CREATE, continueFrom('msg_a')]);
+    expect(api.bodies()[1]!['messages']).toEqual([toolResult('toolu_a')]);
+  });
+
+  test('runner ignores an in-place edit when the mutator throws', async () => {
+    api.queue(message('msg_a', '', { toolUseId: 'toolu_a' }), message('msg_b'));
+    const runner = makeRunner(api, { thread: false });
+    const iterator = runner[Symbol.asyncIterator]();
+    await iterator.next();
+
+    expect(() =>
+      runner.setMessagesParams((params) => {
+        params.messages[0]!.content = 'Discard this edit.';
+        throw new Error('Edit cancelled');
+      }),
+    ).toThrow('Edit cancelled');
+    await drain(iterator);
+
+    expect(api.threads()).toEqual([null, null]);
+    expect(api.bodies()[1]!['messages']).toEqual([
+      WEATHER_QUESTION,
+      toolUse('toolu_a'),
+      toolResult('toolu_a'),
+    ]);
+  });
+
   test.each<[string, (reply: BetaMessage) => BetaMessageParam]>([
     ['as a param', (reply) => ({ role: 'assistant', content: reply.content })],
     ['as received', (reply) => reply],
