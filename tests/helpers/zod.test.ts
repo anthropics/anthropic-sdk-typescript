@@ -561,6 +561,73 @@ describe('a description that zod writes beside a $ref', () => {
   });
 });
 
+describe('Zod schemas with different input and output types', () => {
+  const schema = z.object({
+    enabled: z.stringbool(),
+    length: z
+      .string()
+      .transform((value) => value.length)
+      .pipe(z.number()),
+    nested: z.object({ active: z.boolean() }),
+    label: z.string().default('default'),
+  });
+  const input = { enabled: 'true', length: 'four', nested: { active: false } };
+  const parsed = { enabled: true, length: 4, nested: { active: false }, label: 'default' };
+
+  it.each([
+    ['zodOutputFormat', zodOutputFormat],
+    ['betaZodOutputFormat', betaZodOutputFormat],
+  ] as const)('describes the values that %s parses', (_, makeFormat) => {
+    const format = makeFormat(schema);
+    expect(format.schema).toMatchObject({
+      properties: { enabled: { type: 'string' }, length: { type: 'string' } },
+      required: ['enabled', 'length', 'nested'],
+      additionalProperties: false,
+    });
+    expect(format.parse(JSON.stringify(input))).toEqual(parsed);
+  });
+
+  it('describes the values that betaZodTool parses while keeping object schemas closed', () => {
+    const tool = betaZodTool({
+      name: 'test',
+      description: 'A test tool',
+      inputSchema: schema,
+      strict: true,
+      run: (args) => JSON.stringify(args),
+    });
+
+    expect(tool).toMatchObject({
+      input_schema: {
+        properties: {
+          enabled: { type: 'string' },
+          length: { type: 'string' },
+          nested: { type: 'object', additionalProperties: false },
+        },
+        required: ['enabled', 'length', 'nested'],
+        additionalProperties: false,
+      },
+    });
+    expect(tool.run(tool.parse(input))).toBe(JSON.stringify(parsed));
+  });
+
+  it('preserves explicitly open object and record schemas for tools', () => {
+    const tool = betaZodTool({
+      name: 'test',
+      description: 'A test tool',
+      inputSchema: z.object({ loose: z.looseObject({}), record: z.record(z.string(), z.number()) }),
+      run: () => '',
+    });
+    expect(tool).toMatchObject({
+      input_schema: {
+        properties: {
+          loose: { type: 'object', additionalProperties: {} },
+          record: { type: 'object', additionalProperties: { type: 'number' } },
+        },
+      },
+    });
+  });
+});
+
 describe('a Zod 3 schema', () => {
   const schema = z3.object({ name: z3.string() });
 
