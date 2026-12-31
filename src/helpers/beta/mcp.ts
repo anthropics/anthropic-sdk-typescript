@@ -7,7 +7,8 @@
  * typing to match MCP SDK types without requiring a direct dependency.
  */
 
-import { BetaRunnableTool } from '../../lib/tools/BetaRunnableTool';
+import { BetaRunnableTool, type BetaToolRunContext } from '../../lib/tools/BetaRunnableTool';
+import { linkAbort } from '../../internal/utils/abort';
 import { ToolError } from '../../lib/tools/ToolError';
 import {
   BetaTool,
@@ -121,7 +122,12 @@ export type MCPResourceContentsLike = MCPTextResourceContentsLike | MCPBlobResou
  * Matches the relevant methods of `Client` from `@modelcontextprotocol/sdk`.
  */
 export interface MCPClientLike {
-  callTool(params: { name: string; arguments?: Record<string, unknown> }): Promise<MCPCallToolResultLike>;
+  /** The helper leaves the MCP result schema at its default and passes a signal when the runner supplies one. */
+  callTool(
+    params: { name: string; arguments?: Record<string, unknown> },
+    resultSchema?: undefined,
+    options?: { signal: AbortSignal },
+  ): Promise<MCPCallToolResultLike>;
 }
 
 /**
@@ -188,7 +194,7 @@ export class UnsupportedMCPValueError extends Error {
 
 /**
  * Converts an MCP tool to a BetaRunnableTool for use with the Anthropic SDK's
- * `toolRunner()` method.
+ * `toolRunner()` method. A client that supports MCP request cancellation receives a signal for the duration of the call.
  *
  * @param tool The MCP tool definition from `mcpClient.listTools()`
  * @param mcpClient The MCP client instance used to call the tool
@@ -238,11 +244,26 @@ export function mcpTool(
 
   const runnableTool = {
     ...betaTool,
-    run: async (input: Record<string, unknown>): Promise<string | Array<BetaToolResultContentBlockParam>> => {
-      const result = await mcpClient.callTool({
-        name: tool.name,
-        arguments: input,
-      });
+    run: async (
+      input: Record<string, unknown>,
+      context?: BetaToolRunContext,
+    ): Promise<string | Array<BetaToolResultContentBlockParam>> => {
+      const params = { name: tool.name, arguments: input };
+      const signal = context?.signal;
+      let result: MCPCallToolResultLike;
+      if (signal) {
+        signal.throwIfAborted();
+        // The MCP client can keep its abort listener after a call settles.
+        const controller = new AbortController();
+        const detach = linkAbort(signal, controller);
+        try {
+          result = await mcpClient.callTool(params, undefined, { signal: controller.signal });
+        } finally {
+          detach();
+        }
+      } else {
+        result = await mcpClient.callTool(params);
+      }
 
       if (result.isError) {
         const content = result.content.map((item) => mcpContent(item));
