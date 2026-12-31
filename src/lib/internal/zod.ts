@@ -7,5 +7,14 @@ export function zodToJSONSchema(schema: z.ZodType): z.core.JSONSchema.BaseSchema
     );
   }
 
-  return z.toJSONSchema(schema, { reused: 'ref' });
+  return z.toJSONSchema(schema, {
+    reused: 'ref',
+    io: 'input',
+    override: ({ jsonSchema }) => {
+      // Preserve closed objects while describing the input accepted by parse().
+      if (jsonSchema.type === 'object' && jsonSchema.additionalProperties === undefined) {
+        jsonSchema.additionalProperties = false;
+      }
+    },
+  });
 }
