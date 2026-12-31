@@ -32,7 +32,7 @@ import { startToolRunnerSpan, withToolUseSpan } from '../internal/tracing';
 import { RequestOptions } from '../../internal/request-options';
 import { type HeadersLike, buildHeaders } from '../../internal/headers';
 import { promiseWithResolvers } from '../../internal/utils/promise';
-import { checkNever } from '../../internal/utils/values';
+import { checkNever, isObj } from '../../internal/utils/values';
 import { loggerFor } from '../../internal/utils/log';
 import {
   collectStainlessHelpers,
@@ -600,6 +600,9 @@ export class BetaToolRunner<Stream extends boolean> {
    * rest. `system` and `tools` cannot change on a message thread: use {@link addTools} and {@link removeTools}, or create
    * the runner with `thread: false`.
    *
+   * A mutator can edit plain message objects and arrays in place. The runner starts a new thread if a
+   * stored message changed. Custom class instances inside messages remain shared.
+   *
    * While you handle a reply, `params.messages` doesn't hold it yet. After a call in the loop body the runner doesn't
    * add the reply or its tool results: the next request goes out with your params, and the runner runs tool calls only
    * if your `messages` end in an assistant message that makes them. If that message has a resumption token, its calls
@@ -626,7 +629,18 @@ export class BetaToolRunner<Stream extends boolean> {
   setMessagesParams(
     paramsOrMutator: BetaToolRunnerParams | ((prevParams: BetaToolRunnerParams) => BetaToolRunnerParams),
   ) {
-    const params = typeof paramsOrMutator === 'function' ? paramsOrMutator(this.params) : paramsOrMutator;
+    let params: BetaToolRunnerParams;
+    if (typeof paramsOrMutator === 'function') {
+      const current = this.params;
+      const drafts = current.messages.map(draftMessage);
+      const edited = paramsOrMutator({ ...current, messages: drafts.map((draft) => draft.message) });
+      params = {
+        ...edited,
+        messages: edited.messages.map((message, i) => drafts[i]?.finish(message) ?? message),
+      };
+    } else {
+      params = paramsOrMutator;
+    }
     rejectCompactionParam(params);
     if (this.#compaction.status !== 'idle') {
       rejectCompactionEdit(params);
@@ -883,10 +897,8 @@ export class BetaToolRunner<Stream extends boolean> {
    * );
    */
   pushMessages(...messages: BetaMessageParam[]) {
-    this.setMessagesParams((params) => ({
-      ...params,
-      messages: [...params.messages, ...messages],
-    }));
+    const params = this.params;
+    this.setMessagesParams({ ...params, messages: [...params.messages, ...messages] });
   }
 
   /**
@@ -1039,6 +1051,57 @@ export class BetaToolRunner<Stream extends boolean> {
 const MESSAGES_CHANGED_WHILE_COMPACTING =
   "Message params can't be changed while the conversation is being compacted, because the compaction " +
   'response is about to replace them. Change them after this iteration instead.';
+
+// A mutator can edit a nested block in place. Keep the original references for untouched messages:
+// comparing a fresh copy would serialize data the server already has and run getters or toJSON again.
+function draftMessage(original: BetaMessageParam) {
+  const copies = new Map<object, { target: object; fields: PropertyDescriptorMap }>();
+
+  function copy(value: unknown): unknown {
+    const array = Array.isArray(value);
+    if (!array && !isObj(value)) return value;
+    const existing = copies.get(value);
+    if (existing) return existing.target;
+    const prototype = Object.getPrototypeOf(value);
+    if (!array && prototype !== Object.prototype && prototype !== null) return value;
+
+    const target: object = array ? [] : Object.create(prototype);
+    const fields = Object.getOwnPropertyDescriptors<object>(value);
+    copies.set(value, { target, fields });
+    for (const field of Object.values(fields)) {
+      if (field.enumerable && 'value' in field) {
+        field.value = copy(field.value);
+        field.writable = true;
+        field.configurable = true;
+      }
+    }
+    return Object.defineProperties(target, fields);
+  }
+
+  const message = copy(original) as BetaMessageParam;
+  function finish(edited: BetaMessageParam): BetaMessageParam {
+    if (!copies.size || Object.getPrototypeOf(edited) !== Object.getPrototypeOf(message)) return edited;
+    for (const { target, fields } of copies.values()) {
+      const current = target === message ? edited : target;
+      if (Object.getOwnPropertyNames(current).length !== Object.keys(fields).length) return edited;
+      for (const [key, before] of Object.entries(fields)) {
+        const after = Object.getOwnPropertyDescriptor(current, key);
+        if (
+          !after ||
+          before.enumerable !== after.enumerable ||
+          before.get !== after.get ||
+          before.set !== after.set ||
+          !Object.is(before.value, after.value)
+        ) {
+          return edited;
+        }
+      }
+    }
+    return original;
+  }
+
+  return { message, finish };
+}
 
 function sameMessages(a: BetaMessageParam[], b: BetaMessageParam[]): boolean {
   return a.length === b.length && a.every((message, i) => sameMessage(message, b[i]!));
