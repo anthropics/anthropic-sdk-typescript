@@ -17,10 +17,11 @@ export class BetaToolRunnerStream extends BetaMessageStream {
   #emitted = 0;
   /** The `for await` loops over the stream that are still reading it */
   #readers: Reader[] = [];
-  /** The `tool_use` blocks that have finished streaming, in the model's order */
-  #toolCalls: BetaToolUseBlock[] = [];
-  /** The last `tool_use` block to close, until the model moves on from it */
-  #closed: BetaToolUseBlock | undefined;
+  /** Reserve each call's place when its block starts, even if later calls close first. */
+  #toolCalls = new Map<string, BetaToolUseBlock | undefined>();
+  /** Calls the model hasn't moved on from yet, in block order. */
+  #pending = new Set<BetaToolUseBlock>();
+  #closedSinceLastMove = false;
   /** The calls the model has moved on from, in its order, until every reader has caught up with them */
   #ready: ReadyCall[] = [];
   /** Whether calls still start early. They stop once a refusal has handed the reply to a fallback model. */
@@ -37,25 +38,31 @@ export class BetaToolRunnerStream extends BetaMessageStream {
 
   /** The `tool_use` blocks that have finished streaming, in the model's order */
   get toolCalls(): readonly BetaToolUseBlock[] {
-    return this.#toolCalls;
+    return [...this.#toolCalls.values()].filter((call) => call !== undefined);
   }
 
   /** Adds the calls of the turn that the reply resumes. The reply's own calls wait with them. */
   addWaitingCalls(toolUses: readonly BetaToolUseBlock[]): void {
-    this.#toolCalls.push(...toolUses);
+    for (const call of toolUses) this.#toolCalls.set(call.id, call);
     if (toolUses.length) this.#startsCalls = false;
   }
 
   protected override _deliverEvent(event: BetaRawMessageStreamEvent, snapshot: BetaMessage | undefined) {
     // Counted first, so that a reader created by a listener of this event starts after it.
     this.#emitted++;
-    const block = event.type === 'content_block_stop' ? snapshot?.content[event.index] : undefined;
-    const closed = block?.type === 'tool_use' ? block : undefined;
-    if (closed) {
-      this.#toolCalls.push(closed);
+    if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
+      this.#toolCalls.set(event.content_block.id, undefined);
+      if (this.#startsCalls) this.#pending.add(event.content_block);
+    }
+    if (event.type === 'content_block_stop' && !event.incomplete) {
+      const block = snapshot?.content[event.index];
+      if (block?.type === 'tool_use') {
+        this.#toolCalls.set(block.id, block);
+        this.#closedSinceLastMove = true;
+      }
     }
     super._deliverEvent(event, snapshot);
-    this.#track(event, closed);
+    this.#track(event);
     this.#release();
   }
 
@@ -94,26 +101,34 @@ export class BetaToolRunnerStream extends BetaMessageStream {
     };
   }
 
-  #track(event: BetaRawMessageStreamEvent, closed: BetaToolUseBlock | undefined): void {
+  #track(event: BetaRawMessageStreamEvent): void {
     if (!this.#startsCalls) {
       return;
     }
     if (event.type === 'content_block_start' && event.content_block.type === 'fallback') {
       // The refusal that led to the fallback may have cut the call before it off.
       this.#startsCalls = false;
-      this.#closed = undefined;
+      this.#pending.clear();
       return;
     }
     // A call's own `content_block_stop` isn't enough, because a reply that is cut off closes its last call too.
     const movedOn =
       event.type === 'content_block_start' ||
       (event.type === 'message_delta' && event.delta.stop_reason === 'tool_use');
-    if (this.#closed && movedOn) {
-      this.#ready.push({ toolUse: this.#closed, event: this.#emitted });
-      this.#closed = undefined;
-    }
-    if (closed) {
-      this.#closed = closed;
+    if (!movedOn || !this.#closedSinceLastMove) return;
+    this.#closedSinceLastMove = false;
+
+    // A toolset runs its members in order. Other tools can start while an earlier block is still open.
+    const waiting = new Set<string>();
+    for (const block of this.#pending) {
+      const toolUse = this.#toolCalls.get(block.id);
+      if (!toolUse) {
+        waiting.add(block.toolset_name ?? block.name);
+        continue;
+      }
+      if (toolUse.toolset_name && waiting.has(toolUse.toolset_name)) continue;
+      this.#ready.push({ toolUse, event: this.#emitted });
+      this.#pending.delete(block);
     }
   }
 

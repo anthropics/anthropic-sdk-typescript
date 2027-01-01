@@ -1321,6 +1321,76 @@ describe('a call that has started', () => {
 });
 
 describe('a toolset call', () => {
+  async function* overlappingCalls(firstToClose: string) {
+    const events = toEvents(reply(toolsetCall('a', 'navigate'), toolsetCall('b', 'screenshot')));
+    const stops = events.filter((event) => event.type === 'content_block_stop');
+    for (const event of events) {
+      if (event.type === 'content_block_stop') continue;
+      if (event.type === 'message_delta') yield* firstToClose === 'navigate' ? stops : stops.reverse();
+      yield event;
+    }
+  }
+
+  it.each(['navigate', 'screenshot'])(
+    'runs overlapping toolset calls in model order when %s closes first',
+    async (firstToClose) => {
+      const { runner, timeline } = setup([overlappingCalls(firstToClose), done()], {
+        extraTools: (timeline) => [slowBrowserToolset(timeline)],
+      });
+
+      await runner.runUntilDone();
+
+      expect(firstReply(timeline)).toEqual([
+        'toolset navigate STARTS',
+        'toolset navigate ENDS',
+        'toolset screenshot STARTS',
+        'toolset screenshot ENDS',
+      ]);
+      expect(resultsSent(runner).map((result) => result.tool_use_id)).toEqual(['toolu_a', 'toolu_b']);
+    },
+  );
+
+  it('holds a later toolset member behind an open call without blocking a function tool', async () => {
+    async function* overlapping() {
+      const events = toEvents(
+        reply(toolsetCall('a', 'navigate'), toolsetCall('b', 'screenshot'), call('c'), text('Done.')),
+      );
+      const firstStop = events.find((event) => event.type === 'content_block_stop')!;
+      for (const event of events) {
+        if (event === firstStop) continue;
+        if (event.type === 'message_delta') yield firstStop;
+        yield event;
+      }
+    }
+
+    const { runner, timeline } = setup([overlapping(), done()], {
+      extraTools: (timeline) => [browserToolset(timeline)],
+    });
+
+    await runner.runUntilDone();
+
+    expect(firstReply(timeline)).toEqual([
+      'lookup(c) STARTS',
+      'toolset navigate STARTS',
+      'toolset screenshot STARTS',
+    ]);
+  });
+
+  it('lists deferred overlapping calls in model order even when the second closes first', async () => {
+    const { runner, timeline } = setup([overlappingCalls('screenshot')], {
+      extraTools: (timeline) => [browserToolset(timeline)],
+    });
+
+    for await (const stream of runner) {
+      runner.deferToolCall('toolu_a');
+      runner.deferToolCall('toolu_b');
+      await stream.finalMessage();
+      expect(runner.deferredToolCalls.map((call) => call.id)).toEqual(['toolu_a', 'toolu_b']);
+      break;
+    }
+    expect(timeline).toEqual([]);
+  });
+
   it('runs once, like a function tool call, when the reply is answered twice', async () => {
     const { runner, timeline } = setup([reply(toolsetCall('a', 'navigate'), call('b'))], {
       extraTools: (timeline) => [browserToolset(timeline)],
