@@ -11,6 +11,7 @@ import * as SkillsAPI from './skills/skills';
 import * as UserProfilesAPI from './user-profiles/user-profiles';
 import * as EnvironmentsAPI from './beta/environments/environments';
 import * as WorkAPI from './beta/environments/work';
+import * as BetaMessagesAPI from './beta/messages/messages';
 import * as ConnectorRequestBlocksAPI from './beta/organization/connector-request-blocks';
 import * as ExternalStorageAPI from './beta/organization/external-storage';
 import * as IPAllowlistAPI from './beta/organization/ip-allowlist';
@@ -84,6 +85,19 @@ export class CMEKKeyNetworkBlockedError extends BadRequestError {
 
   /** @internal */
   static override readonly _errorName: string = 'CMEKKeyNetworkBlockedError';
+}
+
+/**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export class CMEKNotApprovedError extends BadRequestError {
+  declare readonly errorCode: 'cmek_not_approved';
+  declare readonly details: CMEKNotApprovedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'CMEKNotApprovedError';
 }
 
 /**
@@ -457,6 +471,15 @@ export interface CMEKKeyUnreachableErrorDetails {
 }
 
 /**
+ * Anthropic has not approved customer-managed encryption keys for the
+ * organization, project or user profile this request applies to, or has paused or
+ * withdrawn its approval. If you did not expect this, contact Anthropic.
+ */
+export interface CMEKNotApprovedErrorDetails {
+  error_code: 'cmek_not_approved';
+}
+
+/**
  * The organization has reached the spend limit of its contract.
  */
 export interface ContractSpendLimitReachedErrorDetails {
@@ -476,6 +499,7 @@ export type ErrorDetails =
   | ClaudeCodeVersionTooOldErrorDetails
   | CMEKKeyDisabledErrorDetails
   | CMEKKeyNetworkBlockedErrorDetails
+  | CMEKNotApprovedErrorDetails
   | MessagesAPI.CompactionBlockAmbiguousErrorDetails
   | MessagesAPI.CompactionBlockMisplacedErrorDetails
   | MessagesAPI.CompactionContentMismatchErrorDetails
@@ -560,7 +584,12 @@ export type ErrorDetails =
   | PluginsAPI.ScanFailedErrorDetails
   | PluginsAPI.ScanPendingErrorDetails
   | BetaAPI.BetaMCPServerNameInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionRequestChangedErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenInvalidErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenRequiredErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenUnusableErrorDetails
   | BetaAPI.BetaOrganizationMCPServersDisabledErrorDetails
+  | BetaMessagesAPI.BetaResumptionTokenCheckUnavailableErrorDetails
   | EnvironmentsAPI.BetaEnvironmentCreateDisabledErrorDetails
   | EnvironmentsAPI.BetaEnvironmentArchivedErrorDetails
   | EnvironmentsAPI.BetaInvalidConfigTypeChangeErrorDetails
@@ -579,7 +608,6 @@ export type ErrorDetails =
   | ExternalStorageAPI.BetaExternalStorageInUseErrorDetails
   | ExternalStorageAPI.BetaExternalStorageInWorkspacePolicyErrorDetails
   | ExternalStorageAPI.BetaStorageVerificationFailedErrorDetails
-  | BetaAPI.BetaCMEKNotApprovedErrorDetails
   | BetaAPI.BetaExternalKeyNotFoundErrorDetails
   | BetaAPI.BetaExternalKeyProviderMismatchErrorDetails
   | BetaAPI.BetaGCPProjectNotVerifiedErrorDetails
@@ -651,18 +679,30 @@ export type ErrorDetails =
   | EnvironmentsAPI.BetaEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpEnvironmentNotFoundErrorDetails
   | ClaudeTagAPI.BetaSlackChannelSetUpSettingsConflictErrorDetails
-  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
-  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
+  | ClaudeTagAPI.BetaBundleLimitExceededErrorDetails
   | BetaAPI.BetaCMEKNotRuledOutErrorDetails
   | BetaAPI.BetaCMEKOperationUnsupportedErrorDetails
+  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaBundleAttachmentNotSupportedErrorDetails
+  | ClaudeTagAPI.BetaBundleOnCallErrorDetails
   | ClaudeTagAPI.BetaPluginLimitExceededErrorDetails
   | ClaudeTagAPI.BetaPluginNotAvailableErrorDetails
-  | BetaAPI.BetaRemoteSessionsNotEnabledErrorDetails
   | ClaudeTagAPI.BetaRepositoryLimitExceededErrorDetails
   | ClaudeTagAPI.BetaRepositoryNotAvailableErrorDetails
   | ClaudeTagAPI.BetaRepositoryReadOnlyErrorDetails
   | ClaudeTagAPI.BetaRepositoryRenamedErrorDetails
-  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails;
+  | ClaudeTagAPI.BetaRepositoryWritableErrorDetails
+  | BetaAPI.BetaCredentialAuthRequiredErrorDetails
+  | BetaAPI.BetaCredentialHostNotAllowedErrorDetails
+  | BetaAPI.BetaCredentialHostRestrictedErrorDetails
+  | BetaAPI.BetaCredentialLimitExceededErrorDetails
+  | BetaAPI.BetaCredentialAlreadyExistsErrorDetails
+  | BetaAPI.BetaCredentialHostInUseErrorDetails
+  | BetaAPI.BetaCredentialReadOnlyErrorDetails
+  | ClaudeTagAPI.BetaClaudeTagCredentialsNotEnabledErrorDetails
+  | ClaudeTagAPI.BetaDomainLimitExceededErrorDetails
+  | ClaudeTagAPI.BetaDomainAlreadyExistsErrorDetails
+  | ClaudeTagAPI.BetaDomainReadOnlyErrorDetails;
 
 export type ErrorObject =
   | InvalidRequestErrorObject

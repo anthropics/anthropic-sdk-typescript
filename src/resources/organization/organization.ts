@@ -12,7 +12,6 @@ import {
   APIKeyWorkspaceScope,
   APIKeys,
   APIKeysPage,
-  DeletedAPIKey,
   OrgAPIKeyLimitExceededError,
   OrgAPIKeyLimitExceededErrorDetails,
   WorkspaceAPIKeyLimitExceededError,
@@ -115,6 +114,8 @@ import {
   UserUpdateParams,
   Users,
 } from './users';
+import * as AcademyAPI from './academy/academy';
+import { Academy } from './academy/academy';
 import * as AnalyticsAPI from './analytics/analytics';
 import {
   Analytics,
@@ -427,6 +428,7 @@ export class Organization extends APIResource {
   );
   telemetryDestinations: TelemetryDestinationsAPI.TelemetryDestinations =
     new TelemetryDestinationsAPI.TelemetryDestinations(this._client);
+  academy: AcademyAPI.Academy = new AcademyAPI.Academy(this._client);
 
   /**
    * Retrieve information about the organization associated with the authenticated
@@ -569,6 +571,7 @@ Organization.ScanPendingError = ScanPendingError;
 Organization.RegistrationPendingError = RegistrationPendingError;
 Organization.PluginMarketplaces = PluginMarketplaces;
 Organization.TelemetryDestinations = TelemetryDestinations;
+Organization.Academy = Academy;
 
 export declare namespace Organization {
   export {
@@ -597,7 +600,6 @@ export declare namespace Organization {
     type APIKeyType as APIKeyType,
     type APIKeyUserActor as APIKeyUserActor,
     type APIKeyWorkspaceScope as APIKeyWorkspaceScope,
-    type DeletedAPIKey as DeletedAPIKey,
     type OrgAPIKeyLimitExceededErrorDetails as OrgAPIKeyLimitExceededErrorDetails,
     type WorkspaceAPIKeyLimitExceededErrorDetails as WorkspaceAPIKeyLimitExceededErrorDetails,
     type APIKeysPage as APIKeysPage,
@@ -916,4 +918,6 @@ export declare namespace Organization {
     type TelemetryDestinationUpdateParams as TelemetryDestinationUpdateParams,
     type TelemetryDestinationListParams as TelemetryDestinationListParams,
   };
+
+  export { Academy as Academy };
 }

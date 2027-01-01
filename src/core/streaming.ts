@@ -12,6 +12,7 @@ import type { BaseAnthropic } from '../client';
 import { APIError, type APIErrorOptions } from './error';
 import type { ErrorType } from '../resources/shared';
 import { releaseRequestSignal } from '../internal/request-signal';
+import { selfTimedResponses } from '../internal/request-state';
 
 type Bytes = string | ArrayBuffer | Uint8Array | null | undefined;
 
@@ -59,6 +60,7 @@ export class Stream<Item> implements AsyncIterable<Item> {
   ): Stream<Item> {
     let consumed = false;
     const logger = client ? loggerFor(client) : console;
+    if (selfTimedResponses.has(response)) streamIdleTimeout = null;
 
     async function* iterator(): AsyncIterator<Item, any, undefined> {
       if (consumed) {

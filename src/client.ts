@@ -34,7 +34,7 @@ export type {
   ResolvedOpenTelemetryOptions,
 } from './internal/tracing';
 import { takeTraceHeaders, withoutTraceHeaders } from './internal/trace-headers';
-import { attemptAborts, continuedCalls } from './internal/request-state';
+import { attemptAborts, continuedCalls, lastFetches } from './internal/request-state';
 import { isFetchOriginError, isRetryableError, wrapFetchWithMiddleware } from './core/middleware';
 export type { Middleware, MiddlewareContext, MiddlewareNext } from './core/middleware';
 export type { APIRequest } from './core/api';
@@ -107,6 +107,7 @@ import {
   CMEKKeyDisabledError,
   CMEKKeyNetworkBlockedError,
   CMEKKeyUnreachableError,
+  CMEKNotApprovedError,
   ClaudeCodeKeyCreatorNotMemberError,
   ClaudeCodeVersionTooOldError,
   ContractSpendLimitReachedError,
@@ -140,12 +141,24 @@ import {
   BetaAuthenticationErrorObject,
   BetaBillingError,
   BetaBillingErrorObject,
-  BetaCMEKNotApprovedError,
-  BetaCMEKNotApprovedErrorDetails,
   BetaCMEKNotRuledOutError,
   BetaCMEKNotRuledOutErrorDetails,
   BetaCMEKOperationUnsupportedError,
   BetaCMEKOperationUnsupportedErrorDetails,
+  BetaCredentialAlreadyExistsError,
+  BetaCredentialAlreadyExistsErrorDetails,
+  BetaCredentialAuthRequiredError,
+  BetaCredentialAuthRequiredErrorDetails,
+  BetaCredentialHostInUseError,
+  BetaCredentialHostInUseErrorDetails,
+  BetaCredentialHostNotAllowedError,
+  BetaCredentialHostNotAllowedErrorDetails,
+  BetaCredentialHostRestrictedError,
+  BetaCredentialHostRestrictedErrorDetails,
+  BetaCredentialLimitExceededError,
+  BetaCredentialLimitExceededErrorDetails,
+  BetaCredentialReadOnlyError,
+  BetaCredentialReadOnlyErrorDetails,
   BetaCurrency,
   BetaError,
   BetaErrorObject,
@@ -2043,6 +2056,8 @@ export class BaseAnthropic {
       } finally {
         clearTimeout(timeout);
         onFetched?.(performance.now() - fetchStart);
+        const bodyTimeout = ms - (performance.now() - fetchStart);
+        if (requestOptions) lastFetches.set(requestOptions, { controller: attempt, bodyTimeout });
       }
     };
 
@@ -2456,9 +2471,13 @@ Anthropic.RBACRoleNotFoundError = RBACRoleNotFoundError;
 Anthropic.ConcurrentMembershipChangeError = ConcurrentMembershipChangeError;
 Anthropic.ChangeOutcomeUnknownError = ChangeOutcomeUnknownError;
 Anthropic.Beta = Beta;
-Anthropic.BetaCMEKNotApprovedError = BetaCMEKNotApprovedError;
 Anthropic.BetaCMEKNotRuledOutError = BetaCMEKNotRuledOutError;
 Anthropic.BetaCMEKOperationUnsupportedError = BetaCMEKOperationUnsupportedError;
+Anthropic.BetaCredentialAuthRequiredError = BetaCredentialAuthRequiredError;
+Anthropic.BetaCredentialHostNotAllowedError = BetaCredentialHostNotAllowedError;
+Anthropic.BetaCredentialHostRestrictedError = BetaCredentialHostRestrictedError;
+Anthropic.BetaCredentialLimitExceededError = BetaCredentialLimitExceededError;
+Anthropic.BetaCredentialReadOnlyError = BetaCredentialReadOnlyError;
 Anthropic.BetaExternalKeyNotFoundError = BetaExternalKeyNotFoundError;
 Anthropic.BetaExternalKeyProviderMismatchError = BetaExternalKeyProviderMismatchError;
 Anthropic.BetaGCPProjectNotVerifiedError = BetaGCPProjectNotVerifiedError;
@@ -2470,6 +2489,8 @@ Anthropic.BetaStorageNotApprovedError = BetaStorageNotApprovedError;
 Anthropic.BetaIPNotInAllowedRangeError = BetaIPNotInAllowedRangeError;
 Anthropic.BetaOrganizationMCPServersDisabledError = BetaOrganizationMCPServersDisabledError;
 Anthropic.BetaRemoteSessionsNotEnabledError = BetaRemoteSessionsNotEnabledError;
+Anthropic.BetaCredentialAlreadyExistsError = BetaCredentialAlreadyExistsError;
+Anthropic.BetaCredentialHostInUseError = BetaCredentialHostInUseError;
 Anthropic.BetaGCPProjectControlledByAnotherOrganizationError =
   BetaGCPProjectControlledByAnotherOrganizationError;
 Anthropic.BetaStorageInUseError = BetaStorageInUseError;
@@ -2477,6 +2498,7 @@ Anthropic.ClaudeCodeKeyCreatorNotMemberError = ClaudeCodeKeyCreatorNotMemberErro
 Anthropic.ClaudeCodeVersionTooOldError = ClaudeCodeVersionTooOldError;
 Anthropic.CMEKKeyDisabledError = CMEKKeyDisabledError;
 Anthropic.CMEKKeyNetworkBlockedError = CMEKKeyNetworkBlockedError;
+Anthropic.CMEKNotApprovedError = CMEKNotApprovedError;
 Anthropic.InferenceGeoRequiredError = InferenceGeoRequiredError;
 Anthropic.OrganizationOnHoldError = OrganizationOnHoldError;
 Anthropic.OrganizationTypeNotSupportedError = OrganizationTypeNotSupportedError;
@@ -3117,9 +3139,13 @@ export declare namespace Anthropic {
 
   export {
     Beta as Beta,
-    BetaCMEKNotApprovedError as BetaCMEKNotApprovedError,
     BetaCMEKNotRuledOutError as BetaCMEKNotRuledOutError,
     BetaCMEKOperationUnsupportedError as BetaCMEKOperationUnsupportedError,
+    BetaCredentialAuthRequiredError as BetaCredentialAuthRequiredError,
+    BetaCredentialHostNotAllowedError as BetaCredentialHostNotAllowedError,
+    BetaCredentialHostRestrictedError as BetaCredentialHostRestrictedError,
+    BetaCredentialLimitExceededError as BetaCredentialLimitExceededError,
+    BetaCredentialReadOnlyError as BetaCredentialReadOnlyError,
     BetaExternalKeyNotFoundError as BetaExternalKeyNotFoundError,
     BetaExternalKeyProviderMismatchError as BetaExternalKeyProviderMismatchError,
     BetaGCPProjectNotVerifiedError as BetaGCPProjectNotVerifiedError,
@@ -3131,15 +3157,23 @@ export declare namespace Anthropic {
     BetaIPNotInAllowedRangeError as BetaIPNotInAllowedRangeError,
     BetaOrganizationMCPServersDisabledError as BetaOrganizationMCPServersDisabledError,
     BetaRemoteSessionsNotEnabledError as BetaRemoteSessionsNotEnabledError,
+    BetaCredentialAlreadyExistsError as BetaCredentialAlreadyExistsError,
+    BetaCredentialHostInUseError as BetaCredentialHostInUseError,
     BetaGCPProjectControlledByAnotherOrganizationError as BetaGCPProjectControlledByAnotherOrganizationError,
     BetaStorageInUseError as BetaStorageInUseError,
     type AnthropicBeta as AnthropicBeta,
     type BetaAPIErrorObject as BetaAPIErrorObject,
     type BetaAuthenticationErrorObject as BetaAuthenticationErrorObject,
     type BetaBillingErrorObject as BetaBillingErrorObject,
-    type BetaCMEKNotApprovedErrorDetails as BetaCMEKNotApprovedErrorDetails,
     type BetaCMEKNotRuledOutErrorDetails as BetaCMEKNotRuledOutErrorDetails,
     type BetaCMEKOperationUnsupportedErrorDetails as BetaCMEKOperationUnsupportedErrorDetails,
+    type BetaCredentialAlreadyExistsErrorDetails as BetaCredentialAlreadyExistsErrorDetails,
+    type BetaCredentialAuthRequiredErrorDetails as BetaCredentialAuthRequiredErrorDetails,
+    type BetaCredentialHostInUseErrorDetails as BetaCredentialHostInUseErrorDetails,
+    type BetaCredentialHostNotAllowedErrorDetails as BetaCredentialHostNotAllowedErrorDetails,
+    type BetaCredentialHostRestrictedErrorDetails as BetaCredentialHostRestrictedErrorDetails,
+    type BetaCredentialLimitExceededErrorDetails as BetaCredentialLimitExceededErrorDetails,
+    type BetaCredentialReadOnlyErrorDetails as BetaCredentialReadOnlyErrorDetails,
     type BetaCurrency as BetaCurrency,
     type BetaErrorObject as BetaErrorObject,
     type BetaErrorResponse as BetaErrorResponse,
@@ -3180,6 +3214,7 @@ export declare namespace Anthropic {
     ClaudeCodeVersionTooOldError as ClaudeCodeVersionTooOldError,
     CMEKKeyDisabledError as CMEKKeyDisabledError,
     CMEKKeyNetworkBlockedError as CMEKKeyNetworkBlockedError,
+    CMEKNotApprovedError as CMEKNotApprovedError,
     InferenceGeoRequiredError as InferenceGeoRequiredError,
     OrganizationOnHoldError as OrganizationOnHoldError,
     OrganizationTypeNotSupportedError as OrganizationTypeNotSupportedError,
@@ -3214,6 +3249,7 @@ export declare namespace Anthropic {
   export type CMEKKeyDisabledErrorDetails = API.CMEKKeyDisabledErrorDetails;
   export type CMEKKeyNetworkBlockedErrorDetails = API.CMEKKeyNetworkBlockedErrorDetails;
   export type CMEKKeyUnreachableErrorDetails = API.CMEKKeyUnreachableErrorDetails;
+  export type CMEKNotApprovedErrorDetails = API.CMEKNotApprovedErrorDetails;
   export type ContractSpendLimitReachedErrorDetails = API.ContractSpendLimitReachedErrorDetails;
   export type EnforcedSpendLimitReachedErrorDetails = API.EnforcedSpendLimitReachedErrorDetails;
   export type ErrorDetails = API.ErrorDetails;

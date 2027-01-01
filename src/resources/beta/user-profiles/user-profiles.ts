@@ -274,7 +274,7 @@ export type BetaUserProfilesPageCursor = PageCursor<BetaUserProfile>;
 
 export interface BetaDeletedUserProfile {
   /**
-   * Identifier of the deleted user profile, prefixed `uprof_`.
+   * @deprecated Use `user_profile_id` instead; `id` always has the same value.
    */
   id: string;
 
@@ -282,6 +282,11 @@ export interface BetaDeletedUserProfile {
    * Object type. Always `user_profile_deleted`.
    */
   type: 'user_profile_deleted';
+
+  /**
+   * Identifier of the deleted user profile, prefixed `uprof_`.
+   */
+  user_profile_id: string;
 }
 
 /**

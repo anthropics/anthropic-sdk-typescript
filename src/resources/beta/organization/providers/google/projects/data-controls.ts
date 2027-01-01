@@ -62,7 +62,7 @@ export class DataControls extends APIResource {
    * controls. The `admin`, `owner` and `primary_owner` roles can. An Admin API key
    * gets a `403` error.
    *
-   * @throws {BetaCMEKNotApprovedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {BetaExternalKeyNotFoundError}
    * @throws {BetaExternalKeyProviderMismatchError}
    * @throws {BetaGCPProjectNotVerifiedError}

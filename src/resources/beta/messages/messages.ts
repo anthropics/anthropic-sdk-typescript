@@ -60,6 +60,71 @@ import {
   BetaMessageBatchSucceededResult,
   BetaMessageBatchesPage,
 } from './batches';
+import { BadRequestError, OverloadedError } from '../../../core/error';
+
+/**
+ * The request differs from the paused request in a field that it must keep, or the
+ * blocks you appended are not the complete blocks returned before the pause. The
+ * message names the first field that differs. Send the same value, or the complete
+ * blocks.
+ */
+export class BetaResumptionRequestChangedError extends BadRequestError {
+  declare readonly errorCode: 'resumption_request_changed';
+  declare readonly details: BetaResumptionRequestChangedErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionRequestChangedError';
+}
+
+/**
+ * `resumption.token` is malformed or was not issued by Anthropic. Send the token
+ * from the paused response, unchanged.
+ */
+export class BetaResumptionTokenInvalidError extends BadRequestError {
+  declare readonly errorCode: 'resumption_token_invalid';
+  declare readonly details: BetaResumptionTokenInvalidErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenInvalidError';
+}
+
+/**
+ * With `resumption` enabled, only a token can continue this response. Send the
+ * token from the paused response. If it has no token, start a new turn or disable
+ * `resumption`.
+ */
+export class BetaResumptionTokenRequiredError extends BadRequestError {
+  declare readonly errorCode: 'resumption_token_required';
+  declare readonly details: BetaResumptionTokenRequiredErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenRequiredError';
+}
+
+/**
+ * The request could not continue from `resumption.token`. To start a new turn,
+ * remove the token and the blocks you appended, or on a Thread, create a new
+ * Thread.
+ */
+export class BetaResumptionTokenUnusableError extends BadRequestError {
+  declare readonly errorCode: 'resumption_token_unusable';
+  declare readonly details: BetaResumptionTokenUnusableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenUnusableError';
+}
+
+/**
+ * The server cannot check `resumption.token`, for a temporary reason. The token
+ * stays usable. Send the same request again.
+ */
+export class BetaResumptionTokenCheckUnavailableError extends OverloadedError {
+  declare readonly errorCode: 'resumption_token_check_unavailable';
+  declare readonly details: BetaResumptionTokenCheckUnavailableErrorDetails;
+
+  /** @internal */
+  static override readonly _errorName: string = 'BetaResumptionTokenCheckUnavailableError';
+}
 
 export class Messages extends APIResource {
   batches: BatchesAPI.Batches = new BatchesAPI.Batches(this._client);
@@ -79,6 +144,7 @@ export class Messages extends APIResource {
    * @throws {ClaudeCodeVersionTooOldError}
    * @throws {CMEKKeyDisabledError}
    * @throws {CMEKKeyNetworkBlockedError}
+   * @throws {CMEKNotApprovedError}
    * @throws {CompactionBlockAmbiguousError}
    * @throws {CompactionBlockMisplacedError}
    * @throws {CompactionContentMismatchError}
@@ -97,6 +163,10 @@ export class Messages extends APIResource {
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
    * @throws {RequestJSONValuesLimitExceededError}
+   * @throws {BetaResumptionRequestChangedError}
+   * @throws {BetaResumptionTokenInvalidError}
+   * @throws {BetaResumptionTokenRequiredError}
+   * @throws {BetaResumptionTokenUnusableError}
    * @throws {ThreadAlreadyContinuedError}
    * @throws {ThreadContinueInFlightError}
    * @throws {ThreadFingerprintMismatchError}
@@ -121,6 +191,7 @@ export class Messages extends APIResource {
    * @throws {CMEKKeyUnreachableError}
    * @throws {StorageNotReadyError}
    * @throws {CompactionUnavailableError}
+   * @throws {BetaResumptionTokenCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -211,7 +282,7 @@ export class Messages extends APIResource {
    * @example
    * ```ts
    * const message = await client.beta.messages.parse({
-   *   model: 'claude-sonnet-5-5',
+   *   model: 'claude-sonnet-5-6',
    *   max_tokens: 1024,
    *   messages: [{ role: 'user', content: 'What is 2+2?' }],
    *   output_format: zodOutputFormat(z.object({ answer: z.number() })),
@@ -272,6 +343,10 @@ export class Messages extends APIResource {
    * @throws {RequestBodyEncodingInvalidError}
    * @throws {RequestBodyEncodingUnsupportedError}
    * @throws {RequestJSONValuesLimitExceededError}
+   * @throws {BetaResumptionRequestChangedError}
+   * @throws {BetaResumptionTokenInvalidError}
+   * @throws {BetaResumptionTokenRequiredError}
+   * @throws {BetaResumptionTokenUnusableError}
    * @throws {ToolNameConflictError}
    * @throws {ToolReferenceUnresolvedError}
    * @throws {BetaOrganizationMCPServersDisabledError}
@@ -279,6 +354,7 @@ export class Messages extends APIResource {
    * @throws {RequestBodyTooLargeAfterDecodingError}
    * @throws {EnforcedSpendLimitReachedError}
    * @throws {CompactionUnavailableError}
+   * @throws {BetaResumptionTokenCheckUnavailableError}
    *
    * @example
    * ```ts
@@ -358,7 +434,7 @@ export class Messages extends APIResource {
    *
    * @example
    * ```ts
-   * const thread = client.beta.messages.thread({ model: 'claude-opus-5', max_tokens: 1024 });
+   * const thread = client.beta.messages.thread({ model: 'claude-opus-5-6', max_tokens: 1024 });
    * const first = await thread.send({ role: 'user', content: 'Hello, Claude' });
    * const second = await thread.send({ role: 'user', content: 'How are you?' });
    * ```
@@ -3885,6 +3961,13 @@ export interface BetaCompactionIterationUsage {
 }
 
 /**
+ * The server compacted the conversation.
+ */
+export interface BetaCompactionStopDetails {
+  type: 'compaction';
+}
+
+/**
  * `cursor_position`'s config overrides.
  */
 export interface BetaComputerCursorPositionConfig {
@@ -5238,6 +5321,13 @@ export interface BetaEncryptedCodeExecutionResultBlockParam {
 }
 
 /**
+ * The model reached a natural stopping point.
+ */
+export interface BetaEndTurnStopDetails {
+  type: 'end_turn';
+}
+
+/**
  * Marks the point in `content` where one model's output gives way to the next.
  *
  * One block appears per hop where a preceding model actually ran this turn and
@@ -5579,10 +5669,8 @@ export interface BetaFallbackRefusalTrigger {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
@@ -5667,6 +5755,82 @@ export interface BetaImageTransformationsParam {
   oversized_image?: 'downsize' | 'error';
 }
 
+export type BetaIncompleteContentBlock =
+  | BetaIncompleteTextBlock
+  | BetaIncompleteThinkingBlock
+  | BetaIncompleteToolUseBlock
+  | BetaIncompleteServerToolUseBlock
+  | BetaIncompleteMCPToolUseBlock;
+
+export interface BetaIncompleteMCPToolUseBlock {
+  name: string;
+
+  /**
+   * The input so far. It can be empty, and it can be invalid JSON.
+   */
+  partial_json: string;
+
+  server_name: string;
+
+  tool_use_id: string;
+
+  type: 'incomplete_mcp_tool_use';
+}
+
+export interface BetaIncompleteServerToolUseBlock {
+  name: string;
+
+  /**
+   * The input so far. It can be empty, and it can be invalid JSON.
+   */
+  partial_json: string;
+
+  tool_use_id: string;
+
+  type: 'incomplete_server_tool_use';
+
+  /**
+   * Which party invoked the tool call: the model directly, or a server tool on its
+   * behalf.
+   */
+  caller?: BetaToolUseCaller;
+}
+
+export interface BetaIncompleteTextBlock {
+  citations: Array<BetaTextCitation> | null;
+
+  text: string;
+
+  type: 'incomplete_text';
+}
+
+export interface BetaIncompleteThinkingBlock {
+  thinking: string;
+
+  type: 'incomplete_thinking';
+}
+
+export interface BetaIncompleteToolUseBlock {
+  name: string;
+
+  /**
+   * The input so far. It can be empty, and it can be invalid JSON.
+   */
+  partial_json: string;
+
+  tool_use_id: string;
+
+  toolset_name: string | null;
+
+  type: 'incomplete_tool_use';
+
+  /**
+   * Which party invoked the tool call: the model directly, or a server tool on its
+   * behalf.
+   */
+  caller?: BetaToolUseCaller;
+}
+
 export interface BetaInputJSONDelta {
   partial_json: string;
 
@@ -5731,6 +5895,18 @@ export interface BetaJSONOutputFormat {
   schema: { [key: string]: unknown };
 
   type: 'json_schema';
+}
+
+/**
+ * The response reached `max_tokens`.
+ */
+export interface BetaMaxTokensStopDetails {
+  /**
+   * Whether this stop has a token.
+   */
+  resumption: BetaStopDetailsResumption;
+
+  type: 'max_tokens';
 }
 
 /**
@@ -6170,25 +6346,28 @@ export interface BetaMessage {
    *
    * This is `null` when the `stop_reason` has no additional detail to report.
    */
-  stop_details: BetaRefusalStopDetails | null;
+  stop_details: BetaStopDetails | null;
 
   /**
-   * The reason that we stopped.
+   * The reason the response stopped.
    *
-   * This may be one the following values:
+   * Possible values:
    *
-   * - `"end_turn"`: the model reached a natural stopping point
-   * - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
-   * - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
-   * - `"tool_use"`: the model invoked one or more tools
-   * - `"pause_turn"`: we paused a long-running turn. You may provide the response
-   *   back as-is in a subsequent request to let the model continue.
-   * - `"refusal"`: when streaming classifiers intervene to handle potential policy
-   *   violations
-   * - `"model_context_window_exceeded"`: we exceeded the model's context window
+   * - `"end_turn"`: The model reached a natural stopping point.
+   * - `"max_tokens"`: The response reached your `max_tokens` limit or the model's
+   *   maximum.
+   * - `"stop_sequence"`: The model generated one of your `stop_sequences`.
+   * - `"tool_use"`: The model called one or more tools.
+   * - `"pause_turn"`: The API paused a long-running turn. To continue, send the
+   *   response back as-is in another request.
+   * - `"refusal"`: Streaming classifiers intervened to handle a possible policy
+   *   violation.
+   * - `"model_context_window_exceeded"`: The model reached its context window limit.
+   * - `"schema_enforcement_failed"`: The model's output didn't match the schema of
+   *   your output format or strict tool. Discard the response, and don't run its
+   *   tool calls.
    *
-   * In non-streaming mode this value is always non-null. In streaming mode, it is
-   * null in the `message_start` event and non-null otherwise.
+   * This value is null only in the `message_start` event of a streaming response.
    */
   stop_reason: BetaStopReason | null;
 
@@ -6225,6 +6404,14 @@ export interface BetaMessage {
    * `cache_creation_input_tokens`, and `cache_read_input_tokens`.
    */
   usage: BetaUsage;
+
+  /**
+   * The block that was left out of `content` because the response stopped before the
+   * block finished. `[]` when no block was left out or the block is not shown, and
+   * in `message_start`: a streaming client builds the list from the block that
+   * closes with `incomplete: true`. Do not send an item back in a request.
+   */
+  incomplete_content?: Array<BetaIncompleteContentBlock>;
 
   /**
    * Changes the API made to the request's input before showing it to the model, and
@@ -6402,6 +6589,13 @@ export interface BetaMetadata {
   user_id?: string | null;
 }
 
+/**
+ * The turn filled the model's context window.
+ */
+export interface BetaModelContextWindowExceededStopDetails {
+  type: 'model_context_window_exceeded';
+}
+
 export interface BetaOutputConfig {
   /**
    * How much effort the model should put into its response. Higher effort levels may
@@ -6437,6 +6631,20 @@ export interface BetaOutputTokensDetails {
   thinking_tokens: number;
 }
 
+/**
+ * The server paused the turn. The caller continues it by sending the request again
+ * with the response's content at the end of `messages` in an `assistant` message.
+ * That request also sends the token, or disables `resumption`.
+ */
+export interface BetaPauseStopDetails {
+  /**
+   * Whether this stop has a token.
+   */
+  resumption: BetaStopDetailsResumption;
+
+  type: 'pause_turn';
+}
+
 export interface BetaPlainTextSource {
   data: string;
 
@@ -6459,6 +6667,11 @@ export interface BetaRawContentBlockDeltaEvent {
   index: number;
 
   type: 'content_block_delta';
+
+  /**
+   * `true` when the response that returned the token already showed this output.
+   */
+  replayed?: boolean;
 }
 
 export interface BetaRawContentBlockStartEvent {
@@ -6491,6 +6704,15 @@ export interface BetaRawContentBlockStopEvent {
   index: number;
 
   type: 'content_block_stop';
+
+  /**
+   * `true` when the block is left out of `content`, because the response stopped or
+   * a fallback model took over before the block was complete. A `fallback` block
+   * that follows has the same `index`. Do not run an incomplete `tool_use` block, or
+   * parse the input of an incomplete `tool_use`, `server_tool_use` or `mcp_tool_use`
+   * block. `false` when the block is in `content`.
+   */
+  incomplete?: boolean;
 }
 
 export interface BetaRawMessageDeltaEvent {
@@ -6561,7 +6783,7 @@ export namespace BetaRawMessageDeltaEvent {
      *
      * This is `null` when the `stop_reason` has no additional detail to report.
      */
-    stop_details: BetaMessagesAPI.BetaRefusalStopDetails | null;
+    stop_details: BetaMessagesAPI.BetaStopDetails | null;
 
     stop_reason: BetaMessagesAPI.BetaStopReason | null;
 
@@ -6628,10 +6850,8 @@ export interface BetaRefusalStopDetails {
    *   development. Benign cybersecurity work can also trigger this category.
    * - `bio` - The request could enable biological harm, such as dangerous lab
    *   methods. Beneficial life sciences work can also trigger this category.
-   * - `frontier_llm` - The request could assist the development of competing AI
-   *   models, which is restricted under
-   *   [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
-   *   Benign machine learning work can also trigger this category.
+   * - `frontier_llm` - The request may involve work that could speed up frontier AI
+   *   development. Adjacent AI research work can also trigger this category.
    * - `reasoning_extraction` - The request asks the model to reproduce its internal
    *   reasoning in the response text. To get reasoning in a structured form instead,
    *   use
@@ -6713,8 +6933,19 @@ export interface BetaRefusalStopDetails {
    */
   recommended_model: string | null;
 
+  /**
+   * Whether another model can take over the turn with a token. `null` when the
+   * request does not enable `resumption`. When it is set, `fallback_credit_token`
+   * and `fallback_has_prefill_claim` are `null`.
+   */
+  resumption: BetaRefusalStopDetailsResumption | null;
+
   type: 'refusal';
 }
+
+export type BetaRefusalStopDetailsResumption =
+  | BetaResumptionAvailableOnOtherModel
+  | BetaResumptionUnavailable;
 
 export interface BetaRequestDocumentBlock {
   source:
@@ -6991,6 +7222,120 @@ export type BetaResponseToolUnion =
   | BetaMCPToolset
   | BetaWaitTool20261101;
 
+/**
+ * This stop has a token.
+ */
+export interface BetaResumptionAvailable {
+  /**
+   * Opaque token that continues the turn. Send the request again with the response's
+   * content at the end of `messages` in an `assistant` message, and `resumption` set
+   * to `{"type": "enabled", "token": "..."}`, using this value as the token.
+   *
+   * Store the token and send it back unchanged, within 24 hours. It can be far
+   * larger than the rest of the response, and its size and encoding can change.
+   */
+  token: string;
+
+  type: 'available';
+}
+
+/**
+ * This refusal has a token for another model.
+ */
+export interface BetaResumptionAvailableOnOtherModel {
+  /**
+   * Opaque token that lets another model take over the turn. Send the request again
+   * with `model` set to a permitted fallback target of the model that refused,
+   * without `fallbacks`, and with `resumption` set to
+   * `{"type": "enabled", "token": "..."}`, using this value as the token. To
+   * continue the turn, end `messages` in all of the complete blocks of the turn. To
+   * start again, send none of them. The token expires 5 minutes after the refusal.
+   */
+  token: string;
+
+  type: 'available_on_other_model';
+}
+
+/**
+ * End the response at a limit.
+ */
+export interface BetaResumptionDisabled {
+  type: 'disabled';
+}
+
+/**
+ * Pause the turn at a limit.
+ */
+export interface BetaResumptionEnabled {
+  type: 'enabled';
+
+  /**
+   * The token in `stop_details.resumption` of the response that this request
+   * continues.
+   */
+  token?: string | null;
+}
+
+export type BetaResumptionParam = BetaResumptionEnabled | BetaResumptionDisabled;
+
+/**
+ * The request differs from the paused request in a field that it must keep, or the
+ * blocks you appended are not the complete blocks returned before the pause. The
+ * message names the first field that differs. Send the same value, or the complete
+ * blocks.
+ */
+export interface BetaResumptionRequestChangedErrorDetails {
+  error_code: 'resumption_request_changed';
+}
+
+/**
+ * The server cannot check `resumption.token`, for a temporary reason. The token
+ * stays usable. Send the same request again.
+ */
+export interface BetaResumptionTokenCheckUnavailableErrorDetails {
+  error_code: 'resumption_token_check_unavailable';
+}
+
+/**
+ * `resumption.token` is malformed or was not issued by Anthropic. Send the token
+ * from the paused response, unchanged.
+ */
+export interface BetaResumptionTokenInvalidErrorDetails {
+  error_code: 'resumption_token_invalid';
+}
+
+/**
+ * With `resumption` enabled, only a token can continue this response. Send the
+ * token from the paused response. If it has no token, start a new turn or disable
+ * `resumption`.
+ */
+export interface BetaResumptionTokenRequiredErrorDetails {
+  error_code: 'resumption_token_required';
+}
+
+/**
+ * The request could not continue from `resumption.token`. To start a new turn,
+ * remove the token and the blocks you appended, or on a Thread, create a new
+ * Thread.
+ */
+export interface BetaResumptionTokenUnusableErrorDetails {
+  error_code: 'resumption_token_unusable';
+}
+
+/**
+ * This stop has no token.
+ */
+export interface BetaResumptionUnavailable {
+  type: 'unavailable';
+}
+
+/**
+ * The model's output didn't match your schema.
+ */
+export interface BetaSchemaEnforcementFailedStopDetails {
+  type: 'schema_enforcement_failed';
+}
+
 export interface BetaSearchResultBlockParam {
   content: Array<BetaTextBlockParam>;
 
@@ -7006,6 +7351,18 @@ export interface BetaSearchResultBlockParam {
   cache_control?: BetaCacheControlEphemeral | null;
 
   citations?: BetaCitationsConfigParam;
+}
+
+/**
+ * The response reached the server timeout.
+ */
+export interface BetaServerTimeoutStopDetails {
+  /**
+   * Whether this stop has a token.
+   */
+  resumption: BetaStopDetailsResumption;
+
+  type: 'server_timeout';
 }
 
 /**
@@ -7111,15 +7468,38 @@ export interface BetaSkillParams {
   version?: string;
 }
 
+export type BetaStopDetails =
+  | BetaRefusalStopDetails
+  | BetaPauseStopDetails
+  | BetaMaxTokensStopDetails
+  | BetaServerTimeoutStopDetails
+  | BetaEndTurnStopDetails
+  | BetaToolUseStopDetails
+  | BetaStopSequenceStopDetails
+  | BetaCompactionStopDetails
+  | BetaModelContextWindowExceededStopDetails
+  | BetaSchemaEnforcementFailedStopDetails;
+
+export type BetaStopDetailsResumption = BetaResumptionAvailable | BetaResumptionUnavailable;
+
 export type BetaStopReason =
   | 'end_turn'
   | 'max_tokens'
   | 'stop_sequence'
   | 'tool_use'
   | 'pause_turn'
+  | 'server_timeout'
   | 'compaction'
   | 'refusal'
-  | 'model_context_window_exceeded';
+  | 'model_context_window_exceeded'
+  | 'schema_enforcement_failed';
+
+/**
+ * The model wrote a stop sequence.
+ */
+export interface BetaStopSequenceStopDetails {
+  type: 'stop_sequence';
+}
 
 /**
  * Compact the whole conversation and return a signed `compaction` block, alone,
@@ -7428,7 +7808,7 @@ export interface BetaThinkingConfigAdaptive {
    * depends on the model; see
    * [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
    */
-  display?: 'summarized' | 'omitted' | 'updates' | null;
+  display?: 'summarized' | 'omitted' | 'updates' | 'titles' | null;
 }
 
 export interface BetaThinkingConfigBetweenTools {
@@ -7469,7 +7849,7 @@ export interface BetaThinkingConfigEnabled {
    * depends on the model; see
    * [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
    */
-  display?: 'summarized' | 'omitted' | 'updates' | null;
+  display?: 'summarized' | 'omitted' | 'updates' | 'titles' | null;
 }
 
 /**
@@ -8432,6 +8812,13 @@ export interface BetaToolUseBlockParam {
  * behalf.
  */
 export type BetaToolUseCaller = BetaDirectCaller | BetaServerToolCaller | BetaServerToolCaller20260120;
+
+/**
+ * The model called one or more tools.
+ */
+export interface BetaToolUseStopDetails {
+  type: 'tool_use';
+}
 
 export interface BetaToolUsesKeep {
   type: 'tool_uses';
@@ -9829,6 +10216,25 @@ export interface MessageCreateParamsBase {
   output_format?: BetaJSONOutputFormat | null;
 
   /**
+   * Body param: With `{"type": "enabled"}`, a response that stops at `max_tokens`,
+   * the server timeout, `pause_turn` or a refusal leaves any incomplete block out of
+   * `content`, and `stop_details.resumption` says whether a token continues the
+   * turn. After a refusal, the token is for another model. `{"type": "disabled"}`,
+   * the default, returns no token.
+   */
+  resumption?: BetaResumptionParam | null;
+
+  /**
+   * Body param: How many minutes the server works on the request: an integer from 15
+   * to 60. The default is 60. The value is an upper bound and is not precise. A
+   * request that is still running at the timeout ends in a `timeout_error`. With
+   * `resumption` enabled, it ends with `stop_reason: "server_timeout"` instead,
+   * unless it has no new output or the server cannot stop it cleanly. A client that
+   * enables `resumption` can set its own timeout to the same value.
+   */
+  server_timeout_minutes?: number | null;
+
+  /**
    * Body param: Determines whether to use priority capacity (if available) or
    * standard capacity for this request.
    *
@@ -10184,6 +10590,14 @@ export interface MessageCountTokensParams {
   output_format?: BetaJSONOutputFormat | null;
 
   /**
+   * Body param: Accepted here so that you can count the request that continues a
+   * paused turn. The request must match the paused request in the fields that this
+   * endpoint accepts. The block that the token stands for is counted. Counting does
+   * not use the token up.
+   */
+  resumption?: BetaResumptionParam | null;
+
+  /**
    * Body param: The inference speed mode for this request. `"fast"` enables high
    * output-tokens-per-second inference.
    *
@@ -10367,6 +10781,11 @@ export {
 } from '../../../lib/threads/BetaMessageThread';
 export { ToolError } from '../../../lib/tools/ToolError';
 
+Messages.BetaResumptionRequestChangedError = BetaResumptionRequestChangedError;
+Messages.BetaResumptionTokenInvalidError = BetaResumptionTokenInvalidError;
+Messages.BetaResumptionTokenRequiredError = BetaResumptionTokenRequiredError;
+Messages.BetaResumptionTokenUnusableError = BetaResumptionTokenUnusableError;
+Messages.BetaResumptionTokenCheckUnavailableError = BetaResumptionTokenCheckUnavailableError;
 Messages.Batches = Batches;
 
 Messages.BetaToolRunner = BetaToolRunner;
@@ -10374,6 +10793,11 @@ Messages.ToolError = ToolError;
 
 export declare namespace Messages {
   export {
+    BetaResumptionRequestChangedError as BetaResumptionRequestChangedError,
+    BetaResumptionTokenInvalidError as BetaResumptionTokenInvalidError,
+    BetaResumptionTokenRequiredError as BetaResumptionTokenRequiredError,
+    BetaResumptionTokenUnusableError as BetaResumptionTokenUnusableError,
+    BetaResumptionTokenCheckUnavailableError as BetaResumptionTokenCheckUnavailableError,
     type BetaAdvisorMessageIterationUsage as BetaAdvisorMessageIterationUsage,
     type BetaAdvisorRedactedResultBlock as BetaAdvisorRedactedResultBlock,
     type BetaAdvisorRedactedResultBlockParam as BetaAdvisorRedactedResultBlockParam,
@@ -10557,6 +10981,7 @@ export declare namespace Messages {
     type BetaCompactionConfig as BetaCompactionConfig,
     type BetaCompactionContentBlockDelta as BetaCompactionContentBlockDelta,
     type BetaCompactionIterationUsage as BetaCompactionIterationUsage,
+    type BetaCompactionStopDetails as BetaCompactionStopDetails,
     type BetaComputerCursorPositionConfig as BetaComputerCursorPositionConfig,
     type BetaComputerCursorPositionInput as BetaComputerCursorPositionInput,
     type BetaComputerCursorPositionToolUseBlock as BetaComputerCursorPositionToolUseBlock,
@@ -10632,6 +11057,7 @@ export declare namespace Messages {
     type BetaDocumentBlock as BetaDocumentBlock,
     type BetaEncryptedCodeExecutionResultBlock as BetaEncryptedCodeExecutionResultBlock,
     type BetaEncryptedCodeExecutionResultBlockParam as BetaEncryptedCodeExecutionResultBlockParam,
+    type BetaEndTurnStopDetails as BetaEndTurnStopDetails,
     type BetaFallbackBlock as BetaFallbackBlock,
     type BetaFallbackBlockParam as BetaFallbackBlockParam,
     type BetaFallbackCreditNotApplied as BetaFallbackCreditNotApplied,
@@ -10648,12 +11074,19 @@ export declare namespace Messages {
     type BetaFileImageSource as BetaFileImageSource,
     type BetaImageBlockParam as BetaImageBlockParam,
     type BetaImageTransformationsParam as BetaImageTransformationsParam,
+    type BetaIncompleteContentBlock as BetaIncompleteContentBlock,
+    type BetaIncompleteMCPToolUseBlock as BetaIncompleteMCPToolUseBlock,
+    type BetaIncompleteServerToolUseBlock as BetaIncompleteServerToolUseBlock,
+    type BetaIncompleteTextBlock as BetaIncompleteTextBlock,
+    type BetaIncompleteThinkingBlock as BetaIncompleteThinkingBlock,
+    type BetaIncompleteToolUseBlock as BetaIncompleteToolUseBlock,
     type BetaInputJSONDelta as BetaInputJSONDelta,
     type BetaInputTokensClearAtLeast as BetaInputTokensClearAtLeast,
     type BetaInputTokensTrigger as BetaInputTokensTrigger,
     type BetaInputTransformation as BetaInputTransformation,
     type BetaIterationsUsage as BetaIterationsUsage,
     type BetaJSONOutputFormat as BetaJSONOutputFormat,
+    type BetaMaxTokensStopDetails as BetaMaxTokensStopDetails,
     type BetaMCPTool as BetaMCPTool,
     type BetaMCPToolConfig as BetaMCPToolConfig,
     type BetaMCPToolDefaultConfig as BetaMCPToolDefaultConfig,
@@ -10684,8 +11117,10 @@ export declare namespace Messages {
     type BetaMessageThreadParam as BetaMessageThreadParam,
     type BetaMessageTokensCount as BetaMessageTokensCount,
     type BetaMetadata as BetaMetadata,
+    type BetaModelContextWindowExceededStopDetails as BetaModelContextWindowExceededStopDetails,
     type BetaOutputConfig as BetaOutputConfig,
     type BetaOutputTokensDetails as BetaOutputTokensDetails,
+    type BetaPauseStopDetails as BetaPauseStopDetails,
     type BetaPlainTextSource as BetaPlainTextSource,
     type BetaRawContentBlockDelta as BetaRawContentBlockDelta,
     type BetaRawContentBlockDeltaEvent as BetaRawContentBlockDeltaEvent,
@@ -10698,6 +11133,7 @@ export declare namespace Messages {
     type BetaRedactedThinkingBlock as BetaRedactedThinkingBlock,
     type BetaRedactedThinkingBlockParam as BetaRedactedThinkingBlockParam,
     type BetaRefusalStopDetails as BetaRefusalStopDetails,
+    type BetaRefusalStopDetailsResumption as BetaRefusalStopDetailsResumption,
     type BetaRequestDocumentBlock as BetaRequestDocumentBlock,
     type BetaRequestMCPServerToolConfiguration as BetaRequestMCPServerToolConfiguration,
     type BetaRequestMCPServerURLDefinition as BetaRequestMCPServerURLDefinition,
@@ -10712,7 +11148,20 @@ export declare namespace Messages {
     type BetaResponseToolInputSchema as BetaResponseToolInputSchema,
     type BetaResponseToolRemovalBlock as BetaResponseToolRemovalBlock,
     type BetaResponseToolUnion as BetaResponseToolUnion,
+    type BetaResumptionAvailable as BetaResumptionAvailable,
+    type BetaResumptionAvailableOnOtherModel as BetaResumptionAvailableOnOtherModel,
+    type BetaResumptionDisabled as BetaResumptionDisabled,
+    type BetaResumptionEnabled as BetaResumptionEnabled,
+    type BetaResumptionParam as BetaResumptionParam,
+    type BetaResumptionRequestChangedErrorDetails as BetaResumptionRequestChangedErrorDetails,
+    type BetaResumptionTokenCheckUnavailableErrorDetails as BetaResumptionTokenCheckUnavailableErrorDetails,
+    type BetaResumptionTokenInvalidErrorDetails as BetaResumptionTokenInvalidErrorDetails,
+    type BetaResumptionTokenRequiredErrorDetails as BetaResumptionTokenRequiredErrorDetails,
+    type BetaResumptionTokenUnusableErrorDetails as BetaResumptionTokenUnusableErrorDetails,
+    type BetaResumptionUnavailable as BetaResumptionUnavailable,
+    type BetaSchemaEnforcementFailedStopDetails as BetaSchemaEnforcementFailedStopDetails,
     type BetaSearchResultBlockParam as BetaSearchResultBlockParam,
+    type BetaServerTimeoutStopDetails as BetaServerTimeoutStopDetails,
     type BetaServerToolCaller as BetaServerToolCaller,
     type BetaServerToolCaller20260120 as BetaServerToolCaller20260120,
     type BetaServerToolUsage as BetaServerToolUsage,
@@ -10720,7 +11169,10 @@ export declare namespace Messages {
     type BetaServerToolUseBlockParam as BetaServerToolUseBlockParam,
     type BetaSignatureDelta as BetaSignatureDelta,
     type BetaSkillParams as BetaSkillParams,
+    type BetaStopDetails as BetaStopDetails,
+    type BetaStopDetailsResumption as BetaStopDetailsResumption,
     type BetaStopReason as BetaStopReason,
+    type BetaStopSequenceStopDetails as BetaStopSequenceStopDetails,
     type BetaSummarizeCompaction as BetaSummarizeCompaction,
     type BetaSystemMessageOutputConfig as BetaSystemMessageOutputConfig,
     type BetaSystemMessageParam as BetaSystemMessageParam,
@@ -10791,6 +11243,7 @@ export declare namespace Messages {
     type BetaToolUseBlock as BetaToolUseBlock,
     type BetaToolUseBlockParam as BetaToolUseBlockParam,
     type BetaToolUseCaller as BetaToolUseCaller,
+    type BetaToolUseStopDetails as BetaToolUseStopDetails,
     type BetaToolUsesKeep as BetaToolUsesKeep,
     type BetaToolUsesTrigger as BetaToolUsesTrigger,
     type BetaToolsetToolUseBlock as BetaToolsetToolUseBlock,

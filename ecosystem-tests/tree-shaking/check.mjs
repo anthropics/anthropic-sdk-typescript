@@ -128,12 +128,6 @@ const accepted = [
     statement: 'const MAX_TOKEN_RESPONSE_BYTES = 1 << 20;',
   },
   {
-    file: 'lib/middleware.mjs',
-    why: 'shared TextEncoder for re-serialised stream events; module-local',
-    pure: true,
-    statement: 'const encoder = new TextEncoder();',
-  },
-  {
     file: 'lib/tools/SessionToolRunner.mjs',
     why: arithmetic,
     statement: 'const SEND_RETRY_WINDOW_MS = 5 * 60000;',

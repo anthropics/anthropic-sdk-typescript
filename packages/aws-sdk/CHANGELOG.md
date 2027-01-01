@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.2.3](https://github.com/anthropics/anthropic-sdk-typescript/compare/aws-sdk-v1.2.2...aws-sdk-v1.2.3) (2026-12-21)
+
+### Chores
+
+* **internal:** share the AWS sign-in code between the AWS and Bedrock clients
+
 ## [1.2.2](https://github.com/anthropics/anthropic-sdk-typescript/compare/aws-sdk-v1.2.1...aws-sdk-v1.2.2) (2026-12-16)
 
 ### Bug Fixes

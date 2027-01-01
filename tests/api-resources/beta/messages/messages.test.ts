@@ -78,6 +78,8 @@ describe('resource messages', () => {
           remaining: 0,
         },
       },
+      resumption: { type: 'enabled', token: 'token' },
+      server_timeout_minutes: 15,
       service_tier: 'auto',
       speed: 'standard',
       stop_sequences: ['string'],
@@ -187,6 +189,7 @@ describe('resource messages', () => {
           remaining: 0,
         },
       },
+      resumption: { type: 'enabled', token: 'token' },
       speed: 'standard',
       system: [
         {

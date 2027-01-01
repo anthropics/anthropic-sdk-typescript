@@ -1172,6 +1172,17 @@ test('beta.organization throws an explanatory error', () => {
   );
 });
 
+test('a raw request to an endpoint that Bedrock lacks is sent', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json({}));
+  const client = new AnthropicBedrock({ apiKey: 'key', baseURL: 'http://localhost:4010', fetch });
+
+  await client.post('/v1/messages/future', { body: { model: 'claude-a' } });
+
+  const [url, init] = fetch.mock.calls[0]!;
+  expect(url).toBe('http://localhost:4010/v1/messages/future');
+  expect(JSON.parse(init.body).model).toBe('claude-a');
+});
+
 describe('AnthropicBedrock user agent', () => {
   test('is a hardcoded string', async () => {
     const originalName = AnthropicBedrock.name;

@@ -207,7 +207,15 @@ export type BetaManagedAgentsSessionResourcesPageCursor = PageCursor<BetaManaged
  * Confirmation of resource deletion.
  */
 export interface BetaManagedAgentsDeleteSessionResource {
+  /**
+   * @deprecated Use `session_resource_id` instead; `id` always has the same value.
+   */
   id: string;
+
+  /**
+   * ID of the deleted session resource.
+   */
+  session_resource_id: string;
 
   type: 'session_resource_deleted';
 }

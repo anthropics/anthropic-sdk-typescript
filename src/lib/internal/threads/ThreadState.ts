@@ -8,6 +8,8 @@ import type {
   BetaMessage,
   BetaMessageParam,
   BetaStopReason,
+  BetaToolResultBlockParam,
+  BetaToolUseBlock,
   MessageCreateParamsBase,
 } from '../../../resources/beta/messages/messages';
 import type {
@@ -18,17 +20,38 @@ import type {
   BetaMessageThreadSendParams,
   BetaMessageThreadInput,
 } from '../../threads/params';
+import { joinLastTurn, resumptionToken, sendsToken, withContainerID } from '../resumption';
+import { toolDefinition } from './tool-runner-params';
 
 /** The `create()` arguments of one turn, except `stream`. */
 type CreateArguments = { params: MessageCreateParamsBase; options: RequestOptions };
 
 /**
  * One message of the history: the reply it records if the thread received it from the server rather than from the
- * caller, and whether that reply's stream ended before `message_stop`.
+ * caller, whether that reply's stream ended before `message_stop`, and the overrides and `resumption` a resume reuses.
  */
 type Entry =
   | { param: BetaMessageParam; reply: null }
-  | { param: BetaMessageParam; reply: BetaMessage; partial: boolean };
+  | {
+      param: BetaMessageParam;
+      reply: BetaMessage;
+      partial: boolean;
+      sentWith: Overrides;
+      turnNumber: number;
+    };
+
+type Field = keyof BetaMessageThreadSendParams;
+
+type Overrides = BetaMessageThreadSendParams & { headers?: HeadersLike };
+
+export type TurnOptions = BetaMessageThreadRequestOptions & {
+  resolveHeaders?: (headers: HeadersLike) => HeadersLike;
+};
+
+export type ToolCallState =
+  | { status: 'held' }
+  | { status: 'skipped'; result: BetaToolResultBlockParam }
+  | { status: 'started'; result: Promise<BetaToolResultBlockParam> };
 
 /**
  * What the next turn builds on: no `thread` field (in a state that never threads, or on a thread that has stopped), a
@@ -43,25 +66,29 @@ type Anchor =
   | { type: 'continue'; previousMessageId: string; createdWith: CreateOnlyJSON; replayedWith: string | null };
 
 /**
- * A turn in flight: the request fields it sends, the messages its call staged, the create-only fields its call gave,
- * and the history edits to apply once it ends.
+ * A turn in flight: the request fields it sends and which of them are overrides, the messages its call staged, the
+ * create-only fields its call gave, and the history edits to apply once it ends.
  */
 class Turn {
   deferredMessages: Array<BetaMessageParam | BetaMessage> = [];
   replacementHistory: BetaMessageParam[] | null = null;
+  /** The length of the stored history before `recordStop()`, until the next reply takes the place of that stop */
+  storedBeforeStop: number | null = null;
+  clearedToken: { token: string; replacedWith: BetaMessageThreadFields['resumption'] } | null = null;
   // As JSON: a copy, because the caller can still edit the values they gave.
   readonly createOnly: CreateOnlyJSON | null;
   readonly otherFields: string;
 
   constructor(
-    readonly fields: BetaMessageThreadFields,
+    public fields: BetaMessageThreadFields,
+    public sentWith: Overrides,
     readonly ownMessages: readonly Entry[],
     // Less the ones set on the thread since the call, because the later value stands.
     public ownCreateOnly: CreateOnlyFields,
     threading: boolean,
   ) {
     this.createOnly = threading ? createOnlyJSON(fields) : null;
-    const { system, tools, ...otherFields } = fields;
+    const { system, tools, resumption, ...otherFields } = fields;
     // Sorted, so that equal fields give the same JSON whatever the order of their keys.
     this.otherFields = JSON.stringify(
       Object.entries(definedEntries(otherFields)).sort(([a], [b]) => (a < b ? -1 : 1)),
@@ -83,8 +110,13 @@ export class ThreadState {
   #fields: BetaMessageThreadFields;
   #stored: Entry[] = [];
   #staged: Entry[] = [];
+  #cutOffResume: { token: string; messageCount: number } | null = null;
   #anchor: Anchor;
   #turn: Turn | null = null;
+  #turnNumber = 0;
+  #updatedAtTurn = new Map<keyof Overrides, number>();
+  hasResumptionBeta = false;
+  toolCalls = new Map<string, ToolCallState>();
   readonly #logger: Logger;
 
   constructor({
@@ -106,6 +138,11 @@ export class ThreadState {
     this.#anchor = threading ? { type: 'create', replacesLostThread: false } : { type: 'never_threaded' };
     this.#logger = logger;
     this.push(messages ?? []);
+  }
+
+  /** Whether the conversation started as a thread, even if it has stopped threading. */
+  get isThread(): boolean {
+    return this.#anchor.type !== 'never_threaded';
   }
 
   /** Whether turns send a `thread` field at all. */
@@ -163,19 +200,35 @@ export class ThreadState {
 
   /** Whether `message` is the reply just recorded, pushed again right after it. */
   #repeatsLastReply(message: BetaMessageParam | BetaMessage): boolean {
-    if ('id' in message) return message.id === this.#lastReply?.id;
+    if ('id' in message && message.id === this.#lastReply?.id) return true;
     const last = this.#staged.at(-1) ?? this.#stored.at(-1);
-    return last?.reply != null && sameMessage(message, last.param);
+    if (!last?.reply || ('id' in message && !sendsToken(last.sentWith))) return false;
+    return sameMessage(message, last.param);
   }
 
   /** Apply the given request fields and request options to all later turns. */
   update(fields: BetaMessageThreadSendParams = {}, options: BetaMessageThreadRequestOptions = {}): void {
     rejectThreadField(fields);
+    for (const field of Object.keys(definedEntries(fields)) as Field[]) {
+      if (field === 'tools' && !this.#isChanged(field, fields)) continue;
+      this.#updatedAtTurn.set(field, this.#turnNumber);
+    }
+    if (options.headers !== undefined) this.#updatedAtTurn.set('headers', this.#turnNumber);
     this.#fields = { ...this.#fields, ...definedEntries(fields) };
     this.options = { ...this.options, ...definedEntries(options) };
     for (const field of CREATE_ONLY_FIELDS) {
       if (fields[field] !== undefined) delete this.#turn?.ownCreateOnly[field];
     }
+  }
+
+  #isChanged(field: Field, fields: BetaMessageThreadSendParams): boolean {
+    if (field === 'container') {
+      const id = containerID(fields.container);
+      return id != null && id !== containerID(this.#fields.container);
+    }
+    const json = (from: BetaMessageThreadSendParams) =>
+      JSON.stringify(field === 'tools' ? from.tools?.map(toolDefinition) : from[field]);
+    return fields[field] !== this.#fields[field] && json(fields) !== json(this.#fields);
   }
 
   /**
@@ -190,6 +243,11 @@ export class ThreadState {
       logger: this.#logger,
     });
     if (!this.threading) fork.stopThreading();
+    fork.#cutOffResume = this.#cutOffResume;
+    fork.hasResumptionBeta = this.hasResumptionBeta;
+    fork.toolCalls = new Map(this.toolCalls);
+    fork.#turnNumber = this.#turnNumber;
+    fork.#updatedAtTurn = new Map(this.#updatedAtTurn);
     if (this.#turn?.replacementHistory) {
       fork.#staged = this.#turn.replacementHistory.map((param) => ({ param, reply: null }));
     } else {
@@ -202,6 +260,9 @@ export class ThreadState {
 
   /** Replace the request fields with those of `params`, so a field it leaves out is gone, then `setMessages()`. */
   setParams({ messages, ...fields }: BetaMessageThreadFields & { messages: BetaMessageParam[] }): void {
+    for (const field of Object.keys({ ...this.#fields, ...fields }) as Field[]) {
+      if (this.#isChanged(field, fields)) this.#updatedAtTurn.set(field, this.#turnNumber);
+    }
     this.#fields = fields;
     if (this.#turn) this.#turn.ownCreateOnly = {};
     this.setMessages(messages);
@@ -238,13 +299,17 @@ export class ThreadState {
     this.#staged = [];
     // A message that is a recorded reply keeps that record, so a history copied from `messages` or `params` and
     // edited still knows which of its messages the thread received rather than was given.
-    const replies = new Map(
-      entries.filter((entry) => entry.reply).map((entry) => [entry.param.content, entry]),
-    );
+    const key = ({ role, content }: BetaMessageParam) => JSON.stringify([role, content]);
+    let replies: Map<string, Entry> | undefined;
     for (const message of messages.slice(this.#stored.length)) {
       if (this.#repeatsLastReply(message)) continue;
+      let recorded: Entry | undefined;
+      if (message.role === 'assistant') {
+        replies ??= new Map(entries.filter((entry) => entry.reply).map((entry) => [key(entry.param), entry]));
+        recorded = replies.get(key(message));
+      }
       this.#staged.push({
-        ...(replies.get(message.content) ?? { reply: null }),
+        ...(recorded ?? { reply: null }),
         param: toMessageParam(message),
       });
     }
@@ -256,7 +321,7 @@ export class ThreadState {
   }
 
   /** Stage `messages` and start the turn that sends them with the overrides `fields`, in flight until `endTurn()`. */
-  startTurn(messages: Iterable<BetaMessageParam | BetaMessage>, fields: BetaMessageThreadSendParams): Turn {
+  startTurn(messages: Iterable<BetaMessageParam | BetaMessage>, fields: Overrides): Turn {
     if (this.#turn) {
       throw new AnthropicError(
         'Another `send()`, `parse()` or `stream()` is already in progress on this thread',
@@ -267,11 +332,19 @@ export class ThreadState {
     this.push(messages);
     const ownMessages = this.#staged.slice(alreadyStaged);
     this.#retryPartialTurn();
+    const overrides = this.#withResumption(definedEntries(fields));
+    if (overrides.resumption === undefined && this.#isTokenStale) overrides.resumption = { type: 'enabled' };
     const ownCreateOnly: CreateOnlyFields = {};
     if (fields.system !== undefined) ownCreateOnly.system = fields.system;
     if (fields.tools !== undefined) ownCreateOnly.tools = fields.tools;
+    const { headers, ...sent } = { ...this.#fields, ...overrides };
+    const lastComplete = this.#stored.filter((entry) => entry.reply && !entry.partial).at(-1)?.reply;
+    if (!sendsToken(sent) && !(lastComplete && resumptionToken(lastComplete))) this.toolCalls = new Map();
+    const { fallback_credit_token, ...carried } = overrides;
+    this.#turnNumber++;
     return (this.#turn = new Turn(
-      { ...this.#fields, ...definedEntries(fields) },
+      sent,
+      { ...carried, resumption: sent.resumption ?? null },
       ownMessages,
       ownCreateOnly,
       this.threading,
@@ -279,12 +352,17 @@ export class ThreadState {
   }
 
   /**
-   * Mark `turn` finished, take back the messages its call staged if no reply to them started, and apply the history
+   * Mark `turn` finished, take back the messages its call staged if no reply to them was kept, and apply the history
    * edits deferred during it.
    */
   endTurn(turn: Turn): void {
+    if (turn.storedBeforeStop !== null) {
+      this.#takeBackStop(turn);
+      if (!turn.ownMessages.length) this.#restoreToken(turn);
+      if (this.previousMessageId !== null) this.#startNewThread('resume_failed');
+    }
     this.#turn = null;
-    // A reply that started has moved everything staged into the stored history.
+    // A reply that was kept has moved everything staged into the stored history.
     this.#staged = this.#staged.filter((entry) => !turn.ownMessages.includes(entry));
     if (turn.replacementHistory) this.setMessages(turn.replacementHistory);
     this.push(turn.deferredMessages);
@@ -340,15 +418,39 @@ export class ThreadState {
 
   /**
    * Record a turn whose stream ended after `message_start` and before `message_stop`. The next turn starts a new
-   * thread because the server holds either the whole reply or none of it. `completedBlocks` is how many content
-   * blocks received `content_block_stop`.
+   * thread because the server holds either the whole reply or none of it.
    */
-  recordPartialReply(snapshot: BetaMessage, completedBlocks: number): void {
+  recordPartialReply(turn: Turn, snapshot: BetaMessage, completedBlocks: number): void {
+    this.#takeBackStop(turn);
+    const token = sentToken(turn.fields);
+    if (token && token === sentToken(this.#fields)) {
+      this.#cutOffResume = { token, messageCount: this.#stored.length + this.#staged.length };
+    }
     if (this.#dropsRefusedTurn(snapshot)) return;
-    this.#storeTurn(partialReply(snapshot, completedBlocks), { partial: true });
+    this.#restoreToken(turn);
+    if (turn.fields.resumption === null) turn.sentWith.resumption = { type: 'disabled' };
+    this.#storeTurn(turn, partialReply(snapshot, completedBlocks), { partial: true });
     if (this.previousMessageId !== null) {
       this.#startNewThread('stream_ended_before_message_stop');
     }
+  }
+
+  #restoreToken({ clearedToken }: Turn): void {
+    if (!clearedToken || clearedToken.replacedWith !== this.#fields.resumption) return;
+    const { token } = clearedToken;
+    this.#fields = { ...this.#fields, resumption: { type: 'enabled', token } };
+    this.#cutOffResume = { token, messageCount: this.#stored.length + this.#staged.length };
+  }
+
+  retryResumableTurn({ autoResumes }: { autoResumes: boolean }): void {
+    const last = this.#stored.at(-1);
+    if (!last?.reply) return;
+    const { resumption } = last.sentWith;
+    if (resumption ? resumption.type === 'enabled' : autoResumes) this.#retryPartialTurn();
+  }
+
+  dropStaleToken(): void {
+    if (this.#isTokenStale) this.#fields = { ...this.#fields, resumption: { type: 'enabled' } };
   }
 
   /**
@@ -375,16 +477,17 @@ export class ThreadState {
    * one that failed. The server may hold the refused turn all the same, so the next turn starts a new thread.
    */
   #dropsRefusedTurn(reply: BetaMessage): boolean {
-    if (reply.stop_reason !== 'refusal' || this.#anchor.type === 'never_threaded') return false;
+    if (reply.stop_reason !== 'refusal' || !this.isThread) return false;
     if (this.previousMessageId !== null) this.#startNewThread('refusal');
     return true;
   }
 
   /** Move what was staged into the stored history, followed by `reply` if there is one. */
-  #storeTurn(reply: BetaMessage | null, { partial }: { partial: boolean }): void {
+  #storeTurn({ sentWith }: Turn, reply: BetaMessage | null, { partial }: { partial: boolean }): void {
     this.#stored.push(...this.#staged);
     this.#staged = [];
-    if (reply) this.#stored.push({ param: toMessageParam(reply), reply, partial });
+    const turnNumber = this.#turnNumber;
+    if (reply) this.#stored.push({ param: toMessageParam(reply), reply, partial, sentWith, turnNumber });
   }
 
   /**
@@ -392,8 +495,12 @@ export class ThreadState {
    * that a fallback model wrote, so the turn after one starts a new thread.
    */
   recordReply(turn: Turn, message: BetaMessage): void {
+    this.hasResumptionBeta = message.incomplete_content != null;
+    // The caller's token continues an earlier reply than this one.
+    if (sendsToken(this.#fields)) this.#fields = { ...this.#fields, resumption: { type: 'enabled' } };
+    this.#takeBackStop(turn);
     if (this.#dropsRefusedTurn(message)) return;
-    this.#storeTurn(message, { partial: false });
+    this.#storeTurn(turn, message, { partial: false });
     if (this.#anchor.type === 'create') {
       this.#fields = { ...this.#fields, ...turn.ownCreateOnly };
     }
@@ -412,6 +519,116 @@ export class ThreadState {
     if (message.container) {
       this.#adoptContainer(message.container.id);
     }
+  }
+
+  /** Record `message`, the turn so far, for `turn` to resume from a token. The next reply replaces it. */
+  recordStop(turn: Turn, message: BetaMessage): void {
+    this.#takeBackStop(turn);
+    const storedBeforeStop = this.#stored.length;
+    const token = sentToken(this.#fields);
+    this.recordReply(turn, message);
+    if (token && token === sentToken(turn.fields)) {
+      turn.clearedToken = { token, replacedWith: this.#fields.resumption };
+    }
+    turn.storedBeforeStop = storedBeforeStop;
+    turn.sentWith = this.#withResumption({ resumption: { type: 'enabled' }, headers: turn.sentWith.headers });
+    const { headers, ...fields } = turn.sentWith;
+    turn.fields = { ...turn.fields, ...fields };
+  }
+
+  /** Undo `recordStop()`: drop the stop, and stage the messages of its turn again. */
+  #takeBackStop(turn: Turn): void {
+    if (turn.storedBeforeStop === null) return;
+    this.#staged = this.#stored.splice(turn.storedBeforeStop).slice(0, -1);
+    turn.storedBeforeStop = null;
+  }
+
+  get #isTokenStale(): boolean {
+    const cutOff = this.#cutOffResume;
+    return !!cutOff && cutOff.token === sentToken(this.#fields) && this.messages.length > cutOff.messageCount;
+  }
+
+  get hasToken(): boolean {
+    return this.nextToken !== undefined || sendsToken(this.#fields);
+  }
+
+  get isPaused(): boolean {
+    return this.hasToken || this.endingReply?.stop_reason === 'pause_turn';
+  }
+
+  get nextTurnSendsToken(): boolean {
+    return sendsToken({ ...this.#fields, ...this.#withResumption({}) });
+  }
+
+  get nextTurnDropsToken(): boolean {
+    return this.#staged.length > 0 && this.#isTokenStale;
+  }
+
+  get nextToken(): string | undefined {
+    return this.endingReply ? resumptionToken(this.endingReply) : undefined;
+  }
+
+  get endingReply(): BetaMessage | null {
+    const last = this.#staged.at(-1) ?? this.#stored.at(-1);
+    const isDropped = !this.#staged.length && last?.reply && last.partial;
+    return (isDropped ? this.#stored.at(-2) : last)?.reply ?? null;
+  }
+
+  /**
+   * The tool calls of the turn that `message` ends, with those from before a resume. With the resumption beta, the API
+   * skips the calls before a `fallback` block, and rejects results for them.
+   */
+  callsToAnswer(message: BetaMessage | BetaMessageParam): BetaToolUseBlock[] {
+    const entries = [...this.#stored, ...this.#staged];
+    let entry = entries.pop();
+    while (entry && !sameMessage(message, entry.param)) entry = entries.pop();
+    const resumed = entry?.reply && sendsToken(entry.sentWith) ? entries : [];
+    return toolCalls([...resumed.map(({ param }) => param), toMessageParam(message)], {
+      skipBeforeFallback: this.hasResumptionBeta,
+    });
+  }
+
+  /** The tool calls of the turn that the one in flight resumes. */
+  get waitingCalls(): BetaToolUseBlock[] {
+    if (!this.#turn || !sendsToken(this.#turn.sentWith)) return [];
+    return toolCalls(
+      [...this.#stored, ...this.#staged].map(({ param }) => param),
+      { skipBeforeFallback: true },
+    );
+  }
+
+  /** `overrides` for a turn that may resume the last reply. */
+  #withResumption(overrides: Overrides): Overrides {
+    const last = this.#staged.at(-1) ?? this.#stored.at(-1);
+    const fields = { ...this.#fields, ...overrides };
+    const { compaction, resumption = { type: 'enabled' } } = fields;
+    if (!last?.reply || compaction || resumption?.type !== 'enabled' || resumption.token) return overrides;
+
+    const { container, stop_details, stop_reason } = last.reply;
+    const token = resumptionToken(last.reply);
+    // With resumption enabled, the API only resumes a `pause_turn` from a token.
+    const isDisabled = stop_reason === 'pause_turn' && (stop_details != null || fields.resumption);
+    if (token === undefined && !isDisabled) return overrides;
+
+    const hasOnlyReplyID =
+      container &&
+      [container.id, { id: container.id }].some(
+        (bare) => JSON.stringify(bare) === JSON.stringify(this.#fields.container),
+      );
+    const isUpdated = (field: Field) =>
+      !this.#turn &&
+      !(field === 'container' && hasOnlyReplyID) &&
+      (this.#updatedAtTurn.get(field) ?? 0) >= last.turnNumber;
+    const resumed: Overrides = {
+      ...Object.fromEntries(Object.entries(last.sentWith).filter(([field]) => !isUpdated(field as Field))),
+      ...overrides,
+      resumption: token === undefined ? { type: 'disabled' } : { ...resumption, token },
+    };
+    const named = isUpdated('container') ? fields.container : overrides.container;
+    if (container && !containerID(named)) {
+      resumed.container = withContainerID({ ...this.#fields, ...resumed }.container, container.id);
+    }
+    return resumed;
   }
 
   /**
@@ -433,7 +650,7 @@ export class ThreadState {
    */
   buildCreateArguments(
     turn: Turn,
-    options: BetaMessageThreadRequestOptions,
+    { resolveHeaders = (headers) => headers, ...options }: TurnOptions,
     { stream }: { stream: boolean },
   ): CreateArguments {
     this.#checkCreateOnly(turn.createOnly);
@@ -445,13 +662,16 @@ export class ThreadState {
     // sends them all again in one request can exceed what a request may hold. A stored message after the last reply
     // was never answered, so it goes out as given.
     if (anchor.type !== 'never_threaded') {
-      const answered = this.#stored.map((entry) => entry.reply !== null).lastIndexOf(true) + 1;
+      const isAnswer = this.#stored.map((entry) => entry.reply !== null);
+      while (sendsToken(turn.fields) && isAnswer.at(-1)) isAnswer.pop();
+      const answered = isAnswer.lastIndexOf(true) + 1;
       stored = stored.map((message, i) => (i < answered ? withoutCacheControl(message) : message));
     }
     const params: CreateArguments['params'] = {
       ...(turn.fields as Omit<MessageCreateParamsBase, 'messages'>),
       messages: [...stored, ...this.#staged.map((entry) => entry.param)],
     };
+    if (sendsToken(params)) params.messages = joinLastTurn(params.messages);
     if (this.threading && !params.betas?.includes(MESSAGE_THREADS_BETA)) {
       params.betas = [...(params.betas ?? []), MESSAGE_THREADS_BETA];
     }
@@ -461,6 +681,7 @@ export class ThreadState {
       params.thread = { type: 'continue', previous_message_id: anchor.previousMessageId };
       for (const field of CREATE_ONLY_FIELDS) delete params[field];
     }
+    options.headers = resolveHeaders(params.resumption ? turn.sentWith.headers : options.headers);
     return { params, options: this.#requestOptions(options, { stream }) };
   }
 
@@ -536,6 +757,10 @@ function createOnlyJSON(fields: BetaMessageThreadFields): CreateOnlyJSON {
   return { system: JSON.stringify(fields.system), tools: JSON.stringify(fields.tools) };
 }
 
+function containerID(container: BetaMessageThreadFields['container']): string | null | undefined {
+  return typeof container === 'string' ? container : container?.id;
+}
+
 /**
  * `headers` with the threads beta appended to a caller-set `anthropic-beta` header, which would otherwise replace the
  * one `create()` builds from `betas`.
@@ -544,6 +769,10 @@ function withThreadsBeta(headers: HeadersLike | undefined): HeadersLike | undefi
   const callerBetas = buildHeaders([headers]).values.get('anthropic-beta');
   if (callerBetas === null) return headers;
   return buildHeaders([headers, { 'anthropic-beta': appendHeaderValue(callerBetas, MESSAGE_THREADS_BETA) }]);
+}
+
+function sentToken({ resumption }: BetaMessageThreadFields): string | null | undefined {
+  return resumption?.type === 'enabled' ? resumption.token : undefined;
 }
 
 /** The `error_code` of a rejection that a full replay under a new thread recovers from, if it is one. */
@@ -560,7 +789,12 @@ const REPLAY_ERROR_CODES = [
 
 type ReplayErrorCode = (typeof REPLAY_ERROR_CODES)[number];
 
-type NewThreadReason = ReplayErrorCode | 'stream_ended_before_message_stop' | 'refusal' | 'fallback_message';
+type NewThreadReason =
+  | ReplayErrorCode
+  | 'stream_ended_before_message_stop'
+  | 'refusal'
+  | 'fallback_message'
+  | 'resume_failed';
 
 /** The `unsupported` values of a `thread_unsupported_request` rejection, or `null` for any other error. */
 function unsupportedFeatures(error: APIError): string[] | null {
@@ -613,6 +847,17 @@ function withoutCacheControl<T>(value: T): T {
     else if (isObj(nested)) copy[key] = withoutCacheControl(nested);
   }
   return copy as T;
+}
+
+/** The tool calls of the assistant turn that `messages` end in, if they end in one. */
+function toolCalls(
+  messages: BetaMessageParam[],
+  { skipBeforeFallback }: { skipBeforeFallback: boolean },
+): BetaToolUseBlock[] {
+  const last = joinLastTurn(messages).at(-1);
+  if (last?.role !== 'assistant' || typeof last.content === 'string') return [];
+  const start = skipBeforeFallback ? last.content.map((block) => block.type).lastIndexOf('fallback') + 1 : 0;
+  return last.content.slice(start).filter((block) => block.type === 'tool_use');
 }
 
 /** Whether `messages` begins with every message of `prefix`, in order. */

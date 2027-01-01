@@ -61,7 +61,6 @@ const defaultProviderChainResolver = ({
       throw new Error(
         `Failed to import '@aws-sdk/credential-providers'. ` +
           `You can provide a custom \`providerChainResolver\` in the client options if your runtime does not have access to '@aws-sdk/credential-providers': ` +
-          `\`new AnthropicAws({ providerChainResolver })\` ` +
           `Original error: ${error.message}`,
       );
     });

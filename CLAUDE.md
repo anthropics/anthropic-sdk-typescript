@@ -34,7 +34,7 @@ The generator writes the rest of this file. Rules about this repository's hand-w
 
 - Hand-written features live in `src/lib/` (streams, tool runners, middleware, credentials, sessions, environments), `src/helpers/` and `src/helpers/beta/`, and `src/tools/`.
 - Every `packages/*/src/internal` is a symlink to `src/internal`, so code in `src/internal/` can't import from `src/resources/` or `src/lib/`. Otherwise the platform packages fail to build.
-- The hand-written primitives in `src/internal/utils/` are `backoff`, `async-queue`, `promise`, `abort`, and `temporary-credentials`.
+- The hand-written primitives in `src/internal/utils/` are `backoff`, `async-queue`, `promise`, and `abort`.
 - `Messages.BetaToolRunner` and `client.beta.messages.toolRunner()` show how a helper class hangs off the resource that creates it.
 - Beta helpers are prefixed `beta` and live in `src/helpers/beta/` (`betaZodTool`, `betaTool`). GA helpers stay in `src/helpers/`.
 - Cross-cutting behavior goes in middleware or request options, not in `xWithY` method variants. That way `create`, `stream`, and `toolRunner` all get it.

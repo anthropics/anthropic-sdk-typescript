@@ -268,11 +268,16 @@ export type BetaManagedAgentsVaultsPageCursor = PageCursor<BetaManagedAgentsVaul
  */
 export interface BetaManagedAgentsDeletedVault {
   /**
-   * The unique ID of the deleted vault (`vlt_...`).
+   * @deprecated Use `vault_id` instead; `id` always has the same value.
    */
   id: string;
 
   type: 'vault_deleted';
+
+  /**
+   * The unique ID of the deleted vault (`vlt_...`).
+   */
+  vault_id: string;
 }
 
 /**
