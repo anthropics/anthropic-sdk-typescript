@@ -1,3 +1,4 @@
+import { buildHeaders } from '../internal/headers';
 import { STAINLESS_HELPER_METHOD_HEADER } from '../internal/stainless-helper-header';
 import type { BaseAnthropic, Logger } from '../client';
 import { AnthropicError, APIUserAbortError } from '../error';
@@ -207,11 +208,14 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
       runner._addMessageParam(message);
     }
     runner.#params = { ...params, stream: true };
-    runner._run(() =>
+    runner._run(async () =>
       runner._createMessage(
         (body, options) => messages.create(body, options),
         { ...params, stream: true },
-        { ...options, headers: { ...options?.headers, [STAINLESS_HELPER_METHOD_HEADER]: 'stream' } },
+        {
+          ...options,
+          headers: buildHeaders([{ [STAINLESS_HELPER_METHOD_HEADER]: 'stream' }, options?.headers]),
+        },
       ),
     );
     return runner;
