@@ -43,4 +43,24 @@ describe('Zod schemas with distinct input and output types', () => {
       withDefault: 'default',
     });
   });
+
+  it('keeps object-valued defaults and examples intact in tool schemas', () => {
+    const settings = z.object({ type: z.string() }).default({ type: 'object' });
+    const tool = betaZodTool({
+      name: 'configure',
+      description: 'Apply settings',
+      inputSchema: z.object({ settings }).meta({ examples: [{ settings: { type: 'object' } }] }),
+      run: () => 'ok',
+    });
+
+    expect(tool.input_schema['examples']).toEqual([{ settings: { type: 'object' } }]);
+    const fieldSchemas = [
+      ...Object.values(tool.input_schema.properties ?? {}),
+      ...Object.values(tool.input_schema['$defs'] ?? {}),
+    ];
+    expect(fieldSchemas).toContainEqual(
+      expect.objectContaining({ additionalProperties: false, default: { type: 'object' } }),
+    );
+    expect(tool.parse({})).toEqual({ settings: { type: 'object' } });
+  });
 });

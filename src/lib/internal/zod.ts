@@ -1,21 +1,5 @@
 import * as z from 'zod/v4';
 
-function addAdditionalPropertiesFalse(schema: unknown, seen = new WeakSet<object>()): void {
-  if (schema === null || typeof schema !== 'object' || seen.has(schema)) {
-    return;
-  }
-
-  seen.add(schema);
-  const jsonSchema = schema as Record<string, unknown>;
-  if (jsonSchema['type'] === 'object' && jsonSchema['additionalProperties'] === undefined) {
-    jsonSchema['additionalProperties'] = false;
-  }
-
-  for (const value of Object.values(jsonSchema)) {
-    addAdditionalPropertiesFalse(value, seen);
-  }
-}
-
 export function zodToJSONSchema(
   schema: z.ZodType,
   io: 'input' | 'output' = 'output',
@@ -26,11 +10,14 @@ export function zodToJSONSchema(
     );
   }
 
-  const jsonSchema = z.toJSONSchema(schema, { reused: 'ref', io });
-  if (io === 'input') {
-    // Zod omits this keyword for input schemas, while tool schemas must remain strict.
-    addAdditionalPropertiesFalse(jsonSchema);
-  }
-
-  return jsonSchema;
+  return z.toJSONSchema(schema, {
+    reused: 'ref',
+    io,
+    override({ zodSchema, jsonSchema }) {
+      // Close ordinary input objects at conversion time so literal values stay intact.
+      if (io === 'input' && zodSchema._zod.def.type === 'object' && jsonSchema.type === 'object') {
+        jsonSchema.additionalProperties ??= false;
+      }
+    },
+  });
 }
