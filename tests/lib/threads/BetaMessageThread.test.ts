@@ -27,6 +27,9 @@ import {
   mockAPI,
   neverResponds,
   stalledToolUse,
+  stalledParallelToolUse,
+  toolResult,
+  toolUse,
   stalledAfterIncompleteThinking,
   stalledBeforeStart,
   stalledBeforeStop,
@@ -2023,6 +2026,25 @@ describe('BetaMessageThread', () => {
     expect(thread.messages.at(-1)).toEqual(assistant('Let me check.'));
     expect(thread.previousMessageId).toBeNull();
   });
+
+  test.each([0, 1])(
+    'after abort, replay only the parallel tool call that finished at index %i',
+    async (index) => {
+      api.queue(stalledParallelToolUse('msg_a', index), message('msg_b'));
+      const thread = makeThread(api, { tools: [weatherTool] });
+      const stream = thread.stream(user('Check both cities'));
+      stream.on('streamEvent', (event) => {
+        if (event.type === 'content_block_stop') stream.abort();
+      });
+      await expect(stream.done()).rejects.toThrow(APIUserAbortError);
+
+      await thread.send(toolResult('toolu_done'));
+      expect(api.bodies()[1]).toMatchObject({
+        thread: CREATE,
+        messages: [user('Check both cities'), toolUse('toolu_done'), toolResult('toolu_done')],
+      });
+    },
+  );
 
   test('a partial reply drops an unfinished tool call that follows an incomplete block', async () => {
     api.queue(stalledAfterIncompleteThinking('msg_a'));
