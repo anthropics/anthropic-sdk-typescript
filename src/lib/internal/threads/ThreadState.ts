@@ -5,6 +5,7 @@ import { STAINLESS_HELPER_METHOD_HEADER, helperHeader } from '../../../internal/
 import type { RequestOptions } from '../../../internal/request-options';
 import { isObj, isReadonlyArray } from '../../../internal/utils/values';
 import type {
+  BetaContentBlock,
   BetaMessage,
   BetaMessageParam,
   BetaStopReason,
@@ -420,7 +421,11 @@ export class ThreadState {
    * Record a turn whose stream ended after `message_start` and before `message_stop`. The next turn starts a new
    * thread because the server holds either the whole reply or none of it.
    */
-  recordPartialReply(turn: Turn, snapshot: BetaMessage, completedBlocks: number): void {
+  recordPartialReply(
+    turn: Turn,
+    snapshot: BetaMessage,
+    completedBlocks: ReadonlySet<BetaContentBlock>,
+  ): void {
     this.#takeBackStop(turn);
     const token = sentToken(turn.fields);
     if (token && token === sentToken(this.#fields)) {
@@ -827,10 +832,13 @@ export function definedEntries<T extends object>(object: T): T {
  * The part of a streamed reply worth keeping when the stream ended early, or `null` if nothing is. An unfinished block
  * stays only if it is `text`, because the `input` or `signature` of any other is incomplete.
  */
-function partialReply(snapshot: BetaMessage, completedBlocks: number): BetaMessage | null {
-  const content = snapshot.content.slice(0, completedBlocks);
-  const unfinished = snapshot.content[completedBlocks];
-  if (unfinished?.type === 'text' && unfinished.text) content.push(unfinished);
+function partialReply(
+  snapshot: BetaMessage,
+  completedBlocks: ReadonlySet<BetaContentBlock>,
+): BetaMessage | null {
+  const content = snapshot.content.filter(
+    (block) => completedBlocks.has(block) || (block.type === 'text' && block.text),
+  );
   return content.length ? { ...snapshot, content } : null;
 }
 

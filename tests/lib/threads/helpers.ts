@@ -330,6 +330,35 @@ export function stalledToolUse(id: string, text: string, { toolUseId }: { toolUs
   return stalls(id, [...events.slice(0, toolStart + 1), partialInput]);
 }
 
+/** Both tool calls start, but only one finishes before the stream stalls. */
+export function stalledParallelToolUse(id: string, finished: number): Responder {
+  const [start] = toStreamEvents(betaMessage(id));
+  return stalls(id, [
+    start!,
+    ...[0, 1].map((index) => ({
+      type: 'content_block_start' as const,
+      index,
+      content_block: {
+        type: 'tool_use' as const,
+        id: index === finished ? 'toolu_done' : 'toolu_partial',
+        name: 'get_weather',
+        input: {},
+      },
+    })),
+    {
+      type: 'content_block_delta',
+      index: 1 - finished,
+      delta: { type: 'input_json_delta', partial_json: '{"location": "San' },
+    },
+    {
+      type: 'content_block_delta',
+      index: finished,
+      delta: { type: 'input_json_delta', partial_json: '{"location": "San Francisco"}' },
+    },
+    { type: 'content_block_stop', index: finished },
+  ]);
+}
+
 export function stalledAfterIncompleteThinking(id: string): Responder {
   const [start, ...rest] = toStreamEvents(betaMessage(id, '', { toolUseId: 'toolu_a', fallback: true }));
   return stalls(id, [

@@ -5,6 +5,7 @@ import { Stream } from '../../core/streaming';
 import { type APIResponseProps, addResponseIDs } from '../../internal/parse';
 import { loggerFor } from '../../internal/utils/log';
 import type {
+  BetaContentBlock,
   BetaMessage,
   BetaMessageParam,
   BetaRawMessageStreamEvent,
@@ -218,13 +219,16 @@ export class BetaMessageThread<ParsedT = null> {
     // Recorded from the raw snapshot, because the server also stores a reply whose structured output fails to parse.
     // The snapshot is kept here because the stream clears its own once the body has ended.
     let received: BetaMessage | undefined;
-    let completedBlocks = 0;
+    const completedBlocks = new Set<BetaContentBlock>();
     let stopped = false;
     let resumed: ResumedTurn | undefined;
     stream.on('streamEvent', (event, snapshot) => {
       if (stopped) return;
       received = snapshot;
-      if (event.type === 'content_block_stop') completedBlocks = snapshot.content.length;
+      if (event.type === 'content_block_stop' && !event.incomplete) {
+        const block = snapshot.content[event.index];
+        if (block) completedBlocks.add(block);
+      }
       if (event.type === 'message_stop') {
         stopped = true;
         // The next turn continues from the last response, and a resumed stream shows the `id` of the first.
