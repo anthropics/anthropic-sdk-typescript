@@ -17,7 +17,7 @@ import { BetaTool, BetaToolResultContentBlockParam } from '../../resources/beta'
 export function betaZodOutputFormat<ZodInput extends z.ZodType>(
   zodObject: ZodInput,
 ): AutoParseableBetaOutputFormat<z.infer<ZodInput>> {
-  const jsonSchema = transformJSONSchema(zodToJSONSchema(zodObject));
+  const jsonSchema = transformJSONSchema(zodToJSONSchema(zodObject, 'input'));
 
   return {
     type: 'json_schema',
@@ -65,7 +65,7 @@ export function betaZodTool<InputSchema extends z.ZodType>(
   } & Omit<BetaTool, 'type' | 'name' | 'description' | 'input_schema'>,
 ): BetaRunnableTool<z.infer<InputSchema>> {
   const { name, inputSchema, description, run, ...extraProps } = options;
-  const jsonSchema = zodToJSONSchema(inputSchema);
+  const jsonSchema = zodToJSONSchema(inputSchema, 'input');
 
   if (jsonSchema.type !== 'object') {
     throw new Error(`Zod schema for tool "${name}" must be an object, but got ${jsonSchema.type}`);

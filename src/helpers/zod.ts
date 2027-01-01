@@ -16,7 +16,7 @@ import { zodToJSONSchema } from '../lib/internal/zod';
 export function zodOutputFormat<ZodInput extends z.ZodType>(
   zodObject: ZodInput,
 ): AutoParseableOutputFormat<z.infer<ZodInput>> {
-  const jsonSchema = transformJSONSchema(zodToJSONSchema(zodObject));
+  const jsonSchema = transformJSONSchema(zodToJSONSchema(zodObject, 'input'));
 
   return {
     type: 'json_schema',
