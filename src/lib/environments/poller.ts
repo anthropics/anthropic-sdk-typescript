@@ -217,8 +217,12 @@ export class WorkPoller implements AsyncIterable<BetaSelfHostedWork> {
           yield work;
           callerOtelContext = contextManager().active();
         } finally {
-          if (this.#autoStop) await inEnvironmentWorkSpan(this._workSpan, () => this.#stop(work));
-          guardTracing(this.client, () => endEnvironmentWorkSpan(this._workSpan, this.#controller.signal));
+          const error =
+            this.#autoStop ? await inEnvironmentWorkSpan(this._workSpan, () => this.#stop(work)) : undefined;
+          guardTracing(this.client, () => {
+            if (error !== undefined) failEnvironmentWorkSpan(this._workSpan, this.#controller.signal, error);
+            else endEnvironmentWorkSpan(this._workSpan, this.#controller.signal);
+          });
         }
       }
     } finally {
@@ -250,7 +254,7 @@ export class WorkPoller implements AsyncIterable<BetaSelfHostedWork> {
     );
   }
 
-  async #stop(work: BetaSelfHostedWork): Promise<void> {
+  async #stop(work: BetaSelfHostedWork): Promise<unknown> {
     const itemClient = copyClientForHelper(this.client, {
       authToken: sessionsTokenFromSecret(work.secret) ?? this.environmentKey,
       helper: 'environments-work-poller',
@@ -258,7 +262,9 @@ export class WorkPoller implements AsyncIterable<BetaSelfHostedWork> {
     const options = { headers: this.#requestOpts?.headers };
     const error = await stop(itemClient, work, options, { force: true });
     // Not forced, because another worker may be serving the item by now.
-    if (error instanceof AuthenticationError) await stop(this.#runnerClient, work, options, { force: false });
+    if (error instanceof AuthenticationError)
+      return stop(this.#runnerClient, work, options, { force: false });
+    return error;
   }
 }
 

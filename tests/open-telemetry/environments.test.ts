@@ -457,6 +457,49 @@ describe('OpenTelemetry spans', () => {
       expect(openSpans.size).toBe(0);
     });
 
+    test.each([
+      { statuses: [403], expected: SpanStatusCode.ERROR },
+      { statuses: [401, 403], expected: SpanStatusCode.ERROR },
+      { statuses: [401, 200], expected: SpanStatusCode.OK },
+      { statuses: [409], expected: SpanStatusCode.OK },
+      { statuses: [403], expected: SpanStatusCode.UNSET, abort: true },
+    ])(
+      'ends the work span with $expected after stop returns $statuses',
+      async ({ statuses, expected, abort }) => {
+        const forces: boolean[] = [];
+        const { client, stop } = makeEnvironment({
+          items: [work('work_1')],
+          stop: (url, init) => {
+            const status = statuses[forces.length]!;
+            forces.push(JSON.parse(String(init.body)).force);
+            if (status === 200) return json({})(url, init);
+            const type =
+              status === 401 ? 'authentication_error'
+              : status === 409 ? 'conflict_error'
+              : 'permission_error';
+            return json({ type: 'error', error: { type, message: 'no' } }, status, {
+              'x-should-retry': 'false',
+            })(url, init);
+          },
+        });
+
+        const items: string[] = [];
+        for await (const item of makePoller(client, stop)) {
+          items.push(item.id);
+          if (abort) stop.abort();
+        }
+
+        expect(items).toEqual(['work_1']);
+        expect(forces).toEqual(statuses.length === 2 ? [true, false] : [true]);
+        const workSpan = onlySpan('anthropic.environment.work');
+        expect(workSpan.status.code).toBe(expected);
+        expect(workSpan.attributes['error.type']).toBe(
+          expected === SpanStatusCode.ERROR ? 'permission_error' : undefined,
+        );
+        expect(openSpans.size).toBe(0);
+      },
+    );
+
     test('fails the span of an item that it cannot acknowledge', async () => {
       const { client, stop } = makeEnvironment({
         items: [work('work_1')],
