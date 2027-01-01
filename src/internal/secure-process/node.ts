@@ -383,6 +383,14 @@ function sweep(children: Child[], list: () => Proc[]): void {
   }
 }
 
+function warnWatchdog(error: unknown): void {
+  process.emitWarning(
+    `Could not start process watchdog; cleanup on parent-process exit is unavailable: ${
+      error instanceof Error ? error.message : String(error)
+    }`,
+  );
+}
+
 /** One spawned process and what it started. */
 class Child {
   readonly proc: cp.ChildProcess | undefined;
@@ -447,9 +455,9 @@ class Child {
         detached: true,
         stdio: ['pipe', 'ignore', 'ignore'],
       });
-      this.#watchdog.on('error', () => {});
-    } catch {
-      // The child runs without one.
+      this.#watchdog.once('error', warnWatchdog);
+    } catch (error) {
+      warnWatchdog(error);
     }
   }
 
