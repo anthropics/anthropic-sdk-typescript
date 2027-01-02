@@ -1,3 +1,4 @@
+import { StreamEventBuffer } from './internal/StreamEventBuffer';
 import { STAINLESS_HELPER_METHOD_HEADER } from '../internal/stainless-helper-header';
 import { isAbortError } from '../internal/errors';
 import { checkNever } from '../internal/utils/values';
@@ -745,7 +746,7 @@ export class MessageStream<ParsedT = null> implements AsyncIterable<MessageStrea
   }
 
   [Symbol.asyncIterator](): AsyncIterator<MessageStreamEvent> {
-    const pushQueue: MessageStreamEvent[] = [];
+    const pushQueue = new StreamEventBuffer<MessageStreamEvent>();
     const readQueue: {
       resolve: (chunk: MessageStreamEvent | undefined) => void;
       reject: (error: unknown) => void;
