@@ -1,3 +1,4 @@
+import { StreamEventBuffer } from './internal/StreamEventBuffer';
 import { STAINLESS_HELPER_METHOD_HEADER } from '../internal/stainless-helper-header';
 import type { BaseAnthropic, Logger } from '../client';
 import { AnthropicError, APIUserAbortError } from '../error';
@@ -861,7 +862,7 @@ export class BetaMessageStream<ParsedT = null> implements AsyncIterable<BetaMess
   }
 
   [Symbol.asyncIterator](): AsyncIterator<BetaMessageStreamEvent> {
-    const pushQueue: BetaMessageStreamEvent[] = [];
+    const pushQueue = new StreamEventBuffer<BetaMessageStreamEvent>();
     const readQueue: {
       resolve: (chunk: BetaMessageStreamEvent | undefined) => void;
       reject: (error: unknown) => void;
